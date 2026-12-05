@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head>
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/blog-assets/favicon.ico?v=2" sizes="16x16 32x32 48x48"><link rel="icon" href="/blog-assets/favicon.svg?v=2" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="/blog-assets/apple-touch-icon.png?v=2" sizes="180x180">
+<link rel="icon" href="/blog-assets/favicon.ico?v=3" sizes="16x16 32x32 48x48"><link rel="icon" href="/blog-assets/favicon.svg?v=3" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="/blog-assets/apple-touch-icon.png?v=3" sizes="180x180">
 <th:block th:with="title=${kind == 'article' ? article.summary.title : kind == 'posts' ? '文章' : kind == 'archive' ? '归档' : kind == 'tags' ? '标签' : kind == 'tag' ? tagName : kind == 'about' ? '关于' : kind == 'search' ? '搜索' : ''}, fullTitle=${title == '' ? site.name : title + ' · ' + site.name}, description=${kind == 'article' ? article.summary.summary : site.tagline}, canonical=${origin + sitePath + (kind == 'home' ? '' : kind == 'article' ? '/' + article.summary.slug : kind == 'tag' ? '/-/tags/' + tag : '/-/' + kind) + (page != null and page.page > 1 ? '?page=' + page.page : '')}">
 <title th:text="${fullTitle}"></title><meta name="description" th:content="${description}">
 <meta th:if="${kind == 'search'}" name="robots" content="noindex,nofollow">

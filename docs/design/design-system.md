@@ -1,204 +1,232 @@
-# 轻透暖纸设计系统（Light Editorial Paper · 方案 2）
+# Native 设计系统（液态玻璃 · 方案 A）
 
-以极轻透暖纸（Light `#FCFAF6`）、暖黑炭（Dark `#141312`）、高对比墨黑主操作（`#1A1918` / `#F2EFEA`）与 **1% 赤陶点缀（Terracotta Accent `#C4573A` / `#DF7358`）** 构建安静、去边框杂音（de-border-soup）的写作与思考工作区；开发环境可直接访问无需登录的 `/dev/design-system`（`?theme=light` / `?theme=dark`）。
+DontsKb 全工作区（Web、浏览器扩展、Flutter macOS/Android 与内嵌编辑器 `apps/editor-host`）采用 **Native（液态玻璃 · 方案 A：悬浮玻璃壳 + 静谧实感阅读面）** 设计系统：以暖白/深黑曜石大气画布、顶部冷雾与右上局部暖辉、大连续圆角悬浮磨砂玻璃外壳、克制琥珀点缀与暖辉主胶囊建立空间层次，同时用高可读实感纸面承载长时间连续写作与阅读。
 
-> **1% 赤陶强调规则**：`--kb-primary` 承担墨黑高对比主要行动按钮与控件选中态；`--kb-accent` / `--kb-accent-soft` / `--kb-accent-fg` 仅用于极克制的 1% 编辑部点缀（光标 `caret-color`、正文链接与行内代码、待确认/高优先级状态徽标），避免大面积红棕色块喧宾夺主。
+- **视觉母本**：[DESIGN.md](../../DESIGN.md)（Native 设计语言硬性规则）
+- **工程规格**：[2026-12-05-native-redesign-design.md](../superpowers/specs/2026-12-05-native-redesign-design.md)
+- **开发画廊**：开发环境访问无需登录的 `/dev/design-system`（支持 `?theme=light` / `?theme=dark` 与 `quiet` / `scenic` / `warm-scenic` 大气切换）
+
+> **独立公开博客边界**：公开个人博客站点（`backend/blog/frontend`，见[个人博客](../personal-blog.md)）保留独立视觉体系，不套用工作区 Native 外观。会被公开博客共享导入的 `packages/editor/src/browser/rich-blocks.css` 与 `rich-block-renderer.ts` 保持原样；富文本块与 Mermaid 的 Native 适配在 `apps/web` 与 `apps/editor-host` 侧完成。
 
 ## Token
 
-权威定义在 [theme.css](../../packages/ui/src/kit/theme.css)。表内名称均带 `--kb-` 前缀；颜色对应同名的 `kb-*` Tailwind 颜色。
+Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/kit/theme.css)（CSS 变量均带 `--kb-` 前缀，并通过 `@theme inline` 导出对应 `kb-*` Tailwind 工具类）；Flutter 在 [kb_tokens.dart](../../apps/flutter_client/lib/ui/core/kb_tokens.dart) 中维持 1:1 字段映射；内嵌编辑器 [editor.css](../../apps/editor-host/public/editor.css) 与浏览器扩展 [popup.css](../../apps/browser-extension/src/popup/popup.css) 同步镜像同一套变量。
 
-| 名称 | 浅色 | 暗色 | 用途 |
+### Native 原子色
+
+| CSS 名称（`--kb-*`） | Flutter `KbTokens` | 浅色（Light） | 暗色（Dark） | 语义与用途 |
+| --- | --- | --- | --- | --- |
+| `canvas` | `canvas` | `#f6f6f4` | `#0b0b0d` | 大气画布底层（暖白 / 深黑曜石） |
+| `well` | `well` | `#ecece9` | `#2a2a2e` | 凹槽填充：分段轨道、选中 Tab 胶囊、进度槽、静止柱条、芯片底 |
+| `hairline` | `hairline` | `#dcdcd8` | `#303034` | `0.5px` 行内缩分隔线、`1px` 图表基线与时间轴细线 |
+| `ink` | `ink` | `#111113` | `#f5f5f7` | 主墨色：主数字、标题、正文、工具栏与未选 Tab 图标 |
+| `ink-2` | `ink2` | `#6e6e73` | `#98989f` | 次级灰：眉标、数字单位、副行、裸列表图标、尾随数值、坐标轴 |
+| `ink-3` | `ink3` | `#b4b4b9` | `#4a4a50` | 三级灰：右箭头 chevron、历史/非活跃图标、未来虚线、次刻度 |
+| `amber` | `amber` | `#b4791f` | `#e9b45c` | 唯一柔和琥珀点缀（每屏 2–4 处小标记） |
+| `glow` | `glow` | `#f2c97a` | `#f3cb84` | 浅辉同族：大气/now marker 光晕、曲线面积填充、唯一主胶囊按钮底色 |
+| `glow-hover` | `glowHover` | `#e9bc64` | `#f7d698` | Glow 主胶囊按钮悬停态 |
+| `on-glow` | `onGlow` | `#111113` | `#111113` | Glow 主胶囊前景文字/图标（亮暗双主题恒为深墨 `#111113`） |
+| `mist` | `mist` | `#dce5eb` | `#141a20` | 大气顶部冷雾渐变起点（仅用于背景层，不填充组件） |
+| `dusk` | `dusk` | `#f4e2c8` | `#241c12` | `warm-scenic` 顶部暖暮变体 |
+| `glass` | `glass` | `rgb(255 255 255 / 0.72)` | `rgb(44 44 48 / 0.6)` | 标准悬浮磨砂玻璃（配 `blur(24px)`） |
+| `glass-chrome` | `glassChrome` | `rgb(255 255 255 / 0.82)` | `rgb(44 44 48 / 0.78)` | 移动端悬浮底栏、菜单、Popover 与玻璃胶囊按钮（配 `blur(26px)`） |
+| `glass-fallback` | `glassFallback` | `rgb(255 255 255 / 0.78)` | `rgb(44 44 48 / 0.82)` | 不支持 `backdrop-filter` 时的半透明回退 |
+| `glass-solid` | `glassSolid` | `#fbfbfa` | `#1e1e22` | 减少透明或高对比模式下的玻璃实色回退 |
+| `glass-clear` | `glassClear` | `rgb(255 255 255 / 0.5)` | `rgb(44 44 48 / 0.4)` | `scenic` 首页首张叠压大气的清透玻璃面板 |
+| `glass-clear-solid` | `glassClearSolid` | `#f8f8f6` | `#17171a` | 清透玻璃减少透明时的实色回退 |
+| `reading-surface` | `readingSurface` | `rgb(255 255 255 / 0.92)` | `rgb(24 24 27 / 0.92)` | 方案 A 桌面长文阅读/写作实感纸面，兼作 Flutter WebView 上方免模糊浮层底色 |
+| `reading-surface-solid` | `readingSurfaceSolid` | `#fbfbfa` | `#151518` | 实感阅读纸面纯色（`editor-host` WebView、降透明与 Flutter 宿主底色） |
+| `rim-top` | `rimTop` | `rgb(255 255 255 / 0.95)` | `rgb(255 255 255 / 0.18)` | `0.5px` 顶光白边顶部高光 |
+| `rim-bottom` | `rimBottom` | `rgb(255 255 255 / 0.25)` | `rgb(255 255 255 / 0.04)` | `0.5px` 顶光白边底部渐变终点 |
+| `rim-flat` | `rimFlat` | `rgb(255 255 255 / 0.8)` | `rgb(255 255 255 / 0.16)` | 单色 `0.5px` 玻璃描边 |
+| `danger-solid` | `dangerSolid` | `#c2452d` | `#b83b24` | 实色危险按钮背景 |
+| `on-danger` | `onDanger` | `#ffffff` | `#ffffff` | 实色危险前景（与 `danger-solid` 配对，不复用 `on-primary`） |
+| `on-solid` | — | `#ffffff` | `#0b0b0d` | 通用语义实底高对比前景 |
+| `segment-thumb` | `segmentThumb` | `#ffffff` | `#3a3a40` | 分段控件与胶囊标签选中滑块 |
+| `field-bg` / `field-border` | — | `rgb(251 251 250 / 0.85)` / `rgb(220 220 216 / 0.9)` | `rgb(42 42 46 / 0.75)` / `rgb(63 63 70 / 0.75)` | Web 输入框、Textarea 与 Select 触发器半透玻璃底与细边 |
+
+### 语义与兼容别名
+
+存量语义 token 全部映射到 Native 体系，保障全仓增量使用一致：
+
+| 名称（`--kb-*`） | 浅色（Light） | 暗色（Dark） | 用途与说明 |
 | --- | --- | --- | --- |
-| `paper` | `#fcfaf6` | `#141312` | 主工作区与编辑纸面底色 |
-| `sidebar` | `#f5f3ee` | `#100f0e` | 左侧导航栏与轻分组底色 |
-| `panel` | `#f9f7f3` | `#121110` | 右侧详情与工作台面板底色 |
-| `surface` | `#ffffff` | `#1c1b19` | 卡片、输入框聚焦与弹窗实色表面 |
-| `subtle` | `#f1efe9` | `#22201d` | 次级浅底与禁用/空态衬底 |
-| `shell-from` | `#f5f3ee` | `#100f0e` | 外壳渐变起点（兼容入口） |
-| `shell-to` | `#fcfaf6` | `#141312` | 外壳渐变终点（兼容入口） |
-| `fg` | `#181816` | `#f2efea` | 正文与主墨色 |
-| `fg-muted` | `#66635c` | `#9a958c` | 次级文字与图标墨色 |
-| `fg-faint` | `#9b968d` | `#68635b` | 装饰性/元信息文字 |
-| `primary` | `#1a1918` | `#f2efea` | 墨黑主要操作与选中控件 |
-| `primary-hover` | `#312f2c` | `#e2ddd5` | 主要操作悬停 |
-| `on-primary` | `#ffffff` | `#141312` | 墨黑主按钮上的文字 |
-| `accent` | `#c4573a` | `#df7358` | 1% 赤陶点缀（光标、链接、流式指示点） |
-| `accent-soft` | `#f9ede9` | `#2a1e1b` | 赤陶点缀浅底 |
-| `accent-fg` | `#9e3e26` | `#eea08c` | 赤陶浅底上的文字 |
-| `tint` | `#f1efe9` | `#252320` | 中性暖纸浅底选中态 |
-| `tint-fg` | `#181816` | `#f2efea` | 中性暖纸浅底上的文字 |
-| `line` | `#ebe8e1` | `#262421` | 1px 发丝线与轻分隔线 |
-| `line-strong` | `#ddd8ce` | `#36332e` | 悬停/聚焦分隔线 |
-| `control` | `#dfdbd2` | `#302d29` | 表单控件聚焦描边与开关未选中轨道 |
-| `hover` | `rgb(24 24 22 / 0.042)` | `rgb(242 239 234 / 0.055)` | 通用列表与图标按钮悬停底 |
-| `ring` | `rgb(26 25 24 / 0.14)` | `rgb(242 239 234 / 0.22)` | 焦点光圈 |
-| `overlay` | `rgb(255 255 255 / 0.96)` | `rgb(28 27 25 / 0.96)` | 轻量菜单底色 |
-| `float-bg` | `#1a1918` | `#24221f` | 暗底浮动工具条、Tooltip 与通知底色 |
-| `float-fg` | `#fcfaf6` | `#f2efea` | 暗底浮动提示前景文字 |
-| `code-bg` | `#1b1a18` | `#100f0e` | 代码块与沙箱终端背景 |
-| `code-fg` | `#efece6` | `#eae5dd` | 代码块前景文字 |
-| `code-head` | `#24221f` | `#191816` | 代码块头部栏底色 |
-| `code-muted` | `#9a958c` | `#878178` | 代码块头部元信息文字 |
-| `danger` | `#c0392b` | `#e67e73` | 失败与危险文字 |
-| `danger-tint` | `#fdf0ee` | `#2e1b19` | 危险浅底 |
-| `warning` | `#b35c0e` | `#e5a55a` | 警告与未保存文字 |
-| `warning-tint` | `#fef5e7` | `#2b2116` | 警告浅底 |
-| `success` | `#2c6e49` | `#74c198` | 成功与苔藓绿新增文字 |
-| `success-tint` | `#ecf6f0` | `#182920` | 成功浅底 |
+| `surface` / `subtle` | `var(--kb-glass-solid)`（`#fbfbfa`） / `var(--kb-well)` | `var(--kb-glass-solid)`（`#1e1e22`） / `var(--kb-well)` | 实色表面与凹槽浅底（兼容富文本块与存量引用） |
+| `fg` / `fg-muted` / `fg-faint` | `var(--kb-ink)` / `var(--kb-ink-2)` / `var(--kb-ink-3)` | 同浅色引用 | 正文、次级文字与三级辅助文字 |
+| `primary` / `on-primary` | `var(--kb-ink)` / `#ffffff` | `var(--kb-ink)` / `#111113` | 高对比 Ink 主色（保护存量文本/边框与多选 Checkbox；Glow 主胶囊显式用 `glow` + `on-glow`） |
+| `accent` / `accent-soft` / `accent-fg` | `var(--kb-amber)` / `rgb(242 201 122 / 0.22)` / `#8c5c14` | `var(--kb-amber)` / `rgb(233 180 92 / 0.18)` / `#f3cb84` | 柔和琥珀点缀、22% Glow 选中浅底与高对比琥珀字 |
+| `line` / `line-strong` / `control` | `var(--kb-hairline)` / `#c8c8c3` / `#d4d4cf` | `var(--kb-hairline)` / `#3f3f46` / `#3a3a40` | 发丝线、聚焦强细线与开关未选轨道 |
+| `hover` / `ring` | `rgb(17 17 19 / 0.045)` / `rgb(180 121 31 / 0.28)` | `rgb(245 245 247 / 0.065)` / `rgb(233 180 92 / 0.34)` | 通用悬停遮罩与琥珀焦点光环 |
+| `overlay` / `scrim` | `var(--kb-glass)` / `rgb(17 17 19 / 0.24)` | `var(--kb-glass)` / `rgb(0 0 0 / 0.56)` | 浮层磨砂底与模态轻量暗罩 |
+| `float-bg` / `float-fg` | `#1c1c1e` / `#f5f5f7` | `#2c2c30` / `#f5f5f7` | Tooltip 与暗底胶囊提示 |
+| `danger` / `danger-tint` | `#c2452d` / `rgb(194 69 45 / 0.11)` | `#e8745e` / `rgb(232 116 94 / 0.16)` | 失败/危险文字与 diff 删除浅底 |
+| `warning` / `warning-tint` | `#b4791f` / `rgb(242 201 122 / 0.22)` | `#e9b45c` / `rgb(233 180 92 / 0.16)` | 待确认/未保存（统一归入琥珀色族） |
+| `success` / `success-tint` | `#3f7d58` / `rgb(63 125 88 / 0.11)` | `#63b583` / `rgb(99 181 131 / 0.16)` | 成功/diff 新增文字与浅底 |
+| `code-bg` / `code-fg` / `code-head` / `code-muted` | `#161618` / `#efeff2` / `#202024` / `#98989f` | `#101012` / `#efeff2` / `#18181c` / `#8e8e96` | 深黑曜石代码块与沙箱终端 |
+| `scroll-thumb` | `#9e9ea4` | `#5c5c64` | 细滚动条滑块 |
 
-| 名称 | 浅色 | 暗色 | 用途 |
+> 语法高亮（`--kb-code-keyword/string/number/function/type/property`）、历史正文标记（`--kb-mark-blue/purple`）与图片手柄描边（`--kb-on-image-handle`）继续保留，确保既有文档内标记色无缝兼容。
+
+### 圆角、模糊、阴影与动效
+
+| 名称（`--kb-*`） | 浅色（Light） | 暗色（Dark） | 用途 |
 | --- | --- | --- | --- |
-| `radius-menu-item` | `8px` | 同浅色 | 菜单项、小号图标按钮、徽章与分段滑块 |
-| `radius-control` | `10px` | 同浅色 | 按钮、输入框与分段轨道 |
-| `radius-card` | `14px` | 同浅色 | 卡片与内容分组 |
-| `radius-surface` | `16px` | 同浅色 | 弹出菜单、Popover、内容面与浮动通知条 |
-| `radius-dialog` | `18px` | 同浅色 | 对话框与抽屉 |
-| `shadow-card` | `0 1px 4px rgb(24 22 18 / 0.04), 0 0 0 1px rgb(24 22 18 / 0.04)` | `0 1px 3px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(255 255 255 / 0.06)` | 卡片、次要按钮与分段滑块弥散微阴影 |
-| `shadow-surface` | `0 2px 10px rgb(24 22 18 / 0.045), 0 0 0 1px rgb(24 22 18 / 0.045)` | `0 4px 16px rgb(0 0 0 / 0.36), 0 0 0 1px rgb(255 255 255 / 0.065)` | 内容面静谧微阴影 |
-| `shadow-composer` | `0 6px 24px rgb(24 22 18 / 0.06), 0 1px 3px rgb(24 22 18 / 0.04), 0 0 0 1px rgb(24 22 18 / 0.06)` | `0 10px 30px rgb(0 0 0 / 0.48), 0 0 0 1px rgb(255 255 255 / 0.08)` | 悬浮输入区（Composer）弥散阴影 |
-| `shadow-overlay` | `0 18px 44px rgb(24 22 18 / 0.11), 0 4px 12px rgb(24 22 18 / 0.05), 0 0 0 1px rgb(24 22 18 / 0.05)` | `0 20px 48px rgb(0 0 0 / 0.58), 0 0 0 1px rgb(255 255 255 / 0.08)` | 浮层与模态框 |
-| `dur-fast` | `110ms` | 同浅色 | 悬停与控件过渡 |
-| `dur-overlay` | `140ms` | 同浅色 | 浮层淡入与轻微上移 |
-| `dur-panel` | `220ms` | 同浅色 | 面板动效预设 |
-| `ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | 同浅色 | 缓动 |
-| `blur` | `6px` | 同浅色 | 下拉菜单轻磨砂 |
-| `scrim` | `rgb(24 20 18 / 0.32)` | `rgb(8 7 6 / 0.62)` | 模态遮罩 |
-| `blur-scrim` | `3px` | 同浅色 | 遮罩背景模糊 |
+| `radius-track` | `4px` | 同浅色 | 进度条轨道、滚动条 |
+| `radius-ribbon` | `8px` | 同浅色 | 周期条、列表内缩略图、Kbd、紧凑菜单项与引用块右侧圆角 |
+| `radius-tile` | `24px` | 同浅色 | 统计瓦片、快捷操作瓦片、单行快捷面板、多行 `Textarea`、正文富文本块与扩展卡片 |
+| `radius-panel` | `26px` | 同浅色 | 列表面板、悬浮侧栏/右栏、设置分组、收集卡片、下拉菜单与 Popover |
+| `radius-hero-panel` | `28px` | 同浅色 | 首页/图表大面板、桌面实感阅读纸面、Dialog、Sheet、Agent Composer |
+| `radius-full` | `9999px` | 同浅色 | 胶囊：主/次按钮、单行输入/搜索、分段控件、芯片、移动端底栏与工具栏圆钮 |
+| `blur` / `blur-glass` | `24px` | `24px` | 液态玻璃标准背景模糊（`ImageFilter.blur(sigma: 24)`） |
+| `blur-chrome` | `26px` | `26px` | 悬浮底栏与高密度玻璃浮层模糊 |
+| `blur-scrim` | `4px` | `4px` | 模态遮罩轻模糊 |
+| `shadow-glass` | `0 10px 30px rgb(17 17 19 / 0.07)` | `none` | **Light 模式唯一面板柔影；Dark 模式取消阴影，由 18%→4% 顶光白边拉开层级**（CSS 内部通过 `--kb-shadow-glass-layer` 与顶光内阴影安全合成） |
+| `shadow-segment` | `0 1px 3px rgb(0 0 0 / 0.08)` | `0 1px 3px rgb(0 0 0 / 0.3)` | 仅用于分段控件与胶囊标签的选中滑块 |
+| `shadow-overlay` | `0 14px 36px rgb(17 17 19 / 0.1)` | `0 12px 32px rgb(0 0 0 / 0.38)` | 跨面板叠加的模态 Dialog / Popover / Toast |
+| `dur-fast` / `dur-overlay` | `110ms` / `140ms` | 同浅色 | 悬停按压（`scale 0.97 + opacity 0.7`）与菜单/浮层进出场 |
+| `dur-tab` / `dur-panel` | `250ms` / `300ms` | 同浅色 | 分段与底栏胶囊滑移、玻璃面板浮入（上移 8px + 淡入）与侧栏折叠 |
+| `ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | 同浅色 | 近似原生弹簧的柔和减速曲线（Flutter `KbMotion.curve`） |
 
-`font-kb-ui` 使用本地系统字体：`-apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif`，`font-kb-serif` 使用 `"Songti SC", "STSong", "Noto Serif SC", Georgia, serif`，`font-kb-mono` 使用 `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`，不请求远程字体。文章标题 28px/650（展示/书桌衬线标题 30–32px），面板标题 17px/600，正文 16px/1.8，界面文字 13px，辅助文字 12px。
+### 字体与数字排版
 
-## 使用规则
+- **界面系统字体（`font-kb-ui`）**：Web 使用 `-apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif`；Flutter 使用 `CupertinoSystemText` 配 `PingFang SC` 回退，均不请求远程字体。全部导航、标题、卡片、按钮、表单、统计、Agent 与扩展严格使用系统字体与句首大写，清除 UI Chrome 上的衬线体、`uppercase` 与宽字距。
+- **可选阅读衬线（`font-kb-serif`）**：`--kb-font-reading-serif`（`"Songti SC", "STSong", "Noto Serif SC", Georgia, serif`）**仅**用于用户开启衬线偏好的长文文档标题、正文（`[data-reading-font="serif"]` / `:root[data-font="serif"]` / `EditorAppearance.serif`）及设置页正文字样预览。
+- **等宽字体（`font-kb-mono`）**：`"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`，用于代码块、行内代码、终端与快捷键。
+- **主数字与等宽数字**：Hero（`72–96px`）、面板（`48–64px`）与瓦片（`32–36px`）主数字通过 `kb-figure` / `KbFigure` 设为 `500` 中等字重比例数字（`line-height: 1.05`、拉丁/数字字距 `-0.025em`、中文恒为 `0`），配同基线约 40% 字号的 `ink-2` 单位；行尾数值、印章、时间戳与图表坐标轴一律启用 `kb-tabular` / `tabularTextStyle`（`tabular-nums`）。
 
-- 新组件只用 `kb-` 名称（例如 `bg-kb-paper`、`bg-kb-sidebar`、`bg-kb-surface`、`text-kb-fg`、`border-kb-line`、`border-kb-line-strong`、`rounded-kb-control`），颜色、圆角、阴影、时长从 `--kb-*` 读取，不写裸色值。
-- 按钮使用编辑部 `8px` 圆角（`rounded-kb-control`），次要按钮采用 `bg-kb-surface` + `border-kb-line` 发丝线框；标签/徽章采用 `6px` 圆角（`rounded-kb-menu-item`）配语义发丝线；分段控件与胶囊标签栏使用 `bg-kb-sidebar` 轨道与 `bg-kb-surface` 滑块。
-- 表面层级优先使用 `1px` 发丝线无缝分栏（`bg-kb-sidebar` / `bg-kb-paper` / `bg-kb-panel`）替代重梯度背景与多层悬浮白卡；弹窗、Sheet、Popover、Select 与命令面板使用实色 `bg-kb-surface`；Tooltip 与浮动通知条使用 `bg-kb-float-bg` / `text-kb-float-fg`；`kb-glass` 仅保留给下拉菜单与轻量浮条并保持高不透明度，减少透明或强制配色下自动退回实色。
-- 状态色必须配文字，例如“未保存”“失败”“已保存”；图标按钮必须通过 `label` 提供可访问名称，并由调用方包裹 `Tooltip`。
-- 使用 `pointer-coarse:min-h-11`，图标按钮同时用 `pointer-coarse:min-w-11`，确保粗指针下触控目标至少 44px。
-- 尊重 `prefers-reduced-motion`、`prefers-reduced-transparency` 和 `forced-colors`。浮层减少动效时不播放动画，减少透明或强制颜色时取消磨砂。
-- 主题由根元素的 `data-theme` 控制。画廊临时覆盖主题，卸载时调用 `applyTheme()` 恢复账号/本地偏好，不持久化示例选择。不启用 Tailwind Preflight。
+## 使用规则与安全护栏
+
+- **Glow 对比度护栏**：`--kb-primary` / `KbTokens.primary` 保持高对比 Ink（`#111113` / `#f5f5f7`）与 `--kb-on-primary`（`#ffffff` / `#111113`），确保既有前景色/细边线维持 AA 可读性，且列表多选 `Checkbox` 不消耗琥珀预算。Native Glow 主行动胶囊（`Button variant="primary"`、主发送键、扩展主按钮、移动端收集箱独立 `+` 圆键、Flutter `ShadButton.primary` / `FilledButton`）显式绑定 `bg-kb-glow text-kb-on-glow hover:bg-kb-glow-hover`（Flutter `tokens.glow` / `glowHover` / `onGlow`），亮暗模式前景恒为 `#111113`，**严禁白字配黄/琥珀**。实色危险按钮显式绑定 `bg-kb-danger-solid text-kb-on-danger`（`#ffffff`）。
+- **每屏 2–4 处琥珀预算**：柔和琥珀 `#b4791f` / `#e9b45c` 每屏严格限制在 2–4 处小标记（激活导航项、至多 1 条“当前/待处理”行、活动图表曲线与 now marker 合算 1 处、上下文胶囊图标/输入光标/激活下划线），Glow 主胶囊每屏至多 1 个。不引入第二强调色或系统蓝，列表图标为裸 18px 线性图标不套彩色方块/圆底，普通数值涨跌不加红绿，状态色必须配明确中文文案。
+- **大气背景（Atmosphere Backdrop）**：在根视口层绘制一次、`pointer-events: none`，延伸至移动端状态栏下方（Web 移除 `html[data-platform="mobile"]::before` 实色遮罩，Flutter 绘制于 `SafeArea` 之后）。包含三档变体：
+  - **`quiet`（默认）**：文档写作、收集箱、Agent 对话、全部页面、回收站、设置、博客管理、工具插件与浏览器扩展 Popup。顶部 `330px` 轻冷雾（`mist`）+ 右上局部柔暖辉（半径 `250px`），保持左上冷灰蓝、绝不整屏发黄。
+  - **`scenic`（视觉引导）**：工作区首页、登录/设备授权页与 Agent 空态 Hero。顶部 `580px` 三段冷暖天雾 + 右上 `80% / 175px` 太阳柔辉（宽屏半径封顶 `420px`）+ 远离数字的 `30px` 柔焦奶油光盘。
+  - **`warm-scenic`（可选预留）**：顶部改用 `dusk`，用于发布成功回执或里程碑展示。
+- **四级玻璃与实感纸面层级**（禁止玻璃套玻璃；面板内子块使用 `bg-kb-well` 或 `0.5px` `--kb-hairline` 分隔；严禁出现 `8px–24px` 之间的 `12–16px` 卡片圆角，多行 `Textarea` 与富文本块显式用 `24px`）：
+
+| 层级 | Web 工具类 / `GlassPanel` | Flutter 原语（`kb_glass.dart`） | 填充与模糊 | 用途与说明 |
+| --- | --- | --- | --- | --- |
+| 标准玻璃 | `kb-glass-panel` / `material="glass"` | `KbGlassPanel`（`KbGlassMaterial.glass`） | Light `0.72` / Dark `0.60` + `blur(24px)` + `0.5px` 顶光白边 | 桌面侧栏/右栏、列表面板（`26px`）、统计与快捷瓦片（`24px`）、收集卡片 |
+| 清透玻璃 | `kb-glass-clear` / `material="clear"` | `KbGlassPanel.clear` | Light `0.50` / Dark `0.40` + `blur(24px)` | `scenic` 首页叠压大气的首张活跃度/图表大面板（`28px`） |
+| 悬浮 Chrome | `kb-glass-chrome`（含圆钮快捷类 `kb-glass-circle`） / `material="chrome"` | `KbGlassPanel.chrome` / `KbGlassCapsule` / `KbGlassCircleButton` | Light `0.82` / Dark `0.78` + `blur(26px)` | 移动端 `62px` 悬浮底栏、工具栏圆钮、下拉菜单、Popover、选区浮条与胶囊通知 |
+| 实感阅读纸面 | `kb-reading-sheet` / `material="reading"` | `KbReadingSheet` / `KbGlassPanel.reading` | Light `0.92` 暖白 / Dark `0.92` 深黑曜石，**无 `backdrop-filter`** | 方案 A 桌面长文编辑区（`28px`）、产物/审阅画布，以及 `Dialog`/`CommandDialog`（避免 `backdrop-filter` 改变嵌套 `fixed` 浮层视口坐标）与 Flutter WebView 上方免模糊浮层 |
+
+- **Flutter 平台视图（`WKWebView` / `AppKitView` / `AndroidViewSurface`）免模糊护栏**：
+  - 严禁将 `BackdropFilter` 叠放在 `EditorView`、`AppKitView` 或 `AndroidViewSurface` 之上；严禁对包裹 WebView 的编辑宿主施加 `Opacity`、`Scale` 或动态圆角裁切动画。
+  - 所有可能覆盖编辑区的菜单、弹窗、命令面板、搜索框与窄屏侧滑抽屉，统一使用无模糊的 `KbGlassPanel.reading`（`tokens.readingSurface` / `readingSurfaceSolid`）；编辑区容器使用静态无模糊 `KbReadingSheet(solid: true)`。
+  - macOS（`MainFlutterWindow.swift` / `EditorHost.swift`）与 Android（`styles.xml` / `EditorHost.kt`）原生启动底色与 WebView 底色分别对齐 `canvas`（`#F6F6F4` / `#0B0B0D`）与 `readingSurfaceSolid`（`#FBFBFA` / `#151518`）。
+- **无障碍、触控与主题**：
+  - 尊重 `prefers-reduced-motion`（停用 `kb-panel-enter`、`kb-now-glow`、`kb-skeleton`、选区滑移与浮层进退动画，Flutter 通过 `KbMotion.shouldAnimateAmbient` 与 `resolve` 同步控制）。
+  - 尊重 `prefers-reduced-transparency`（所有玻璃与实感面退回 `--kb-glass-solid` / `--kb-glass-clear-solid` / `--kb-reading-surface-solid` + `--kb-hairline` 并关闭模糊）。
+  - 尊重 `forced-colors`（大气与光盘隐藏，面板回退 `Canvas` + `1px solid CanvasText` 轮廓）与 Flutter `MediaQuery.highContrastOf`（退回平铺 `canvas` 与实色高对比边线）。
+  - 粗指针下使用 `pointer-coarse:min-h-11`（图标按钮加 `pointer-coarse:min-w-11`）保证至少 44px 触控目标；图标按钮通过 `label` 提供可访问名称并由调用方包裹 `Tooltip`。
+  - 主题由根元素 `data-theme` 控制；画廊临时切换卸载时调用 `applyTheme()` 恢复账号/本地偏好，不启用 Tailwind Preflight。
 
 ## 交互动效
 
 | 操作 | 用户看到的变化 |
 | --- | --- |
-| 在知识库、收集、Agent、博客、设置间导航 | 外壳保持原位，新目的地的内容短距离进入。切换文章、会话、材料或设置分类时，过渡限定在发生变化的区域。 |
-| 展开或收起侧栏 | 宽屏的面板从相应边缘展开，主内容随分隔线让出或收回空间。窄屏抽屉沿打开方向返回。切换同栏中的条目时，栏宽保持稳定。 |
-| 切换标签或分段控件 | Web 的选中底色或下划线从上一项滑向新项，键盘焦点随选择立即移动。Flutter 的目的视图在原位短距离移入。 |
-| 展开一组内容 | 标签、会话分组、设置详情等在触发按钮旁展开或收起。收起时，里面的控件退出键盘导航。 |
-| 打开浮层 | 菜单、弹窗、抽屉按各自的定位出现。Web 共享浮层支持退场，抽屉的运动方向来自其所在边缘。 |
+| 在首页、知识库、收集箱、Agent、博客、设置间导航 | 根大气画布与外壳保持原位，新目的地内容经 140ms 纯透明度淡入（`kb-content-enter`）；切换文章、会话、材料或设置分类时过渡限定在变化区域。 |
+| 展开或收起侧栏 | 桌面悬浮玻璃侧栏（`300ms`）平滑展开或收起，主内容让出或收回空间；窄屏 28px 磨砂抽屉沿对应边缘滑入滑出。 |
+| 切换标签或分段控件 | 胶囊轨道内的白色/深灰滑块或琥珀下划线经 `dur-tab`（`250ms`）滑向新项，键盘焦点立即跟随。 |
+| 展开一组内容 | `DisclosureBody`（`300ms` 展开 / `140ms` 收起）平滑显隐，收起时自动 `inert` 退出键盘导航。 |
+| 打开浮层与按压反馈 | 菜单与 Popover 经 `dur-overlay`（`140ms`）出现并支持退场；按钮与交互卡片按压提供 `scale 0.97 + opacity 0.7`（`110ms`）触感，减少动效时直达终态。 |
 
-以当前页面、条目或展开状态的变化触发动效，缓存命中时也会播放。后台刷新和正文输入保留当前视图。连续操作直接转向最新目标。短控件过渡使用 `dur-fast` 与 `dur-overlay`，面板展开使用 `dur-panel`。尊重系统减少动态效果偏好，直接显示终态。
+后台刷新和正文输入保留当前视图，连续操作直接转向最新目标。
 
 ## 等待反馈
 
 | 场景 | Web 和原生客户端的显示规则 |
 | --- | --- |
-| 首次打开文章或列表 | 按内容形状预留骨架。已有内容在刷新时保留，当前请求的反馈放在触发位置。 |
-| 保存、重试等按钮操作 | 在原按钮中心显示 16 px 转环。原操作名称供读屏识别，按钮保持原尺寸；已有提交保护、错误和重试入口照常工作。 |
-| 读取执行记录、搜索或分页 | 在对应状态文字旁放 16 px 转环；独立居中的等待区域可用 24 px。任务进入暂停或等待确认时切换到相应说明和操作。 |
-| 可度量的上传和下载 | 有总量时按实际完成量显示进度；总量未知时使用转环。 |
+| 首次打开文章或列表 | 按内容形状预留 `bg-kb-well` 骨架；已有内容在刷新时保留，当前请求反馈放在触发位置。 |
+| 保存、重试等按钮操作 | 在原按钮中心显示 16px 转环，保持按钮尺寸与读屏名称；已有提交保护、错误和重试入口照常工作。 |
+| 读取执行记录、搜索或分页 | 在对应状态文字旁放 16px 转环；独立居中等待区域可用 24px。任务暂停或等待确认时切换至对应说明和操作。 |
+| 可度量的上传和下载 | 有总量时按实际完成量显示进度（`4px` 圆角 `well` 轨道 + `amber` 填充）；总量未知时使用转环。 |
 
-Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`。两端沿用 Cuelark 的圆弧形状，轨道为当前前景色的 20%，前景为四分之一圆，每秒匀速旋转一周。骨架每 1.9 秒完成一次明暗变化。启用系统减少动态效果后，保留静态圆弧，骨架停止呼吸。同一等待状态提供一次可读名称，旁边有文字或按钮名称时，转环仅作为装饰。
+Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当前前景色的 20%，前景为四分之一圆弧，每秒匀速旋转一周；骨架（`kb-skeleton` / `KbSkeleton`）每 1.9 秒微呼吸。启用减少动态效果后保留静态圆弧、骨架停止呼吸。
 
 ## 异步导航与读取反馈
 
-点击列表项时，选中态和详情标题立即跟随目标。列表已有标题可以直接显示，正文、附件和编辑操作随当前条目的数据就绪。桌面保留详情栏宽度，窄屏直接打开详情页或对话框。Web 文档还有编辑待保存时，先显示要打开的页面名称，离开检查通过后再切页。
+点击列表项时，选中态和详情标题立即跟随目标；列表已有标题直接显示，正文、附件与编辑操作随数据就绪。桌面保留详情栏宽度，窄屏直接打开详情页或弹窗；Web 文档有待保存编辑时先显示目标名称，离开检查通过后再切页。
 
 | 入口 | 等待期间的表现 |
 | --- | --- |
-| 收集箱 | Web 详情栏、窄屏灯箱和 Flutter 详情显示所选卡片标题与骨架，可以继续翻卡或关闭。Flutter 的卡片、历史修订和博客文章复用 `KbDetailLoading`，开启减少动态效果时使用静态骨架。 |
-| 搜索和筛选 | 关键词或筛选条件改变即撤下旧结果及其预览入口。同一条件下加载下一页时保留已读条目，在列表末尾显示进度。 |
-| 知识库 | Web 切页时，侧栏的历史、引用和反向链接跟随当前页。Flutter 的附件、反向链接和移动页面选择器先打开窗口，再在窗口中读取。 |
-| 博客 | 文章列表、标签关联文章和发布预览分别显示自己的读取状态。预览准备期间可以取消，发布仍需在成品预览中确认。 |
-| Agent | Flutter 首读历史会话和提案详情时显示进度。Web 材料读取与翻页、任务文件和终端将读取失败显示在对应区域。从卡片或文档进入完整对话时，读取关联内容后再开放发送。 |
-| 设置 | 设备列表翻页时保留已读设备，按钮显示加载状态，失败可重试当前页。 |
-| Web 窗口和快捷键 | 导入、导出和页面预览首次加载组件时先打开可关闭的窗口。命令面板打开即能输入，扩展工具首次载入时显示骨架。 |
+| 收集箱 | Web 详情栏、窄屏详情与 Flutter 详情显示所选卡片标题与骨架，可继续翻卡或关闭；Flutter 详情、历史修订与博客复用 `KbDetailLoading`。 |
+| 搜索和筛选 | 关键词或筛选条件改变即撤下旧结果及预览入口；同条件加载下一页时保留已读条目并在末尾显示进度。 |
+| 知识库 | Web 切页时侧栏历史、引用与反向链接跟随当前页；Flutter 附件、反向链接与页面选择器先开窗再读取。 |
+| 博客 | 文章列表、标签关联文章与发布预览各自显示读取状态；预览准备期间可取消，发布仍在成品预览中确认。 |
+| Agent | Flutter 首读历史会话与提案详情时显示进度；Web 材料、任务文件与终端将失败显示在原区域；从卡片或文档进入对话时读取关联内容后再开放发送。 |
+| 设置 | 设备列表翻页时保留已读设备，按钮显示加载态，失败可重试当前页。 |
+| Web 窗口与快捷键 | 导入、导出与页面预览首次加载先打开可关闭窗口；命令面板打开即可输入，扩展工具首次载入显示骨架。 |
 
-只有成功返回零条记录才显示空态。读取失败在原位置提供重试。切换对象或关闭窗口后，迟到的成功或失败响应均不能替换当前内容或重新打开窗口。
+仅在成功返回零条记录时显示空态；读取失败在原位置提供重试；切换对象或关闭窗口后，迟到的响应不能覆盖当前内容或重新打开窗口。
 
-## 组件清单
+## 公共组件清单
 
-kit 是 Web、桌面与 Android 共用 Web 界面、浏览器扩展的唯一公共组件来源。统一从 `@dontskb/ui/kit/*` 导入，业务控制器留在各 feature；Web 的 `src/ui` 只保留字段关联、页面选择、通知与离开确认等业务组合。图标从 `lucide-react` 导入，不另建公共控件入口。
+### Web `@dontskb/ui/kit/*`
 
-导入路径与关键接口如下，原生/Radix props 按对应组件透传。
+`@dontskb/ui/kit/*` 是 Web、桌面/移动共用 Web 视图与浏览器扩展的唯一公共组件来源；业务控制器留在各 feature，`apps/web/src/ui` 仅保留字段关联、页面选择、通知视口（`notifications.tsx` / `toast-notice.tsx`）、内联侧栏与离开确认等业务组合。图标统一从 `lucide-react` 导入。
 
-| 导入路径 | 用途与关键 props |
+| 导入路径 | 用途与关键 props / Native 规格 |
 | --- | --- |
-| `@dontskb/ui/kit/button` | `Button`：`variant=primary/secondary/ghost/danger`、`size=sm/md/lg`、`asChild`、`busy`（8px 圆角，secondary 为实底发丝线框）；`IconButton`：`label`、`icon`、`size=sm/md`（6px/8px 圆角） |
-| `@dontskb/ui/kit/input` | `Input`：原生输入属性、`aria-invalid`（`bg-kb-paper` 底、`border-kb-control`、8px 圆角） |
-| `@dontskb/ui/kit/textarea` | `Textarea`：多行输入、原生属性、`aria-invalid` |
-| `@dontskb/ui/kit/combobox` | `Combobox`：可搜索选项、`value`、`onValueChange`、`children`（原生 option）、`searchPlaceholder`；实色 `PopoverContent` + 6px 条目与赤陶勾选标记 |
-| `@dontskb/ui/kit/checkbox` | `Checkbox`：`checked`、`mixed`、`onCheckedChange`、`disabled` |
-| `@dontskb/ui/kit/switch` | `Switch`：`checked`、`onCheckedChange`、`disabled` |
-| `@dontskb/ui/kit/badge` | `Badge`：`tone=neutral/primary/warning/danger/success`（6px 圆角与语义发丝线） |
-| `@dontskb/ui/kit/kbd` | `Kbd`：快捷键提示（等宽字体、`border-kb-line`、`bg-kb-sidebar`） |
-| `@dontskb/ui/kit/segmented` | `Segmented<T>`：`value`、`onValueChange`、`options`、`aria-label`、`size`；8px 描边轨道 + 6px 滑块，不能取消当前单选 |
-| `@dontskb/ui/kit/select` | `Select`、`SelectTrigger/Value/Content/Item`：`value`、`onValueChange`、`size=sm/default`、条目 `value`（实色 `bg-kb-surface` 弹层与赤陶勾选） |
-| `@dontskb/ui/kit/dropdown-menu` | `DropdownMenu` 与子组件：触发器 `asChild`，条目 `shortcut`、`tone=danger`（8px 容器 + 6px 条目） |
-| `@dontskb/ui/kit/context-menu` | `ContextMenu` 与子组件：右键菜单，条目 `shortcut`、`tone=danger`（实色 `bg-kb-surface`） |
-| `@dontskb/ui/kit/popover` | `Popover`、`PopoverTrigger/Content`：轻量浮层，`align`、`sideOffset`（实色 `bg-kb-surface`） |
-| `@dontskb/ui/kit/tooltip` | `TooltipProvider`：`delayDuration`；`Tooltip`：`content`、`shortcut`、`side`（`bg-kb-float-bg` 暗底高对比提示） |
-| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：模态对话框，`DialogContent size=sm/md/lg/xl`（12px 圆角、实色 `bg-kb-surface`），始终提供 `DialogTitle`；`showCloseButton=false` 用于自行提供受保护关闭按钮的流程 |
-| `@dontskb/ui/kit/sheet` | `Sheet` 与子组件：抽屉，`SheetContent side=left/right/bottom`（实色 `bg-kb-surface`），提供 `SheetTitle` |
-| `@dontskb/ui/kit/toast-stack` | `ToastStack`：受控通知条目及关闭回调（`bg-kb-float-bg` 10px 浮条），生命周期由业务通知 store 管理 |
-| `@dontskb/ui/kit/toaster` | `Toaster` 与 `toast()`：挂载通知容器，`toast(message, { action: { label, onClick } })` 支持撤销 |
-| `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`value`、`onValueChange`、`orientation`；列表 `variant=pill/underline`（pill 为 8px 描边轨道，underline 激活态为赤陶主色） |
-| `@dontskb/ui/kit/command` | `CommandDialog`：`open`、`onOpenChange`、`title`、`footer`（实色 `bg-kb-surface` 与 2px 赤陶选中竖条）；原语 `Command`、`CommandInput/List/Empty/Group/Item/Separator` |
-| `@dontskb/ui/kit/spinner` | `Spinner` 提供 16 / 24 px 转环，独立等待状态通过 `label` 命名。 |
-| `@dontskb/ui/kit/skeleton` | `Skeleton`：静默占位骨架块（暖灰微呼吸动画） |
-| `@dontskb/ui/kit/cn` | `cn()`：合并条件类名与 Tailwind `kb-*` 冲突类 |
-| `@dontskb/ui/kit/motion` | `usePrefersReducedMotion()`：读取减少动效偏好 |
+| `@dontskb/ui/kit/atmosphere` *(新增)* | `AtmosphereBackdrop`：`variant='quiet' \| 'scenic' \| 'warm-scenic'`、`fixed`；铺底大气渐变与 `scenic` 柔光盘，`aria-hidden` 且 `pointer-events-none` |
+| `@dontskb/ui/kit/glass-panel` *(新增)* | `GlassPanel`：`material='glass' \| 'clear' \| 'chrome' \| 'reading'`、`radius='tile' \| 'panel' \| 'hero' \| 'full'`、`asChild`；封装四级玻璃/实感纸面与无障碍回退 |
+| `@dontskb/ui/kit/figure` *(新增)* | `Figure`：`size='hero' \| 'panel' \| 'tile'`、`value`、`unit`、`unitPosition='suffix' \| 'prefix'`、`parts`；500 中等字重比例数字 + 40% `ink-2` 基线单位 |
+| `@dontskb/ui/kit/list-row` *(新增)* | `ListPanel`（`26px` 玻璃面板）、`ListRow`（`54/66px` 行、`30px` 裸图标列、`60px` 内缩 `0.5px` 发丝线、`state='default' \| 'current' \| 'inactive'`、tabular 尾随值 + `chevron`）、`SingleRowPanel`（`24px`/`72px` 高）、`StatTile`（`24px` 统计瓦片）、`Stamps`（左/中/右三栏等宽印章） |
+| `@dontskb/ui/kit/button` | `Button`：`variant=primary/secondary/glass/ghost/danger`、`size=sm/md/lg/xl`（`xl` 50px）、`asChild`、`busy`；全胶囊，Glow `primary` 配 `#111113` 字、`secondary/glass` 为 `kb-glass-chrome`、`danger` 为 `danger-solid`/`on-danger`。`IconButton`：`label`、`icon`、`size=sm/md/lg`（`lg` 桌面 40px / 移动 44px 玻璃圆钮） |
+| `@dontskb/ui/kit/input` | `Input`：`variant='default' \| 'inline'`、原生属性、`aria-invalid`；默认全胶囊半透玻璃底配琥珀光标与聚焦环，`inline` 用于无框表单行 |
+| `@dontskb/ui/kit/textarea` | `Textarea`：`rounded-kb-tile`（`24px`）多行玻璃输入、琥珀光标、`aria-invalid` |
+| `@dontskb/ui/kit/combobox` | `Combobox`：`value`、`onValueChange`、`children`、`searchPlaceholder`；胶囊搜索输入 + `26px` `kb-glass-chrome` 弹层 + `8px` 条目与琥珀勾选 |
+| `@dontskb/ui/kit/checkbox` | `Checkbox`：`checked`、`mixed`、`onCheckedChange`、`disabled`；选中态使用 Ink（`bg-kb-primary text-kb-on-primary`）保护每屏琥珀配额 |
+| `@dontskb/ui/kit/switch` | `Switch`：`checked`、`onCheckedChange`、`disabled`；胶囊轨道，选中为 `bg-kb-amber` + 白色圆滑块 |
+| `@dontskb/ui/kit/badge` | `Badge`：`tone=neutral/primary/accent/warning/danger/success`；全胶囊（列表普通状态优先纯文字不用胶囊） |
+| `@dontskb/ui/kit/kbd` | `Kbd`：`8px` `bg-kb-well` 等宽快捷键胶囊 |
+| `@dontskb/ui/kit/segmented` | `Segmented<T>`：`value`、`onValueChange`、`options`、`aria-label`、`size`、`fullWidth`；无框 `bg-kb-well` 全胶囊轨道 + 250ms 滑移 `segment-thumb` 滑块 |
+| `@dontskb/ui/kit/select` | `Select`、`SelectTrigger/Value/Content/Item/Group/Label/Separator`；胶囊触发器、`26px` `kb-glass-chrome` 弹层、`8px` 条目、琥珀勾选与 IME 保护 |
+| `@dontskb/ui/kit/dropdown-menu` | `DropdownMenu` 与子组件：`26px` `kb-glass-chrome` 菜单、`8px` 条目、`shortcut`、`tone=danger` |
+| `@dontskb/ui/kit/context-menu` | `ContextMenu` 与子组件：右键 `26px` `kb-glass-chrome` 菜单、`shortcut`、`tone=danger` |
+| `@dontskb/ui/kit/popover` | `Popover`、`PopoverTrigger/Content`：`26px` `kb-glass-chrome` 浮层，`align`、`sideOffset` |
+| `@dontskb/ui/kit/tooltip` | `TooltipProvider`、`Tooltip`：`content`、`shortcut`、`side`；`rounded-full` `bg-kb-float-bg` 高对比浮条 |
+| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：`DialogContent size=sm/md/lg/xl`、`showCloseButton`；`28px` `kb-reading-sheet`（零 `backdrop-filter` 保嵌套定位）、玻璃圆关闭钮、轻模糊遮罩 |
+| `@dontskb/ui/kit/sheet` | `Sheet` 与子组件：`SheetContent side=left/right/bottom`；`kb-glass-chrome` 暴露侧 `28px` 圆角，底部模式含 `36×5px` `ink-3` 拖拽条 |
+| `@dontskb/ui/kit/toast-stack` | `ToastStack`：受控胶囊磨砂通知（`kb-glass-chrome rounded-full`），配合 `apps/web/src/ui/notifications.tsx` 与 `ToastNotice` 共享通知视口 |
+| `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`variant=pill/underline`；`pill` 为 `well` 胶囊滑轨，`underline` 为琥珀指示条 |
+| `@dontskb/ui/kit/command` | `CommandDialog` 与 `Command*` 原语：`28px` `kb-reading-sheet` 弹窗、无框搜索栏、选中项 `bg-kb-well` + 琥珀图标 |
+| `@dontskb/ui/kit/disclosure-body` | `DisclosureBody`：`open`、`id`、`children`；Radix Collapsible 展开动画，关闭态自动 `inert` |
+| `@dontskb/ui/kit/spinner` | `Spinner`：`16px` / `24px` 匀速四分之一圆弧转环，独立等待状态传 `label` |
+| `@dontskb/ui/kit/skeleton` | `Skeleton`：`bg-kb-well` 静默呼吸占位骨架 |
+| `@dontskb/ui/kit/cn` | `cn()`：合并条件类并通配解决全部 `kb-*` 颜色、圆角与阴影类冲突 |
+| `@dontskb/ui/kit/motion` | `usePrefersReducedMotion()`：订阅系统减少动态效果偏好 |
 
-Agent 执行轨迹、推理摘要与工具详情使用 Web Agent 内的 Cuelark 组件。开发图库的执行轨迹示例同样使用局部主题 .cuelark-agent。
+### Flutter `apps/flutter_client/lib/ui/core/ui_core.dart`
 
-## 设置与博客管理
+| 模块 / 导出 | 用途与 Native 规格 |
+| --- | --- |
+| `KbTokens`（`kb_tokens.dart`） | Light / Dark 全量 Native Token、圆角/阴影/模糊与 `uiTextStyle` / `tabularTextStyle` / `serifTextStyle` / `monoTextStyle` |
+| `KbAtmosphereBackdrop` / `KbAtmosphereScaffold`（`kb_atmosphere.dart`） | `KbAtmosphereVariant`（`quiet` / `scenic` / `warmScenic`）`CustomPainter` 大气背景，自动响应 `highContrast` 退回纯色 `canvas` |
+| `KbGlassPanel` / `KbGlassCapsule` / `KbReadingSheet` / `KbGlassCircleButton`（`kb_glass.dart`） | `KbGlassMaterial`（`glass` / `clear` / `chrome` / `reading`）；`0.5px` 顶光白边渐变、单柔影与 `enableBlur` 开关；`KbReadingSheet` 静态无模糊承载 `EditorView`；`KbGlassCircleButton` 支持 `40/44/62px` 与 `glow: true` 主圆键 |
+| `KbFigure` / `KbFigurePart`（`kb_figure.dart`） | `KbFigureSize`（`hero` / `panel` / `tile`）`w500` 比例主数字与 `ink2` 基线单位 |
+| `KbListPanel` / `KbListRow` / `KbSingleRowPanel` / `KbStatTile` / `KbStamps`（`kb_list_panel.dart`） | `26px` 玻璃列表与 `0.5px` 60pt 内缩发丝线、`54/66px` 行与 `KbListRowState`（`normal`/`current`/`inactive`）、`24px` 快捷面板与统计瓦片、三栏等宽印章 |
+| `KbSegmentedControl`、`SettingsGroup` / `SettingsRow`、`KbStatusPill` / `KbDiffStatPill`、`showKbToast` / `KbBanner`、`KbSpinner` / `KbSkeleton` / `KbDetailLoading`、`KbMotion`、`KbEmptyState`、`KbKbd` | 完整对齐 Web Native 控件、WebView 安全免模糊弹窗/通知与动效时长 |
 
-设置页在外壳内容面内铺满高度，顶栏 46px；左侧分类导航宽 190px，右侧内容独立滚动、左右内边距 32px、最大宽 640px。≤840px 时分类导航换为顶部 Select，触发器和选项在组合输入期间不处理 Enter/Escape。当前分类同时通过强调浅底、字重与 `aria-current="page"` 表达。
+## 分区界面规则
 
-`SettingsGroup` 使用 `border-kb-line`、14px 圆角和 14px 组间距；可选组标题在卡片上方，12px 次级文字。`SettingsRow` 左侧为 13px 标签及 11.5px 说明，右侧为控件；行内边距 11px × 14px，末行不加分隔。需要展开的表单放在行下方。颜色和控件统一使用 kit 与 `kb-*` token，正文与操作区使用实色背景。
+### 外壳与移动端悬浮底栏
 
-主导航按 Agent、知识库、收集箱、博客排序，Agent 关闭时只隐藏该项；手机另保留搜索入口。博客管理是 `/publishing` 的独立模块，使用 underline Tabs，站点资料保留“基本信息 → 关于 → 预览”的显式发布流程。表单为描边分组卡片，字段标签在上方；未保存状态同时有琥珀色文字。底部操作区右对齐并在内容滚动区底部保持可见。文章列表为分组行，显示真实发布时间（有值时）、状态 Badge、公开/源页面链接和需确认的撤回操作。标签行提供编辑、合并、删除与关联文章，编辑仍需确认具体受影响文章；只有重新发布后才更新公开版本。预览 iframe、发布意图持久化、未知结果恢复与修订契约保持不变。
+- **桌面端外壳（Web `≥768px` · Flutter macOS `≥680px`）**：根壳挂载 `AtmosphereBackdrop` / `KbAtmosphereBackdrop`（首页与登录页 `scenic`，其余 `quiet`），主内容列与顶栏保持透明。左侧常驻侧栏与右侧按需展开的详情/Agent/收集阅读/产物栏均作为 `26px` 悬浮磨砂玻璃面板与视口边缘和主列拉开空气间距，品牌区使用裸琥珀图标与系统字（去衬线与底色块），导航选中态采用 `well` 胶囊配琥珀图标；顶栏透明无底线，操作为 `36–40px` 悬浮玻璃圆钮，文档滚动后标题以小型 `kb-glass-chrome` 胶囊呈现。
+- **移动端悬浮底栏（窄屏 Web `<768px` · Flutter Android `<680px`）**：摒弃贴底实色导航条，采用距底 `20px + safe-area` 的 **`62px` `kb-glass-chrome` 悬浮玻璃 3-Tab 胶囊**（`首页 / 收集箱 / Agent`，Agent 关闭时自动收缩，选中项为内缩 `4px` 的 `well` 胶囊 + 琥珀图标与 `10px/600` 标签）+ 右侧 `10px` 间隔的**独立 `62px` 悬浮圆钮**（默认玻璃圆搜索键；收集箱视图在 Flutter 通过 `WorkspaceMobileNavScope`、Web 通过悬浮 `+` 按钮提供 Glow `#f2c97a` + `#111113` 唯一单手收集入口）。视口底部辅以 `112px` `pointer-events: none` 大气渐隐遮罩，滚动容器底部留足 `100px + safe-area` 空间；软键盘弹起、焦点模式或编辑全屏时自动隐藏底栏，Flutter 编辑视图同步关闭底栏模糊。左侧导航抽屉为暴露侧 `28px` 磨砂玻璃面板。
 
+### 工作区首页与活跃度
 
-登录页使用外壳渐变与居中的 360px 内容卡片，输入和按钮使用 kit；提交中禁用凭据控件，组合输入期间阻止 Enter 提交。文章发布弹窗使用 kit Dialog、Input、Textarea、Switch 与 Button，保留“文章信息 → 发布范围 → 预览确认”及结果回执；忙碌或发布结果未知时，关闭、遮罩与 Escape 均不能结束流程，组合输入期间 Escape 不关闭。关闭后焦点返回页面操作入口。
+- 直接排版于 `scenic` 大气画布之上（不外包玻璃大框）：顶部为透明悬浮工具栏（移动端左侧 `44px` 玻璃上下文胶囊 + 右侧玻璃圆钮），下方依次为眉标、加载期防零闪烁的 `Figure size="hero"` 主数字与灰阶单位、`20px/600` 结论句与 `15px` 注释。
+- 活跃度模块承载于首张 `28px` **`kb-glass-clear` / `KbGlassPanel.clear`** 面板，展示单色琥珀平滑曲线、空心端点、带发光白环呼吸光晕的 now marker（`kb-now-glow`）、`7天 / 30天 / 全部` 胶囊分段切换、可点击每日详情弹窗与底部三栏等宽 `Stamps`。
+- 下方为 4 格等宽 `24px` 玻璃快捷操作瓦片（仅“新建页面”分配 1 处琥珀图标）与 `26px` `ListPanel` 最近文档/收集列表（`0.5px` `60px` 内缩发丝线）。
 
-撤销回执 `ToastNotice` 使用 Tailwind 与 kit IconButton 绘制底部居中胶囊提示，与普通通知共享 viewport；到期、重试与回执身份继续由调用方控制。kit 的 Sonner Toaster 面向命令式普通通知，不能接管这些受控回执的生命周期。
+### 编辑页、内嵌编辑器与富文本块
 
-
-## 收集箱
-
-侧栏按整理状态与独立计数、种类、来源与 `#标签` 筛选；主区顶栏显示当前状态，浏览器标题保持“收集箱”。快速收集框与卡片使用 14px 圆角，列表按时间分组、按类型差异展示（图片缩略条、摘录引文竖线、想法多行直出、链接 36px 站点徽标），并展示已关联页面与标签；桌面悬停卡片浮出轻量分拣条（归档 / 关联 / 移入回收站）。选中后显示底部居中的深色批量条，距底部 16px，支持 1–5 张卡片直接交给 Agent 整理；手机仅保留带可访问名称的操作图标。材料与预览对话框为 720px 实色面，手机全屏。
-
-快速收集框独占一行，输入区至少两行、按内容增长至 132px；支持直接粘贴截图、拖拽图片与内联缩略图预览，非破坏性提取行内 `#标签`；附件上传、标签选择、展开完整表单与提交按钮放在底部，宽度足够时显示键盘提示。搜索使用下方独立工具行，避免阅读双栏挤压输入空间。容器统一提供焦点描边与 ring，过渡沿 overlay 时长；初始化用等高占位避免列表跳动。提交按钮使用 primary，提交中显示 spinner 并锁定输入，回执确认后清空并恢复输入焦点，成功提示显示在操作行。未知结果保留原稿并用同一个主按钮核实重试，沿用操作 ID。
-
-收集箱详情使用阅读面板：窗口 ≥1024px 时与可操作的列表并排，宽度为 clamp(420px, 40vw, 640px)；768–1023px 使用最大 640px、至少保留 32px 背景空间的抽屉；手机为整页详情。头部高度 46px，正文内距 16px、分组间距 20px。头部显示种类与真实整理状态，桌面右侧保留关闭按钮，手机使用返回按钮。内容以 16px 标题、12px 日期/来源与 14px/28px 原始正文组织，正文只显示一份；存在同链接历史卡片时显示轻量重复提示。网页元数据独立显示，标题与当前标题相同时不重复。
-
-紧凑详情默认阅读备注，标题旁的编辑按钮或“添加备注 / 编辑备注”进入明确编辑态，原有标题/备注保存、冲突与离开保护继续生效；独立标签区块支持增删卡片标签，关联页面下方展示虚线“可能相关”建议芯片供一键关联。底部操作区固定在滚动区底端：阅读态突出“用 Agent 整理”，并排外露“关联已有页面”与“归档”图标按钮；直接转换称为“直接生成文章预览”，与追加及危险操作放在更多菜单。编辑态仅显示取消与保存，保存中显示 loading，失败保留表单。关联页面仍使用 tint 胶囊与键盘可访问的取消关联动作。
-
-并排面板与 Sheet 由外壳统一决定，窄屏详情替换列表视觉但保留列表节点与阅读位置。外壳侧滑沿用 220ms 面板预设，卡片内容使用短淡入，备注编辑区以 180ms 高度/透明度过渡；减少动态效果时停用这些动画。菜单进入对话框时先恢复稳定触发器，再打开对话框，关闭后恢复正确焦点。批量条遵循本节前述规则，暗色下使用深色 subtle 背景配 fg 文字。
-
-卡片详情与 Agent 共用同一个侧栏和遮罩，160ms 交叉淡入并轻移 6px；详情表单保持挂载，隐藏层与退出层立即停止接收交互。关闭 Agent 返回原卡片，焦点回到“用 Agent 整理”。网页信息读取中使用旋转状态图标，失败时使用 subtle 状态行和 kit“重新读取”按钮，整理入口始终可用。
-
-主导航在悬停或聚焦时通过路由 `intent` 预加载目标分包。工作区模块、Agent 会话和设置分类切换沿用上文的局部内容过渡，目标页面的数据就绪即可操作。
-
-
-## 迁移
-
-组件统一从 `@dontskb/ui/kit/*` 导入，旧公共组件入口与旧图标依赖已移除。页面路径、页面选择、字段与业务通知控制器保留在 Web 的 `src/ui`；搜索选择和受控通知呈现由 kit 提供。Web 的全局规则统一在 `apps/web/src/styles/base.css`，正文与 ProseMirror / NodeView 内部规则统一在 `features/editor/editor-content.css`；组件布局和状态使用组件自身的 Tailwind 类。旧 `-fidelity` / `-redesign` 及组件 CSS 已移除。`packages/ui` 的 `tokens.css` 与 `tailwind.css` 仍为尚未迁移的工具类调用方提供兼容别名；新增规则只使用 `--kb-*`。旧设计文档文首标记为历史记录，不能作为当前组件或布局的实现依据。
-
-
-## 编辑页
-
-文章打开即可编辑；只读用于历史、回收站、恢复对比和被禁用的编辑会话。内容面使用实色 `kb-surface`。正文默认 680px，16px/1.8；标题 28px/650、字距 -0.01em；二级标题 19px；元信息 12px、`text-kb-fg-muted`，引用与反向链接点击打开详情栏。内容区顶部 36px，左右桌面 40px、手机 20px；手机正文与标题左对齐，不为块控件预留轨道；点按正文块后以浮层显示插入与拖动入口，组合输入期间不显示该浮层。
-
-选中文字时出现 `kb-glass` 格式工具条：段落类型、加粗、斜体、链接、引用、更多格式、问 Agent（能力开启时）。容器描边 `kb-line`、圆角 12px；按钮高 28px、圆角 7px，激活态为 `kb-tint` / `kb-tint-fg`。组合输入期间隐藏，不打断输入；Escape 关闭并保留编辑焦点。
-
-选区工具条、链接编辑框、表格与块菜单在文字旁原位淡入。用键盘打开子菜单时，焦点立即进入目标控件。快速切换菜单时，焦点跟随新打开的菜单。Flutter 内嵌编辑器的斜杠和内链候选保留滚动位置，方向键切换时只有当前选项的底色变化。
-
-移动段落、多块或媒体时，在新位置短暂描边。继续编辑或撤销会清除标记。开启减少动态效果时显示静态描边。代码块展开及图表源码与预览切换只让新出现的区域短暂淡入，保留原有可编辑节点与光标。
-
-查找面板随写作区滚动固定在顶部。输入查询词时显示匹配数和静态标记。操作“上一处”“下一处”或替换当前后，目标文字短暂加深。滚动为面板和命中行留出可见空间，查找可以连续用键盘操作，Escape 返回正文。开启减少动态效果时保留当前命中的轮廓。
+- **方案 A 静谧阅读纸面**：打开文章即可编辑；只读用于历史、回收站、恢复对比与受限会话。桌面写作区外包 `28px` `kb-reading-sheet`（Flutter 为静态无模糊 `KbReadingSheet(solid: true)`），保留 `680px / 900px` 宽窄偏好与账号可选衬线正文。`apps/editor-host/public/editor.css` 将 WebView 底色固定为 `--kb-reading-surface-solid`（`#fbfbfa` / `#151518`），与 Flutter 外框无缝衔接，且默认标题使用系统字、仅 `:root[data-font="serif"]` 切换衬线。
+- **悬浮玻璃编辑 Chrome**：选区工具条、表格工具条为全胶囊 `kb-glass-chrome` 浮条，链接卡片、斜杠命令菜单、内链候选、块菜单与查找替换条为 `24–26px` 磨砂玻璃面板；激活项采用 `well` 胶囊 + 琥珀图标，组合输入期间隐藏且 Escape 归还正文焦点。移动段落或媒体时以琥珀短描边提示，查找命中加深目标并保持可见留白。
+- **正文块与富媒体**：块外框、Callout、表格、折叠块、分栏、HTML 卡片、Draw.io、图表与深黑曜石代码块统一采用 `24px`（`--kb-radius-tile`）圆角与 `0.5px` `--kb-hairline` 分隔（零 12–16px 卡片），选中轮廓与拖拽落点使用 `2px` `--kb-amber`，图片缩放手柄为 `10px` 琥珀圆点配 `2px` 白描边；任务列表复选框保持高对比 Ink 多选态。Mermaid 在 Web `mermaid-preview.tsx` 与 `apps/editor-host/src/mermaid-entry.ts` 中通过 `createMermaidRenderer(...)` 注入 Native 明暗变量（不修改共享 `packages/editor/`），且 `editor-host` 监听 `data-theme` 实时重绘。图片查看器、HTML 编辑器、历史宽审阅与冲突恢复采用 `28px` `kb-reading-sheet` Dialog；差异以 `danger-tint`（删除线）与 `success-tint` 配合明确“新增 / 移除 / 修改 / 移动”语义标签呈现。
 
 | 操作 | 入口 |
 | --- | --- |
@@ -212,56 +240,31 @@ Agent 执行轨迹、推理摘要与工具详情使用 Web Agent 内的 Cuelark 
 | 查找与替换 | 编辑器内 ⌘/Ctrl+F；顶栏“更多” |
 | 发布、导出、移动、复制链接、历史 | 顶栏“更多” |
 
-块外框使用 `kb-line` 描边、10px 圆角；选中态为 2px `kb-primary` 轮廓、2px 偏移。悬停操作条与表格工具条共用 kit 控件，空态用 `kb-subtle` 实色底，上传、保存与错误状态始终配文字。
+### 收集箱
 
-### 媒体与嵌入块
+- 工作台采用 `quiet` 大气底、无衬线粗体大标题（移动 `34px` / 桌面 `28px`）、悬浮胶囊搜索框与全宽 `32px` 胶囊分段筛选（`全部 / 星标 / 已归档`）；侧栏保留整理状态、种类、来源与 `#标签` 筛选。
+- 快速收集区为 `26px` 悬浮玻璃面板（支持粘贴截图、拖拽图片与非破坏性 `#标签` 提取），唯一提交按钮使用 Glow 胶囊（含 `#111113` 快捷键提示）。桌面瀑布流卡片、时间分组列表与移动端列表统一使用 `26px` 磨砂玻璃面板与 `0.5px` `60px` 内缩发丝线，以裸 `ink-2` 种类图标取代彩色字母块；桌面悬停浮出 `kb-glass-chrome` 分拣胶囊。
+- 阅读详情在桌面并排为 `26px` 悬浮玻璃右栏（中窄屏 `28px` Sheet，手机整页），与 Agent 共用右栏与 160ms 交叉淡入；正文保持高可读实感表面，底部阅读态突出 Glow 胶囊“用 Agent 整理”，编辑态提供取消与保存；批量多选后弹出底部居中胶囊玻璃批量条；危险删除按钮使用 `danger-solid` / `on-danger`。
 
-- 媒体外框与预览使用 10px 圆角、`--kb-line` 描边和实色 `--kb-surface`；选中轮廓为 `2px solid var(--kb-primary)`，外偏移 2px。尺寸手柄为 10px 强调色圆点、2px 白描边，保留独立的大触控命中区、预览与单次提交/撤销。
-- 块排版浮条采用 kit Button、Lucide、`kb-glass`、12px 圆角和 `--kb-shadow-overlay`。图片设置改为 kit Popover、Input、Segmented，支持宽度预设、对齐、块高度、替代文字和替换文件；Popover 在 `.workspace-main` 与视口内避让。
-- 附件为单行卡片，按类型显示 FileText/FileArchive，文件名 13px，体积 12px 次级文字，右侧下载。上传占位与取消沿既有控制器，只覆盖外观。
-- 图片查看器使用 kit Dialog，深色画布、右上关闭和 ZoomIn/ZoomOut/RotateCcw；保留焦点返回、Escape、滚轮/手势缩放与原始大小。Portal 挂载后才测量画布与建立滚动锁。
-- Draw.io 预览为实色，编辑按钮 secondary、小号；空态有图标、文字与创建按钮。现有原生“放弃修改”确认仍在顶层，`styles/base.css` 显式允许该确认接收指针事件，避免 kit 模态的 body 指针限制拦截确认。父对话框将 Escape 的取消事件交给已有的顶层确认，避免一次 Escape 同时关闭确认与编辑器。
-- HTML 使用 kit Dialog（最大 1100px，手机全屏）、Tabs、Input、Textarea、Checkbox 与 DropdownMenu。源码/预览通过 TabsContent 关联标签，保留挂载；桌面左右、手机上下排列。草稿队列、提交/取消、上传恢复和账号隔离沿用原实现。
-- `html-runtime.ts`、runtime host、隔离脚本、sandbox 与授权资源生命周期不变；`html-preview.tsx` 只更换外框、状态层样式和重试按钮。
+### Agent 与 Cuelark
 
+- Web Agent 内的 `cuelark/theme.css` 全面映射至 Native token（`--background: transparent`、`--foreground: var(--kb-ink)`、`--muted: var(--kb-well)`、`--border: var(--kb-hairline)`、`--ring`/`--signal: var(--kb-amber)`，面板与浮层直接复用 `kb-glass-panel` / `kb-glass-chrome` 与 Native 圆角刻度，主按钮绑定 `glow`/`on-glow`，危险态绑定 `danger-solid`/`on-danger`，去掉全大写宽字距标签与彩色供应商方块）。Flutter 同步升级单色琥珀 `rich_chart_block.dart` 与免模糊右侧分栏。
+- 完整页空态采用 `scenic` 大气与无衬线 Hero 标题，下接居中的 `28px` 玻璃 `AgentComposer`、胶囊快捷建议与 Glow 发送按钮；进入对话后切回 `quiet` 大气，主区顶栏透明无底线，左侧 `26px` 玻璃侧栏按本地日期分组展示会话（今日默认展开、历史默认折叠，选中项为 `well` 胶囊 + 琥珀标记）。
+- 对话流最大宽 `740px`：用户消息采用 `bg-kb-well` `24px` 右侧气泡（避免大面积黄/琥珀气泡），助手回答保持 16px/1.8 无气泡高对比正文；思维与工具轨迹采用 `0.5px` `--kb-hairline` 竖线时间轴配琥珀运行点与深黑曜石终端胶囊；提案卡、逐题步进澄清卡（ASK）、Checkpoint 与完成卡均采用 `24–26px` 玻璃面板配真实 `+N` / `-M` 语义行统计。右侧产物/审阅画布采用 `28px` `kb-reading-sheet` 承载双视图（`预览 | 源码` 胶囊分段）与 Glow `写入文章` 主操作；「设置 → Agent → 技能」使用 `SettingsGroup` / `SettingsRow`，Composer 技能多选沿用 `CommandDialog`。
 
-### 历史与审阅
+### 设置、站内博客管理与登录
 
-历史列表使用两行版本项：13px 时间与来源 Badge、修订号；选中项使用 `kb-tint`。宽审阅采用 kit Dialog，宽度 `min(1100px, 100vw - 32px)`、高度 `min(86dvh, 820px)`，左栏 260px，右栏“差异 / 全文”；手机全屏，版本选择改用 Select。恢复需要独立确认。冲突与草稿对比采用同一实色外观，保留另存、使用服务器版本、稍后处理三个动作。
+- **设置页**：透明根壳位于 `quiet` 大气之上，桌面保留 `190px` 宽悬浮 `26px` 玻璃分类导航（≤840px 切换为胶囊 Select），右侧最大宽 `640px` 独立滚动；`SettingsGroup` 采用 `26px` 玻璃面板配上方 `15px/600` `ink-2` 分组标，`SettingsRow` 为 `54px` 最小高与 `0.5px` 内缩发丝线。主题缩略图反映 Native 明暗外观；`font-kb-serif` 仅保留在“文章字体”的实时阅读字样示例内。
+- **站内博客管理（`/publishing`）**：透明顶栏、琥珀 `underline` Tabs、`26px` 玻璃表单与文章/标签分组列表、`28px` `kb-reading-sheet`（Flutter 为免模糊 `readingSurfaceSolid`）预览框、`kb-glass-chrome` 吸底操作条与 Glow 发布主按钮；预览确认与未保存状态（琥珀文字）契约不变。
+- **登录与设备授权**：`scenic` 大气底配居中 `28px` 悬浮玻璃卡片与全宽 Glow 登录胶囊，提交态禁用输入并保持组合输入保护。
 
-差异中删除内容为 `kb-danger-tint` 并加删除线，新增为 `kb-tint`；块级差异左侧 3px 色条，配“新增 / 移除 / 修改 / 移动”文字，不能仅靠颜色区分。来源标签只展示 API 实际返回的字段；Java 仅返回保存时间与检查点时间时显示“自动保存 / 手动版本”，不推断 Agent 或恢复来源。
+### 浏览器扩展与工具插件
 
+- **浏览器扩展（[popup.css](../../apps/browser-extension/src/popup/popup.css)）**：`quiet` 大气底（宽 `min(380px, 100vw)`）、透明悬浮顶栏配裸琥珀图标与系统字标题、右上 `34px` 悬浮玻璃圆钮、`24px` 玻璃快照/表单/标签/最近列表面板、`48px` 全宽 Glow 主行动胶囊（`#111113` 文字与快捷键徽标），完整支持 `prefers-reduced-transparency`、`prefers-reduced-motion` 与 `forced-colors`。
+- **工具插件（Web `tool-plugin` / Flutter `tool_workspace.dart`）**：铺设 `quiet` 大气背景，采用玻璃胶囊导航/搜索、Glow 主操作与 `28px` 实感阅读纸面承载紧凑编辑。
 
-## Agent 完整页与面板
+### 样式维护与迁移边界
 
-模型选择器位于输入区底部右侧发送操作旁，使用胶囊 ghost 小按钮、当前模型名与下拉箭头，当前菜单项带勾选标记。读取和切换中使用 spinner，切换只暂时禁止发送，保留输入和停止操作。失败以按钮旁的“切换失败”和菜单内的重试入口表达；不为正常切换展示整条警告。窄屏模型名可缩短，失败状态和发送操作保持可见，减少动态效果时停用旋转。
-
-完整页复用外壳侧栏上下文区显示实体卡片风格的“新对话”、融入外壳渐变的通透搜索框（有会话时展示）与紧凑本地日历分组会话；选中态采用与主导航一致的实体浮起卡片。待确认数使用 warning 语义胶囊与琥珀圆点，运行中使用 tint 胶囊与呼吸点（尊重 `prefers-reduced-motion`）。主区顶栏为 44px 极简栏，空态隐去底部分隔线保持整页素纸感，对话态显示发丝底边，左侧为 13.5px 会话标题，右侧仅放置轻量会话用量 Info 弹窗按钮与按内容语义按需出现的右侧画布切换胶囊（`产物 · N` / `审阅 · N` / `文件 · N`）；纯问答对话不显示任何右侧栏开关，界面彻底退役“工作台”心智与措辞。对话流与输入区共用最大 740px 的居中容器。
-
-右侧分栏采用 Claude Artifacts + Antigravity 审阅画布双层头部结构（`bg-kb-panel` 底衬托 `bg-kb-surface` 实色纸面预览卡，窄屏自动切为右滑 Sheet）：主头部 44px，左侧展示当前对象图标与文件名/标题，中间对支持双视图的产物（HTML、SVG、Markdown、CSV）提供 `预览 | 源码` 分段切换，右侧提供赤陶主色 `写入文章` 下拉按钮与轻量图标按钮（`复制`、`下载`、`关闭`）；次级 36px 上下文条仅在存在多视图、多产物或多任务时出现，左侧仅展示非空的下划线迷你标签（`产物 (N)` / `审阅 (N)`、`文件 (N)`、`终端 (N)`，输入文件与参考材料统一收拢至 `文件`，不渲染空分类标签），右侧放置紧凑产物切换芯片与多任务切换器。图片与 SVG 预览卡内置内联缩放/适应画布控件与背景切换（严格走 `<img>` 渲染，不内联不可信 SVG DOM）。
-
-完整页空态采用居中聚焦的 Hero 布局（使用 `my-auto` 保证小屏与软键盘弹起时可滚不裁切）：顶部为赤陶轻徽标、衬线主标题“今天想完成什么？”与单行情境副标题，正下方放置居中的 18px 圆角浮起白底 Hero `AgentComposer`（首次无会话时亦可直接选模型、输入并提笔即发，自动建会话并提交首条任务），下方排列 3–4 个轻量圆角胶囊快捷建议（点击仅填入草稿不直接发送）与单行能力提示；进入对话后输入框自然落回底部，滚动容器保留 `pb-24` 底部留白，距底超过 `140px` 才显示“回到最新”悬浮胶囊，避免遮挡末尾交互卡底部操作区。
-
-Agent 面板沿用外壳 340px 右侧位置，头部高 44px（浅色 `#F7F4EF` / 暖深炭 `#161412` `bg-kb-panel`），包含带当前勾选的会话 DropdownMenu、直达 `新对话`、`展开为完整页` 与 `关闭 Agent`（⌘J）。窄屏使用外壳 Sheet，与详情栏共用位置。完整页与面板共用 `AgentConversation`（完整页传 `layout="page"`，面板沿用默认 `layout="panel"` 与卡片整理态）。输入框采用 18px 圆角实底 `bg-kb-surface` 卡片与静谧微阴影：存在可引导的运行任务时，卡片顶部内嵌一条 34px Codex 风格控制条，提供 `插入引导 | 加入队列` 分段切换及单行行为说明（“发送后将调整当前任务方向” / “发送后将在当前任务完成后执行”）；上方按需收拢任务目标/快捷附加条与统一高度的附件、选区和技能芯片，中间最多 8 行输入（上限 184px），底部左侧为 `+` 添加菜单（上传本地文件、添加页面、添加收集卡片、使用技能）与外露“技能”直达入口，右侧为模型胶囊与停止/发送按钮；页面与收集卡片合计最多 5 个，显式挂载的技能最多 5 个。选区芯片绑定原页面，发送时转为 goal 中的 Markdown 引用。
-
-### Agent 技能设置与选择器
-
-「设置 → Agent → 技能」沿用 `SettingsGroup` 与 `SettingsRow` 分组呈现：**内置技能**展示只读 `Badge`、简介、附带文件数、「查看」弹窗与启用 `Switch`；**我的技能**展示来源与附带文件数、启用 `Switch`、「编辑」与需二次确认的「删除」。顶栏提供「导入技能」（本地 `.md`/`.zip` 拖拽上传或公开 HTTPS `SKILL.md` 链接）与「新建技能」。编辑弹窗使用 kit `Dialog`、`Tabs`、`Segmented`、`Input` 与 `Textarea`，支持「表单模式 / 原始 `SKILL.md`」切换及 `references/*`、`scripts/*` 附带文件管理；内置技能弹窗只读展示并提供一键复制。Composer「+ → 使用技能」采用 `CommandDialog` 多选器，支持搜索、按内置/我的技能分组展示，已停用技能标明“本次临时启用”，选定技能以 `kb-tint` 胶囊显示在输入区上方。
-
-用户消息为强调色右侧气泡，最大宽 80%；回答以 16px/1.8 正文无气泡排版。思维与执行轨迹采用极细 1px 竖线时间轴：运行态以共享转环配合当前动作说明与公开思考摘要呈现，同类读取步骤自动合并，终端命令以内联深炭胶囊配苔藓绿 `exit 0` 展示；完成后自动收起为单行静默触发条，点击按需展开。正文下方将可预览交付物收敛为 Claude Artifacts 风格可点击入口卡片，将参考来源收敛为回答底部单行可折叠入口。
-
-提案与澄清交互卡采用实色 `kb-surface`、`kb-line` 描边、14px 圆角，状态胶囊始终配文字。多题澄清卡（ASK）默认进入聚焦逐题步进模式（附 `第 1 / N 题`、`展开全部` 一键切换、选项快捷键 `1–9` 与末行内联自由输入），底部发丝分隔条左侧放置跳过/取消、右侧放置赤陶主按钮。文档变更提案卡在摘要头部展示真实 `+N`（苔藓绿）/ `-M`（柔红）行级变更统计与 `查看差异` / `确认保存` 操作，点击差异直接呼出右侧分栏审阅；确认只由明确点击触发，未知结果沿原操作核实。340px 面板中文章/服务提案保留主要操作与对比入口，次要操作收进“更多提案操作”；收集提案保留内联拒绝。任务横幅分别用 subtle、warning tint、danger tint 表达排队/停止、受阻和超限。
-
-
-### 样式维护
-
-`editor-content.css` 首行必须声明 `theme, base, components, utilities` 的完整层顺序，确保孤立编辑器 fixture 先加载正文样式时，基础表单规则也不会压过控件状态。颜色来自 `packages/ui/src/kit/theme.css`，包括浅暗色语法高亮、历史标记映射与图片手柄描边；正文不另建调色板。原生安全区、折叠屏 pane 和空编辑器提示是运行时输入，继续沿用已有变量名。
-
-组件迁移到 utilities 后，应同时迁移宽版/错误/窄屏条件，避免旧 components 层规则失去优先级；直接赋值的 DOM class 字符串只能包含一种当前状态颜色。测试 fixture 显式引入 `base.css` 和所需正文入口。
-
-
-### Agent 完成卡与会话分组
-
-已保存文章采用单个实色描边入口，左侧 FileText、13px 文章标题和 12px 次级保存状态，右侧 kit IconButton 与 DropdownMenu。标题直接打开文章，“查看本次变更”收进菜单。继续复用现有表面色、分隔线与圆角，不增加说明横幅。
-
-日期组标题使用 ghost Button、ChevronRight 和次级数量，箭头随展开旋转并尊重减少动态效果偏好。今天默认展开，历史分组默认折叠；当前会话导航与搜索只展开相应分组。设置分类移除回收站入口，账户菜单保留。
+- `apps/web/src/features/editor/editor-content.css` 首行必须声明 `@layer theme, base, components, utilities;` 的完整层顺序，避免孤立编辑器 fixture 加载时基础表单规则覆盖控件状态；测试 fixture 显式引入 `base.css` 与所需正文入口。
+- `packages/ui/src/kit/cn.ts` 通过通配规则合并所有 `kb-*` 颜色、圆角与阴影类，避免新旧 token 别名并存时类名残留。
+- 新增样式统一读取 `--kb-*` 与 `@dontskb/ui/kit/*`（Flutter 读取 `KbTokens` 与 `lib/ui/core/ui_core.dart`），不写裸色值或旧版暖纸/赤陶十六进制；历史文档仅作背景，不作为当前视觉或组件实现依据。

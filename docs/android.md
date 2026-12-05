@@ -2,7 +2,7 @@
 
 [返回文档导航](README.md) · [Flutter 客户端说明](../apps/flutter_client/README.md)
 
-Android 客户端现已并入统一 Flutter 客户端 [apps/flutter_client](../apps/flutter_client/README.md)，复用全部 Dart 工作区页面、Warm Editorial 界面规范、`apps/editor-host` 块编辑器与 Java API 客户端；Android 原生工程位于 [apps/flutter_client/android](../apps/flutter_client/android)。构建时通过 `--dart-define=DONTSKB_API_ORIGIN=https://kb.example.com` 指定 HTTPS Java 服务地址（Debug 本地联调可用回环 HTTP 地址，Release 仅允许 HTTPS）。
+Android 客户端现已并入统一 Flutter 客户端 [apps/flutter_client](../apps/flutter_client/README.md)，复用全部 Dart 工作区页面、Native 界面规范、`apps/editor-host` 块编辑器与 Java API 客户端；Android 原生工程位于 [apps/flutter_client/android](../apps/flutter_client/android)。构建时通过 `--dart-define=DONTSKB_API_ORIGIN=https://kb.example.com` 指定 HTTPS Java 服务地址（Debug 本地联调可用回环 HTTP 地址，Release 仅允许 HTTPS）。
 
 ## 升级兼容性（衔接原 Tauri 客户端）
 

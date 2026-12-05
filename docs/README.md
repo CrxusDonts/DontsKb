@@ -34,7 +34,7 @@
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
 | [浏览器扩展](../apps/browser-extension/README.md) | Chromium 开发者模式安装、设备授权、选区收集与队列 |
 | [Node.js SDK](../packages/sdk/README.md) | 认证会话、可恢复变更和附件流程 |
-| [鼠尾草设计系统](design/design-system.md) | 唯一公共 kit 组件来源、明暗 token、样式边界与开发画廊 |
+| [Native 设计系统](design/design-system.md) | 液态玻璃（方案 A）全端视觉规范、明暗 token、`@dontskb/ui/kit/*`、Flutter 原语与开发画廊（视觉母本见 [DESIGN.md](../DESIGN.md)） |
 | [Agent 运行协议](agent-runtime.md) | Java 问答、研究、文章/收集审批、受控 MCP 与记忆，权威任务、SSE、预算与恢复；旧 Pi 路径永久关闭 |
 | [CLI 使用指南](cli.md) | 外部 Agent 命令行客户端：设备授权、读取、原子变更、图片/图表/附件与渲染器 |
 | [编码代理协作指南](../AGENTS.md) | 实现边界、验证与交付约定 |
@@ -42,4 +42,4 @@
 ## 历史参考
 
 - [内置助手架构审查](internal-agent-architecture-review.md)：早期 Node/Pi 阶段的状态归属、历史存储与连接绑定审查记录（已退役，仅作历史背景）。
-- [旧版公共组件说明](components.md) · [旧版工作区表面](ui-surfaces.md)：已被[鼠尾草设计系统](design/design-system.md)取代。
+- [旧版公共组件说明](components.md) · [旧版工作区表面](ui-surfaces.md)：已被[Native 设计系统](design/design-system.md)取代。
