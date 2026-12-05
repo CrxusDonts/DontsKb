@@ -9,7 +9,7 @@
 
 ## 数据模型（8 张表）
 
-收集模块全部 8 张核心表及 `pg_trgm` 检索索引均已内置于 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)（后续 [V17 迁移](../../backend-app/src/main/resources/db/migration/V17__capture_enrichment_basis.sql) 追加了 `capture_enrichments.basis` 字段，不触碰 `agent` 模块的 `agent_capture_grants`）：
+收集模块全部 8 张核心表（含 `capture_enrichments.basis` 字段）及 `pg_trgm` 检索索引均已归并内置于 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)（不触碰 `agent` 模块的 `agent_capture_grants`）：
 
 | 表名 | 职责 | 关键字段与索引 |
 | --- | --- | --- |
@@ -80,7 +80,7 @@
 - 缺少 SPI 或账号未配置可用模型时直接标为 `skipped`，不阻塞收集流程。
 - 输入受严格预算限制：`snapshotMarkdown` 在服务层裁剪至 32,000 字符，最多附带 4 张经 `ImageInspector` 校验且单张 ≤ 3 MiB 的图片样本，同时传入账号高频已有标签（最多 50 个）便于复用。
 - 结果由 [EnrichmentOutcomeRecorder](../../capture/src/main/java/com/donts/backend/capture/application/enrichment/EnrichmentOutcomeRecorder.java) 在单一短事务内提交：校验租约后仅替换 `origin = 'ai'` 的标签关联（单卡最多 8 个去重 AI 标签），绝不改动 `origin = 'user'` 标签、原文、追记或快照。
-- 生成摘要时仅将通过正文质量判定的快照作为网页正文，站点简介单独传入。[V17 迁移](../../backend-app/src/main/resources/db/migration/V17__capture_enrichment_basis.sql) 在理解结果中记录成功尝试的材料依据 `basis`；缺少充分材料时记为 `skipped` / `insufficient_material`。列表、详情、Agent 上下文与搜索仅展示具有明确来源依据的链接摘要。
+- 生成摘要时仅将通过正文质量判定的快照作为网页正文，站点简介单独传入。[V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 的 `capture_enrichments.basis` 记录成功尝试的材料依据；缺少充分材料时记为 `skipped` / `insufficient_material`。列表、详情、Agent 上下文与搜索仅展示具有明确来源依据的链接摘要。
 
 ## 后台任务并发与隔离边界
 

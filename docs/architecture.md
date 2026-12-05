@@ -6,7 +6,7 @@ DontsKb 把所有客户端与唯一 Java 业务后端放在同一个仓库里维
 
 ## 整体拓扑
 
-业务后端位于 `backend/`，是一个基于 Java 25、Spring Boot 4.1.2 与 Spring MVC 的八模块单体应用（`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`），最终打包为单一可执行 JAR 部署。PostgreSQL（Flyway 迁移 V1–V29）与 MyBatis-Plus 保存全部权威业务数据，Redis（单一 RedissonClient）承载 Sa-Token 会话、共享限流和博客 HTML 缓存，私有 S3 兼容存储保存不可变的附件与媒体原始字节。
+业务后端位于 `backend/`，是一个基于 Java 25、Spring Boot 4.1.2 与 Spring MVC 的八模块单体应用（`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`），最终打包为单一可执行 JAR 部署。PostgreSQL（Flyway 单文件 V1 基线与后续增量迁移）与 MyBatis-Plus 保存全部权威业务数据，Redis（单一 RedissonClient）承载 Sa-Token 会话、共享限流和博客 HTML 缓存，私有 S3 兼容存储保存不可变的附件与媒体原始字节。
 
 ```mermaid
 flowchart LR

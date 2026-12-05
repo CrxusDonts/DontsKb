@@ -56,10 +56,10 @@ agent/{ownerId}/
 
 ## 数据库演进
 
-核心沙箱与工作区表结构已随 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 落地，包括受控寻址与临时对象表、沙箱运行与单账号槽位索引（含 `idle` 状态、`idle_until`、`allow_internet`）、命令账本、检查点、个人技能表及 `agent_workspace_outputs`。后续增量迁移只追加不改写基线：
+核心沙箱与工作区表结构已全部归并至 2026-12-06 单文件 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，包括受控寻址与临时对象表、沙箱运行与单账号槽位索引（含 `idle` 状态、`idle_until`、`allow_internet`）、命令账本、检查点、`agent_tasks.activated_skills`、个人技能表及 `agent_workspace_outputs`。其中：
 
-- [V2 迁移](../../backend-app/src/main/resources/db/migration/V2__agent_skill_r2_bundle.sql)：改造 `agent_skills`，将附带文件改为确定性 `bundle.zip` 存入私有 `assets`，表中仅存 `skill_md`、轻量 `file_manifest`（`jsonb`，≤ 256 KiB）与 `bundle_asset_id`/`bundle_sha256`/`bundle_size`（≤ 6 MiB）外键引用。
-- [V9 迁移](../../backend-app/src/main/resources/db/migration/V9__agent_workspace_output_versions.sql)：新增 `agent_workspace_output_versions` 不可变版本表及触发器，强制同产物递增版本、禁止改写既有版本字节。
+- 个人技能打包存储（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：`agent_skills` 将附带文件保存为确定性 `bundle.zip` 存入私有 `assets`，表中仅存 `skill_md`、轻量 `file_manifest`（`jsonb`，≤ 256 KiB）与 `bundle_asset_id`/`bundle_sha256`/`bundle_size`（≤ 6 MiB）外键引用。
+- 不可变产物版本（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：`agent_workspace_output_versions` 不可变版本表及触发器强制同产物递增版本、禁止改写既有版本字节。
 
 ## 执行、网络与恢复边界
 
@@ -85,11 +85,11 @@ agent/{ownerId}/
 ### 文件边界、检查点与按需技能投影
 
 - 沙箱输入投影 `WorkspaceInputNaming` 清洗本地文件名并拦截路径穿越及 `.env`、`.ssh`、`.aws`、`.npmrc`、`id_rsa`、`id_ed25519`、`agent-model.env` 等敏感名称。工作区产物与交付包限制为最多 32 文件、总计 32 MiB、单文件与 checkpoint tar 最多 6 MiB；相对路径最多 256 个 UTF-16 单元、8 段，拒绝符号链接、硬链接、设备节点、归档炸弹及输入/技能目录回写。
-- `execute` 执行前以及 `write_file`/`edit_file` 成功后必须完成工作区检查点落库，检查点失败会阻塞当前工具返回，避免出现“工具已成功但工作区仍是旧状态”。仅当临时对象已确认写入 S3 且当前 fence 有效时才标为可恢复。
+- 回合级增量检查点：`write_file`/`edit_file`/`execute` 执行期间不逐次全量 tar 上传；在整批沙箱工具调用完成（`TaskExecutionMiddleware.onActing` `doOnComplete`）及任务暂停/结束收口时，统一执行 1 次基于内容指纹的条件增量检查点并同步 `outputs/` 产物。仅当临时对象已确认写入 S3 且当前 fence 有效时才标为可恢复。
 - `FencedSandbox` 维护最近持久化指纹 `lastSavedFingerprint`。存在历史指纹时优先运行远端条件脚本 `snapshot_if_changed.py`：未变化直接返回 `UNCHANGED:<sha256>`，同账号/任务/目标修订/同实例且无在途 `dispatched`/`unknown` 命令时，`WorkspaceCheckpoints.saveWithFingerprint` 复用已有物理临时对象创建逻辑检查点；发生变化则返回 `CHANGED:<sha256>` 并上传新 PAX tar。
 - 恢复时仅恢复最新有效检查点。大批量只读 `inputs/` 投影通过 `E2bWorkspaceFiles.projectReadOnlyBatch` 分块打包确定性 ZIP（每块 ≤ 4 MiB、单次 ≤ 1,000 条目 / 32 MiB）交由 `project_readonly_zip.py` 解压并按 `root` 密封。开启 `allowInternet=true` 时，检查点与用户技能包优先签发 60 秒只读预签名 GET 由 E2B 直连拉取并核验字节数与 SHA-256，避免占用业务服务器出口流量；离线模式或预签名不可用时自动回退为服务端内联传输。
 - `SandboxToolBindings` 为 `execute` 注入默认 `timeout=60`（上限 `180s`），并在返回 `ToolResultBlock` 前重检致命失败；执行收尾若沙箱已处于致命状态，跳过无效的 `pause:` 快照。
-- 个人与内置技能通过 `UserSkillRepository` 按可信 owner 和任务冻结快照 `FrozenSkill` 过滤。`getAllSkills` 直接提供完整 `SKILL.md` 正文与沙箱路径提示，因此模型调用 `load_skill_through_path(..., "SKILL.md")` 时不需要额外访问 R2。
+- 个人与内置技能通过 `UserSkillRepository` 按可信 owner 和任务冻结快照 `FrozenSkill` 过滤。`load_skill` 按需加载技能完整 `SKILL.md` 正文、附带文件列表与沙箱路径提示，并将已激活技能名持久化至 `agent_tasks.activated_skills`；首次激活 `SKILL.md` 时直接读取冻结快照，不需要额外访问 R2。
 - 当 `TaskExecutionMiddleware.onActing` 分派技能读取工具前，会先通知 `DemandSandbox.notifySkillAccessed`：如果沙箱已经激活，则通过 `SandboxSkillProjector` 按需将对应技能增量挂载到 `/home/user/workspace/skills/<name>/`，避免并发 `execute` 找不到文件。自定义技能的附带文件由 `AssetSkillBundleStore`（带 32 MiB / 64 条目进程内 LRU 缓存）从私有 `assets` 读取，不扫描宿主机目录，也不向模型开放 `skill_manage`。远端 `mount_skills.py` 依据 `skills/.manifest.json` 跳过未变更技能并清理过期目录。
 
 ### 按需激活与实例续期

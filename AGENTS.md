@@ -26,11 +26,11 @@
 
 ## 工程与数据底线
 
-- 保持安静、内容优先的写作工作区；沿用现有模块、严格 TypeScript 和工作区包导入，不顺带重构或批量格式化。
+- 保持安静、内容优先的写作工作区；沿用现有模块、严格 TypeScript 和工作区包导入，不顺带重构或批量格式化。单生产源文件控制在 600 行以内（后端由 Checkstyle `FileLength` 守卫，Web/Flutter 由 `corepack pnpm check:file-length` / `scripts/check-file-length.mjs` 守卫），超限按单一职责内聚拆分；通用能力优先复用标准库与共享工具（后端复用 JDK 25、Spring、`commons-lang3`、`commons-io`、`guava`；Web 复用 `apps/web/src/ui/format-utils.ts`；Flutter 复用 `apps/flutter_client/lib/ui/core/kb_formatters.dart`），禁止重复造轮子。
 - 本仓库维护完整产品；唯一业务后端为 backend/ 中的 Java 模块化单体，遵守 backend/AGENTS.md。Web 复用 Java 公开 API 与统一鉴权客户端，不恢复 Nest/Pi 或依赖后端内部实现。
 - Java 公开 HTTP 契约以服务端 OpenAPI 为准；改动后运行 `corepack pnpm --filter @dontskb/api-client backend:generate --source "$PWD/backend/backend-app/src/main/resources/static/openapi.yaml"`，纳入镜像和类型差异，不手改生成文件；CLI schema 按 CLI 文档同步。
 - 正文权威数据是版本化 Tiptap JSON。保留 blockId、baseRevision、事务内投影与不可变历史；Markdown 是交换格式。先持久化本地草稿再提交，服务器确认只能清理对应草稿，未来版本草稿原样保留。
-- 数据库结构只新增增量迁移，不重写已应用基线，不通过重建日常库验证改动。数据库测试只使用显式专用 `TEST_DATABASE_URL`，不回退日常或生产连接。
+- 数据库结构在已应用基线上只新增增量迁移，不重写已应用基线，不通过重建日常库验证改动（2026-12-06 V1 归并基线与切库边界见 `backend/AGENTS.md`）。数据库测试只使用显式专用 `TEST_DATABASE_URL`，不回退日常或生产连接。
 - 业务认证使用 Java 的 opaque Bearer，不恢复 JWT/刷新请求或 Cookie 授权。Web 沿既有 origin 绑定的 opaque 会话存储，原生壳/CLI/扩展沿现有安全存储与独立命名空间；应用凭据不进入 URL、对象存储请求或日志。私有附件必须校验归属，原始字节不可变；认证 E2E 禁用 trace/HAR，使用凭据安全辅助。
 - 不覆盖 `.env`、打印或提交真实凭据。不得擅自重启 Docker Desktop、删除容器/卷、用户附件或已有测试数据库。备份暂停所有写入和资源清理，联合保存数据库与附件；恢复只接受空目标，先恢复再迁移。
 

@@ -3,7 +3,7 @@
 [首页](../../README.md) / [后端文档](README.md) / 架构与决策
 
 > [!NOTE]
-> 本文描述 `backend/` 下 Java 25 / Spring Boot 4.1.2 模块化单体的现行结构与硬边界。数据库以 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，现行增量迁移已演进至 `V29__agent_context_compaction.sql`。历史取舍见 [ADR 索引](decisions/README.md)。
+> 本文描述 `backend/` 下 Java 25 / Spring Boot 4.1.2 模块化单体的现行结构与硬边界。数据库于 2026-12-06 完成单文件基线归并，以 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库（后续变更从 `V2` 起增量追加）。历史取舍见 [ADR 索引](decisions/README.md)。
 
 ## 模块拓扑与职责
 
@@ -98,7 +98,7 @@ Redis 统一使用单一 `RedissonClient`：承载 Sa-Token 官方 Redisson/Jack
 
 - **收集箱（`capture`）**：负责管理不可变原始来源与图片尺寸，支持幂等创建卡片、`user`/`ai` 双源标签和 flomo 式轻追记，并可随时通过 `CaptureDocumentPromoter` 一步转正为知识库页面。网页快照支持扩展直传 `clientSnapshot`，也支持服务端虚拟线程（`CaptureSnapshotRunner`）后台抓取；抓取时每跳校验 DNS 并钉住公网 IP（支持可选出站代理），封面转存私有 S3 以防原站外链失效。AI 理解由 `CaptureEnrichmentRunner` 通过可选 `CaptureAiEnricher` SPI 委托下游 `agent` 执行，避免收集模块反向耦合模型运行时。详见 [收集模块](features/captures.md)。
 - **个人博客（`blog`）**：按 `SiteService`、`DraftService`、`PreviewService`、`PublicationService`、`PublicBlogService` 分工，通过 `KnowledgeApi` 读取可信快照。预览冻结内容与媒体清单，确认发布生成独立不可变公开版本；源文档后续修改或删除不自动覆盖线上文章。匿名 `GET`/`HEAD` 仅开放 `/api/v1/public/blog/**` 与 `/blog/{siteKey}`，媒体按当前公开版本清单的独立 key 授权，不暴露私有 `assetId`。详见 [独立博客发布](features/publishing.md)。
-- **工作区跨模块聚合（`backend-app`）**：`GlobalSearchService` 组合 `KnowledgeSearchApi` 与 `CaptureSearchApi` 提供跨文档与收集的有界游标搜索；`WorkspaceActivityService` 读取 `V23__workspace_activity_read_models.sql` 定义的只读视图（`workspace_object_activity`、`agent_workspace_model_requests` 等），按自然日汇总当前账号的写作、收集、Agent 活动热图、按日明细与已知 Token 消耗，不打破模块表归属边界。
+- **工作区跨模块聚合（`backend-app`）**：`GlobalSearchService` 组合 `KnowledgeSearchApi` 与 `CaptureSearchApi` 提供跨文档与收集的有界游标搜索；`WorkspaceActivityService` 读取 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 定义的只读视图（`workspace_object_activity`、`agent_workspace_model_requests` 等），按自然日汇总当前账号的写作、收集、Agent 活动热图、按日明细与已知 Token 消耗，不打破模块表归属边界。
 
 ## Agent 架构与执行边界
 
@@ -106,10 +106,10 @@ Redis 统一使用单一 `RedissonClient`：承载 Sa-Token 官方 Redisson/Jack
 
 - **业务权威与框架状态分离**：会话、任务、租约、预算与提案回执全部由产品 PostgreSQL 表保存；AgentScope 框架检查点则独立落在 `JdbcAgentStateStore` 中并受 `FencedAgentStateStore` 围栏约束。框架结束事件只算候选结果，必须经过应用层核验交付与回执后，任务才进入终态。
 - **核心编排链路**：`POST /api/v1/agent/conversations/{id}/messages` 为唯一对话与任务入口；`AgentWorker` 在进程内至多 2 个并发槽位（每会话至多 1 个活动任务）上通过虚拟线程调度 `TaskRunner` 与 `AgentScopeEngine`；`AgentLeaseKeeper` 在独立守护线程上持续核验设备会话撤销与预算并续期 30 秒租约。
-- **工具与审批体系**：任务受理时冻结工具目录（`ToolDispatcher` 统一派发与记账），支持文章原生候选准备/修订/应用、收集条目创建、`ask_user` 交互确认、Tavily 联网工具、远程 MCP 连接（OAuth/PKCE 与自定义 HTTP）及标准 `SKILL.md` 技能。支持会话级默认审批与 Bypass 免审批模式（`V26`）：Bypass 下文档与收集写入在租约内自动生效并保留 `baseRevision` CAS 校验与历史快照供随时恢复，已授权 MCP 写操作自动入队，`ask_user` 与 `request_mcp_access` 始终保持人工暂停。
-- **派生子 Agent 与上下文治理**：`DelegateTasksTool` 直接驱动内存态 `ReActAgent.streamEvents(...)` 执行只读子任务（`V15`/`V28`），支持按步骤增量查看与单子任务取消，不共享写权限。上下文治理禁用框架内置宿主落盘压缩，采用自研 L1 `ToolResultProjection` + L2 `ContextCompactionMiddleware` + 手动会话压缩（`V29`）与内嵌 `context-windows.json` 目录。
-- **统一 E2B 沙箱与作品渲染**：所有 Mermaid / draw.io / HTML 视觉作品渲染与通用代码执行均通过 `E2bRuntime` / `E2bExecutionSession` / `E2bFiles` 在远端 E2B 私有模板内按需运行（`DemandSandbox` 首次 I/O 才建实例），Java 业务进程不包含浏览器驱动或宿主渲染器。
-- **分层记忆、定时与分支**：个人偏好与情景记忆以 PostgreSQL 为权威源，后台 `MemoryReviewWorker` 按静默窗口归并（`V11`/`V12`/`V21`/`V22`）；原会话定时任务由 `AgentSchedulePoller` 通过数据库锁幂等触发（`V19`/`V24`/`V25`）；分支对话（`V20`）冻结截止位置的可见对话文字并隔离源会话权限与提案。
+- **工具与审批体系**：任务受理时冻结 21 个原语工具目录（`ToolDispatcher` 统一派发、预算计数与有界输出包装），支持无状态单跳文档新建/重写与局部编辑（`write_doc` / `edit_doc` + `DocumentAuthoringService`）、收集创建、`ask_user` 交互确认、`web_search` / `web_fetch`、远程 MCP 连接（`mcp_discover` / `mcp_call`）、`load_skill` 按需技能激活（持久化至 `agent_tasks.activated_skills`）与分层记忆工具（`memory`）。支持会话级默认审批与 Bypass 免审批模式：Bypass 下文档与收集写入在租约内自动生效并保留 `baseRevision` CAS 校验与历史快照供随时恢复，已授权 MCP 写操作自动执行，`ask_user` 与 `mcp_call` 未授权写请求始终保持人工暂停（统一走 `ToolSuspendException`）。
+- **派生子 Agent 与上下文治理**：`DelegateTasksTool`（`delegate_tasks`）直接驱动内存态 `ReActAgent.streamEvents(...)` 执行只读子任务，支持按步骤增量查看与单子任务取消，不共享写权限。上下文治理禁用框架内置宿主落盘压缩，采用自研 `BoundedToolOutput`（UTF-8 字节硬上限分页与图片缩放）+ `ContextCompactionMiddleware` + 手动会话压缩（`/compact`）与内嵌 `context-windows.json` 目录。
+- **统一 E2B 沙箱与作品渲染**：所有 Mermaid / draw.io / HTML 视觉作品渲染与通用代码执行均通过 `E2bRuntime` / `E2bExecutionSession` / `E2bFiles` 在远端 E2B 私有模板内按需运行（`DemandSandbox` 首次 I/O 才建实例，同任务会话内复用热沙箱与预安装 Playwright），Java 业务进程不包含浏览器驱动或宿主渲染器。
+- **分层记忆、定时与分支**：个人偏好与情景记忆以 PostgreSQL 为权威源，后台 `MemoryReviewWorker` 按静默窗口归并；原会话定时任务由 `AgentSchedulePoller` 通过数据库锁幂等触发；分支对话冻结截止位置的可见对话文字并隔离源会话权限与提案。
 
 详细的引擎生命周期、超时分层、配置项与表结构见 [Agent 运行架构与实现](agent-runtime.md)，跨端产品交互协议见 [跨端 Agent 运行协议](../../docs/agent-runtime.md)。
 

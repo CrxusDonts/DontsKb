@@ -26,6 +26,7 @@
 
 代码应让维护者顺着主要流程读懂业务，命名表达动作与对象。优先保持相关逻辑相邻；不要为了显得“分层清晰”让一次简单操作在多个类、多个私有方法之间跳转。
 
+- **单文件行数上限（600 行硬约束）**：单个生产 Java 源文件不得超过 600 行（Checkstyle `FileLength max=600` 门禁；跨端 Web `apps/web/src/**/*.{ts,tsx}` 与 Flutter `apps/flutter_client/lib/**/*.dart` 由根 `corepack pnpm check:file-length` / `scripts/check-file-length.mjs` 同步门禁，仅显式豁免纯设计令牌声明表 `apps/flutter_client/lib/ui/core/kb_tokens.dart`）。文件接近或超过 600 行时，按内聚业务职责拆分为独立协作者（如解析器、编译器、校验器、投影器），而非机械拆成碎片转发层。
 - 方法围绕一个完整职责组织，不规定机械的最大行数。几十行连续、清晰的业务流程可以保留在一个方法中。
 - 抽取方法应有具体收益：封装独立业务规则、复用相同语义、隔离复杂算法或外部交互。能准确命名这个职责，再考虑抽取。
 - 禁止为满足行数限制，把每个判断、赋值、字段读取、单次调用分别抽成私有方法。
@@ -183,7 +184,7 @@ public enum TaskStatus {
 
 示例使用 Lombok 生成纯赋值构造与 getter，仍在源码中显式声明并注释 code、desc。注解不能替代业务编码、枚举含义或转换规则。
 
-Agent 固定工具的产品分组和审批规则由 `domain.task.model.AgentToolNames` 定义。准入从这些分组及 `TavilyOperation` 派生任务快照，`application.capability.TaskToolCatalog` 校验冻结的目录。Harness 在 SDK 装配前后核对实际注册名称，协议传输继续使用稳定的工具编码。动态 MCP 工具仍由连接目录及服务端权限校验。
+Agent 固定工具的 21 个高组合原语与审批规则由 `domain.task.model.AgentToolNames` 和 `AgentToolCatalog` 定义。准入（`CapabilityAdmission`）按账号实际配置与开关条件挂载并冻结任务快照，`application.capability.TaskToolCatalog` 校验冻结目录。Harness 在 SDK 装配前后核对实际注册名称，协议传输继续使用稳定的工具编码。动态 MCP 工具仍由连接目录及服务端权限校验。
 
 枚举与协议、数据库之间的转换遵循以下约定：
 
@@ -340,15 +341,16 @@ JSON/存储边界显式转换，不把框架依赖带入领域。
 
 Checkstyle限制同一生产文件内相同字符串最多出现两次；注解、空白/纯标点及转义换行/制表分隔符不计。测试夹具不启用此规则，以免断言只引用实现常量而无法发现协议值被改错。跨文件的相同业务语义继续在评审中检查归属，不能把单文件规则误称为跨项目重复检测。
 
-先用 JDK 清晰且完整的能力，再用已有依赖。新增通用工具前查[依赖指南](dependencies.md)。同一用途统一实现，避免复制库中的字符串、集合、编码、文件和缓存算法。
+先用 JDK 25 清晰且完整的能力，再复用 Spring 与已接入的基础工具库（`commons-lang3`、`commons-io`、`guava`；模块直接声明清单见[依赖指南](dependencies.md)）。同一用途统一实现，严禁在业务类里反复手写字符串判空/截断、异常链遍历、路径后缀解析、UTF-8 字节长度计算或集合判空；`ArchitectureTest.productionMustNotRedefineGenericUtilityClasses` 强制禁止在生产代码新建 `StringUtils`、`CollectionUtils`、`DateUtils`、`FileUtils`、`IoUtils`、`NumberUtils`、`ArrayUtils`、`ObjectUtils`。跨端公共格式化与基础校验同步复用 Web `apps/web/src/ui/format-utils.ts` 与 Flutter `apps/flutter_client/lib/ui/core/kb_formatters.dart`。
 
 | 用途                         | 约定                                                                                                              |
 |------------------------------|-------------------------------------------------------------------------------------------------------------------|
 | 时间                         | `java.time`；需可控时间时注入 `Clock`                                                                             |
-| 常规集合、Optional、Base64   | 优先 JDK                                                                                                          |
-| 字符串、数组辅助             | Commons Lang 3                                                                                                    |
-| 文件和流辅助                 | Commons IO；流所有者负责关闭                                                                                      |
-| Multimap、Multiset、Range 等 | Guava                                                                                                             |
+| 常规集合、Optional、Base64、Clamp/Hex | 优先 JDK 25（`Math.clamp`、`Objects.requireNonNullElse`、`HexFormat` 等）                                      |
+| 字符串、数组、异常链辅助     | Apache Commons Lang 3（`StringUtils`、`ExceptionUtils`）                                                          |
+| 文件名、扩展名与流辅助       | Apache Commons IO（`FilenameUtils`、`IOUtils`；流所有者负责关闭）                                                 |
+| UTF-8 长度、集合/Range 等    | Guava（`Utf8.encodedLength`、`Sets` 等）                                                                          |
+| 集合判空与 URI 查询构造      | Spring（`CollectionUtils.isEmpty`、`UriComponentsBuilder`）                                                       |
 | ZIP、归档                    | Commons Compress；应用仍负责路径与资源大小约束                                                                    |
 | 文本算法、额外编解码         | Commons Text、Codec，需求出现时引入                                                                               |
 | JSON                         | 统一调用 common.json.JsonUtils；单一不可变 Jackson 3 mapper 同时用于 HTTP 与持久化，不自行注入或创建 ObjectMapper |
@@ -356,7 +358,7 @@ Checkstyle限制同一生产文件内相同字符串最多出现两次；注解�
 | 共享 Redis                   | 统一 RedissonClient；复用官方会话适配及 RRateLimiter，不手写同类 Lua 计数/限流或自建 RedisTemplate 方案           |
 | 对象映射                     | 简单映射直接写清楚；映射较多时评估 MapStruct，避免反射式拷贝掩盖字段遗漏                                          |
 
-候选版本登记不等于必须增加直接依赖。实际使用哪个组件，就显式声明哪个依赖；不依靠传递依赖偶然提供
+实际使用哪个组件，就在目标模块 POM 显式声明直接依赖（版本由根 `backend/pom.xml` 统一管理，`common` 模块保持无第三方工具库依赖以维护领域纯度），不依靠传递依赖偶然提供
 API。项目工具应承载已经确定的共用约定；JsonUtils 负责统一 JSON 配置与入口，其他场景不为了隐藏第三方类名增加一对一转发层。Lombok
 已作为使用模块显式声明的编译期依赖接入，根 compiler plugin 显式配置注解处理器；纯赋值构造、简单访问器和日志字段按本规范使用注解，不逐类重复手写。
 
@@ -460,7 +462,7 @@ Docker/Testcontainers 启动 PostgreSQL、按需 Redis 等真实依赖，运行�
 
 评审重点是：主流程能否连贯阅读、抽取是否有明确语义、设计模式是否解决实际问题且调用层次合理、是否存在全限定名或密集表达式、枚举是否具有稳定编码与描述、字段注释是否完整、流程注释是否解释关键阶段且与实现一致、是否重复造工具、错误和边界是否表达清楚。
 
-当前自动检查覆盖格式、未使用导入、工具链、圈复杂度、单文件重复字符串和已有测试。完整职责的方法粒度、跨文件语义复用、枚举语义等仍由人工与
+当前自动检查覆盖格式、未使用导入、工具链、圈复杂度、单文件重复字符串、600 行单文件长度门禁（后端 Checkstyle `FileLength` + 跨端 `scripts/check-file-length.mjs`）、ArchUnit 模块边界与通用工具类禁令（`productionMustNotRedefineGenericUtilityClasses`）和已有测试。完整职责的方法粒度、跨文件语义复用、枚举语义等仍由人工与
 Agent 评审，不能把这些判断都说成已有CI门禁。当前没有全文件豁免或遗留问题基线白名单。
 
 Agent 生产源码另外执行[模块规范门禁](../config/checkstyle-agent.xml)：明确计入分支内部条件的复杂度上限20、控制块大括号、禁用

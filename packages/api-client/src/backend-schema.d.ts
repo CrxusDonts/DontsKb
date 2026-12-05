@@ -5420,6 +5420,8 @@ export interface components {
             goalRevision: number;
             /** Format: date-time */
             touchedAt?: string | null;
+            /** @description 外部网页或链接收集卡片对应的原始公开 URL，无外部链接时为 null。 */
+            sourceUrl?: string | null;
         };
         AgentDeliveryItem: {
             deliveryId: string;
@@ -6075,6 +6077,8 @@ export interface components {
             /** Format: uuid */
             captureId: string | null;
             externalSource: string | null;
+            /** @description 外部网页、搜索结果或链接收集卡片的原始公开 URL，无外部链接时为 null。 */
+            sourceUrl?: string | null;
             card?: components["schemas"]["AgentMaterialCard"] | null;
         };
         AgentMaterialPage: {

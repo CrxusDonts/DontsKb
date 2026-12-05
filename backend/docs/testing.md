@@ -36,7 +36,7 @@
   - 身份与 Redis：`IdentityFlowTest`、`RedisInfrastructureTest`。
   - 知识与正文：`DocumentFlowTest`、`SearchFlowTest`、`HistoryFlowTest`、`NavigationFlowTest`、`TrashFlowTest`、`TagFlowTest`、`DocumentAttachmentFlowTest`、`MarkdownCodecFlowTest`、`MarkdownExchangeFlowTest`、`ContentAssetFlowTest`、`NativeContentContractTest`、`SemanticOperationsTest`、`TableSemanticTest`。
   - 附件、收集与博客：`AssetFlowTest`、`AssetProtocolTest`、`S3StorageTest`、`CaptureWorkerAndMapperSqlTest`、`WebMetadataAndSnapshotFlowTest`（其余收集单测见 [收集模块](features/captures.md)）、`RedisBlogPageCacheTest`。
-  - Agent 引擎与工具：`UnifiedHarnessTest`、`AgentToolPolicyTest`、`UserInputHitlTest`、`BypassApprovalTest`、`ContextCompactionMiddlewareTest`、`DelegateTasksToolTest`、`ToolResultProjectionTest`、`AgentModelFactoryTest`、`ModelSettingsTest`、`ModelCredentialsTest`、`ModelNetworkBoundaryTest`、`McpTransportTest`、`McpActionHarnessTest`、`DemandSandboxTest`、`E2bArtifactRendererTest`、`OpenApiContractTest`。
+  - Agent 引擎与工具：`UnifiedHarnessTest`、`AgentToolPolicyTest`、`UserInputHitlTest`、`BypassApprovalTest`、`ContextCompactionMiddlewareTest`、`DelegateTasksToolTest`、`BoundedToolOutputTest`、`DocumentAuthoringServiceTest`、`AgentModelFactoryTest`、`ModelSettingsTest`、`ModelCredentialsTest`、`ModelNetworkBoundaryTest`、`McpTransportTest`、`McpActionHarnessTest`、`DemandSandboxTest`、`E2bArtifactRendererTest`、`OpenApiContractTest`。
 
 ## 真实 JAR 与容器集成验收
 
@@ -53,6 +53,7 @@
 | `DirectAssetUploadIT` | 预签名并发幂等、条件写 412、20 张 pending 配额、未完成上传过期清理、微秒级时间戳一致性 |
 | `RichContentIT` / `DocumentMediaIT` / `NativeEditorIT` | 原生 `schemaVersion=4` 正文与 Markdown 预览/导出往返、正文媒体归属与历史引用保护、拒绝旧原型版本与 `root` 字段 |
 | `ContentOperationsIT` / `DocumentCreationIT` / `NavigationPreferencesIT` / `KnowledgeWorkflowIT` | 对外内容有界读取与语义编辑提交、幂等创建与父位置、收藏/最近访问与账号偏好 |
+| `ProdCutoverParityIT` / `DocumentAuthoringAndSkillPersistenceIT` | 全新 `V1` 与生产切库脚本 `prod_cutover_v3_harness.sql` 结构等价校验；`write_doc`/`edit_doc` Bypass 原子提交、Default 单跳审批暂停与 `agent_tasks.activated_skills` 持久化 |
 | `CaptureIT` / `CaptureSearchIT` / `CaptureSnapshotIT` | 收集卡片、追记、标签、快照抓取、转正与跨模块搜索 |
 | `PublishingIT` / `PublishingTagsIT` | 站点/草稿/冻结预览/不可变快照发布、独立媒体授权、撤回与批量标签 CAS |
 | `WorkspaceExchangeIT` / `WorkspaceActivityIT` / `DeviceAuthorizationIT` | 多文件/ZIP 导入导出、V23 工作区首页活动汇总与按日分页、设备授权挑战/轮询/撤销 |
@@ -117,7 +118,7 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 ## 隔离纪律与报告边界
 
-1. **零日常库回退**：所有真实数据库测试均从空 PostgreSQL 执行正式 `V1__initial_schema.sql` 至 `V29`，不使用 H2，不读取日常 `.env` 或开发 Compose 连接；子进程仅继承 OS 环境白名单并强制加载 `classpath:/application.yaml`。
+1. **零日常库回退**：所有真实数据库测试均从空 PostgreSQL 执行正式 `V1__initial_schema.sql` 基线及后续增量迁移，不使用 H2，不读取日常 `.env` 或开发 Compose 连接；子进程仅继承 OS 环境白名单并强制加载 `classpath:/application.yaml`。
 2. **仅清理自有资源**：测试与脚本按本次专属标签回收自己创建的进程、容器、网络与临时凭据，不删除已有数据库/卷，不停止归属不明的容器，不重启 Docker Desktop。
 3. **测试临时目录隔离**：直接创建的 AgentScope Harness 测试使用 JUnit `@TempDir`，仓库下忽略的 `.agentscope/` 与 `.local/` 互不混删。
 4. **真实报告与未覆盖边界**：Maven 报告位于各模块 `target/surefire-reports` 与 `backend-app/target/failsafe-reports`；运行日志位于 `backend-app/target/backend-http.log` 等文件。报告交付须如实区分快速单测、合成模型联调、真实第三方服务（模型/E2B/Tavily/MCP）实测与未覆盖项；本地 Chromium 结果不能冒充物理中文输入法、原生 macOS/Android 真机或生产公网部署验收。

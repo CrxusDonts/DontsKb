@@ -67,6 +67,6 @@ Java 认证采用用户名密码与不透明 Bearer 会话，不提供公开注�
 <a id="external-postgresql"></a>
 ## 外部 PostgreSQL 与数据库基线
 
-外部 PostgreSQL 连接参数、SSL 配置、数据库角色与对象存储桶由目标环境预先准备。当前数据库以 [V1 初始 schema](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化空库，并按 Flyway 顺序执行后续增量迁移（现已演进至 `V29`）；不提供从早期 Node 数据库或旧迁移链直接接管的兼容模式。
+外部 PostgreSQL 连接参数、SSL 配置、数据库角色与对象存储桶由目标环境预先准备。当前数据库于 2026-12-06 完成 Agent Harness v3 单文件基线归并，以 [V1 初始 schema](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化空库（后续变更从 `V2` 起增量追加）；不提供从早期 Node 数据库或旧迁移链直接启动的兼容模式（生产存量库发版须先停写冷备并执行 [prod_cutover_v3_harness.sql](../backend/scripts/prod_cutover_v3_harness.sql)，详见[后端 V1 基线说明](../backend/docs/operations.md#v1-数据库基线)）。
 
 博客后台预览的可信父页面来源通过 `BACKEND_BLOG_APP_ORIGINS` 显式列出，不使用通配符。

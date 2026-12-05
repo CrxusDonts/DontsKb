@@ -13152,6 +13152,10 @@ components:
         touchedAt:
           type: [string, 'null']
           format: date-time
+        sourceUrl:
+          type: [string, 'null']
+          maxLength: 2048
+          description: 外部网页或链接收集卡片对应的原始公开 URL，无外部链接时为 null。
     AgentDeliveryItem:
       type: object
       additionalProperties: false
@@ -14514,6 +14518,12 @@ components:
           type:
             - string
             - 'null'
+        sourceUrl:
+          type:
+            - string
+            - 'null'
+          maxLength: 2048
+          description: 外部网页、搜索结果或链接收集卡片的原始公开 URL，无外部链接时为 null。
         card:
           anyOf:
             - $ref: '#/components/schemas/AgentMaterialCard'

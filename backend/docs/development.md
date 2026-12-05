@@ -76,7 +76,7 @@ python3 scripts/dev.py run
 | `LANGFUSE_BASE_URL` / `PUBLIC_KEY` / `SECRET_KEY` | Langfuse Cloud OTLP 追踪配置 | 可选；三项齐全时自动开启异步直连追踪（可用 `BACKEND_AGENT_LANGFUSE_ENABLED=false` 强制关闭），可选 `LANGFUSE_TRACING_ENVIRONMENT` |
 | `SERVER_ADDRESS` / `SERVER_PORT` | HTTP 监听地址与端口 | 默认 `127.0.0.1:8080`；容器默认 `0.0.0.0:8080` |
 
-应用启动时自动执行 `backend-app/src/main/resources/db/migration/` 下的 Flyway 迁移。当前由 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，并顺序应用 `V2` 至 `V29` 增量迁移。后续结构变更一律从当前最大版本号之后追加，不改写已应用基线，不对旧迁移链数据库执行 `repair`、`baselineOnMigrate` 或清库适配。首次初始化与运维边界见 [V1 数据库基线](operations.md#v1-数据库基线)。
+应用启动时自动执行 `backend-app/src/main/resources/db/migration/` 下的 Flyway 迁移。2026-12-06 完成 Agent Harness v3 单文件基线归并后，当前由唯一迁移 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库；后续结构变更一律从 `V2` 起顺序增量追加，不改写已应用基线，不对旧迁移链数据库执行 `repair`、`baselineOnMigrate` 或清库适配。首次初始化、生产切库脚本与运维边界见 [V1 数据库基线](operations.md#v1-数据库基线)。
 
 `BACKEND_INITIAL_PASSWORD` 仅用于一次性账号初始化进程，完成后即移除。Redis 会话与共享限流统一走单一 `RedissonClient`（官方 Sa-Token Redisson DAO + Jackson 3 与 `RRateLimiter`），不使用 Lettuce 或 `RedisTemplate`。
 

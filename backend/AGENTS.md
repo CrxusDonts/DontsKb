@@ -22,7 +22,7 @@
   兼容；旧仓库只提供业务参考，不能重新引入已取消的兼容负担。见 [ADR 0005](docs/decisions/0005-knowledge-first-fresh-start.md)。
   AgentScope及模型SDK使用官方发布依赖，不重打包、覆盖第三方类或新增本地补丁/兼容产物；真实兼容问题如实报告，不以本地兜底改变上游行为。
 - 遵循[编码规范](docs/coding-conventions.md)。功能包内按真实职责划分 model/repository/service 或 dto，HTTP
-  与持久化按功能分包，不全平铺、不建空目录。通用能力优先复用 JDK、Apache Commons、Guava 或已选组件；项目工具只承载实际业务语义。
+  与持久化按功能分包，不全平铺、不建空目录。单个生产 Java 源文件上限 600 行（Checkstyle `FileLength` 硬门禁，跨端 Web/Flutter 由根 `scripts/check-file-length.mjs` 守卫），超限须按内聚职责拆分。通用能力优先复用 JDK 25、Spring、`commons-lang3`、`commons-io`、`guava` 或已选组件，ArchUnit 禁止在生产代码重定义 `StringUtils`/`CollectionUtils`/`DateUtils`/`FileUtils`/`IoUtils`/`NumberUtils`/`ArrayUtils`/`ObjectUtils` 等通用工具类；项目工具只承载实际业务语义。
 - Controller、Service、Compiler 不收纳公开 DTO 或跨类协作结果，放入所属功能的 dto/model 包；独立协议和算法职责有自己的对象。局部遍历帧等辅助类型可保持
   private 嵌套；接口契约族、sealed 变体和紧密组成项按实际归属保留，不能机械拆出大量零碎类型。
 - 前后端数据语义按[公开契约](docs/contracts.md)显式定义类型、单位、精度、编码与空值，不暴露数据库或框架内部对象；简单不可变

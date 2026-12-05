@@ -3,7 +3,7 @@
 [全仓首页](../../README.md) · [全仓文档中心](../../docs/README.md) · [后端首页](../README.md) · [后端 Agent 约定](../AGENTS.md)
 
 > [!IMPORTANT]
-> 后端采用 Maven 八模块、单应用部署（`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`，基于 Java `25`、Spring Boot `4.1.2` 与 AgentScope Java `2.0.5`）。数据库以 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，现行增量迁移已演进至 `V29__agent_context_compaction.sql`；首次初始化与迁移禁令见 [V1 数据库基线](operations.md#v1-数据库基线)。
+> 后端采用 Maven 八模块、单应用部署（`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`，基于 Java `25`、Spring Boot `4.1.2` 与 AgentScope Java `2.0.5`）。数据库于 2026-12-06 完成 Agent Harness v3 单文件基线归并，以 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库（后续变更从 `V2` 起增量追加）；首次初始化与迁移禁令见 [V1 数据库基线](operations.md#v1-数据库基线)。
 
 ## 入门与工程约定
 

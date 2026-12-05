@@ -12,7 +12,7 @@
 | OpenAI Responses (`responses`) | `https://api.openai.com/v1` | Java 服务端直连 |
 | Google Gemini (`gemini`) | `https://generativelanguage.googleapis.com` | 服务端直连，或在该服务商开启账号 `outbound_proxy` 出站代理 |
 
-Gemini 模型标识可填如 `gemini-flash-latest`，由 SDK 自动拼接 API 版本与模型路径。开启代理会将该服务商的模型密钥与请求内容转发至账号配置的出站代理 Worker；代理未启用或不可用时请求失败。推理强度与原生推理摘要仅在 Responses 模型上配置。
+Gemini 模型标识可填如 `gemini-flash-latest`，由 SDK 自动拼接 API 版本与模型路径。开启代理会将该服务商的模型密钥与请求内容转发至账号配置的出站代理 Worker；代理未启用或不可用时请求失败。Responses 与支持思考的 Gemini 模型均支持配置思考强度与原生推理摘要（`reasoningSummary`，新建 Gemini 思考档案默认开启以流式输出 `thought` 保活）。
 
 ## 服务商保存与版本联动
 
@@ -32,15 +32,15 @@ Gemini 模型标识可填如 `gemini-flash-latest`，由 SDK 自动拼接 API �
 
 服务商地址强制 HTTPS；本机回环 HTTP 仅在部署显式开启 `BACKEND_AGENT_ALLOW_LOOPBACK_HTTP=true` 时放行。Responses 协议通过 AgentScope 官方模型适配调用；Gemini 通过官方 Google Gen AI SDK 调用，代理鉴权头仅发送给出站代理 Worker。
 
-基础模型配置与会话选择表结构已纳入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)（含 `agent_model_configuration_versions.reasoning_summary`）。后续增量演进包括：
+全部模型服务商、模型配置版本与会话选择表结构已归并至 2026-12-06 单文件 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)（含 `agent_model_configuration_versions.reasoning_summary` 与 `agent_conversations.{reasoning_effort, initial_reasoning_effort}`）：
 
-- [V7 迁移](../../backend-app/src/main/resources/db/migration/V7__agent_model_providers.sql)：引入独立服务商表（`agent_model_providers`、`agent_model_provider_versions`、`agent_model_provider_operations`），保留既有模型配置、会话选择与历史可解密版本；单账号最多 50 个活跃模型，归档默认模型须指定替代。
-- [V27 迁移](../../backend-app/src/main/resources/db/migration/V27__retire_legacy_tables_and_compat.sql)：下线历史旧表并将模型选项中的 `outputCapSource` 统一收口为 `explicit`。
+- 服务商分层表（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：`agent_model_providers`、`agent_model_provider_versions`、`agent_model_provider_operations`，保留既有模型配置、会话选择与历史可解密版本；单账号最多 50 个活跃模型，归档默认模型须指定替代。
+- 旧表清理与选项收敛（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：历史旧表已彻底移除，模型选项中的 `outputCapSource` 统一收口为 `explicit`。
 
 ## 原生推理摘要与超时控制
 
-- 「显示推理摘要」（`reasoningSummary`，默认关闭）显式控制 Responses `reasoning.summary=auto`，仅在服务商与模型支持时开启。未开启时不发送该参数；开启后若供应商拒绝请求直接按失败处理，不做隐式回退。界面流式展示真实收到的摘要增量。
-- `reasoningSummary` 持久化在不可变模型版本中并参与操作幂等指纹，Gemini 模型固定关闭。
+- 「显示推理摘要」（`reasoningSummary`）在 Responses 协议控制 `reasoning.summary=auto`，在支持思考的 Gemini 模型上由 `GeminiVisualFormatter` 注入 `ThinkingConfig.includeThoughts(true)` 实时输出思考流并打破长思考首包静默超时（新建 Gemini 思考模型档案默认开启 `true`，支持手动关闭；Responses 默认关闭）。未开启时不发送该参数；开启后若供应商拒绝请求直接按失败处理，不做隐式回退。界面流式展示真实收到的摘要增量。
+- `reasoningSummary` 持久化在不可变模型版本中并参与操作幂等指纹。
 - 单次模型请求的总期限取个人模型设置与任务剩余活跃时间的较小值。首个响应事件允许等待至该总期限，框架的「开始调用」事件不提前启动 90 秒空闲倒计时；实际输出开始后再按至多 90 秒检查事件流空闲，持续输出不能突破总期限。
 
 ## 模型目录、会话选择与跨源状态隔离
