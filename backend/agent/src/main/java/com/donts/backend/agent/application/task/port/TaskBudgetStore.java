@@ -43,6 +43,20 @@ public interface TaskBudgetStore {
       RunLease lease, String operationId, int inputTokens, int outputTokens, int cachedTokens);
 
   /**
+   * 结算子任务或任务内压缩等派生模型调用的真实用量，不刷新父会话的主上下文占用计量表。
+   *
+   * @param lease 当前运行租约
+   * @param operationId 模型请求幂等标识
+   * @param inputTokens 实际输入 token 数
+   * @param outputTokens 实际输出 token 数
+   * @param cachedTokens 命中缓存的输入 token 数
+   */
+  default void settleDelegatedModel(
+      RunLease lease, String operationId, int inputTokens, int outputTokens, int cachedTokens) {
+    settleModel(lease, operationId, inputTokens, outputTokens, cachedTokens);
+  }
+
+  /**
    * 为一次工具调用校验参数摘要并按规则预留工具预算；恢复已批准的同调用不重复扣费。
    *
    * @param lease 当前运行租约

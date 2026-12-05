@@ -1,7 +1,9 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.conversation.port.ConversationContextUsageResolver;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -15,10 +17,11 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
  * 任务执行预算（活跃时间、模型请求、输出 token、工具调用）的 1-to-1 MyBatis 持久化适配器。
  */
 @Repository
-@RequiredArgsConstructor
 public class MybatisTaskBudgetStore implements TaskBudgetStore {
   /** 模型调用活动标签。 */
   private static final String MODEL_ACTIVITY = "model";
@@ -57,6 +59,54 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
 
   /** 可选注入的私有资产查询边界。 */
   private final ObjectProvider<AssetApi> ownedAssets;
+
+  /** 可选注入的实时会话上下文占用解析端口。 */
+  private final ObjectProvider<ConversationContextUsageResolver> contextUsageResolver;
+
+  /** 兼容测试构造（无实时上下文占用推送）。 */
+  public MybatisTaskBudgetStore(
+      TaskBudgetMapper budgets,
+      TaskMapper tasks,
+      TaskStreamMapper streams,
+      ExecutionPolicyAccess executionPolicies,
+      TaskFence fence,
+      ConversationEvents events,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
+      ObjectProvider<AssetApi> ownedAssets) {
+    this(
+        budgets,
+        tasks,
+        streams,
+        executionPolicies,
+        fence,
+        events,
+        temporaryAssets,
+        ownedAssets,
+        null);
+  }
+
+  /** Spring 主构造，注入可选实时上下文占用解析端口。 */
+  @Autowired
+  public MybatisTaskBudgetStore(
+      TaskBudgetMapper budgets,
+      TaskMapper tasks,
+      TaskStreamMapper streams,
+      ExecutionPolicyAccess executionPolicies,
+      TaskFence fence,
+      ConversationEvents events,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
+      ObjectProvider<AssetApi> ownedAssets,
+      ObjectProvider<ConversationContextUsageResolver> contextUsageResolver) {
+    this.budgets = budgets;
+    this.tasks = tasks;
+    this.streams = streams;
+    this.executionPolicies = executionPolicies;
+    this.fence = fence;
+    this.events = events;
+    this.temporaryAssets = temporaryAssets;
+    this.ownedAssets = ownedAssets;
+    this.contextUsageResolver = contextUsageResolver;
+  }
 
   @Override
   @Transactional
@@ -141,12 +191,32 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
   @Transactional
   public void settleModel(
       RunLease lease, String operationId, int inputTokens, int outputTokens, int cachedTokens) {
+    settleModelInternal(lease, operationId, inputTokens, outputTokens, cachedTokens, true);
+  }
+
+  @Override
+  @Transactional
+  public void settleDelegatedModel(
+      RunLease lease, String operationId, int inputTokens, int outputTokens, int cachedTokens) {
+    settleModelInternal(lease, operationId, inputTokens, outputTokens, cachedTokens, false);
+  }
+
+  private void settleModelInternal(
+      RunLease lease,
+      String operationId,
+      int inputTokens,
+      int outputTokens,
+      int cachedTokens,
+      boolean publishLiveUsage) {
     // 1. 校验租约与用量非负约束，原子结算未结算的预留记录。
     fence.assertActive(lease);
     if (inputTokens < 0 || outputTokens < 0 || cachedTokens < 0 || cachedTokens > inputTokens) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (budgets.settleModel(lease, operationId, inputTokens, outputTokens, cachedTokens) == 1) {
+      if (publishLiveUsage && inputTokens > 0) {
+        publishLiveContextUsage(lease, inputTokens);
+      }
       return;
     }
     // 2. 已结算记录仅在重放完全一致时幂等通过，防止篡改历史用量。
@@ -161,6 +231,31 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
         || !Objects.equals(row.cachedTokens(), cachedTokens)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
+  }
+
+  private void publishLiveContextUsage(RunLease lease, int inputTokens) {
+    ConversationContextUsageResolver resolver =
+        contextUsageResolver == null ? null : contextUsageResolver.getIfAvailable();
+    if (resolver == null || lease.conversationId() == null) {
+      return;
+    }
+    TaskMetaRow meta = tasks.findTaskMeta(lease.ownerId(), lease.taskId());
+    if (meta == null) {
+      return;
+    }
+    List<TaskContextRow> contextRows =
+        tasks.findContextUsageTasks(lease.ownerId(), lease.conversationId());
+    List<TaskView> lightweightTasks =
+        contextRows == null ? List.of() : contextRows.stream().map(TaskContextRow::toView).toList();
+    ConversationContextUsage usage =
+        resolver.resolve(
+            lease.ownerId(), lease.conversationId(), lightweightTasks, lease.taskId(), inputTokens);
+    if (usage == null) {
+      return;
+    }
+    String action = meta.currentAction() == null ? "" : meta.currentAction();
+    EventPayload payload = EventPayload.builder().currentAction(action).contextUsage(usage).build();
+    events.append(lease.taskId(), lease.conversationId(), ConversationEventKind.ACTIVITY, payload);
   }
 
   @Override

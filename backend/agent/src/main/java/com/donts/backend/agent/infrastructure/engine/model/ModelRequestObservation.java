@@ -371,15 +371,13 @@ public final class ModelRequestObservation {
       Integer cached = usage.cachedContentTokenCount().orElse(null);
       int effectiveCached = cached == null ? 0 : cached;
       Integer total = usage.totalTokenCount().orElse(null);
-      Integer output = safeSum(nonThinking, thinking);
-      // total 可证明未单列的 toolUsePromptTokenCount 为零，缺失的输出明细不据此作零；未命中缓存时 cached 按 0 结算。
-      Integer allInput =
-          input != null
-                  && toolInput == null
-                  && total != null
-                  && total.equals(safeSum(input, output))
-              ? input
-              : safeSum(input, toolInput);
+      // Gemini 在未触发工具提示、未产生思考或未命中缓存时会省略对应字段，缺省按 0 参与核验；
+      // 若提供方同时上报了 totalTokenCount，则仍须满足 allInput + output == totalTokenCount 才允许结算。
+      Integer allInput = input == null ? null : safeSum(input, toolInput == null ? 0 : toolInput);
+      Integer output =
+          nonThinking == null && thinking == null
+              ? null
+              : safeSum(nonThinking == null ? 0 : nonThinking, thinking == null ? 0 : thinking);
       boolean consistent =
           output != null
               && allInput != null

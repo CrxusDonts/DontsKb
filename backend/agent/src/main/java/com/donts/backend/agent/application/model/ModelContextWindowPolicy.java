@@ -37,7 +37,7 @@ public final class ModelContextWindowPolicy {
   /** 窗口来源编码：未知或未配置模型回退默认值。 */
   public static final String SOURCE_DEFAULT = "default";
 
-  /** 显式配置窗口时的主动压缩触发比例与软护栏计量表对齐比例。 */
+  /** 显式配置窗口时的主动压缩触发比例。 */
   private static final double EXPLICIT_TRIGGER_RATIO = 0.80;
 
   /** 留空自动推断时的主动压缩触发比例。 */
@@ -135,7 +135,10 @@ public final class ModelContextWindowPolicy {
   }
 
   /**
-   * 解析供会话上下文计量表使用的窗口规格（含来源、触发线与环形分母）。
+   * 解析供会话上下文计量表使用的窗口规格（含来源、触发线与真实模型硬窗口分母）。
+   *
+   * <p>{@code meterMaxTokens} 始终等于模型真实生效的 {@code hardWindowTokens}，避免为 1M / 272k
+   * 模型虚构 200k 分母或对显式配置窗口扣除输出预留造成展示困惑；{@code triggerTokens} 仍保留软护栏或比例触发线。
    *
    * @param modelName 当前生效的模型名称，未知时可为空
    * @param options 模型执行选项，为空时使用系统默认值
@@ -147,15 +150,8 @@ public final class ModelContextWindowPolicy {
     boolean explicit = effective.contextWindowTokens() != null;
     WindowProfile family = inferFamily(modelName);
     int hardWindow = explicit ? effective.contextWindowTokens() : family.hardWindow();
-    int effectiveInput = Math.max(1, hardWindow - Math.max(0, reservedOutput));
     int triggerTokens = proactiveTrigger(modelName, effective, 0);
-    int meterMaxTokens;
-    if (explicit || family.softCap() <= 0) {
-      meterMaxTokens = effectiveInput;
-    } else {
-      int aligned = (int) Math.round(triggerTokens / EXPLICIT_TRIGGER_RATIO);
-      meterMaxTokens = Math.max(1, Math.min(effectiveInput, aligned));
-    }
+    int meterMaxTokens = hardWindow;
     String windowSource;
     if (explicit) {
       windowSource = SOURCE_CONFIGURED;

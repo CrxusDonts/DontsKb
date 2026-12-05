@@ -16,7 +16,7 @@ import lombok.Builder;
  * @param toolAttempts toolAttempts 的值
  * @param toolCharges toolCharges 的值
  */
-@Builder
+@Builder(toBuilder = true)
 public record ExecutionUsageView(
     long modelCharges,
     long modelAttempts,

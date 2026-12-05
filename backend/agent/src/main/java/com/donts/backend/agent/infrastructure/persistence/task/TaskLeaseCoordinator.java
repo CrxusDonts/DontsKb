@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.persistence.task;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
+import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
@@ -290,7 +291,10 @@ class TaskLeaseCoordinator {
       tasks.forceTaskStatus(
           taskId, TaskStatus.BLOCKED.getCode(), null, TaskBlockerCode.PROPOSAL_EXPIRED.getCode());
       TaskRow saved = control.requireTask(original.getOwnerId(), taskId);
-      EventPayload payload = new EventPayload(control.resolveView(saved), null, saved.getBlocker());
+      TaskView view = control.resolveView(saved);
+      ConversationContextUsage usage = control.resolveTerminalContextUsage(saved, view);
+      EventPayload payload =
+          EventPayload.builder().task(view).code(saved.getBlocker()).contextUsage(usage).build();
       events.append(saved, ConversationEventKind.APPROVAL, payload);
     }
     // 2. 再处理已超过租约期限的活跃运行；仅终止确认失活的运行，不重放结果未知的写入。
@@ -316,7 +320,10 @@ class TaskLeaseCoordinator {
       tasks.cancelRunningDelegations(locked.getOwnerId(), taskId);
       tasks.forceTaskStatus(taskId, nextStatus.getCode(), null, blocker);
       TaskRow saved = control.requireTask(locked.getOwnerId(), taskId);
-      EventPayload payload = new EventPayload(control.resolveView(saved), null, saved.getBlocker());
+      TaskView view = control.resolveView(saved);
+      ConversationContextUsage usage = control.resolveTerminalContextUsage(saved, view);
+      EventPayload payload =
+          EventPayload.builder().task(view).code(saved.getBlocker()).contextUsage(usage).build();
       events.append(saved, ConversationEventKind.TASK, payload);
     }
   }

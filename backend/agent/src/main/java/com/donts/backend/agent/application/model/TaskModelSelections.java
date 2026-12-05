@@ -341,6 +341,14 @@ public class TaskModelSelections implements SessionModelAdmission {
     }
   }
 
+  /** 结算子任务或压缩等派生模型调用的真实用量，不触发父会话主上下文窗口计量覆盖。 */
+  public void settleDelegated(RunLease lease, String requestId, ModelTokenUsage usage) {
+    if (usage != null && usage.isTrustworthy()) {
+      budgets.settleDelegatedModel(
+          lease, requestId, usage.inputTokens(), usage.outputTokens(), usage.cachedTokens());
+    }
+  }
+
   /** 仅转发可证明来自本次不可变模型版本的私有上下文。 */
   public boolean allowsPrivateContext(
       RunLease lease, ModelRequestBinding binding, String kind, Object value) {

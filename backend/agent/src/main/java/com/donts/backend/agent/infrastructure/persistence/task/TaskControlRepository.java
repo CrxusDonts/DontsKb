@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
+import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageCommand;
@@ -9,6 +10,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageK
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.conversation.port.ConversationContextUsageResolver;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelView;
@@ -89,6 +91,9 @@ class TaskControlRepository {
 
   /** 任务交付存储协作者。 */
   private final TaskDeliveryStore deliveryStore;
+
+  /** 可选注入的实时会话上下文占用解析端口。 */
+  private final ObjectProvider<ConversationContextUsageResolver> contextUsageResolver;
 
   TaskView applyTransition(
       AgentTask previous, TaskTransition transition, List<RequestedOutput> requestedOutputs) {
@@ -360,8 +365,47 @@ class TaskControlRepository {
           case ERROR -> ConversationEventKind.ERROR;
           case NONE -> ConversationEventKind.TASK;
         };
-    EventPayload payload = new EventPayload(view, null, blocker);
+    ConversationContextUsage contextUsage =
+        isTerminalStatus(view.status()) ? resolveTerminalContextUsage(saved, view) : null;
+    EventPayload payload =
+        EventPayload.builder().task(view).code(blocker).contextUsage(contextUsage).build();
     events.append(saved, kind, payload);
+  }
+
+  ConversationContextUsage resolveTerminalContextUsage(TaskRow saved, TaskView view) {
+    ConversationContextUsageResolver resolver =
+        contextUsageResolver == null ? null : contextUsageResolver.getIfAvailable();
+    if (resolver == null || saved == null || view == null) {
+      return null;
+    }
+    List<TaskContextRow> rows =
+        tasks.findContextUsageTasks(saved.getOwnerId(), saved.getConversationId());
+    List<TaskView> merged = new ArrayList<>(rows == null ? 1 : rows.size() + 1);
+    boolean replaced = false;
+    if (rows != null) {
+      for (TaskContextRow row : rows) {
+        if (row == null) {
+          continue;
+        }
+        if (view.id().equals(row.id())) {
+          merged.add(view);
+          replaced = true;
+        } else {
+          merged.add(row.toView());
+        }
+      }
+    }
+    if (!replaced) {
+      merged.add(view);
+    }
+    return resolver.resolve(
+        saved.getOwnerId(), saved.getConversationId(), List.copyOf(merged), null, null);
+  }
+
+  private static boolean isTerminalStatus(String status) {
+    return TaskStatus.COMPLETED.getCode().equals(status)
+        || TaskStatus.BLOCKED.getCode().equals(status)
+        || TaskStatus.CANCELLED.getCode().equals(status);
   }
 
   void wakeQueueAfterCommit() {

@@ -54,7 +54,8 @@ class ConversationContextUsageTest {
   void computesExplicitInferredSoftCapAndDefaultWindowMeterSpecs() {
     ConversationSnapshot empty = emptySnapshot();
 
-    // 1. 显式配置 200k 窗口：meterMaxTokens = hardWindow - reservedOutput，windowSource = configured。
+    // 1. 显式配置 200k 窗口：meterMaxTokens = hardWindow = 200k（不扣除 reservedOutput），windowSource =
+    // configured。
     ModelProfileView explicitProfile =
         profile(
             "gemini-2.5-pro", new ModelExecutionOptions(null, 16_384, 180, "explicit", 200_000));
@@ -63,34 +64,44 @@ class ConversationContextUsageTest {
     assertThat(explicit.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_CONFIGURED);
     assertThat(explicit.hardWindowTokens()).isEqualTo(200_000);
     assertThat(explicit.reservedOutputTokens()).isEqualTo(16_384);
-    assertThat(explicit.meterMaxTokens()).isEqualTo(200_000 - 16_384);
+    assertThat(explicit.meterMaxTokens()).isEqualTo(200_000);
     assertThat(explicit.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 16_384) * 0.80));
     assertThat(explicit.modelName()).isEqualTo("gemini-2.5-pro");
 
-    // 2. 自动推断带 softCap（Gemini 1M -> trigger 160k）：meterMaxTokens = round(160k / 0.80) = 200k。
-    ModelProfileView geminiProfile = profile("gemini-2.5-pro", ModelExecutionOptions.defaults());
+    // 2. 自动推断带 softCap（gemini-4-hydrogen 1M -> meterMaxTokens = 1M，triggerTokens = 160k）。
+    ModelProfileView geminiProfile = profile("gemini-4-hydrogen", ModelExecutionOptions.defaults());
     ConversationContextUsage gemini =
         ConversationContextUsageCalculator.calculate(empty, null, geminiProfile);
     assertThat(gemini.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
     assertThat(gemini.hardWindowTokens()).isEqualTo(1_000_000);
     assertThat(gemini.triggerTokens()).isEqualTo(160_000);
-    assertThat(gemini.meterMaxTokens()).isEqualTo(200_000);
+    assertThat(gemini.meterMaxTokens()).isEqualTo(1_000_000);
 
-    // 3. 自动推断无 softCap（Claude 200k）：meterMaxTokens = 200k - 16,384。
+    // 3. 自动推断 GPT-5 272k 窗口 -> meterMaxTokens = 272k，triggerTokens = 160k。
+    ModelProfileView gpt5Profile = profile("gpt-5", ModelExecutionOptions.defaults());
+    ConversationContextUsage gpt5 =
+        ConversationContextUsageCalculator.calculate(empty, null, gpt5Profile);
+    assertThat(gpt5.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
+    assertThat(gpt5.hardWindowTokens()).isEqualTo(272_000);
+    assertThat(gpt5.meterMaxTokens()).isEqualTo(272_000);
+    assertThat(gpt5.triggerTokens()).isEqualTo(160_000);
+
+    // 4. 自动推断无 softCap（Claude 200k）：meterMaxTokens = hardWindow = 200k。
     ModelProfileView claudeProfile = profile("claude-sonnet-4", ModelExecutionOptions.defaults());
     ConversationContextUsage claude =
         ConversationContextUsageCalculator.calculate(empty, null, claudeProfile);
     assertThat(claude.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
     assertThat(claude.hardWindowTokens()).isEqualTo(200_000);
-    assertThat(claude.meterMaxTokens()).isEqualTo(200_000 - 16_384);
+    assertThat(claude.meterMaxTokens()).isEqualTo(200_000);
     assertThat(claude.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 16_384) * 0.78));
 
-    // 4. 未选择模型回退默认 128k 窗口，windowSource = default，modelName = null。
+    // 5. 未选择模型回退默认 128k 窗口，meterMaxTokens = hardWindow = 128k，windowSource = default，modelName =
+    // null。
     ConversationContextUsage fallback =
         ConversationContextUsageCalculator.calculate(empty, null, null);
     assertThat(fallback.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_DEFAULT);
     assertThat(fallback.hardWindowTokens()).isEqualTo(128_000);
-    assertThat(fallback.meterMaxTokens()).isEqualTo(128_000 - 16_384);
+    assertThat(fallback.meterMaxTokens()).isEqualTo(128_000);
     assertThat(fallback.modelName()).isNull();
     assertThat(fallback.canCompact()).isFalse();
     assertThat(fallback.compactDisabledReason())
@@ -349,7 +360,7 @@ class ConversationContextUsageTest {
 
     assertThat(enriched.contextUsage()).isNotNull();
     assertThat(enriched.contextUsage().modelName()).isEqualTo("gemini-2.5-pro");
-    assertThat(enriched.contextUsage().meterMaxTokens()).isEqualTo(200_000);
+    assertThat(enriched.contextUsage().meterMaxTokens()).isEqualTo(1_000_000);
     assertThat(enriched.contextUsage().triggerTokens()).isEqualTo(160_000);
     assertThat(enriched.contextUsage().canCompact()).isTrue();
     assertThat(enriched.contextUsage().compactableTurns()).isEqualTo(1);

@@ -406,7 +406,14 @@ public class SelectedTaskModel implements Model {
     }
     ModelRequestObservation observation =
         new ModelRequestObservation(
-            binding, usage -> selections.settle(lease, binding.requestId(), usage));
+            binding,
+            usage -> {
+              if (delegated) {
+                selections.settleDelegated(lease, binding.requestId(), usage);
+              } else {
+                selections.settle(lease, binding.requestId(), usage);
+              }
+            });
     Model model = factory.createBound(binding, observation);
     Set<String> responseIds = new HashSet<>();
     Set<Object> reasoningItems = new HashSet<>();

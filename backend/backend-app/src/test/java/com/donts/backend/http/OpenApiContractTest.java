@@ -885,7 +885,7 @@ class OpenApiContractTest {
       ConversationContextUsage contextUsage =
           ConversationContextUsage.builder()
               .usedTokens(5_290)
-              .meterMaxTokens(200_000)
+              .meterMaxTokens(1_000_000)
               .hardWindowTokens(1_000_000)
               .triggerTokens(160_000)
               .reservedOutputTokens(16_384)

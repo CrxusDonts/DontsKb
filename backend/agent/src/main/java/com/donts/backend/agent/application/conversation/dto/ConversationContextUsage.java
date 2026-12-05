@@ -6,7 +6,7 @@ import lombok.Builder;
  * 服务端权威计算的会话上下文窗口容量、当前占用与可压缩状态视图。
  *
  * @param usedTokens 当前上下文总占用 token 数（等于分项之和）
- * @param meterMaxTokens 上下文环形计量表分母（显式配置为有效输入上限；软护栏模式下使 80% 对齐自动压缩触发线）
+ * @param meterMaxTokens 上下文环形计量表分母，与 {@code hardWindowTokens} 一致（tokens）
  * @param hardWindowTokens 生效的模型硬上下文窗口上限（tokens）
  * @param triggerTokens 任务内 L2 主动压缩触发阈值（tokens）
  * @param reservedOutputTokens 为单次模型响应预留的输出 token 预算

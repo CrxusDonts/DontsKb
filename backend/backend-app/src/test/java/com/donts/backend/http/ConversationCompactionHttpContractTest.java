@@ -186,7 +186,7 @@ class ConversationCompactionHttpContractTest {
     ConversationContextUsage usage =
         ConversationContextUsage.builder()
             .usedTokens(4_100)
-            .meterMaxTokens(200_000)
+            .meterMaxTokens(1_000_000)
             .hardWindowTokens(1_000_000)
             .triggerTokens(160_000)
             .reservedOutputTokens(16_384)
@@ -226,7 +226,7 @@ class ConversationCompactionHttpContractTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.code").value("success"))
         .andExpect(jsonPath("$.data.contextUsage.usedTokens").value(4_100))
-        .andExpect(jsonPath("$.data.contextUsage.meterMaxTokens").value(200_000))
+        .andExpect(jsonPath("$.data.contextUsage.meterMaxTokens").value(1_000_000))
         .andExpect(jsonPath("$.data.contextUsage.triggerTokens").value(160_000))
         .andExpect(jsonPath("$.data.contextUsage.windowSource").value("inferred"))
         .andExpect(jsonPath("$.data.contextUsage.estimationMode").value("estimated"))

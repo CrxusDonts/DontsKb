@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.donts.backend.agent.application.model.ModelContextWindowPolicy;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.common.json.JsonUtils;
 import com.google.genai.errors.ApiException;
@@ -76,6 +77,23 @@ class ModelContextWindowsTest {
     int expectedDefault = (int) Math.floor((128_000 - 16_384 - schema) * 0.78);
     assertThat(ModelContextWindows.proactiveTrigger(null, defaults, schema))
         .isEqualTo(expectedDefault);
+
+    // 校验计量表分母诚实等于模型硬窗口（如 gemini-4-hydrogen = 1M，触发线仍保持 160k）。
+    ModelContextWindowPolicy.ResolvedWindow hydrogenMeter =
+        ModelContextWindowPolicy.resolveForMeter("gemini-4-hydrogen", defaults);
+    assertThat(hydrogenMeter.hardWindowTokens()).isEqualTo(1_000_000);
+    assertThat(hydrogenMeter.meterMaxTokens()).isEqualTo(1_000_000);
+    assertThat(hydrogenMeter.triggerTokens()).isEqualTo(160_000);
+    assertThat(hydrogenMeter.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
+
+    ModelContextWindowPolicy.ResolvedWindow explicitMeter =
+        ModelContextWindowPolicy.resolveForMeter(
+            "gemini-4-hydrogen", new ModelExecutionOptions(null, 16_384, 180, "explicit", 200_000));
+    assertThat(explicitMeter.hardWindowTokens()).isEqualTo(200_000);
+    assertThat(explicitMeter.meterMaxTokens()).isEqualTo(200_000);
+    assertThat(explicitMeter.triggerTokens())
+        .isEqualTo((int) Math.floor((200_000 - 16_384) * 0.80));
+    assertThat(explicitMeter.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_CONFIGURED);
   }
 
   @Test

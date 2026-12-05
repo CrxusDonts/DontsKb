@@ -41,6 +41,9 @@ class ModelRequestObservationTest {
   enum GeminiFixture {
     TERMINAL,
     MISSING_CACHED,
+    NO_THINKING_OR_CACHED,
+    NO_THINKING_WITHOUT_TOTAL,
+    THINKING_ONLY,
     USAGE_AFTER_TERMINAL,
     MISSING_TERMINAL_USAGE,
     MISSING_THINKING,
@@ -85,6 +88,24 @@ class ModelRequestObservationTest {
       usage.remove("thoughtsTokenCount");
     } else if (fixture == GeminiFixture.MISSING_CACHED) {
       usage.remove("cachedContentTokenCount");
+    } else if (fixture == GeminiFixture.NO_THINKING_OR_CACHED) {
+      usage.put("promptTokenCount", 12_000);
+      usage.put("candidatesTokenCount", 400);
+      usage.remove("thoughtsTokenCount");
+      usage.remove("cachedContentTokenCount");
+      usage.put("totalTokenCount", 12_400);
+    } else if (fixture == GeminiFixture.NO_THINKING_WITHOUT_TOTAL) {
+      usage.put("promptTokenCount", 12_000);
+      usage.put("candidatesTokenCount", 400);
+      usage.remove("thoughtsTokenCount");
+      usage.remove("cachedContentTokenCount");
+      usage.remove("totalTokenCount");
+    } else if (fixture == GeminiFixture.THINKING_ONLY) {
+      usage.put("promptTokenCount", 12_000);
+      usage.remove("candidatesTokenCount");
+      usage.put("thoughtsTokenCount", 250);
+      usage.remove("cachedContentTokenCount");
+      usage.put("totalTokenCount", 12_250);
     } else if (fixture == GeminiFixture.INCONSISTENT_TOTAL) {
       usage.put("totalTokenCount", 900);
     }
@@ -184,6 +205,11 @@ class ModelRequestObservationTest {
           .isEqualTo(512);
       if (fixture == GeminiFixture.MISSING_CACHED) {
         verify(selections).settle(LEASE, "request", new ModelTokenUsage(31, candidateCount + 7, 0));
+      } else if (fixture == GeminiFixture.NO_THINKING_OR_CACHED
+          || fixture == GeminiFixture.NO_THINKING_WITHOUT_TOTAL) {
+        verify(selections).settle(LEASE, "request", new ModelTokenUsage(12_000, 400, 0));
+      } else if (fixture == GeminiFixture.THINKING_ONLY) {
+        verify(selections).settle(LEASE, "request", new ModelTokenUsage(12_000, 250, 0));
       } else if (fixture == GeminiFixture.TERMINAL
           || fixture == GeminiFixture.USAGE_AFTER_TERMINAL
           || fixture == GeminiFixture.OVER_CAP
