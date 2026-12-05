@@ -262,11 +262,18 @@ class AgentMarkdownView extends StatelessWidget {
     final citationNumbers = hasMaterialLinks
         ? buildAgentCitationNumbers(data, usedSources)
         : const <String, int>{};
+    final displayData = hasMaterialLinks && usedSources.isNotEmpty
+        ? normalizeAgentCitationMarkdown(
+            data,
+            usedSources,
+            stripTrailingReferenceSection: !isStreaming,
+          )
+        : data;
 
     final markdown = GptMarkdownTheme(
       gptThemeData: kbGptMarkdownTheme(kb),
       child: GptMarkdown(
-        data,
+        displayData,
         isStreaming: isStreaming,
         blockAnimation: animateBlocks
             ? GptMarkdownBlockAnimation.fadeIn

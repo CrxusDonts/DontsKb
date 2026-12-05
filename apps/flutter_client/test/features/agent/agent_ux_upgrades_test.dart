@@ -4,6 +4,7 @@ import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_context_meter.dart';
 import 'package:dontskb_client/features/agent/agent_execution_details.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
+import 'package:dontskb_client/features/agent/agent_task_answer_footer.dart';
 import 'package:dontskb_client/features/agent/agent_task_execution.dart';
 import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
@@ -427,6 +428,163 @@ void main() {
         await tester.pumpAndSettle();
         expect(opened?['sourceTaskId'], 'task-1');
         expect(agentMap(opened?['material'])['id'], 'mat-web');
+      },
+    );
+
+    test('strips redundant trailing pure-link reference lists while preserving commented and reading lists with titles', () {
+      final sources = <Map<String, dynamic>>[
+        {
+          'sourceTaskId': 'task-1',
+          'material': {
+            'id': 'mat-1',
+            'title': 'Tavily 搜索 · Google DeepMind Blog',
+            'externalSource': {
+              'url': 'https://deepmind.google/gemini-4',
+              'domain': 'deepmind.google',
+            },
+            'card': {'kind': 'web_page', 'subtitle': 'deepmind.google'},
+          },
+        },
+        {
+          'sourceTaskId': 'task-1',
+          'material': {
+            'id': 'mat-2',
+            'title': 'Gemini API Docs',
+            'externalSource': {
+              'url': 'https://ai.google.dev/gemini-api',
+              'domain': 'ai.google.dev',
+            },
+            'card': {'kind': 'web_page', 'subtitle': 'ai.google.dev'},
+          },
+        },
+      ];
+
+      const trailingPureRefs = '''
+模型分为三档[来源](dontskb-material:mat-1)。
+
+**参考依据:**
+
+- [Google DeepMind Blog](dontskb-material:mat-1)
+- [Gemini API Docs](dontskb-material:mat-2)
+''';
+      expect(
+        normalizeAgentCitationMarkdown(trailingPureRefs, sources),
+        '模型分为三档[来源](dontskb-material:mat-1)。',
+      );
+
+      const trailingCommentedRefs = '''
+模型分为三档。
+
+**参考依据：**
+
+- [Google DeepMind 官方博客](dontskb-material:mat-1)：公布三档模型定位
+- [1](dontskb-material:mat-2)：介绍 thinking_level 参数
+''';
+      expect(normalizeAgentCitationMarkdown(trailingCommentedRefs, sources), '''
+模型分为三档。
+
+**参考依据：**
+
+- Google DeepMind 官方博客[Google DeepMind 官方博客](dontskb-material:mat-1)：公布三档模型定位
+- Gemini API Docs[1](dontskb-material:mat-2)：介绍 thinking_level 参数
+''');
+
+      const readingList = '''
+推荐先看以下两篇：
+- [Google DeepMind Blog](dontskb-material:mat-1)
+- [2](dontskb-material:mat-2)
+''';
+      expect(normalizeAgentCitationMarkdown(readingList, sources), '''
+推荐先看以下两篇：
+- Google DeepMind Blog[Google DeepMind Blog](dontskb-material:mat-1)
+- Gemini API Docs[2](dontskb-material:mat-2)
+''');
+
+      // Standalone-only answer must never become empty; upgrade with titles instead.
+      const onlyRefs = '''
+**参考依据：**
+- [1](dontskb-material:mat-1)
+''';
+      expect(normalizeAgentCitationMarkdown(onlyRefs, sources), '''
+**参考依据：**
+- Google DeepMind Blog[1](dontskb-material:mat-1)
+''');
+    });
+
+    testWidgets(
+      'hides redundant trailing reference bullets in AgentMarkdownView and orders AgentTaskAnswerFooter cleanly',
+      (tester) async {
+        KbMotion.disableContinuousAnimations = true;
+        addTearDown(() => KbMotion.disableContinuousAnimations = false);
+
+        final usedSources = <Map<String, dynamic>>[
+          {
+            'sourceTaskId': 'task-1',
+            'material': {
+              'id': 'mat-a',
+              'title': 'Tavily 搜索 · Gemini 4 Pricing',
+              'externalSource': {
+                'url': 'https://ai.google.dev/pricing',
+                'domain': 'ai.google.dev',
+              },
+              'card': {'kind': 'web_page', 'subtitle': 'ai.google.dev'},
+            },
+          },
+          {
+            'sourceTaskId': 'task-1',
+            'material': {
+              'id': 'mat-b',
+              'title': 'Tavily 网页 · Google DeepMind Blog',
+              'externalSource': {
+                'url': 'https://deepmind.google/gemini',
+                'domain': 'deepmind.google',
+              },
+              'card': {'kind': 'web_page', 'subtitle': 'deepmind.google'},
+            },
+          },
+        ];
+
+        const answer = '''
+核心结论先参考官方发布[来源](dontskb-material:mat-b)。
+
+**参考依据:**
+
+- [Google DeepMind Blog](dontskb-material:mat-b)
+- [Gemini 4 Pricing](dontskb-material:mat-a)
+''';
+
+        await tester.pumpWidget(
+          _wrapApp(
+            SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  AgentMarkdownView(data: answer, usedSources: usedSources),
+                  AgentTaskAnswerFooter(
+                    usedSources: usedSources,
+                    answerText: answer,
+                    onShowMaterial: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('参考依据'), findsNothing);
+        expect(find.text('本回答引用了 2 份来源'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('agent-sources-toggle')));
+        await tester.pumpAndSettle();
+
+        // Ordered by first citation appearance (mat-b = 1, mat-a = 2) with vendor prefix stripped.
+        expect(find.text('Google DeepMind Blog'), findsOneWidget);
+        expect(find.text('Gemini 4 Pricing'), findsOneWidget);
+        expect(find.textContaining('Tavily'), findsNothing);
+        final firstY = tester.getTopLeft(find.text('Google DeepMind Blog')).dy;
+        final secondY = tester.getTopLeft(find.text('Gemini 4 Pricing')).dy;
+        expect(firstY, lessThan(secondY));
       },
     );
   });

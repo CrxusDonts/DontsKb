@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import 'agent_citations.dart';
 import 'agent_protocol.dart';
 import 'agent_timeline_read.dart';
 
@@ -12,10 +13,12 @@ class AgentTaskAnswerFooter extends StatefulWidget {
     super.key,
     this.completedAnswerActions,
     required this.usedSources,
+    this.answerText = '',
     required this.onShowMaterial,
   });
   final Widget? completedAnswerActions;
   final List<Map<String, dynamic>> usedSources;
+  final String answerText;
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
   @override
   State<AgentTaskAnswerFooter> createState() => _AnswerFooterState();
@@ -27,7 +30,10 @@ class _AnswerFooterState extends State<AgentTaskAnswerFooter> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final sources = widget.usedSources;
+    final sources = orderAgentUsedSources(
+      widget.answerText,
+      widget.usedSources,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -99,29 +105,76 @@ class _AnswerFooterState extends State<AgentTaskAnswerFooter> {
                       Builder(
                         builder: (context) {
                           final material = agentMap(source['material']);
-                          final summary = agentMap(material['card'])['summary'];
+                          final meta = describeAgentCitationSource(source);
                           return ListTile(
                             dense: true,
-                            leading: _SourceMark(material: material),
-                            title: Text('${material['title'] ?? '参考材料'}'),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (material['documentId'] != null &&
-                                    material['revision'] is int)
-                                  Text('冻结版本 v${material['revision']}'),
-                                if (summary is String &&
-                                    summary.trim().isNotEmpty)
-                                  Text(
-                                    summary,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
+                            leading: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                SizedBox(
+                                  width: 18,
+                                  child: Text(
+                                    '${i + 1}',
+                                    textAlign: TextAlign.center,
+                                    style: kb.monoTextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: kb.fgMuted,
+                                    ),
                                   ),
+                                ),
+                                const SizedBox(width: 4),
+                                _SourceMark(material: material),
                               ],
                             ),
-                            trailing: const Icon(
+                            title: Text(
+                              meta.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: kb.fg,
+                              ),
+                            ),
+                            subtitle:
+                                (meta.detail != null &&
+                                        meta.detail!.isNotEmpty) ||
+                                    (meta.excerpt != null &&
+                                        meta.excerpt!.isNotEmpty)
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (meta.detail case final detail?
+                                          when detail.isNotEmpty)
+                                        Text(
+                                          detail,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: kb.monoTextStyle(
+                                            fontSize: 11,
+                                            color: kb.fgMuted,
+                                          ),
+                                        ),
+                                      if (meta.excerpt case final excerpt?
+                                          when excerpt.isNotEmpty)
+                                        Text(
+                                          excerpt,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: kb.uiTextStyle(
+                                            fontSize: 12,
+                                            color: kb.fgMuted,
+                                          ),
+                                        ),
+                                    ],
+                                  )
+                                : null,
+                            trailing: Icon(
                               LucideIcons.arrowUpRight,
                               size: 14,
+                              color: kb.fgMuted,
                             ),
                             onTap: () => widget.onShowMaterial(source),
                           );
@@ -144,6 +197,15 @@ class _SourceMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final cardKind = agentMap(material['card'])['kind'];
+    final icon =
+        cardKind == 'web_page' ||
+            cardKind == 'web_search' ||
+            material['externalSource'] != null
+        ? LucideIcons.globe
+        : cardKind == 'capture' || material['captureId'] != null
+        ? LucideIcons.inbox
+        : LucideIcons.fileText;
 
     return Container(
       width: 20,
@@ -154,13 +216,7 @@ class _SourceMark extends StatelessWidget {
         borderRadius: BorderRadius.circular(5),
         border: Border.all(color: kb.surface),
       ),
-      child: Icon(
-        material['externalSource'] != null
-            ? LucideIcons.globe
-            : LucideIcons.fileText,
-        size: 12,
-        color: kb.accentFg,
-      ),
+      child: Icon(icon, size: 12, color: kb.accentFg),
     );
   }
 }

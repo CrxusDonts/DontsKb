@@ -262,7 +262,7 @@ void main() {
       await tester.tap(find.text('本回答引用了 1 份来源'));
       await tester.pumpAndSettle();
       expect(find.text('0'), findsNothing);
-      expect(find.text('冻结版本 v3'), findsOneWidget);
+      expect(find.text('修订 v3'), findsOneWidget);
       expect(find.text('09-04 项目笔记'), findsNWidgets(2));
       await tester.tap(
         find.descendant(

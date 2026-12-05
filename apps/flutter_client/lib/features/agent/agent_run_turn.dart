@@ -469,6 +469,7 @@ class AgentRunView extends StatelessWidget {
         AgentTaskAnswerFooter(
           completedAnswerActions: completedAnswerActions,
           usedSources: usedSources,
+          answerText: task['answer'] is String ? task['answer'] as String : '',
           onShowMaterial: onShowMaterial,
         ),
       if (controller.schedules case final schedules?)
