@@ -3,6 +3,7 @@ export 'kb_atmosphere.dart';
 export 'kb_empty_state.dart';
 export 'kb_feedback.dart';
 export 'kb_figure.dart';
+export 'kb_formatters.dart';
 export 'kb_glass.dart';
 export 'kb_kbd.dart';
 export 'kb_list_panel.dart';

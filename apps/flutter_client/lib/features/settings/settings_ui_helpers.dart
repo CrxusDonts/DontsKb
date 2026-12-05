@@ -10,17 +10,7 @@ export '../../app/workspace_theme.dart' show ensureKbShadTheme;
 /// Formats an ISO-8601 timestamp into a readable local Chinese datetime string
 /// (`2026年11月24日 14:30`). Falls back gracefully to the raw string if not
 /// parseable as ISO-8601.
-String formatChineseDateTime(Object? raw) {
-  if (raw == null) return '';
-  final text = raw.toString().trim();
-  if (text.isEmpty) return '';
-  final parsed = DateTime.tryParse(text);
-  if (parsed == null) return text;
-  final local = parsed.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${local.year}年${local.month}月${local.day}日 '
-      '${two(local.hour)}:${two(local.minute)}';
-}
+String formatChineseDateTime(Object? raw) => kbFormatChineseDateTime(raw);
 
 /// Native page section title + muted subtitle header.
 class SettingsSectionHeader extends StatelessWidget {
