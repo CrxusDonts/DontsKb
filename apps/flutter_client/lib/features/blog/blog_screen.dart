@@ -813,13 +813,14 @@ class BlogScreenState extends State<BlogScreen> {
         throw const FormatException('浏览器未能打开链接。');
       }
       if (copy && mounted && request == _service) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(const SnackBar(content: Text('链接已复制')));
+        showKbToast(context, '链接已复制', tone: KbStatusTone.success);
       }
     } catch (_) {
       if (mounted && request == _service) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(copy ? '无法复制公开地址，请重试。' : '无法打开公开页面，请重试。')),
+        showKbToast(
+          context,
+          copy ? '无法复制公开地址，请重试。' : '无法打开公开页面，请重试。',
+          tone: KbStatusTone.danger,
         );
       }
     }
@@ -971,21 +972,26 @@ class BlogScreenState extends State<BlogScreen> {
               ),
               const SizedBox(width: 8),
             ],
-            Text(
-              _sourceId == null ? '博客管理' : '发布到博客',
-              style: kb.serifTextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: kb.fg,
+            Expanded(
+              child: Text(
+                _sourceId == null ? '博客管理' : '发布到博客',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: kb.serifTextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: kb.fg,
+                ),
               ),
             ),
-            const Spacer(),
-            if (hasUnsaved)
+            if (hasUnsaved) ...<Widget>[
+              const SizedBox(width: 8),
               const KbStatusPill(
                 label: '有未保存修改',
                 tone: KbStatusTone.warning,
                 showDot: true,
               ),
+            ],
           ],
         ),
       ),
@@ -994,6 +1000,7 @@ class BlogScreenState extends State<BlogScreen> {
 
   Widget _buildUnderlineTabs(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     const tabs = <(int, String, String)>[
       (0, '站点资料', 'blog-tab-site'),
       (1, '文章管理', 'blog-tab-posts'),
@@ -1006,7 +1013,7 @@ class BlogScreenState extends State<BlogScreen> {
           bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 36),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 36),
       child: Row(
         children: <Widget>[
           for (final (index, label, keyName) in tabs)
@@ -1023,6 +1030,7 @@ class BlogScreenState extends State<BlogScreen> {
 
   Widget _buildErrorBanner(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final hasPending = _hasPending;
     return KbBanner(
       message: _error!,
@@ -1030,7 +1038,7 @@ class BlogScreenState extends State<BlogScreen> {
       rounded: true,
       bordered: true,
       borderRadius: kb.borderRadiusSurface,
-      margin: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+      margin: EdgeInsets.fromLTRB(compact ? 16 : 28, 12, compact ? 16 : 28, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       trailing: _publication.hasPending
           ? ShadButton.outline(
@@ -1064,40 +1072,49 @@ class BlogScreenState extends State<BlogScreen> {
     );
   }
 
-  Widget _buildLoadingSkeleton() => SingleChildScrollView(
-    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: KbSkeleton(
-          enabled: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: const <Widget>[
-              SettingsGroup(
-                title: '发布状态',
-                children: <Widget>[
-                  SettingsRow(
-                    title: '站点状态',
-                    description: '正在读取站点发布状态与公开配置',
-                    trailing: SizedBox(width: 68, height: 22),
-                  ),
-                ],
-              ),
-              SettingsGroup(
-                title: '基本信息',
-                children: <Widget>[
-                  SettingsRow(title: '站点标识', description: 'my-knowledge-base'),
-                  SettingsRow(title: '站点名称', description: '正在读取博客站点名称'),
-                  SettingsRow(title: '简介', description: '正在读取博客简介与关于页面配置'),
-                ],
-              ),
-            ],
+  Widget _buildLoadingSkeleton() {
+    final compact = isCompactViewport(context);
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 16 : 32,
+        vertical: compact ? 18 : 24,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: KbSkeleton(
+            enabled: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: const <Widget>[
+                SettingsGroup(
+                  title: '发布状态',
+                  children: <Widget>[
+                    SettingsRow(
+                      title: '站点状态',
+                      description: '正在读取站点发布状态与公开配置',
+                      trailing: SizedBox(width: 68, height: 22),
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  title: '基本信息',
+                  children: <Widget>[
+                    SettingsRow(
+                      title: '站点标识',
+                      description: 'my-knowledge-base',
+                    ),
+                    SettingsRow(title: '站点名称', description: '正在读取博客站点名称'),
+                    SettingsRow(title: '简介', description: '正在读取博客简介与关于页面配置'),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _buildPostEditor(String id) {
     if (_sourceFailure case final message?) {

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'blog_drafts.dart';
 import 'blog_editor_fields.dart';
@@ -38,12 +39,16 @@ class BlogPostEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final needsSave = post == null || draft.dirty;
     return Column(
       children: [
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 16 : 24,
+              vertical: compact ? 16 : 20,
+            ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),

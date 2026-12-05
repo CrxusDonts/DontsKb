@@ -326,30 +326,30 @@ class _AgentInlineCitationChipState extends State<AgentInlineCitationChip> {
 
     final pill = AnimatedContainer(
       duration: KbMotion.fastOf(context),
-      constraints: BoxConstraints(
-        minWidth: compact ? 24 : 18,
-        minHeight: compact ? 22 : 18,
-      ),
-      height: compact ? 22 : 18,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 4.5),
-      alignment: Alignment.center,
+      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+      height: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: BoxDecoration(
         color: highlighted ? kb.primary : kb.subtle,
         borderRadius: BorderRadius.circular(5),
         border: Border.all(color: highlighted ? kb.primary : kb.line, width: 1),
       ),
-      child: Text(
-        '${widget.number}',
-        style: kb
-            .monoTextStyle(
-              fontSize: compact ? 11.5 : 10.5,
-              fontWeight: FontWeight.w600,
-              height: 1.0,
-              color: highlighted ? kb.onPrimary : kb.fg,
-            )
-            .copyWith(
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-            ),
+      child: Center(
+        widthFactor: 1.0,
+        heightFactor: 1.0,
+        child: Text(
+          '${widget.number}',
+          style: kb
+              .monoTextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                height: 1.0,
+                color: highlighted ? kb.onPrimary : kb.fg,
+              )
+              .copyWith(
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
+        ),
       ),
     );
 
@@ -367,10 +367,7 @@ class _AgentInlineCitationChipState extends State<AgentInlineCitationChip> {
           }
         },
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 5 : 2,
-            vertical: compact ? 6 : 2,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
           child: pill,
         ),
       ),

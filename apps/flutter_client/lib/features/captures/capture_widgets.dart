@@ -84,6 +84,7 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
             height: widget.compact ? 28 : 32,
+            alignment: Alignment.center,
             padding: EdgeInsets.symmetric(horizontal: widget.compact ? 10 : 12),
             decoration: BoxDecoration(
               color: bg,

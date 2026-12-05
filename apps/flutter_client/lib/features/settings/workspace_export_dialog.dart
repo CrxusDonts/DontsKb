@@ -339,7 +339,11 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
                       setState(() => _query = value.trim().toLowerCase()),
                 ),
                 const SizedBox(height: 10),
-                Row(
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: <Widget>[
                     ShadCheckbox(
                       value: _includeDescendants,
@@ -354,7 +358,6 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
                         style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
                       ),
                     ),
-                    const Spacer(),
                     Semantics(
                       liveRegion: true,
                       child: Text(

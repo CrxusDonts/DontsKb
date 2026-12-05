@@ -434,19 +434,27 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
             )
           : slot;
 
-      return WorkspaceMobileDrawerScope(
-        isCompact: true,
-        hasDrawer: effectiveDrawer,
-        isDrawerOpen: hasDrawer
-            ? _mobileDrawerOpen
-            : (inherited?.isDrawerOpen ?? false),
-        openDrawer: hasDrawer
-            ? _openMobileDrawer
-            : (inherited?.openDrawer ?? _openMobileDrawer),
-        closeDrawer: hasDrawer
-            ? _closeMobileDrawer
-            : (inherited?.closeDrawer ?? _closeMobileDrawer),
-        child: child,
+      return PopScope(
+        canPop: !(hasDrawer && _mobileDrawerOpen),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && hasDrawer && _mobileDrawerOpen) {
+            _closeMobileDrawer();
+          }
+        },
+        child: WorkspaceMobileDrawerScope(
+          isCompact: true,
+          hasDrawer: effectiveDrawer,
+          isDrawerOpen: hasDrawer
+              ? _mobileDrawerOpen
+              : (inherited?.isDrawerOpen ?? false),
+          openDrawer: hasDrawer
+              ? _openMobileDrawer
+              : (inherited?.openDrawer ?? _openMobileDrawer),
+          closeDrawer: hasDrawer
+              ? _closeMobileDrawer
+              : (inherited?.closeDrawer ?? _closeMobileDrawer),
+          child: child,
+        ),
       );
     }
 
@@ -935,7 +943,7 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
                                 color: kb.panel,
                                 boxShadow: kb.shadowOverlay,
                               ),
-                              child: activePanel,
+                              child: SafeArea(top: false, child: activePanel),
                             ),
                           ),
                         ),

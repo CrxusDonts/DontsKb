@@ -7,7 +7,6 @@ import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
-import 'agent_context_meter.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_data.dart';
@@ -142,15 +141,6 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
       iconSize: 14,
       onPressed: widget.onRenameConversation,
     ),
-  );
-
-  Widget _contextMeter({bool tight = false}) => AgentContextMeter(
-    snapshot: widget.snapshot,
-    compacting: widget.compacting,
-    switching: widget.switching,
-    hasPendingSubmission: widget.hasPendingSubmission,
-    onCompact: widget.onCompactConversation,
-    tight: tight,
   );
 
   Widget _buildCompanionHeader(BuildContext context) {
@@ -308,10 +298,6 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
               if (widget.onRenameConversation != null)
                 _renameButton(width: actionSize),
               SizedBox(width: tight ? 2 : 6),
-              if (widget.snapshot != null) ...<Widget>[
-                _contextMeter(tight: tight),
-                SizedBox(width: gap),
-              ],
               if (openHistory != null)
                 WorkspaceIconButton(
                   tooltip: 'Agent 设置',
@@ -381,13 +367,11 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
           child: Row(
             children: <Widget>[
               const WorkspaceMobileDrawerButton(),
-              if (openHistory != null)
+              if (openHistory != null && !hasCompactDrawer)
                 WorkspaceIconButton(
                   tooltip: '会话历史',
-                  icon: hasCompactDrawer
-                      ? LucideIcons.history
-                      : LucideIcons.panelLeftOpen,
-                  size: compact ? 44 : (tight ? 30 : 34),
+                  icon: LucideIcons.panelLeftOpen,
+                  size: compact ? 40 : (tight ? 30 : 34),
                   iconSize: tight ? 16 : 18,
                   onPressed: openHistory,
                 )
@@ -438,10 +422,6 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                   ),
                 ),
               ),
-              if (widget.snapshot != null) ...<Widget>[
-                _contextMeter(tight: tight),
-                SizedBox(width: gap),
-              ],
               if (compact) ...<Widget>[
                 if (canvasMeta != null) ...<Widget>[
                   _TopbarCanvasTogglePill(

@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'package:dontskb_client/app/responsive_layout.dart';
+import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
@@ -344,7 +346,11 @@ class CaptureComposerController extends ChangeNotifier {
     });
   }
 
-  Future<void> openForm(BuildContext context, {bool fromQuick = false}) async {
+  Future<void> openForm(
+    BuildContext context, {
+    bool fromQuick = false,
+    List<CaptureTagSummary> availableTags = const [],
+  }) async {
     if (!(ModalRoute.of(context)?.isCurrent ?? true) ||
         (fromQuick &&
             (_saving ||
@@ -356,12 +362,15 @@ class CaptureComposerController extends ChangeNotifier {
     final scope = _currentScope();
     if (scope == null) return;
     final initialQuick = fromQuick ? text.text : '';
-    final form = _CaptureCreateForm(
+    final compact = isCompactViewport(context);
+    Widget buildForm({required bool asBottomSheet}) => _CaptureCreateForm(
       text: initialQuick,
       tagInput: fromQuick ? tagInput.text : '',
       manualTags: [if (fromQuick) ..._manualTags],
       dismissedTags: {if (fromQuick) ..._dismissedTags},
       files: [if (fromQuick) ..._files],
+      availableTags: availableTags,
+      asBottomSheet: asBottomSheet,
       repository: _repository,
       uploadFiles: _uploadCaptureFiles,
       scopeCurrent: () => !_disposed && _currentScope() == scope,
@@ -373,11 +382,29 @@ class CaptureComposerController extends ChangeNotifier {
         }
       },
     );
+    if (compact) {
+      await showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: context.kb.surface,
+        barrierColor: context.kb.scrim,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        ),
+        builder: (sheetContext) => ensureKbShadTheme(
+          sheetContext,
+          child: buildForm(asBottomSheet: true),
+        ),
+      );
+      return;
+    }
     final route = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
       barrierColor: context.kb.scrim,
-      builder: (_) => form,
+      builder: (_) => buildForm(asBottomSheet: false),
     );
     await Navigator.of(context).push(route);
     await route.completed;
@@ -391,6 +418,8 @@ class _CaptureCreateForm extends StatefulWidget {
     required this.manualTags,
     required this.dismissedTags,
     required this.files,
+    required this.availableTags,
+    required this.asBottomSheet,
     required this.repository,
     required this.uploadFiles,
     required this.scopeCurrent,
@@ -401,6 +430,8 @@ class _CaptureCreateForm extends StatefulWidget {
   final List<String> manualTags;
   final Set<String> dismissedTags;
   final List<CaptureDraftFile> files;
+  final List<CaptureTagSummary> availableTags;
+  final bool asBottomSheet;
   final CaptureRepository repository;
   final Future<List<String>?> Function(
     List<CaptureDraftFile> files,
@@ -552,120 +583,224 @@ class _CaptureCreateFormState extends State<_CaptureCreateForm> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final tags = _tags();
+    final assignedLower = tags.map((t) => t.toLowerCase()).toSet();
+    final suggestedTags = widget.availableTags
+        .where((item) => !assignedLower.contains(item.name.toLowerCase()))
+        .take(12)
+        .toList();
+
+    final fields = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _text,
+          autofocus: widget.asBottomSheet,
+          maxLines: 5,
+          minLines: 3,
+          readOnly: _saving,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: '文字',
+            hintText: '粘贴链接、留下摘录，或写下一个念头…',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _url,
+          readOnly: _saving,
+          decoration: const InputDecoration(labelText: '链接（可选）'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _title,
+          readOnly: _saving,
+          decoration: const InputDecoration(labelText: '自定义标题'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _entry,
+          readOnly: _saving,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(labelText: '首条追记'),
+        ),
+        const SizedBox(height: 12),
+        if (tags.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final name in tags)
+                CaptureTagChip(
+                  label: name,
+                  active: true,
+                  deleteTooltip: '移除标签：$name',
+                  onDelete: _saving ? null : () => _removeTag(name),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _tag,
+                enabled: !_saving,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(labelText: '添加表单标签'),
+                onSubmitted: (_) => _addFormTag(),
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton(
+              onPressed: _saving ? null : _addFormTag,
+              icon: const Icon(LucideIcons.plus, size: 16),
+              tooltip: '添加表单标签',
+            ),
+          ],
+        ),
+        if (suggestedTags.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in suggestedTags) ...[
+                  CaptureTagChip(
+                    label: item.name,
+                    onTap: _saving
+                        ? null
+                        : () {
+                            _tag.text = item.name;
+                            _addFormTag();
+                          },
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final file in _files)
+              CaptureTagChip(
+                label: file.file.name,
+                prefix: '',
+                deleteTooltip: '移除附件 ${file.file.name}',
+                onDelete: _saving
+                    ? null
+                    : () => setState(() => _files.remove(file)),
+              ),
+            TextButton.icon(
+              onPressed: _saving ? null : _pickFiles,
+              icon: const Icon(LucideIcons.paperclip, size: 14),
+              label: const Text('添加图片或文件'),
+            ),
+          ],
+        ),
+        if (_problem != null) ...[
+          const SizedBox(height: 10),
+          KbBanner(
+            message: _problem!,
+            tone: KbStatusTone.danger,
+            rounded: true,
+            bordered: true,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ],
+      ],
+    );
+
+    if (widget.asBottomSheet) {
+      final viewInsets = MediaQuery.viewInsetsOf(context);
+      final viewport = MediaQuery.sizeOf(context);
+      return PopScope(
+        canPop: !_saving,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: viewInsets.bottom),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: (viewport.height - viewInsets.bottom) * 0.9,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(top: 10, bottom: 8),
+                      decoration: BoxDecoration(
+                        color: kb.lineStrong,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 12, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '快速收集',
+                            style: kb.uiTextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: kb.fg,
+                            ),
+                          ),
+                        ),
+                        CaptureEditorialButton(
+                          label: '取消',
+                          compact: true,
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.pop(context),
+                        ),
+                        const SizedBox(width: 8),
+                        CaptureEditorialButton(
+                          label: '保存',
+                          busyLabel: '保存中',
+                          primary: true,
+                          busy: _saving,
+                          compact: true,
+                          onPressed: _saving ? null : _save,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, thickness: 1, color: kb.line),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                      child: fields,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return AlertDialog(
       title: Text(
         '快速收集',
         style: kb.uiTextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
       scrollable: true,
-      content: SizedBox(
-        width: 520,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _text,
-              maxLines: 5,
-              minLines: 3,
-              readOnly: _saving,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: '文字'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _url,
-              readOnly: _saving,
-              decoration: const InputDecoration(labelText: '链接（可选）'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _title,
-              readOnly: _saving,
-              decoration: const InputDecoration(labelText: '自定义标题'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _entry,
-              readOnly: _saving,
-              minLines: 2,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: '首条追记'),
-            ),
-            const SizedBox(height: 12),
-            if (tags.isNotEmpty) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final name in tags)
-                    CaptureTagChip(
-                      label: name,
-                      active: true,
-                      deleteTooltip: '移除标签：$name',
-                      onDelete: _saving ? null : () => _removeTag(name),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _tag,
-                    enabled: !_saving,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(labelText: '添加表单标签'),
-                    onSubmitted: (_) => _addFormTag(),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  onPressed: _saving ? null : _addFormTag,
-                  icon: const Icon(LucideIcons.plus, size: 16),
-                  tooltip: '添加表单标签',
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final file in _files)
-                  CaptureTagChip(
-                    label: file.file.name,
-                    prefix: '',
-                    deleteTooltip: '移除附件 ${file.file.name}',
-                    onDelete: _saving
-                        ? null
-                        : () => setState(() => _files.remove(file)),
-                  ),
-                TextButton.icon(
-                  onPressed: _saving ? null : _pickFiles,
-                  icon: const Icon(LucideIcons.paperclip, size: 14),
-                  label: const Text('添加图片或文件'),
-                ),
-              ],
-            ),
-            if (_problem != null) ...[
-              const SizedBox(height: 10),
-              KbBanner(
-                message: _problem!,
-                tone: KbStatusTone.danger,
-                rounded: true,
-                bordered: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+      content: SizedBox(width: 520, child: fields),
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),

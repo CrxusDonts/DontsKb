@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_ask_answers.dart';
 import 'agent_ask_decision.dart';
@@ -285,72 +286,80 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                               color: isApplied ? kb.success : kb.accentFg,
                             ),
                           ),
-                          const Spacer(),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: <Widget>[
-                              if (interactive && multiQuestion) ...<Widget>[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: kb.subtle,
-                                    borderRadius: kb.borderRadiusMenuItem,
-                                  ),
-                                  child: Text(
-                                    stepMode
-                                        ? '第 ${activeStep + 1} / ${questions.length} 题'
-                                        : '共 ${questions.length} 题',
-                                    style: kb.uiTextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                      height: 1.2,
-                                      color: kb.fgMuted,
-                                    ),
-                                  ),
-                                ),
-                                InkWell(
-                                  key: const ValueKey('agent-ask-toggle-all'),
-                                  borderRadius: kb.borderRadiusMenuItem,
-                                  onTap: () {
-                                    if (!_showAll) {
-                                      const AgentTimelineRead().dispatch(
-                                        context,
-                                      );
-                                    }
-                                    setState(() {
-                                      _showAll = !_showAll;
-                                      _validationError = null;
-                                    });
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 3,
-                                    ),
-                                    child: Text(
-                                      _showAll ? '逐题作答' : '展开全部',
-                                      style: kb.uiTextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w500,
-                                        color: kb.accent,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: <Widget>[
+                                  if (interactive && multiQuestion) ...<Widget>[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: kb.subtle,
+                                        borderRadius: kb.borderRadiusMenuItem,
+                                      ),
+                                      child: Text(
+                                        stepMode
+                                            ? '第 ${activeStep + 1} / ${questions.length} 题'
+                                            : '共 ${questions.length} 题',
+                                        style: kb.uiTextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.2,
+                                          color: kb.fgMuted,
+                                        ),
                                       ),
                                     ),
+                                    InkWell(
+                                      key: const ValueKey(
+                                        'agent-ask-toggle-all',
+                                      ),
+                                      borderRadius: kb.borderRadiusMenuItem,
+                                      onTap: () {
+                                        if (!_showAll) {
+                                          const AgentTimelineRead().dispatch(
+                                            context,
+                                          );
+                                        }
+                                        setState(() {
+                                          _showAll = !_showAll;
+                                          _validationError = null;
+                                        });
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 3,
+                                        ),
+                                        child: Text(
+                                          _showAll ? '逐题作答' : '展开全部',
+                                          style: kb.uiTextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: kb.accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  KbStatusPill(
+                                    label: statusLabel,
+                                    tone: status == 'pending'
+                                        ? KbStatusTone.primary
+                                        : statusTone,
+                                    showDot: false,
                                   ),
-                                ),
-                              ],
-                              KbStatusPill(
-                                label: statusLabel,
-                                tone: status == 'pending'
-                                    ? KbStatusTone.primary
-                                    : statusTone,
-                                showDot: false,
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ],
                       ),
@@ -783,7 +792,10 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                   checked: _answers.isSelected(id, option['id']),
                   enabled: enabled,
                   multiple: multiple,
-                  shortcutLabel: showShortcuts && optionIndex < 9
+                  shortcutLabel:
+                      !isCompactViewport(context) &&
+                          showShortcuts &&
+                          optionIndex < 9
                       ? '${optionIndex + 1}'
                       : null,
                   onTap: () => _toggleOption(question, option['id'] as String),

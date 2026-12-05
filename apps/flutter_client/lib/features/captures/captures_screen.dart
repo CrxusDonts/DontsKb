@@ -195,6 +195,20 @@ class CapturesScreenState extends State<CapturesScreen> {
     _clearDetail();
   }
 
+  /// Handles Android/mobile system back: closes open detail or clears active
+  /// multi-selection before allowing the workspace shell to navigate away.
+  Future<bool> handleBack() async {
+    if (_selectedId != null) {
+      await _closeDetail();
+      return true;
+    }
+    if (_inbox.selectedIds.isNotEmpty) {
+      _inbox.clearSelection();
+      return true;
+    }
+    return false;
+  }
+
   void _clearDetail() {
     _detailEditor.clear();
     _inbox.startPolling();
@@ -941,8 +955,11 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   Future<void> openQuickCapture() => createDialog();
 
-  Future<void> createDialog({bool fromQuick = false}) =>
-      _composer.openForm(context, fromQuick: fromQuick);
+  Future<void> createDialog({bool fromQuick = false}) => _composer.openForm(
+    context,
+    fromQuick: fromQuick,
+    availableTags: _scopedTags,
+  );
 
   Future<void> promote() async {
     final id = detail?['id'] as String?;
@@ -1150,8 +1167,10 @@ class CapturesScreenState extends State<CapturesScreen> {
         !widget.hideSidebar && !sidebarCollapsed && hasSidebarSlot;
     final selected = _inbox.selectedIds;
     final compact = isCompactViewport(context);
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 120;
     final showMobileQuickCaptureFab =
         compact &&
+        !keyboardOpen &&
         _selectedId == null &&
         selected.isEmpty &&
         _activeToast == null;
@@ -1236,44 +1255,48 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   Widget _workbench(bool sidebar, {bool reserveFabSpace = false}) {
+    final compactViewport = isCompactViewport(context);
     Widget mainColumn({required bool visible}) => Column(
       children: [
         _topbar(context),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: _masonry ? 1080.0 : 760.0),
-              child: CaptureQuickBar(
-                textController: quickText,
-                tagController: _composer.tagInput,
-                focusNode: quickFocus,
-                files: _composer.files,
-                tags: _composer.tags,
-                availableTags: _scopedTags,
-                saving: quickSaving,
-                reading: quickReading,
-                dragging: _composer.dragging,
-                dropEnabled:
-                    visible && (ModalRoute.of(context)?.isCurrent ?? true),
-                error: _composer.error,
-                confirmationMessage: _composer.confirmation,
-                onDragChanged: _composer.setDragging,
-                onDropDone: _composer.drop,
-                onPaste: () => _composer.paste(
-                  widget.clipboardImage ?? readClipboardImage,
+        if (!compactViewport)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: _masonry ? 1080.0 : 760.0,
                 ),
-                onSubmit: _composer.submit,
-                onPickFiles: _composer.pickFiles,
-                onRemoveFile: _composer.removeFile,
-                onAddTag: _composer.addTag,
-                onPickTag: _composer.addTag,
-                onRemoveTag: _composer.removeTag,
-                onExpandFullForm: () => createDialog(fromQuick: true),
+                child: CaptureQuickBar(
+                  textController: quickText,
+                  tagController: _composer.tagInput,
+                  focusNode: quickFocus,
+                  files: _composer.files,
+                  tags: _composer.tags,
+                  availableTags: _scopedTags,
+                  saving: quickSaving,
+                  reading: quickReading,
+                  dragging: _composer.dragging,
+                  dropEnabled:
+                      visible && (ModalRoute.of(context)?.isCurrent ?? true),
+                  error: _composer.error,
+                  confirmationMessage: _composer.confirmation,
+                  onDragChanged: _composer.setDragging,
+                  onDropDone: _composer.drop,
+                  onPaste: () => _composer.paste(
+                    widget.clipboardImage ?? readClipboardImage,
+                  ),
+                  onSubmit: _composer.submit,
+                  onPickFiles: _composer.pickFiles,
+                  onRemoveFile: _composer.removeFile,
+                  onAddTag: _composer.addTag,
+                  onPickTag: _composer.addTag,
+                  onRemoveTag: _composer.removeTag,
+                  onExpandFullForm: () => createDialog(fromQuick: true),
+                ),
               ),
             ),
           ),
-        ),
         _filterToolbar(context, sidebar),
         if (error != null)
           Padding(
@@ -1290,11 +1313,17 @@ class CapturesScreenState extends State<CapturesScreen> {
         Expanded(
           child: CaptureInboxList(
             controller: _inbox,
-            masonry: _masonry,
+            masonry: compactViewport ? true : _masonry,
             reserveBottomSpace:
                 _inbox.selectedIds.isNotEmpty ||
                 _activeToast != null ||
                 reserveFabSpace,
+            onRefresh: compactViewport
+                ? () async {
+                    _refreshSidebar();
+                    await _inbox.load();
+                  }
+                : null,
             buildCard: _buildCaptureCard,
           ),
         ),
@@ -1345,10 +1374,12 @@ class CapturesScreenState extends State<CapturesScreen> {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final compact = constraints.maxWidth < 580;
+            final compactViewport = isCompactViewport(context);
+            final compact = compactViewport || constraints.maxWidth < 580;
             final reserveCollapsedExpand =
-                WorkspaceSidebarChromeScope.isCollapsedOf(context) ||
-                (widget.hideSidebar && widget.sidebarHeader != null);
+                !compactViewport &&
+                (WorkspaceSidebarChromeScope.isCollapsedOf(context) ||
+                    (widget.hideSidebar && widget.sidebarHeader != null));
             return Row(
               children: [
                 const WorkspaceMobileDrawerButton(),
@@ -1356,23 +1387,36 @@ class CapturesScreenState extends State<CapturesScreen> {
                   const MacTrafficLightSpacer(),
                   const SizedBox(width: 44),
                 ],
-                Text(
-                  viewTitle,
-                  style: kb.serifTextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: kb.fg,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          viewTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.serifTextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: kb.fg,
+                          ),
+                        ),
+                      ),
+                      if (activeFilterLabels.isNotEmpty && !compact) ...[
+                        const SizedBox(width: 8),
+                        for (final label in activeFilterLabels) ...[
+                          KbStatusPill(
+                            label: label,
+                            tone: KbStatusTone.primary,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                      ],
+                    ],
                   ),
                 ),
-                if (activeFilterLabels.isNotEmpty && !compact) ...[
+                if (view == 'random') ...[
                   const SizedBox(width: 8),
-                  for (final label in activeFilterLabels) ...[
-                    KbStatusPill(label: label, tone: KbStatusTone.primary),
-                    const SizedBox(width: 6),
-                  ],
-                ],
-                const Spacer(),
-                if (view == 'random')
                   CaptureEditorialButton(
                     label: '换一批',
                     icon: LucideIcons.shuffle,
@@ -1380,8 +1424,9 @@ class CapturesScreenState extends State<CapturesScreen> {
                     onPressed: _inbox.loading
                         ? null
                         : () => _inbox.applySearch(refresh: true),
-                  )
-                else if (!compact)
+                  ),
+                ] else if (!compact) ...[
+                  const SizedBox(width: 8),
                   CaptureEditorialButton(
                     label: '随便看看',
                     icon: LucideIcons.shuffle,
@@ -1390,53 +1435,56 @@ class CapturesScreenState extends State<CapturesScreen> {
                         ? null
                         : () => _inbox.setFilters(view: 'random'),
                   ),
-                const SizedBox(width: 8),
-                KbSegmentedControl<bool>(
-                  value: _masonry,
-                  semanticLabel: '布局视图',
-                  options: [
-                    KbSegmentedOption(
-                      value: true,
-                      label: '瀑布流',
-                      icon: compact ? null : LucideIcons.layoutGrid,
-                    ),
-                    KbSegmentedOption(
-                      value: false,
-                      label: '时间流',
-                      icon: compact ? null : LucideIcons.list,
-                    ),
-                  ],
-                  onChanged: _changeLayout,
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  onPressed: () {
-                    _refreshSidebar();
-                    _inbox.applySearch(refresh: true);
-                  },
-                  icon: _inbox.loading && _inbox.items.isNotEmpty
-                      ? KbSpinner(color: kb.fgMuted, label: '正在读取收集卡片')
-                      : Icon(
-                          LucideIcons.refreshCw,
-                          size: 15,
-                          color: kb.fgMuted,
-                        ),
-                  tooltip: '刷新',
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 30,
-                    minHeight: 30,
+                ],
+                if (!compactViewport) ...[
+                  const SizedBox(width: 8),
+                  KbSegmentedControl<bool>(
+                    value: _masonry,
+                    semanticLabel: '布局视图',
+                    options: [
+                      KbSegmentedOption(
+                        value: true,
+                        label: '瀑布流',
+                        icon: compact ? null : LucideIcons.layoutGrid,
+                      ),
+                      KbSegmentedOption(
+                        value: false,
+                        label: '时间流',
+                        icon: compact ? null : LucideIcons.list,
+                      ),
+                    ],
+                    onChanged: _changeLayout,
                   ),
-                  padding: EdgeInsets.zero,
-                ),
-                const SizedBox(width: 4),
-                CaptureEditorialButton(
-                  label: '收集',
-                  icon: LucideIcons.plus,
-                  primary: true,
-                  compact: true,
-                  onPressed: createDialog,
-                ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    onPressed: () {
+                      _refreshSidebar();
+                      _inbox.applySearch(refresh: true);
+                    },
+                    icon: _inbox.loading && _inbox.items.isNotEmpty
+                        ? KbSpinner(color: kb.fgMuted, label: '正在读取收集卡片')
+                        : Icon(
+                            LucideIcons.refreshCw,
+                            size: 15,
+                            color: kb.fgMuted,
+                          ),
+                    tooltip: '刷新',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 30,
+                      minHeight: 30,
+                    ),
+                    padding: EdgeInsets.zero,
+                  ),
+                  const SizedBox(width: 4),
+                  CaptureEditorialButton(
+                    label: '收集',
+                    icon: LucideIcons.plus,
+                    primary: true,
+                    compact: true,
+                    onPressed: createDialog,
+                  ),
+                ],
               ],
             );
           },
@@ -1447,6 +1495,72 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   Widget _filterToolbar(BuildContext context, bool sidebar) {
     final kb = context.kb;
+    if (isCompactViewport(context)) {
+      const mobileViews = <(String, String)>[
+        ('all', '全部'),
+        ('pinned', '星标'),
+        ('random', '随便看看'),
+        ('archived', '归档'),
+      ];
+      final activeTag = _inbox.tagFilter.text.trim();
+      final activeKind = _inbox.kind;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CaptureInboxSearchField(controller: _inbox, expand: true),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (value, label) in mobileViews) ...[
+                    CaptureTagChip(
+                      label: label,
+                      prefix: '',
+                      active: _inbox.view == value,
+                      onTap: () =>
+                          _inbox.setFilters(view: value, clearSelection: true),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  if (_inbox.view == 'trashed') ...[
+                    CaptureTagChip(
+                      label: '回收站',
+                      prefix: '',
+                      active: true,
+                      deleteTooltip: '退出回收站视图',
+                      onDelete: () =>
+                          _inbox.setFilters(view: 'all', clearSelection: true),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  if (activeKind.isNotEmpty) ...[
+                    CaptureTagChip(
+                      label: captureKindLabel(activeKind),
+                      prefix: '',
+                      active: true,
+                      deleteTooltip: '清除类型筛选',
+                      onDelete: () => _inbox.setFilters(kind: ''),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  if (activeTag.isNotEmpty)
+                    CaptureTagChip(
+                      label: activeTag,
+                      active: true,
+                      deleteTooltip: '清除标签筛选',
+                      onDelete: () => _inbox.setFilters(tag: ''),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Wrap(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -35,6 +37,7 @@ Future<T?> showAgentAdaptiveSheet<T>({
   if (compact) {
     return showModalBottomSheet<T>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       isDismissible: barrierDismissible,
       enableDrag: barrierDismissible,
@@ -145,8 +148,8 @@ Future<T?> showAgentAdaptiveSheet<T>({
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: (viewport.width - 48).clamp(320.0, maxDialogWidth),
-              maxHeight: (viewport.height * 0.86).clamp(280.0, maxDialogHeight),
+              maxWidth: math.min(viewport.width - 24, maxDialogWidth),
+              maxHeight: math.min(viewport.height * 0.86, maxDialogHeight),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

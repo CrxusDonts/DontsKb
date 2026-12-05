@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:unorm_dart/unorm_dart.dart' show nfkc;
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/account_preferences.dart';
 import '../../data/api_client.dart';
@@ -718,6 +719,7 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildHeader(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return WindowDragArea(
       child: Container(
@@ -728,7 +730,12 @@ class SettingsScreenState extends State<SettingsScreen> {
             bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
           ),
         ),
-        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 24, 0, 20, 0),
+        padding: EdgeInsets.fromLTRB(
+          compact || sidebarCollapsed ? 16 : 24,
+          0,
+          compact ? 16 : 20,
+          0,
+        ),
         child: Row(
           children: <Widget>[
             const WorkspaceMobileDrawerButton(),
@@ -767,6 +774,14 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildNarrowPicker(BuildContext context) {
     final kb = context.kb;
+    final hideShortcuts = isCompactViewport(context) || Platform.isAndroid;
+    final visibleCategories = <SettingsCategory>[
+      for (final entry in SettingsCategory.values)
+        if (!hideShortcuts ||
+            entry != SettingsCategory.shortcuts ||
+            _category == SettingsCategory.shortcuts)
+          entry,
+    ];
     return Container(
       decoration: BoxDecoration(
         color: kb.sidebar,
@@ -797,7 +812,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         options: <Widget>[
-          for (final entry in SettingsCategory.values)
+          for (final entry in visibleCategories)
             ShadOption<SettingsCategory>(
               value: entry,
               child: Row(
@@ -868,39 +883,42 @@ class SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _panels() => KbViewTransition(
-    destination: _category,
-    child: IndexedStack(
-      index: _category.index,
-      children: <Widget>[
-        for (final entry in SettingsCategory.values)
-          if (_visited.contains(entry))
-            ExcludeFocus(
-              excluding: _category != entry,
-              child: SingleChildScrollView(
-                key: PageStorageKey(entry),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 36,
-                  vertical: 28,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: _contentMaxWidth,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _contents(entry),
+  Widget _panels(BuildContext context) {
+    final compact = isCompactViewport(context);
+    return KbViewTransition(
+      destination: _category,
+      child: IndexedStack(
+        index: _category.index,
+        children: <Widget>[
+          for (final entry in SettingsCategory.values)
+            if (_visited.contains(entry))
+              ExcludeFocus(
+                excluding: _category != entry,
+                child: SingleChildScrollView(
+                  key: PageStorageKey(entry),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 16 : 36,
+                    vertical: compact ? 18 : 28,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: _contentMaxWidth,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _contents(entry),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            )
-          else
-            const SizedBox.shrink(),
-      ],
-    ),
-  );
+              )
+            else
+              const SizedBox.shrink(),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -916,7 +934,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final panels = Expanded(child: _panels());
+                  final panels = Expanded(child: _panels(context));
                   if (constraints.maxWidth <= _narrowBreakpoint) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

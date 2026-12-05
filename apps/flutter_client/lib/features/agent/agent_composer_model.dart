@@ -86,6 +86,7 @@ class AgentModelPicker extends StatefulWidget {
 
 class _AgentModelPickerState extends State<AgentModelPicker> {
   final _modelPopover = ShadPopoverController();
+  bool _hovered = false;
 
   @override
   void dispose() {
@@ -257,6 +258,8 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
         cursor: canOpenMenu
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           key: const ValueKey('agent-model-picker'),
           behavior: HitTestBehavior.opaque,
@@ -281,25 +284,21 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
                 }
               : null,
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 190,
-              minHeight: compact ? 36 : 0,
-            ),
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: compact ? 7 : 5,
-              ),
+            constraints: const BoxConstraints(maxWidth: 190),
+            child: AnimatedContainer(
+              duration: KbMotion.fastOf(context),
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               decoration: BoxDecoration(
-                color: kb.subtle,
-                borderRadius: BorderRadius.circular(999),
+                color: _hovered && canOpenMenu ? kb.hover : Colors.transparent,
+                borderRadius: kb.borderRadiusControl,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (vm.modelBusy) ...<Widget>[
                     KbSpinner(color: kb.accent, label: '正在读取模型'),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                   ],
                   Flexible(
                     child: Text(
@@ -313,10 +312,10 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 3),
                   Icon(
                     LucideIcons.chevronDown,
-                    size: 13,
+                    size: 12,
                     color: disabled ? kb.fgFaint : kb.fgMuted,
                   ),
                 ],
@@ -335,6 +334,16 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
               ? trigger
               : ShadPopover(
                   controller: _modelPopover,
+                  anchor: const ShadAnchorAuto(
+                    offset: Offset(0, -6),
+                    followerAnchor: Alignment.topCenter,
+                    targetAnchor: Alignment.topCenter,
+                    fallback: ShadAnchorAuto(
+                      offset: Offset(0, 6),
+                      followerAnchor: Alignment.bottomCenter,
+                      targetAnchor: Alignment.bottomCenter,
+                    ),
+                  ),
                   padding: const EdgeInsets.all(4),
                   decoration: ShadDecoration(
                     color: kb.surface,

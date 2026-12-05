@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 
 import 'blog_drafts.dart';
@@ -39,6 +40,7 @@ class BlogSitePane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final (siteStatusLabel, siteStatusTone) = site == null
         ? ('尚未创建站点', KbStatusTone.neutral)
         : site!['currentVersionId'] == null
@@ -50,7 +52,10 @@ class BlogSitePane extends StatelessWidget {
       children: <Widget>[
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 16 : 36,
+              vertical: compact ? 18 : 28,
+            ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'package:dontskb_client/app/responsive_layout.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/platform/window_chrome.dart';
@@ -1318,26 +1319,6 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       ),
                     ),
                     PopupMenuItem(
-                      value: CaptureCardAction.archive,
-                      height: 34,
-                      child: Row(
-                        children: [
-                          Icon(
-                            archived
-                                ? LucideIcons.archiveRestore
-                                : LucideIcons.archive,
-                            size: 14,
-                            color: kb.fgMuted,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            archived ? '取消归档' : '归档',
-                            style: kb.uiTextStyle(fontSize: 13),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
                       value: CaptureCardAction.trash,
                       height: 34,
                       child: Row(
@@ -1422,7 +1403,9 @@ class CaptureDetailHeader extends StatelessWidget {
     final trashed = card['trashedAt'] != null;
     final pinned = card['pinned'] == true;
     final status = captureCardStateBadge(card);
-    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    final compact = isCompactViewport(context);
+    final sidebarCollapsed =
+        !compact && WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return WindowDragArea(
       child: Container(
         height: kMacTitlebarHeight,
@@ -1453,18 +1436,29 @@ class CaptureDetailHeader extends StatelessWidget {
               ),
               const SizedBox(width: 6),
             ],
-            Icon(captureKindIcon(card['kind']), size: 14, color: kb.fgMuted),
-            const SizedBox(width: 6),
-            KbStatusPill(label: status.label, tone: status.tone),
-            if (pinned && !trashed) ...[
-              const SizedBox(width: 6),
-              Icon(LucideIcons.pin, size: 13, color: kb.primary),
-            ],
-            const Spacer(),
+            Expanded(
+              child: Row(
+                children: [
+                  Icon(
+                    captureKindIcon(card['kind']),
+                    size: 14,
+                    color: kb.fgMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: KbStatusPill(label: status.label, tone: status.tone),
+                  ),
+                  if (pinned && !trashed) ...[
+                    const SizedBox(width: 6),
+                    Icon(LucideIcons.pin, size: 13, color: kb.primary),
+                  ],
+                ],
+              ),
+            ),
             IconButton(
               onPressed: onPrevious,
               icon: const Icon(LucideIcons.chevronLeft, size: 16),
-              tooltip: '上一张卡片 (K)',
+              tooltip: compact ? '上一张卡片' : '上一张卡片 (K)',
               visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
               padding: EdgeInsets.zero,
@@ -1472,7 +1466,7 @@ class CaptureDetailHeader extends StatelessWidget {
             IconButton(
               onPressed: onNext,
               icon: const Icon(LucideIcons.chevronRight, size: 16),
-              tooltip: '下一张卡片 (J)',
+              tooltip: compact ? '下一张卡片' : '下一张卡片 (J)',
               visualDensity: VisualDensity.compact,
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
               padding: EdgeInsets.zero,
@@ -1485,14 +1479,15 @@ class CaptureDetailHeader extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
               padding: EdgeInsets.zero,
             ),
-            IconButton(
-              onPressed: onClose,
-              icon: const Icon(LucideIcons.x, size: 16),
-              tooltip: '关闭详情',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              padding: EdgeInsets.zero,
-            ),
+            if (!showBackButton)
+              IconButton(
+                onPressed: onClose,
+                icon: const Icon(LucideIcons.x, size: 16),
+                tooltip: '关闭详情',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                padding: EdgeInsets.zero,
+              ),
           ],
         ),
       ),

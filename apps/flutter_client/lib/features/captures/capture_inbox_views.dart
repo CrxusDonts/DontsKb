@@ -10,64 +10,68 @@ import 'capture_repository.dart';
 import 'capture_widgets.dart';
 
 class CaptureInboxSearchField extends StatelessWidget {
-  const CaptureInboxSearchField({super.key, required this.controller});
+  const CaptureInboxSearchField({
+    super.key,
+    required this.controller,
+    this.expand = false,
+  });
 
   final CaptureInboxController controller;
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return SizedBox(
-      width: 224,
-      child: Focus(
-        canRequestFocus: false,
-        onKeyEvent: controller.searchKeys,
-        child: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: controller.search,
-          builder: (context, value, _) => TextField(
-            controller: controller.search,
-            focusNode: controller.searchFocus,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => controller.applySearch(),
-            style: kb.uiTextStyle(fontSize: 12.5),
-            decoration: InputDecoration(
-              labelText: '搜索',
-              isDense: true,
-              filled: true,
-              fillColor: kb.surface,
-              prefixIcon: Icon(LucideIcons.search, size: 14, color: kb.fgFaint),
-              prefixIconConstraints: const BoxConstraints(
-                minWidth: 32,
-                minHeight: 28,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 7,
-              ),
-              errorText: !value.composing.isValid || value.composing.isCollapsed
-                  ? (value.text.trim().runes.length >
-                            CaptureInboxController.maxSearchCodePoints
-                        ? '搜索最多 200 字。'
-                        : null)
-                  : null,
-              suffixIcon: value.text.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: Icon(LucideIcons.x, size: 14, color: kb.fgMuted),
-                      tooltip: '清空搜索',
-                      onPressed: controller.clearSearch,
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 26,
-                        minHeight: 26,
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
+    final field = Focus(
+      canRequestFocus: false,
+      onKeyEvent: controller.searchKeys,
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller.search,
+        builder: (context, value, _) => TextField(
+          controller: controller.search,
+          focusNode: controller.searchFocus,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => controller.applySearch(),
+          style: kb.uiTextStyle(fontSize: 12.5),
+          decoration: InputDecoration(
+            labelText: '搜索',
+            isDense: true,
+            filled: true,
+            fillColor: kb.surface,
+            prefixIcon: Icon(LucideIcons.search, size: 14, color: kb.fgFaint),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 32,
+              minHeight: 28,
             ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 7,
+            ),
+            errorText: !value.composing.isValid || value.composing.isCollapsed
+                ? (value.text.trim().runes.length >
+                          CaptureInboxController.maxSearchCodePoints
+                      ? '搜索最多 200 字。'
+                      : null)
+                : null,
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: Icon(LucideIcons.x, size: 14, color: kb.fgMuted),
+                    tooltip: '清空搜索',
+                    onPressed: controller.clearSearch,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 26,
+                      minHeight: 26,
+                    ),
+                    padding: EdgeInsets.zero,
+                  ),
           ),
         ),
       ),
     );
+    if (expand) return field;
+    return SizedBox(width: 224, child: field);
   }
 }
 
@@ -78,12 +82,14 @@ class CaptureInboxList extends StatelessWidget {
     required this.masonry,
     required this.reserveBottomSpace,
     required this.buildCard,
+    this.onRefresh,
   });
 
   final CaptureInboxController controller;
   final bool masonry;
   final bool reserveBottomSpace;
   final Widget Function(Map<String, dynamic>) buildCard;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -93,15 +99,18 @@ class CaptureInboxList extends StatelessWidget {
           .clamp(0.0, masonry ? 1080.0 : 760.0)
           .toDouble();
       final inset = (constraints.maxWidth - width) / 2;
-      return CustomScrollView(
+      final scrollView = CustomScrollView(
         key: const PageStorageKey('capture-card-scroll'),
+        physics: onRefresh != null
+            ? const AlwaysScrollableScrollPhysics()
+            : null,
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
               inset,
               12,
               inset,
-              reserveBottomSpace ? 84 : 28,
+              reserveBottomSpace ? 88 : 28,
             ),
             sliver: _captureCards(context, width),
           ),
@@ -123,6 +132,8 @@ class CaptureInboxList extends StatelessWidget {
             ),
         ],
       );
+      if (onRefresh == null) return scrollView;
+      return RefreshIndicator(onRefresh: onRefresh!, child: scrollView);
     },
   );
 

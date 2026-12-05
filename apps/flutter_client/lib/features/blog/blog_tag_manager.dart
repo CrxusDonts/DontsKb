@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_theme.dart';
 import '../../ui/core/ui_core.dart';
 import 'blog_api.dart';
@@ -408,6 +409,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
   Widget build(BuildContext context) {
     super.build(context);
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     final interactive = !busy && !widget.blocked && !needsRefresh;
     final canSelectTag =
         (!busy || reading == _TagRead.posts) &&
@@ -421,7 +423,10 @@ class _BlogTagManagerState extends State<BlogTagManager>
     return ensureKbShadTheme(
       context,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 16 : 36,
+          vertical: compact ? 18 : 28,
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
@@ -557,69 +562,106 @@ class _BlogTagManagerState extends State<BlogTagManager>
                           onTap: canSelectTag
                               ? () => _open(raw, 'inspect')
                               : null,
-                          trailing: Wrap(
-                            spacing: 2,
-                            children: <Widget>[
-                              Tooltip(
-                                message: '查看关联文章',
-                                child: ShadButton.ghost(
-                                  size: ShadButtonSize.sm,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
+                          trailing: compact
+                              ? PopupMenuButton<String>(
+                                  key: ValueKey('blog-tag-menu-${raw['slug']}'),
+                                  tooltip: '标签操作',
                                   enabled: canSelectTag,
-                                  onPressed: canSelectTag
-                                      ? () => _open(raw, 'inspect')
-                                      : null,
-                                  child: const Text('关联文章'),
-                                ),
-                              ),
-                              Tooltip(
-                                message: '重命名',
-                                child: ShadButton.ghost(
-                                  size: ShadButtonSize.sm,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
+                                  padding: EdgeInsets.zero,
+                                  icon: Icon(
+                                    LucideIcons.ellipsis,
+                                    size: 16,
+                                    color: kb.fgMuted,
                                   ),
-                                  enabled: canSelectTag,
-                                  onPressed: canSelectTag
-                                      ? () => _open(raw, 'rename')
-                                      : null,
-                                  child: const Text('重命名'),
+                                  onSelected: (value) => _open(raw, value),
+                                  itemBuilder: (_) => <PopupMenuEntry<String>>[
+                                    const PopupMenuItem(
+                                      value: 'inspect',
+                                      child: Text('关联文章'),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'rename',
+                                      child: Text('重命名'),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'merge',
+                                      child: Text('合并'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'remove',
+                                      child: Text(
+                                        '移除',
+                                        style: kb.uiTextStyle(
+                                          fontSize: 13,
+                                          color: kb.danger,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Wrap(
+                                  spacing: 2,
+                                  children: <Widget>[
+                                    Tooltip(
+                                      message: '查看关联文章',
+                                      child: ShadButton.ghost(
+                                        size: ShadButtonSize.sm,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        enabled: canSelectTag,
+                                        onPressed: canSelectTag
+                                            ? () => _open(raw, 'inspect')
+                                            : null,
+                                        child: const Text('关联文章'),
+                                      ),
+                                    ),
+                                    Tooltip(
+                                      message: '重命名',
+                                      child: ShadButton.ghost(
+                                        size: ShadButtonSize.sm,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        enabled: canSelectTag,
+                                        onPressed: canSelectTag
+                                            ? () => _open(raw, 'rename')
+                                            : null,
+                                        child: const Text('重命名'),
+                                      ),
+                                    ),
+                                    Tooltip(
+                                      message: '合并',
+                                      child: ShadButton.ghost(
+                                        size: ShadButtonSize.sm,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        enabled: canSelectTag,
+                                        onPressed: canSelectTag
+                                            ? () => _open(raw, 'merge')
+                                            : null,
+                                        child: const Text('合并'),
+                                      ),
+                                    ),
+                                    Tooltip(
+                                      message: '移除',
+                                      child: ShadButton.ghost(
+                                        size: ShadButtonSize.sm,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        enabled: canSelectTag,
+                                        foregroundColor: kb.danger,
+                                        hoverForegroundColor: kb.danger,
+                                        onPressed: canSelectTag
+                                            ? () => _open(raw, 'remove')
+                                            : null,
+                                        child: const Text('移除'),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              Tooltip(
-                                message: '合并',
-                                child: ShadButton.ghost(
-                                  size: ShadButtonSize.sm,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  enabled: canSelectTag,
-                                  onPressed: canSelectTag
-                                      ? () => _open(raw, 'merge')
-                                      : null,
-                                  child: const Text('合并'),
-                                ),
-                              ),
-                              Tooltip(
-                                message: '移除',
-                                child: ShadButton.ghost(
-                                  size: ShadButtonSize.sm,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  enabled: canSelectTag,
-                                  foregroundColor: kb.danger,
-                                  hoverForegroundColor: kb.danger,
-                                  onPressed: canSelectTag
-                                      ? () => _open(raw, 'remove')
-                                      : null,
-                                  child: const Text('移除'),
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
                     ],
                   ),
@@ -788,7 +830,11 @@ class _BlogTagManagerState extends State<BlogTagManager>
                           horizontal: 14,
                           vertical: 10,
                         ),
-                        child: Row(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
                             if (postTotal != null)
                               Text(
@@ -798,67 +844,71 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                   color: kb.fgMuted,
                                 ),
                               ),
-                            const Spacer(),
-                            ShadButton.outline(
-                              size: ShadButtonSize.sm,
-                              enabled: !busy && postPage > 1,
-                              onPressed: busy || postPage <= 1
-                                  ? null
-                                  : () {
-                                      postPage--;
-                                      _loadPosts();
-                                    },
-                              child: const Text('上一批'),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              child: Text(
-                                '$postPage',
-                                style: kb.uiTextStyle(
-                                  fontSize: 12,
-                                  color: kb.fgMuted,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                ShadButton.outline(
+                                  size: ShadButtonSize.sm,
+                                  enabled: !busy && postPage > 1,
+                                  onPressed: busy || postPage <= 1
+                                      ? null
+                                      : () {
+                                          postPage--;
+                                          _loadPosts();
+                                        },
+                                  child: const Text('上一批'),
                                 ),
-                              ),
+                                Text(
+                                  '$postPage',
+                                  style: kb.uiTextStyle(
+                                    fontSize: 12,
+                                    color: kb.fgMuted,
+                                  ),
+                                ),
+                                ShadButton.outline(
+                                  size: ShadButtonSize.sm,
+                                  enabled:
+                                      !busy &&
+                                      postPage * 100 < (postTotal ?? 0),
+                                  onPressed:
+                                      busy || postPage * 100 >= (postTotal ?? 0)
+                                      ? null
+                                      : () {
+                                          postPage++;
+                                          _loadPosts();
+                                        },
+                                  child: const Text('下一批'),
+                                ),
+                                if (action != 'inspect')
+                                  action == 'remove'
+                                      ? ShadButton.destructive(
+                                          size: ShadButtonSize.sm,
+                                          enabled:
+                                              interactive && posts.isNotEmpty,
+                                          onPressed:
+                                              !interactive || posts.isEmpty
+                                              ? null
+                                              : _submit,
+                                          child: const Text('移除此批标签'),
+                                        )
+                                      : ShadButton(
+                                          size: ShadButtonSize.sm,
+                                          enabled:
+                                              interactive && posts.isNotEmpty,
+                                          onPressed:
+                                              !interactive || posts.isEmpty
+                                              ? null
+                                              : _submit,
+                                          child: Text(
+                                            action == 'merge'
+                                                ? '合并此批标签'
+                                                : '重命名此批标签',
+                                          ),
+                                        ),
+                              ],
                             ),
-                            ShadButton.outline(
-                              size: ShadButtonSize.sm,
-                              enabled:
-                                  !busy && postPage * 100 < (postTotal ?? 0),
-                              onPressed:
-                                  busy || postPage * 100 >= (postTotal ?? 0)
-                                  ? null
-                                  : () {
-                                      postPage++;
-                                      _loadPosts();
-                                    },
-                              child: const Text('下一批'),
-                            ),
-                            if (action != 'inspect') ...<Widget>[
-                              const SizedBox(width: 12),
-                              action == 'remove'
-                                  ? ShadButton.destructive(
-                                      size: ShadButtonSize.sm,
-                                      enabled: interactive && posts.isNotEmpty,
-                                      onPressed: !interactive || posts.isEmpty
-                                          ? null
-                                          : _submit,
-                                      child: const Text('移除此批标签'),
-                                    )
-                                  : ShadButton(
-                                      size: ShadButtonSize.sm,
-                                      enabled: interactive && posts.isNotEmpty,
-                                      onPressed: !interactive || posts.isEmpty
-                                          ? null
-                                          : _submit,
-                                      child: Text(
-                                        action == 'merge'
-                                            ? '合并此批标签'
-                                            : '重命名此批标签',
-                                      ),
-                                    ),
-                            ],
                           ],
                         ),
                       ),

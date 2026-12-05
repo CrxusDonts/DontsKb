@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' show Colors;
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 
 import 'blog_api.dart';
@@ -232,12 +233,16 @@ class BlogPostPane extends StatelessWidget {
 
   Widget _build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 16 : 36,
+              vertical: compact ? 18 : 28,
+            ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),

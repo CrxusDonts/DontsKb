@@ -54,6 +54,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
   late final Object? _owner = widget.authenticatedScope?.call();
   Future<List<Map>>? _navigation;
   Future<_CapturePreviews>? _captures;
+  int _activityRefreshGeneration = 0;
 
   bool _authorized() =>
       widget.authenticatedScope == null ||
@@ -86,6 +87,22 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       items: ((result[0] as Map)['items'] as List).cast<Map>(),
       count: count,
     );
+  }
+
+  Future<void> _refreshAll() async {
+    if (!_authorized()) return;
+    final nextNav = _loadNavigation();
+    final nextCaptures = widget.onOpenCaptures != null ? _loadCaptures() : null;
+    setState(() {
+      _navigation = nextNav;
+      if (nextCaptures != null) _captures = nextCaptures;
+      _activityRefreshGeneration++;
+    });
+    await Future.wait([
+      nextNav.then<void>((_) {}, onError: (_) {}),
+      if (nextCaptures != null)
+        nextCaptures.then<void>((_) {}, onError: (_) {}),
+    ]);
   }
 
   VoidCallback? _openActivityItem(WorkspaceActivityItem item) {
@@ -129,31 +146,28 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: kb.line)),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  children: [
-                    const WorkspaceMobileDrawerButton(),
-                    Icon(LucideIcons.bookOpen, size: 16, color: kb.accent),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'DontsKb',
-                        style: kb.serifTextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                          color: kb.fg,
+              child: SizedBox(
+                height: kMacTitlebarHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      const WorkspaceMobileDrawerButton(),
+                      Icon(LucideIcons.bookOpen, size: 16, color: kb.accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'DontsKb',
+                          style: kb.serifTextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                            color: kb.fg,
+                          ),
                         ),
                       ),
-                    ),
-                    if (widget.onSearch != null)
-                      IconButton(
-                        tooltip: '搜索工作区',
-                        icon: const Icon(LucideIcons.search, size: 17),
-                        onPressed: widget.onSearch,
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             )
@@ -166,57 +180,63 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
               ),
             ),
           Expanded(
-            child: SingleChildScrollView(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1120),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact = constraints.maxWidth < 690;
-                      final previews = [
-                        _recentSection(now),
-                        if (widget.onOpenCaptures != null)
-                          _capturesSection(now),
-                      ];
-                      return Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          compact ? 15 : 28,
-                          compact ? 13 : 18,
-                          compact ? 15 : 28,
-                          44,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildHeader(context, now, compact: compact),
-                            SizedBox(height: compact ? 15 : 20),
-                            WorkspaceActivity(
-                              api: widget.api,
-                              authorized: _authorized,
-                              openItem: _openActivityItem,
-                            ),
-                            if (_authorized()) ...[
-                              SizedBox(height: compact ? 14 : 20),
-                              if (compact || previews.length == 1)
-                                for (final (index, section)
-                                    in previews.indexed) ...[
-                                  if (index > 0) const SizedBox(height: 16),
-                                  section,
-                                ]
-                              else
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(child: previews[0]),
-                                    const SizedBox(width: 18),
-                                    Expanded(child: previews[1]),
-                                  ],
-                                ),
+            child: RefreshIndicator(
+              onRefresh: _refreshAll,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compact = constraints.maxWidth < 690;
+                        final previews = [
+                          _recentSection(now),
+                          if (widget.onOpenCaptures != null)
+                            _capturesSection(now),
+                        ];
+                        return Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            compact ? 15 : 28,
+                            compact ? 13 : 18,
+                            compact ? 15 : 28,
+                            44,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildHeader(context, now, compact: compact),
+                              SizedBox(height: compact ? 15 : 20),
+                              WorkspaceActivity(
+                                key: ValueKey(_activityRefreshGeneration),
+                                api: widget.api,
+                                authorized: _authorized,
+                                openItem: _openActivityItem,
+                              ),
+                              if (_authorized()) ...[
+                                SizedBox(height: compact ? 14 : 20),
+                                if (compact || previews.length == 1)
+                                  for (final (index, section)
+                                      in previews.indexed) ...[
+                                    if (index > 0) const SizedBox(height: 16),
+                                    section,
+                                  ]
+                                else
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: previews[0]),
+                                      const SizedBox(width: 18),
+                                      Expanded(child: previews[1]),
+                                    ],
+                                  ),
+                              ],
                             ],
-                          ],
-                        ),
-                      );
-                    },
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -281,31 +301,37 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
             leading: const Icon(LucideIcons.penLine, size: 14),
             child: const Text('随手记'),
           );
-    final import = DecoratedBox(
-      decoration: BoxDecoration(
-        color: kb.subtle,
-        border: Border.all(color: kb.line),
-        borderRadius: kb.borderRadiusControl,
-      ),
-      child: PopupMenuButton<bool>(
-        tooltip: '导入',
-        padding: EdgeInsets.zero,
-        iconSize: 16,
-        constraints: const BoxConstraints(minWidth: 140),
-        icon: Icon(LucideIcons.upload, color: kb.fg),
-        onSelected: (html) {
-          if (!_authorized()) return;
-          if (html) {
-            widget.onImportHtml?.call();
-          } else {
-            widget.onImport();
-          }
-        },
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: false, child: Text('导入 Markdown')),
-          if (widget.onImportHtml != null)
-            const PopupMenuItem(value: true, child: Text('导入 HTML')),
-        ],
+    final actionHeight = compact ? 30.0 : 34.0;
+    final import = SizedBox(
+      height: actionHeight,
+      width: actionHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: kb.surface,
+          border: Border.all(color: kb.line.withValues(alpha: 0.7)),
+          borderRadius: kb.borderRadiusControl,
+          boxShadow: kb.shadowCard,
+        ),
+        child: PopupMenuButton<bool>(
+          tooltip: '导入',
+          padding: EdgeInsets.zero,
+          iconSize: 15,
+          constraints: const BoxConstraints(minWidth: 140),
+          icon: Icon(LucideIcons.upload, size: 15, color: kb.fg),
+          onSelected: (html) {
+            if (!_authorized()) return;
+            if (html) {
+              widget.onImportHtml?.call();
+            } else {
+              widget.onImport();
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: false, child: Text('导入 Markdown')),
+            if (widget.onImportHtml != null)
+              const PopupMenuItem(value: true, child: Text('导入 HTML')),
+          ],
+        ),
       ),
     );
     if (compact && MediaQuery.textScalerOf(context).scale(13) <= 17) {

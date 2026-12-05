@@ -142,6 +142,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
+            onLongPress: widget.busy ? null : widget.onToggleSelect,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(

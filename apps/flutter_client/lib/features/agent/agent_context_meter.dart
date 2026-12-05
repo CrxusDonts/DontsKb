@@ -173,7 +173,7 @@ class _MeterLiveState {
 }
 
 /// Unified Cuelark-aligned context window meter, token breakdown, built-in
-/// compaction form, and session usage footer for the Agent header.
+/// compaction form, and session usage footer for the Agent composer toolbar.
 class AgentContextMeter extends StatefulWidget {
   const AgentContextMeter({
     super.key,
@@ -183,6 +183,7 @@ class AgentContextMeter extends StatefulWidget {
     this.hasPendingSubmission = false,
     this.onCompact,
     this.tight = false,
+    this.showPercent = true,
   });
 
   final AgentSnapshot? snapshot;
@@ -192,6 +193,7 @@ class AgentContextMeter extends StatefulWidget {
   final Future<Map<String, dynamic>?> Function({String? instruction})?
   onCompact;
   final bool tight;
+  final bool showPercent;
 
   @override
   State<AgentContextMeter> createState() => _AgentContextMeterState();
@@ -311,9 +313,9 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
               },
               child: AnimatedContainer(
                 duration: KbMotion.fastOf(context),
-                height: compact ? 44 : (widget.tight ? 24 : 28),
+                height: 28,
                 padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 8 : (widget.tight ? 5 : 7),
+                  horizontal: widget.showPercent ? (widget.tight ? 5 : 6) : 5,
                 ),
                 decoration: BoxDecoration(
                   color: _hovered ? kb.hover : Colors.transparent,
@@ -336,21 +338,23 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
                               ),
                             ),
                     ),
-                    const SizedBox(width: 5),
-                    Text(
-                      pctLabel,
-                      style: kb
-                          .monoTextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                            color: labelColor,
-                          )
-                          .copyWith(
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                    ),
+                    if (widget.showPercent) ...<Widget>[
+                      const SizedBox(width: 4),
+                      Text(
+                        pctLabel,
+                        style: kb
+                            .monoTextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: labelColor,
+                            )
+                            .copyWith(
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -365,6 +369,16 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
     return ShadPopover(
       controller: _popover,
       closeOnTapOutside: true,
+      anchor: const ShadAnchorAuto(
+        offset: Offset(0, -6),
+        followerAnchor: Alignment.topCenter,
+        targetAnchor: Alignment.topCenter,
+        fallback: ShadAnchorAuto(
+          offset: Offset(0, 6),
+          followerAnchor: Alignment.bottomCenter,
+          targetAnchor: Alignment.bottomCenter,
+        ),
+      ),
       padding: const EdgeInsets.all(14),
       decoration: ShadDecoration(
         color: kb.surface,
@@ -540,9 +554,15 @@ class _AgentContextMeterPanelState extends State<_AgentContextMeterPanel> {
 
           final String? windowSubtitle = usage == null
               ? null
-              : windowSource == 'configured'
-              ? '已配窗口 ${formatAgentTokens(hardWindowTokens)} · 约 ${formatAgentTokens(triggerTokens)} 自动压缩'
-              : '自动压缩阈值 ${formatAgentTokens(triggerTokens)} · 模型窗口 ${formatAgentTokens(hardWindowTokens)}';
+              : triggerTokens > 0
+              ? (windowSource == 'configured'
+                    ? '已配窗口 · 约 ${formatAgentTokens(triggerTokens)} 自动压缩'
+                    : '约 ${formatAgentTokens(triggerTokens)} 自动压缩')
+              : hardWindowTokens > 0
+              ? (windowSource == 'configured'
+                    ? '已配窗口 ${formatAgentTokens(hardWindowTokens)}'
+                    : '模型窗口 ${formatAgentTokens(hardWindowTokens)}')
+              : null;
 
           final systemAndTools = _readInt(breakdown, 'systemAndTools');
           final compactionSummary = _readInt(breakdown, 'compactionSummary');
@@ -613,19 +633,24 @@ class _AgentContextMeterPanelState extends State<_AgentContextMeterPanel> {
                     fit: StackFit.expand,
                     children: <Widget>[
                       ColoredBox(color: kb.fgMuted.withValues(alpha: 0.14)),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: pct.clamp(0.0, 1.0),
-                          child: AnimatedContainer(
-                            duration: KbMotion.fastOf(context),
-                            decoration: BoxDecoration(
-                              color: barColor,
-                              borderRadius: BorderRadius.circular(999),
+                      if (pct > 0)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: pct.clamp(0.0, 1.0),
+                            child: AnimatedContainer(
+                              duration: KbMotion.fastOf(context),
+                              decoration: BoxDecoration(
+                                color: barColor,
+                                borderRadius: pct >= 0.02
+                                    ? const BorderRadius.horizontal(
+                                        right: Radius.circular(999),
+                                      )
+                                    : BorderRadius.zero,
+                              ),
                             ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),

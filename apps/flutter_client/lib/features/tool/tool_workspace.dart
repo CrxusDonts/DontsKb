@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_theme.dart';
 import '../../data/api_client.dart';
 import '../../data/session.dart';
@@ -582,6 +583,66 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
 
   Widget _buildTopbar(BuildContext context, ToolMode mode) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
+    final leadingItems = <Widget>[
+      _navButton(
+        context,
+        icon: mode == ToolMode.editor
+            ? LucideIcons.arrowLeft
+            : LucideIcons.fileText,
+        label: mode == ToolMode.editor ? '返回搜索' : '文章',
+        active: mode == ToolMode.search,
+        onPressed: () =>
+            navigate(ToolLocation(mode: ToolMode.search, query: query.text)),
+      ),
+      if (mode != ToolMode.editor) ...<Widget>[
+        const SizedBox(width: 4),
+        _navButton(
+          context,
+          icon: LucideIcons.inbox,
+          label: '收集箱',
+          active: mode == ToolMode.inbox || mode == ToolMode.capture,
+          onPressed: () => navigate(const ToolLocation(mode: ToolMode.inbox)),
+        ),
+        const SizedBox(width: 4),
+        ShadButton.ghost(
+          size: ShadButtonSize.sm,
+          onPressed: () {
+            if (mode == ToolMode.inbox) {
+              captures.currentState?.openQuickCapture();
+            } else {
+              navigate(const ToolLocation(mode: ToolMode.capture));
+            }
+          },
+          leading: Icon(LucideIcons.sparkles, size: 14, color: kb.fgMuted),
+          child: const Text('快速收集'),
+        ),
+        const SizedBox(width: 4),
+        ShadButton.outline(
+          size: ShadButtonSize.sm,
+          enabled: !creating,
+          onPressed: creating ? null : _createDocument,
+          leading: creating
+              ? const KbSpinner(label: '正在创建文章')
+              : const Icon(LucideIcons.plus, size: 13.5),
+          child: Text(_createdDocumentId != null ? '打开已创建文章' : '新建文章'),
+        ),
+      ],
+    ];
+    final trailingAction =
+        mode == ToolMode.editor &&
+            location.documentId != null &&
+            widget.onOpenDocumentWindow != null
+        ? ShadButton.outline(
+            size: ShadButtonSize.sm,
+            onPressed: () => widget.onOpenDocumentWindow!(
+              location.documentId!,
+              location.blockId,
+            ),
+            leading: const Icon(LucideIcons.externalLink, size: 13),
+            child: const Text('新窗口打开'),
+          )
+        : null;
     return WindowDragArea(
       child: Container(
         height: kMacTitlebarHeight,
@@ -590,72 +651,26 @@ class ToolWorkspaceState extends State<ToolWorkspace> {
           border: Border(bottom: BorderSide(color: kb.line)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: <Widget>[
-            _navButton(
-              context,
-              icon: mode == ToolMode.editor
-                  ? LucideIcons.arrowLeft
-                  : LucideIcons.fileText,
-              label: mode == ToolMode.editor ? '返回搜索' : '文章',
-              active: mode == ToolMode.search,
-              onPressed: () => navigate(
-                ToolLocation(mode: ToolMode.search, query: query.text),
-              ),
-            ),
-            if (mode != ToolMode.editor) ...<Widget>[
-              const SizedBox(width: 4),
-              _navButton(
-                context,
-                icon: LucideIcons.inbox,
-                label: '收集箱',
-                active: mode == ToolMode.inbox || mode == ToolMode.capture,
-                onPressed: () =>
-                    navigate(const ToolLocation(mode: ToolMode.inbox)),
-              ),
-              const SizedBox(width: 4),
-              ShadButton.ghost(
-                size: ShadButtonSize.sm,
-                onPressed: () {
-                  if (mode == ToolMode.inbox) {
-                    captures.currentState?.openQuickCapture();
-                  } else {
-                    navigate(const ToolLocation(mode: ToolMode.capture));
-                  }
-                },
-                leading: Icon(
-                  LucideIcons.sparkles,
-                  size: 14,
-                  color: kb.fgMuted,
+        child: compact
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    ...leadingItems,
+                    if (trailingAction != null) ...<Widget>[
+                      const SizedBox(width: 8),
+                      trailingAction,
+                    ],
+                  ],
                 ),
-                child: const Text('快速收集'),
+              )
+            : Row(
+                children: <Widget>[
+                  ...leadingItems,
+                  const Spacer(),
+                  ?trailingAction,
+                ],
               ),
-              const SizedBox(width: 4),
-              ShadButton.outline(
-                size: ShadButtonSize.sm,
-                enabled: !creating,
-                onPressed: creating ? null : _createDocument,
-                leading: creating
-                    ? const KbSpinner(label: '正在创建文章')
-                    : const Icon(LucideIcons.plus, size: 13.5),
-                child: Text(_createdDocumentId != null ? '打开已创建文章' : '新建文章'),
-              ),
-            ],
-            const Spacer(),
-            if (mode == ToolMode.editor &&
-                location.documentId != null &&
-                widget.onOpenDocumentWindow != null)
-              ShadButton.outline(
-                size: ShadButtonSize.sm,
-                onPressed: () => widget.onOpenDocumentWindow!(
-                  location.documentId!,
-                  location.blockId,
-                ),
-                leading: const Icon(LucideIcons.externalLink, size: 13),
-                child: const Text('新窗口打开'),
-              ),
-          ],
-        ),
       ),
     );
   }

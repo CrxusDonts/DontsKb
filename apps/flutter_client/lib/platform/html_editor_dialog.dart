@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:desktop_drop/desktop_drop.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../app/responsive_layout.dart';
 import '../app/workspace_theme.dart';
 import '../data/asset_service.dart';
 import '../ui/core/ui_core.dart';
@@ -497,244 +499,346 @@ class _HtmlEditorDialogState extends State<HtmlEditorDialog> {
     return value;
   }
 
+  Widget _buildBody(BuildContext context, {required bool compact}) {
+    final kb = context.kb;
+    final fileControls = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ShadButton.outline(
+          size: ShadButtonSize.sm,
+          onPressed: locked || loading
+              ? null
+              : () async {
+                  final file = await openFile(
+                    acceptedTypeGroups: [
+                      const XTypeGroup(
+                        label: 'HTML',
+                        extensions: ['html', 'htm'],
+                      ),
+                    ],
+                  );
+                  if (file != null && mounted) {
+                    await _acceptFile(file);
+                  }
+                },
+          leading: const Icon(LucideIcons.upload, size: 14),
+          child: const Text('选择 HTML 文件'),
+        ),
+        Text(
+          session.filename,
+          style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+        ),
+        if (loading)
+          KbLoadingStatus(
+            '正在读取…',
+            style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+          ),
+        if (error != null &&
+            widget.initialAttributes?['assetId'] is String &&
+            source.text.isEmpty &&
+            !loading)
+          ShadButton.ghost(
+            size: ShadButtonSize.sm,
+            onPressed: locked
+                ? null
+                : () => _loadOriginal(
+                    widget.initialAttributes!['assetId'] as String,
+                  ),
+            child: const Text('重试读取'),
+          ),
+      ],
+    );
+    final titleField = TextField(
+      controller: title,
+      readOnly: locked,
+      onChanged: (_) => titleEdited = true,
+      maxLength: 200,
+      decoration: const InputDecoration(labelText: '标题'),
+    );
+    final captionField = TextField(
+      controller: caption,
+      readOnly: locked,
+      maxLength: 2000,
+      decoration: const InputDecoration(labelText: '说明（可选）'),
+    );
+    final heightField = TextField(
+      controller: height,
+      readOnly: locked,
+      keyboardType: TextInputType.number,
+      decoration: const InputDecoration(labelText: '高度（280–960）'),
+    );
+    final metadataFields = compact
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              titleField,
+              const SizedBox(height: 6),
+              captionField,
+              const SizedBox(height: 6),
+              heightField,
+            ],
+          )
+        : Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              SizedBox(width: 260, child: titleField),
+              SizedBox(width: 260, child: captionField),
+              SizedBox(width: 120, child: heightField),
+            ],
+          );
+    final externalResourcesSwitch = SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('加载外部资源'),
+      subtitle: const Text('预览仅允许经检查的公共 HTTPS 静态资源，排除知识库 API；关闭后仅使用内嵌资源。'),
+      value: externalResources,
+      onChanged: locked
+          ? null
+          : (value) => setState(() => externalResources = value),
+    );
+    final editor = DropTarget(
+      enable: !locked && !loading,
+      onDragEntered: (_) => setState(() => dragging = true),
+      onDragExited: (_) => setState(() => dragging = false),
+      onDragDone: _drop,
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: dragging ? kb.tint : kb.paper,
+          border: Border.all(color: dragging ? kb.primary : kb.line),
+          borderRadius: kb.borderRadiusCard,
+        ),
+        child: TextField(
+          controller: source,
+          readOnly: locked || loading,
+          expands: !compact,
+          maxLines: compact ? 8 : null,
+          minLines: compact ? 6 : null,
+          onChanged: (value) => session.setText(value),
+          style: kb.monoTextStyle(fontSize: 12.5),
+          decoration: const InputDecoration(
+            labelText: 'HTML 源码',
+            hintText: '粘贴源码或拖入 .html / .htm 文件',
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            filled: false,
+          ),
+        ),
+      ),
+    );
+    final preview = Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: kb.line),
+        borderRadius: kb.borderRadiusCard,
+      ),
+      child: previewSource == null
+          ? Center(
+              child: Text(
+                '选择“更新预览”以隔离运行',
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgFaint),
+              ),
+            )
+          : HtmlRuntimePreview(
+              key: ValueKey(previewRevision),
+              html: previewSource!,
+              externalResources: previewExternal,
+              excludedOrigins: [widget.assets.api.origin],
+            ),
+    );
+
+    if (compact) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            fileControls,
+            const SizedBox(height: 10),
+            metadataFields,
+            externalResourcesSwitch,
+            if (error != null) ...[
+              Text(
+                error!,
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.danger),
+              ),
+              const SizedBox(height: 8),
+            ],
+            editor,
+            const SizedBox(height: 10),
+            SizedBox(height: 220, child: preview),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        fileControls,
+        const SizedBox(height: 8),
+        metadataFields,
+        externalResourcesSwitch,
+        if (error != null)
+          Text(error!, style: kb.uiTextStyle(fontSize: 12.5, color: kb.danger)),
+        const SizedBox(height: 8),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 600) {
+                return Column(
+                  children: [
+                    Expanded(child: editor),
+                    const SizedBox(height: 8),
+                    Expanded(child: preview),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: editor),
+                  const SizedBox(width: 12),
+                  Expanded(child: preview),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildActions(BuildContext context) => [
+    ShadButton.ghost(
+      size: ShadButtonSize.sm,
+      onPressed: saving
+          ? null
+          : pendingSubmission != null
+          ? _abandon
+          : () => Navigator.of(context).pop(),
+      child: Text(pendingSubmission != null ? '放弃并关闭' : '取消'),
+    ),
+    ShadButton.outline(
+      size: ShadButtonSize.sm,
+      onPressed: locked || loading ? null : _preview,
+      child: const Text('更新预览'),
+    ),
+    ShadButton(
+      size: ShadButtonSize.sm,
+      onPressed: saving || loading ? null : _submit,
+      child: KbBusyLabel(
+        busy: saving,
+        label: pendingSubmission != null ? '重试提交' : '保存',
+        busyLabel: '正在保存',
+      ),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final viewport = MediaQuery.sizeOf(context);
-    return ensureKbShadTheme(
-      context,
-      child: PopScope<Map<String, dynamic>>(
-        canPop: !locked,
-        child: AlertDialog(
-          title: Text(widget.initialAttributes == null ? '添加 HTML' : '编辑 HTML'),
-          content: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: (viewport.width - 48).clamp(360.0, 900.0),
-              maxHeight: (viewport.height * 0.65).clamp(200.0, 650.0),
-            ),
-            child: SizedBox(
-              width: 900,
-              height: (viewport.height * 0.65).clamp(200, 650),
+    final compact = isCompactViewport(context);
+    final dialogTitle = widget.initialAttributes == null
+        ? '添加 HTML'
+        : '编辑 HTML';
+    if (compact) {
+      return ensureKbShadTheme(
+        context,
+        child: PopScope<Map<String, dynamic>>(
+          canPop: !locked,
+          child: Dialog.fullscreen(
+            backgroundColor: kb.paper,
+            child: SafeArea(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      ShadButton.outline(
-                        size: ShadButtonSize.sm,
-                        onPressed: locked || loading
-                            ? null
-                            : () async {
-                                final file = await openFile(
-                                  acceptedTypeGroups: [
-                                    const XTypeGroup(
-                                      label: 'HTML',
-                                      extensions: ['html', 'htm'],
-                                    ),
-                                  ],
-                                );
-                                if (file != null && mounted) {
-                                  await _acceptFile(file);
-                                }
-                              },
-                        leading: const Icon(LucideIcons.upload, size: 14),
-                        child: const Text('选择 HTML 文件'),
-                      ),
-                      Text(
-                        session.filename,
-                        style: kb.uiTextStyle(
-                          fontSize: 12.5,
-                          color: kb.fgMuted,
+                  Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: kb.surface,
+                      border: Border(bottom: BorderSide(color: kb.line)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            dialogTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: kb.fg,
+                            ),
+                          ),
                         ),
-                      ),
-                      if (loading)
-                        KbLoadingStatus(
-                          '正在读取…',
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
+                        ShadButton.ghost(
+                          size: ShadButtonSize.sm,
+                          width: 32,
+                          height: 32,
+                          padding: EdgeInsets.zero,
+                          onPressed: saving
+                              ? null
+                              : pendingSubmission != null
+                              ? _abandon
+                              : () => Navigator.of(context).pop(),
+                          child: Icon(
+                            LucideIcons.x,
+                            size: 16,
                             color: kb.fgMuted,
                           ),
                         ),
-                      if (error != null &&
-                          widget.initialAttributes?['assetId'] is String &&
-                          source.text.isEmpty &&
-                          !loading)
-                        ShadButton.ghost(
-                          size: ShadButtonSize.sm,
-                          onPressed: locked
-                              ? null
-                              : () => _loadOriginal(
-                                  widget.initialAttributes!['assetId']
-                                      as String,
-                                ),
-                          child: const Text('重试读取'),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      SizedBox(
-                        width: 260,
-                        child: TextField(
-                          controller: title,
-                          readOnly: locked,
-                          onChanged: (_) => titleEdited = true,
-                          maxLength: 200,
-                          decoration: const InputDecoration(labelText: '标题'),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 260,
-                        child: TextField(
-                          controller: caption,
-                          readOnly: locked,
-                          maxLength: 2000,
-                          decoration: const InputDecoration(
-                            labelText: '说明（可选）',
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 120,
-                        child: TextField(
-                          controller: height,
-                          readOnly: locked,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: '高度（280–960）',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('加载外部资源'),
-                    subtitle: const Text(
-                      '预览仅允许经检查的公共 HTTPS 静态资源，排除知识库 API；关闭后仅使用内嵌资源。',
+                      ],
                     ),
-                    value: externalResources,
-                    onChanged: locked
-                        ? null
-                        : (value) => setState(() => externalResources = value),
                   ),
-                  if (error != null)
-                    Text(
-                      error!,
-                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.danger),
+                  Expanded(child: _buildBody(context, compact: true)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
                     ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final editor = DropTarget(
-                          enable: !locked && !loading,
-                          onDragEntered: (_) => setState(() => dragging = true),
-                          onDragExited: (_) => setState(() => dragging = false),
-                          onDragDone: _drop,
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: dragging ? kb.tint : kb.paper,
-                              border: Border.all(
-                                color: dragging ? kb.primary : kb.line,
-                              ),
-                              borderRadius: kb.borderRadiusCard,
-                            ),
-                            child: TextField(
-                              controller: source,
-                              readOnly: locked || loading,
-                              expands: true,
-                              maxLines: null,
-                              minLines: null,
-                              onChanged: (value) => session.setText(value),
-                              style: kb.monoTextStyle(fontSize: 12.5),
-                              decoration: const InputDecoration(
-                                labelText: 'HTML 源码',
-                                hintText: '粘贴源码或拖入 .html / .htm 文件',
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                filled: false,
-                              ),
-                            ),
-                          ),
-                        );
-                        final preview = Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(color: kb.line),
-                            borderRadius: kb.borderRadiusCard,
-                          ),
-                          child: previewSource == null
-                              ? Center(
-                                  child: Text(
-                                    '选择“更新预览”以隔离运行',
-                                    style: kb.uiTextStyle(
-                                      fontSize: 12.5,
-                                      color: kb.fgFaint,
-                                    ),
-                                  ),
-                                )
-                              : HtmlRuntimePreview(
-                                  key: ValueKey(previewRevision),
-                                  html: previewSource!,
-                                  externalResources: previewExternal,
-                                  excludedOrigins: [widget.assets.api.origin],
-                                ),
-                        );
-                        if (constraints.maxWidth < 600) {
-                          return Column(
-                            children: [
-                              Expanded(child: editor),
-                              const SizedBox(height: 8),
-                              Expanded(child: preview),
-                            ],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            Expanded(child: editor),
-                            const SizedBox(width: 12),
-                            Expanded(child: preview),
-                          ],
-                        );
-                      },
+                    decoration: BoxDecoration(
+                      color: kb.surface,
+                      border: Border(top: BorderSide(color: kb.line)),
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
+                      children: _buildActions(context),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          actions: [
-            ShadButton.ghost(
-              size: ShadButtonSize.sm,
-              onPressed: saving
-                  ? null
-                  : pendingSubmission != null
-                  ? _abandon
-                  : () => Navigator.of(context).pop(),
-              child: Text(pendingSubmission != null ? '放弃并关闭' : '取消'),
+        ),
+      );
+    }
+    final maxWidth = math.min(math.max(0.0, viewport.width - 24), 900.0);
+    final maxHeight = math.min(math.max(0.0, viewport.height * 0.65), 650.0);
+    return ensureKbShadTheme(
+      context,
+      child: PopScope<Map<String, dynamic>>(
+        canPop: !locked,
+        child: AlertDialog(
+          title: Text(dialogTitle),
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxWidth,
+              maxHeight: maxHeight,
             ),
-            ShadButton.outline(
-              size: ShadButtonSize.sm,
-              onPressed: locked || loading ? null : _preview,
-              child: const Text('更新预览'),
+            child: SizedBox(
+              width: maxWidth,
+              height: maxHeight,
+              child: _buildBody(context, compact: false),
             ),
-            ShadButton(
-              size: ShadButtonSize.sm,
-              onPressed: saving || loading ? null : _submit,
-              child: KbBusyLabel(
-                busy: saving,
-                label: pendingSubmission != null ? '重试提交' : '保存',
-                busyLabel: '正在保存',
-              ),
-            ),
-          ],
+          ),
+          actions: _buildActions(context),
         ),
       ),
     );

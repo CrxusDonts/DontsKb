@@ -377,13 +377,16 @@ class AgentSnapshot {
     if (hasTask && !nextTasks.any((t) => t['id'] == acceptedTask['id'])) {
       nextTasks.add(acceptedTask);
     }
+    final rawContextUsage = accepted['contextUsage'];
     return AgentSnapshot(
       conversation,
       nextTasks,
       sequence,
       messages: nextMessages,
       visibleRefs: visibleRefs,
-      contextUsage: contextUsage,
+      contextUsage: rawContextUsage is Map
+          ? agentMap(rawContextUsage)
+          : contextUsage,
     );
   }
 
@@ -441,10 +444,7 @@ class AgentSnapshot {
     if (event.conversationId != conversation['id']) throw ResyncRequired();
     if (event.sequence <= sequence) return this;
     if (event.sequence != sequence + 1) throw ResyncRequired();
-    final rawContextUsage = event.payload['contextUsage'];
-    final nextContextUsage = rawContextUsage is Map
-        ? agentMap(rawContextUsage)
-        : contextUsage;
+    final nextContextUsage = _resolveLiveContextUsage(contextUsage, event);
     if (!event.isKnown) {
       return AgentSnapshot(
         {...conversation, 'sequence': event.sequence},
@@ -794,6 +794,39 @@ void _upsertReference(
   if (key == null) return;
   refs.removeWhere((item) => agentWorkRefKey(agentMap(item['ref'])) == key);
   refs.insert(0, summary);
+}
+
+Map<String, dynamic>? _resolveLiveContextUsage(
+  Map<String, dynamic>? current,
+  AgentEvent event,
+) {
+  final rawContextUsage = event.payload['contextUsage'];
+  if (rawContextUsage is Map) {
+    return agentMap(rawContextUsage);
+  }
+  final taskMap = event.payload['task'] is Map
+      ? agentMap(event.payload['task'])
+      : null;
+  final rawUsage =
+      event.payload['usage'] ??
+      event.payload['executionUsage'] ??
+      taskMap?['executionUsage'] ??
+      taskMap?['usage'];
+  if (rawUsage is Map && current != null) {
+    final latest = rawUsage['latestInputTokens'];
+    if (latest is num && latest.toInt() > 0) {
+      final latestTokens = latest.toInt();
+      if (current['usedTokens'] != latestTokens ||
+          current['estimationMode'] != 'exact') {
+        return <String, dynamic>{
+          ...current,
+          'usedTokens': latestTokens,
+          'estimationMode': 'exact',
+        };
+      }
+    }
+  }
+  return current;
 }
 
 void _appendThinkingSummary(Map<String, dynamic> task, String text) {

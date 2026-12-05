@@ -28,6 +28,7 @@ class AgentComposerContextMenu extends StatefulWidget {
 
 class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
   final _contextPopover = ShadPopoverController();
+  bool _hovered = false;
 
   @override
   void dispose() {
@@ -94,6 +95,8 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
         cursor: widget.enabled
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.enabled
@@ -115,26 +118,19 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
                   }
                 }
               : null,
-          child: SizedBox(
-            width: compact ? 44 : 28,
-            height: compact ? 44 : 28,
-            child: Center(
-              child: Container(
-                width: compact ? 34 : 28,
-                height: compact ? 34 : 28,
-                decoration: BoxDecoration(
-                  color: kb.subtle.withValues(
-                    alpha: widget.enabled ? 1.0 : 0.45,
-                  ),
-                  borderRadius: kb.borderRadiusMenuItem,
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  LucideIcons.plus,
-                  size: compact ? 17 : 15,
-                  color: widget.enabled ? kb.fg : kb.fgFaint,
-                ),
-              ),
+          child: AnimatedContainer(
+            duration: KbMotion.fastOf(context),
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: _hovered && widget.enabled ? kb.hover : Colors.transparent,
+              borderRadius: kb.borderRadiusControl,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              LucideIcons.plus,
+              size: 17,
+              color: widget.enabled ? kb.fgMuted : kb.fgFaint,
             ),
           ),
         ),
@@ -145,6 +141,16 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
 
     return ShadPopover(
       controller: _contextPopover,
+      anchor: const ShadAnchorAuto(
+        offset: Offset(0, -6),
+        followerAnchor: Alignment.topCenter,
+        targetAnchor: Alignment.topCenter,
+        fallback: ShadAnchorAuto(
+          offset: Offset(0, 6),
+          followerAnchor: Alignment.bottomCenter,
+          targetAnchor: Alignment.bottomCenter,
+        ),
+      ),
       padding: const EdgeInsets.all(4),
       decoration: ShadDecoration(
         color: kb.surface,

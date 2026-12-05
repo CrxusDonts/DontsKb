@@ -59,6 +59,7 @@ Future<void> showAgentMaterial(
   final documentId = compact
       ? await showModalBottomSheet<String>(
           context: context,
+          useRootNavigator: true,
           isScrollControlled: true,
           useSafeArea: true,
           backgroundColor: context.kb.surface,

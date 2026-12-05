@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/foundation.dart' show listEquals;
@@ -99,7 +100,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
   );
 
   bool get _isMobile => widget.isMobile ?? Platform.isAndroid;
-  String get _defaultHomePath => _isMobile ? '/captures' : '/documents';
+  String get _defaultHomePath => '/documents';
 
   AgentDraftBook _agentDrafts = {};
   String? _draftOwner;
@@ -383,8 +384,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: (viewport.width - 48).clamp(360.0, 960.0),
-              maxHeight: (viewport.height * 0.86).clamp(400.0, 730.0),
+              maxWidth: math.min(viewport.width - 24, 960.0),
+              maxHeight: math.min(viewport.height * 0.86, 730.0),
             ),
             child: SettingsScreen(
               api: widget.session.api,
@@ -686,91 +687,95 @@ class _DontsKbAppState extends State<DontsKbApp> {
         final kb = context.kb;
         return Scaffold(
           backgroundColor: kb.paper,
-          body: Column(
-            children: <Widget>[
-              Container(
-                height: kMacTitlebarHeight,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: kb.paper,
-                  border: Border(
-                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.6)),
+          body: SafeArea(
+            child: Column(
+              children: <Widget>[
+                Container(
+                  height: kMacTitlebarHeight,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: kb.paper,
+                    border: Border(
+                      bottom: BorderSide(color: kb.line.withValues(alpha: 0.6)),
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    const WindowDragArea(
-                      child: SizedBox(
-                        height: kMacTitlebarHeight,
-                        child: MacTrafficLightSpacer(),
+                  child: Row(
+                    children: <Widget>[
+                      const WindowDragArea(
+                        child: SizedBox(
+                          height: kMacTitlebarHeight,
+                          child: MacTrafficLightSpacer(),
+                        ),
                       ),
-                    ),
-                    WorkspaceIconButton(
-                      tooltip: '返回工作区',
-                      icon: LucideIcons.arrowLeft,
-                      onPressed: () => _navigate('/documents'),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: WindowDragArea(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            '工具工作区',
-                            style: kb.uiTextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: kb.fg,
+                      WorkspaceIconButton(
+                        tooltip: '返回工作区',
+                        icon: LucideIcons.arrowLeft,
+                        onPressed: () => _navigate('/documents'),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: WindowDragArea(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '工具工作区',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: kb.fg,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: _sessionGate(
-                  ToolWorkspace(
-                    key: _tool,
-                    api: widget.session.api,
-                    authenticatedScope: () =>
-                        widget.session.reauthenticationRequired
-                        ? null
-                        : widget.session.account,
-                    initialLocation: ToolLocation(
-                      mode: mode,
-                      query: params['q'] ?? '',
-                      documentId: params['documentId'],
-                      blockId: params['blockId'],
-                    ),
-                    onOpenDocumentAgent: (id) =>
-                        _navigate(_location('/agent', {'document': id})),
-                    onOpenCaptureAgent: (ids) {
-                      if (ids.isEmpty) return;
-                      _navigate(
-                        Uri(
-                          path: '/agent',
-                          queryParameters: {'capture': ids},
-                        ).toString(),
-                      );
-                    },
-                    onLocationChanged: (location) {
-                      final current =
-                          _router.routeInformationProvider.value.uri;
-                      if (current.path != '/tool') return;
-                      final next = _location('/tool', {
-                        'mode': location.mode.name,
-                        if (location.query.isNotEmpty) 'q': location.query,
-                        'documentId': ?location.documentId,
-                        'blockId': ?location.blockId,
-                      });
-                      if (current.toString() != next) _router.replace(next);
-                    },
+                    ],
                   ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: _sessionGate(
+                    ToolWorkspace(
+                      key: _tool,
+                      api: widget.session.api,
+                      authenticatedScope: () =>
+                          widget.session.reauthenticationRequired
+                          ? null
+                          : widget.session.account,
+                      initialLocation: ToolLocation(
+                        mode: mode,
+                        query: params['q'] ?? '',
+                        documentId: params['documentId'],
+                        blockId: params['blockId'],
+                      ),
+                      onOpenDocumentAgent: (id) =>
+                          _navigate(_location('/agent', {'document': id})),
+                      onOpenCaptureAgent: (ids) {
+                        if (ids.isEmpty) return;
+                        _navigate(
+                          Uri(
+                            path: '/agent',
+                            queryParameters: {'capture': ids},
+                          ).toString(),
+                        );
+                      },
+                      onLocationChanged: (location) {
+                        final current =
+                            _router.routeInformationProvider.value.uri;
+                        if (current.path != '/tool') return;
+                        final next = _location('/tool', {
+                          'mode': location.mode.name,
+                          if (location.query.isNotEmpty) 'q': location.query,
+                          'documentId': ?location.documentId,
+                          'blockId': ?location.blockId,
+                        });
+                        if (current.toString() != next) _router.replace(next);
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -930,8 +935,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: (viewport.width - 40).clamp(320.0, 420.0),
-              maxHeight: (viewport.height * 0.85).clamp(360.0, 520.0),
+              maxWidth: math.min(viewport.width - 24, 420.0),
+              maxHeight: math.min(viewport.height * 0.85, 520.0),
             ),
             child: Stack(
               children: <Widget>[
@@ -1045,13 +1050,24 @@ class _DontsKbAppState extends State<DontsKbApp> {
     },
   );
 
-  Future<void> _handleBackNavigation(String path) async {
+  Future<void> _handleBackNavigation(Uri uri) async {
+    final path = uri.path;
     if (_agentContext.value != null) {
       _agentContext.value = null;
       return;
     }
+    if (path == '/captures' &&
+        (await _captures.currentState?.handleBack() ?? false)) {
+      return;
+    }
     if (path == '/blog' &&
         (await _blog.currentState?.closePostEditor() ?? false)) {
+      return;
+    }
+    if (path == '/documents' &&
+        ((uri.queryParameters['id']?.isNotEmpty ?? false) ||
+            uri.queryParameters['view'] == 'all')) {
+      await _navigate('/documents');
       return;
     }
     if (path != _defaultHomePath) {
@@ -1098,99 +1114,108 @@ class _DontsKbAppState extends State<DontsKbApp> {
           canPop: !_isMobile,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop && _isMobile) {
-              unawaited(_handleBackNavigation(path));
+              unawaited(_handleBackNavigation(uri));
             }
           },
           child: Scaffold(
             body: SafeArea(
               top: topInset > 0,
               bottom: false,
-              child: Column(
-                children: <Widget>[
-                  Expanded(
-                    child: _sessionGate(
-                      WorkspaceSidebarSlotScope(
-                        controller: _sidebarSlot,
-                        child: ListenableBuilder(
-                          listenable: Listenable.merge([
-                            _sidebarHidden,
-                            _sidebarSlot.visibilityListenable,
-                          ]),
-                          child: _contextPanel(
-                            path,
-                            KbViewTransition(destination: path, child: content),
-                          ),
-                          builder: (context, panelContent) {
-                            final forceHidden = _sidebarSlot.isForceHiddenFor(
-                              path,
-                            );
-                            return WorkspaceSidebarFrame(
-                              key: const ValueKey('workspace-sidebar-frame'),
-                              hidden: _sidebarHidden.value || forceHidden,
-                              onExpandSidebar: forceHidden
-                                  ? null
-                                  : _toggleSidebar,
-                              contentKey: const ValueKey('workspace-content'),
-                              sidebar: Column(
-                                children: <Widget>[
-                                  ValueListenableBuilder<int>(
-                                    valueListenable: _captureCount,
-                                    builder: (context, captureCount, _) =>
-                                        _sidebarHeader(
-                                          path,
-                                          homeSelected: homeActive,
-                                          captureCount: captureCount,
-                                        ),
-                                  ),
-                                  Expanded(
-                                    child: ListenableBuilder(
-                                      listenable: _sidebarSlot,
-                                      builder: (context, _) =>
-                                          _sidebarSlot.buildFor(context, path),
-                                    ),
-                                  ),
-                                  ListenableBuilder(
-                                    listenable: Listenable.merge([
-                                      _themePreference,
-                                      widget.session,
-                                    ]),
-                                    builder: (context, _) =>
-                                        _sidebarFooter(path),
-                                  ),
-                                ],
+              child: _sessionGate(
+                WorkspaceSidebarSlotScope(
+                  controller: _sidebarSlot,
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _sidebarHidden,
+                      _sidebarSlot.visibilityListenable,
+                    ]),
+                    child: _contextPanel(
+                      path,
+                      Column(
+                        children: <Widget>[
+                          Expanded(
+                            child: MediaQuery.removePadding(
+                              context: context,
+                              removeBottom: showBottomNav,
+                              child: KbViewTransition(
+                                destination: path,
+                                child: content,
                               ),
-                              content: panelContent!,
-                            );
-                          },
-                        ),
+                            ),
+                          ),
+                          ClipRect(
+                            child: AnimatedSize(
+                              duration: KbMotion.fastOf(context),
+                              curve: KbMotion.curve,
+                              alignment: Alignment.topCenter,
+                              child: showBottomNav
+                                  ? ListenableBuilder(
+                                      listenable: Listenable.merge([
+                                        _captureCount,
+                                        _agentHasAttention,
+                                      ]),
+                                      builder: (context, _) =>
+                                          WorkspaceMobileBottomNav(
+                                            key: const ValueKey(
+                                              'mobile-bottom-nav',
+                                            ),
+                                            currentPath: path,
+                                            captureCount: _captureCount.value,
+                                            agentHasAttention:
+                                                _agentHasAttention.value,
+                                            onSelect: (target) =>
+                                                unawaited(_navigate(target)),
+                                            onSearch: _search,
+                                          ),
+                                    )
+                                  : const SizedBox(
+                                      width: double.infinity,
+                                      height: 0,
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  ClipRect(
-                    child: AnimatedSize(
-                      duration: KbMotion.fastOf(context),
-                      curve: KbMotion.curve,
-                      alignment: Alignment.topCenter,
-                      child: showBottomNav
-                          ? ListenableBuilder(
-                              listenable: Listenable.merge([
-                                _captureCount,
-                                _agentHasAttention,
-                              ]),
-                              builder: (context, _) => WorkspaceMobileBottomNav(
-                                key: const ValueKey('mobile-bottom-nav'),
-                                currentPath: path,
-                                captureCount: _captureCount.value,
-                                agentHasAttention: _agentHasAttention.value,
-                                onSelect: (target) =>
-                                    unawaited(_navigate(target)),
-                                onSearch: _search,
+                    builder: (context, panelContent) {
+                      final forceHidden = _sidebarSlot.isForceHiddenFor(path);
+                      return WorkspaceSidebarFrame(
+                        key: const ValueKey('workspace-sidebar-frame'),
+                        hidden: _sidebarHidden.value || forceHidden,
+                        onExpandSidebar: forceHidden ? null : _toggleSidebar,
+                        contentKey: const ValueKey('workspace-content'),
+                        sidebar: Column(
+                          children: <Widget>[
+                            ValueListenableBuilder<int>(
+                              valueListenable: _captureCount,
+                              builder: (context, captureCount, _) =>
+                                  _sidebarHeader(
+                                    path,
+                                    homeSelected: homeActive,
+                                    captureCount: captureCount,
+                                  ),
+                            ),
+                            Expanded(
+                              child: ListenableBuilder(
+                                listenable: _sidebarSlot,
+                                builder: (context, _) =>
+                                    _sidebarSlot.buildFor(context, path),
                               ),
-                            )
-                          : const SizedBox(width: double.infinity, height: 0),
-                    ),
+                            ),
+                            ListenableBuilder(
+                              listenable: Listenable.merge([
+                                _themePreference,
+                                widget.session,
+                              ]),
+                              builder: (context, _) => _sidebarFooter(path),
+                            ),
+                          ],
+                        ),
+                        content: panelContent!,
+                      );
+                    },
                   ),
-                ],
+                ),
               ),
             ),
           ),

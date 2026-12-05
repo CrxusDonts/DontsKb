@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 // ignore: deprecated_member_use
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../app/responsive_layout.dart';
 import '../data/asset_service.dart';
 import '../data/session.dart';
 import '../ui/core/ui_core.dart';
@@ -43,7 +45,11 @@ Future<void> showEditorHtmlPreview({
         final targetHeight = height is int
             ? height.clamp(280, 960).toDouble() + 56
             : 620.0;
+        final compact = isCompactViewport(context);
         final dialog = Dialog(
+          insetPadding: compact
+              ? const EdgeInsets.all(12)
+              : const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           backgroundColor: kb.surface,
           shape: RoundedRectangleBorder(
             borderRadius: kb.borderRadiusDialog,
@@ -52,8 +58,11 @@ Future<void> showEditorHtmlPreview({
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: (viewport.width - 48).clamp(360.0, 850.0),
-              maxHeight: (viewport.height * 0.86).clamp(320.0, targetHeight),
+              maxWidth: math.min(math.max(0.0, viewport.width - 24), 850.0),
+              maxHeight: math.min(
+                math.max(0.0, viewport.height * 0.86),
+                targetHeight,
+              ),
             ),
             child: Column(
               children: [

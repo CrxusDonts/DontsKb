@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'document_outline.dart';
@@ -63,7 +64,12 @@ class DocumentOutlinePanel extends StatelessWidget {
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 14, 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                  isCompactViewport(context) ? 16 : 4,
+                  14,
+                  16,
+                  16,
+                ),
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(

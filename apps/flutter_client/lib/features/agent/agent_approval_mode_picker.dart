@@ -21,6 +21,7 @@ class AgentApprovalModePicker extends StatefulWidget {
 
 class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
   final _popover = ShadPopoverController();
+  bool _hovered = false;
 
   @override
   void dispose() {
@@ -47,15 +48,17 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
     final mode = vm.approvalMode;
     final bypass = mode == 'bypass';
     final disabled = vm.approvalModeBusy;
-    final pillColor = bypass ? kb.warningTint : kb.subtle;
-    final borderColor = bypass
-        ? kb.warning.withValues(alpha: 0.45)
-        : Colors.transparent;
+    final pillColor = bypass
+        ? kb.warningTint
+        : (_hovered && !disabled ? kb.hover : Colors.transparent);
     final fgColor = disabled
         ? kb.fgFaint
         : bypass
         ? kb.warning
         : kb.fgMuted;
+    final triggerLabel = compact
+        ? (bypass ? 'Bypass' : '审批')
+        : (bypass ? 'Bypass 免审批' : '默认审批');
 
     Widget buildOptions({bool showHeader = true, VoidCallback? close}) =>
         Column(
@@ -118,6 +121,8 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
       message: bypass ? '当前为 Bypass 免审批模式，点击切换' : '当前为默认审批模式，点击切换',
       child: MouseRegion(
         cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           key: const ValueKey('agent-approval-mode-picker'),
           behavior: HitTestBehavior.opaque,
@@ -145,34 +150,31 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
           child: Semantics(
             button: true,
             label: bypass ? 'Bypass 免审批' : '默认审批',
-            child: Container(
-              constraints: BoxConstraints(minHeight: compact ? 36 : 0),
-              padding: EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: compact ? 7 : 5,
-              ),
+            child: AnimatedContainer(
+              duration: KbMotion.fastOf(context),
+              height: 28,
+              padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8),
               decoration: BoxDecoration(
                 color: pillColor,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: borderColor),
+                borderRadius: kb.borderRadiusControl,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (vm.approvalModeBusy) ...<Widget>[
                     KbSpinner(color: fgColor, label: '正在切换审批模式'),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 4),
                   ] else ...<Widget>[
                     Icon(
                       bypass ? LucideIcons.zap : LucideIcons.shieldCheck,
                       size: 13,
                       color: fgColor,
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 4),
                   ],
                   Flexible(
                     child: Text(
-                      bypass ? 'Bypass 免审批' : '默认审批',
+                      triggerLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(
@@ -182,8 +184,8 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Icon(LucideIcons.chevronDown, size: 12, color: fgColor),
+                  const SizedBox(width: 2),
+                  Icon(LucideIcons.chevronDown, size: 11.5, color: fgColor),
                 ],
               ),
             ),
@@ -196,6 +198,16 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
 
     return ShadPopover(
       controller: _popover,
+      anchor: const ShadAnchorAuto(
+        offset: Offset(0, -6),
+        followerAnchor: Alignment.topCenter,
+        targetAnchor: Alignment.topCenter,
+        fallback: ShadAnchorAuto(
+          offset: Offset(0, 6),
+          followerAnchor: Alignment.bottomCenter,
+          targetAnchor: Alignment.bottomCenter,
+        ),
+      ),
       padding: const EdgeInsets.all(6),
       decoration: ShadDecoration(
         color: kb.surface,

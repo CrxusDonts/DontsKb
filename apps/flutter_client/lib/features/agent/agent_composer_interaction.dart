@@ -137,6 +137,7 @@ class AgentComposerInteraction {
   Widget build({
     required BuildContext context,
     required VoidCallback? onOrganizeCapture,
+    Widget? contextMeterControl,
   }) {
     final ids = _contextIds();
     final activeTask = _activeTask;
@@ -233,6 +234,7 @@ class AgentComposerInteraction {
       onSelectQuickItem: _selectQuick,
       approvalControl: AgentApprovalModePicker(controller: _controller),
       modelControl: AgentModelPicker(model: _model),
+      contextMeterControl: contextMeterControl,
     );
   }
 

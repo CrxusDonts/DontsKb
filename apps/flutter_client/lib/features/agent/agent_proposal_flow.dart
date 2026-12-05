@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 // Shares Flutter Material primitives with workspace screens.
@@ -5,6 +6,7 @@ import 'dart:ui' show SemanticsRole;
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
@@ -96,18 +98,34 @@ class AgentProposalFlow {
           ),
           builder: (context, detail) {
             final candidate = agentMap(detail['proposal']);
+            final viewport = MediaQuery.sizeOf(context);
+            final compact = isCompactViewport(context);
+            final insetPadding = compact
+                ? const EdgeInsets.all(12)
+                : const EdgeInsets.symmetric(horizontal: 24, vertical: 24);
             if (candidate['kind'] == 'user_input' ||
                 candidate['kind'] == 'mcp_access') {
               return Dialog(
+                insetPadding: insetPadding,
                 semanticsRole: SemanticsRole.alertDialog,
-                child: SizedBox(
-                  width: 648,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.min(
+                      math.max(0.0, viewport.width - 24),
+                      648.0,
+                    ),
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Flexible(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                          padding: EdgeInsets.fromLTRB(
+                            compact ? 16 : 24,
+                            20,
+                            compact ? 16 : 24,
+                            20,
+                          ),
                           child: candidate['kind'] == 'mcp_access'
                               ? AgentMcpAccessCard(
                                   controller: _controller,
@@ -122,7 +140,12 @@ class AgentProposalFlow {
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 16 : 24,
+                          0,
+                          compact ? 16 : 24,
+                          20,
+                        ),
                         child: Align(
                           alignment: Alignment.centerRight,
                           child: ShadButton.ghost(
@@ -136,12 +159,15 @@ class AgentProposalFlow {
                 ),
               );
             }
-            final viewport = MediaQuery.sizeOf(context);
             return Dialog(
+              insetPadding: insetPadding,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: (viewport.width - 48).clamp(360.0, 680.0),
-                  maxHeight: (viewport.height * 0.86).clamp(400.0, 680.0),
+                  maxWidth: math.min(math.max(0.0, viewport.width - 24), 680.0),
+                  maxHeight: math.min(
+                    math.max(0.0, viewport.height * 0.86),
+                    680.0,
+                  ),
                 ),
                 child: buildReview(
                   candidate,

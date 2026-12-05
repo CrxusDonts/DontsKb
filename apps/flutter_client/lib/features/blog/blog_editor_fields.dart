@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 
 class BlogFieldLabel extends StatelessWidget {
@@ -104,12 +105,16 @@ class BlogStickyFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compactViewport = isCompactViewport(context);
     return Container(
       decoration: BoxDecoration(
         color: kb.surface,
         border: Border(top: BorderSide(color: kb.line.withValues(alpha: 0.7))),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: compactViewport ? 16 : 28,
+        vertical: 10,
+      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),

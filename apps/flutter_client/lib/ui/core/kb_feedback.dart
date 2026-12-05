@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 // Shares Flutter Material primitives with workspace screens and dialog helpers.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import 'kb_status.dart';
 import 'kb_tokens.dart';
 
@@ -39,6 +42,7 @@ void showKbToast(
           ? const Duration(seconds: 4)
           : const Duration(milliseconds: 2800));
   if (toaster != null) {
+    final compact = isCompactViewport(context);
     final isDanger = tone == KbStatusTone.danger;
     final bg = isDanger ? kb.dangerTint : kb.floatBg;
     final fg = isDanger ? kb.danger : kb.floatFg;
@@ -47,14 +51,14 @@ void showKbToast(
         : Colors.transparent;
     toaster.show(
       ShadToast(
-        alignment: Alignment.bottomCenter,
+        alignment: Alignment.topCenter,
         duration: effectiveDuration,
         backgroundColor: bg,
         radius: kb.borderRadiusSurface,
         shadows: kb.shadowOverlay,
         border: ShadBorder.all(color: borderColor, width: 1),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        showCloseIconOnlyWhenHovered: true,
+        showCloseIconOnlyWhenHovered: !compact,
         description: Text(
           message,
           style: kb.uiTextStyle(fontSize: 13, height: 1.35, color: fg),
@@ -63,10 +67,24 @@ void showKbToast(
     );
     return;
   }
+  final viewport = MediaQuery.maybeSizeOf(context);
+  final floatBottomLeft = viewport != null && viewport.width >= 600;
   ScaffoldMessenger.maybeOf(context)
     ?..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(content: Text(message), duration: effectiveDuration),
+      SnackBar(
+        content: Text(message),
+        duration: effectiveDuration,
+        behavior: floatBottomLeft ? SnackBarBehavior.floating : null,
+        margin: floatBottomLeft
+            ? EdgeInsets.fromLTRB(
+                16,
+                0,
+                math.max(16.0, viewport.width - 280.0),
+                12,
+              )
+            : null,
+      ),
     );
 }
 
@@ -138,36 +156,99 @@ class KbBanner extends StatelessWidget {
                   bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
                 ),
         ),
-        child: Row(
-          children: <Widget>[
-            Icon(icon ?? fallbackIcon, size: 15, color: fg),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                message,
-                style: kb.uiTextStyle(
-                  fontSize: rounded ? 12.5 : 13,
-                  fontWeight: rounded ? FontWeight.w400 : FontWeight.w500,
-                  height: rounded ? 1.4 : 1.35,
-                  color: fg,
-                ),
+        child: trailing == null
+            ? Row(
+                children: <Widget>[
+                  Icon(icon ?? fallbackIcon, size: 15, color: fg),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: kb.uiTextStyle(
+                        fontSize: rounded ? 12.5 : 13,
+                        fontWeight: rounded ? FontWeight.w400 : FontWeight.w500,
+                        height: rounded ? 1.4 : 1.35,
+                        color: fg,
+                      ),
+                    ),
+                  ),
+                  if (onDismiss != null)
+                    IconButton(
+                      onPressed: onDismiss,
+                      icon: Icon(LucideIcons.x, size: 14, color: fg),
+                      tooltip: '关闭提示',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 26,
+                        minHeight: 26,
+                      ),
+                      padding: EdgeInsets.zero,
+                    ),
+                ],
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final stackTrailing =
+                      constraints.hasBoundedWidth && constraints.maxWidth < 420;
+                  final messageRow = Row(
+                    crossAxisAlignment: stackTrailing
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
+                    children: <Widget>[
+                      Padding(
+                        padding: EdgeInsets.only(top: stackTrailing ? 2 : 0),
+                        child: Icon(icon ?? fallbackIcon, size: 15, color: fg),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          message,
+                          style: kb.uiTextStyle(
+                            fontSize: rounded ? 12.5 : 13,
+                            fontWeight: rounded
+                                ? FontWeight.w400
+                                : FontWeight.w500,
+                            height: rounded ? 1.4 : 1.35,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                      if (!stackTrailing) ...<Widget>[
+                        const SizedBox(width: 10),
+                        trailing!,
+                      ],
+                      if (onDismiss != null)
+                        IconButton(
+                          onPressed: onDismiss,
+                          icon: Icon(LucideIcons.x, size: 14, color: fg),
+                          tooltip: '关闭提示',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 26,
+                            minHeight: 26,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                    ],
+                  );
+                  if (!stackTrailing) return messageRow;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      messageRow,
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 24),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: trailing!,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
-            ),
-            if (trailing != null) ...<Widget>[
-              const SizedBox(width: 10),
-              trailing!,
-            ],
-            if (onDismiss != null)
-              IconButton(
-                onPressed: onDismiss,
-                icon: Icon(LucideIcons.x, size: 14, color: fg),
-                tooltip: '关闭提示',
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                padding: EdgeInsets.zero,
-              ),
-          ],
-        ),
       ),
     );
   }

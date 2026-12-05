@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
@@ -252,6 +253,8 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
           : (a['id'] as String).compareTo(b['id'] as String);
     });
 
+    final compact = isCompactViewport(context);
+
     Widget row(Map<String, dynamic> item, {required bool showBottomBorder}) {
       final id = item['id'] as String;
       final title = item['title'] as String? ?? '';
@@ -279,22 +282,24 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
             ),
             child: Row(
               children: [
-                Semantics(
-                  label: '选择$displayTitle',
-                  checked: isSelected,
-                  child: ShadCheckbox(
-                    key: ValueKey('all-docs-check-$id'),
-                    value: isSelected,
-                    onChanged: (checked) => setState(() {
-                      if (checked) {
-                        selected.add(id);
-                      } else {
-                        selected.remove(id);
-                      }
-                    }),
+                if (!compact) ...[
+                  Semantics(
+                    label: '选择$displayTitle',
+                    checked: isSelected,
+                    child: ShadCheckbox(
+                      key: ValueKey('all-docs-check-$id'),
+                      value: isSelected,
+                      onChanged: (checked) => setState(() {
+                        if (checked) {
+                          selected.add(id);
+                        } else {
+                          selected.remove(id);
+                        }
+                      }),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
+                  const SizedBox(width: 10),
+                ],
                 Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
                 const SizedBox(width: 10),
                 Expanded(
@@ -326,15 +331,16 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                     '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
                     style: kb.uiTextStyle(fontSize: 12, color: kb.fgFaint),
                   ),
-                  const SizedBox(width: 6),
+                  if (!compact && widget.onPeekDocument != null)
+                    const SizedBox(width: 6),
                 ],
-                if (widget.onPeekDocument case final preview?)
+                if (!compact && widget.onPeekDocument != null)
                   DocumentIconButton(
                     tooltip: '预览 $displayTitle',
                     icon: LucideIcons.eye,
                     size: 28,
                     iconSize: 15,
-                    onPressed: () => preview(id),
+                    onPressed: () => widget.onPeekDocument!(id),
                   ),
               ],
             ),
@@ -366,31 +372,33 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
               children: [
                 Row(
                   children: [
-                    Semantics(
-                      label: '选择$displayTitle',
-                      checked: isSelected,
-                      child: ShadCheckbox(
-                        key: ValueKey('all-docs-check-$id'),
-                        value: isSelected,
-                        onChanged: (checked) => setState(() {
-                          if (checked) {
-                            selected.add(id);
-                          } else {
-                            selected.remove(id);
-                          }
-                        }),
+                    if (!compact) ...[
+                      Semantics(
+                        label: '选择$displayTitle',
+                        checked: isSelected,
+                        child: ShadCheckbox(
+                          key: ValueKey('all-docs-check-$id'),
+                          value: isSelected,
+                          onChanged: (checked) => setState(() {
+                            if (checked) {
+                              selected.add(id);
+                            } else {
+                              selected.remove(id);
+                            }
+                          }),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
+                      const SizedBox(width: 8),
+                    ],
                     Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
                     const Spacer(),
-                    if (widget.onPeekDocument case final preview?)
+                    if (!compact && widget.onPeekDocument != null)
                       DocumentIconButton(
                         tooltip: '预览 $displayTitle',
                         icon: LucideIcons.eye,
                         size: 26,
                         iconSize: 14,
-                        onPressed: () => preview(id),
+                        onPressed: () => widget.onPeekDocument!(id),
                       ),
                   ],
                 ),
@@ -472,7 +480,12 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1040),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 22, 28, 48),
+                    padding: EdgeInsets.fromLTRB(
+                      compact ? 16 : 28,
+                      compact ? 14 : 22,
+                      compact ? 16 : 28,
+                      48,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -482,15 +495,17 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    '全部文档',
-                                    style: kb.serifTextStyle(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.25,
+                                  if (!compactDrawerAvailable) ...[
+                                    Text(
+                                      '全部文档',
+                                      style: kb.serifTextStyle(
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.25,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 4),
+                                    const SizedBox(height: 4),
+                                  ],
                                   Text(
                                     '共 ${items.length} 篇文档',
                                     style: kb.uiTextStyle(
@@ -502,47 +517,80 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                               ),
                             ),
                             ShadButton(
+                              size: compact
+                                  ? ShadButtonSize.sm
+                                  : ShadButtonSize.regular,
                               onPressed: widget.onCreate,
                               leading: const Icon(LucideIcons.plus, size: 15),
                               child: const Text('新建页面'),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 20),
+                        SizedBox(height: compact ? 14 : 20),
+                        if (compact) ...[
+                          ShadInput(
+                            key: const ValueKey('all-docs-filter'),
+                            controller: filter,
+                            onChanged: (_) => setState(() {}),
+                            placeholder: const Text('按标题或路径筛选…'),
+                            decoration: ShadDecoration(
+                              color: kb.surface,
+                              shadows: kb.shadowCard,
+                              border: ShadBorder.all(
+                                radius: kb.borderRadiusControl,
+                                width: 0,
+                              ),
+                              focusedBorder: ShadBorder.all(
+                                radius: kb.borderRadiusControl,
+                                width: 0,
+                              ),
+                            ),
+                            leading: Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Icon(
+                                LucideIcons.search,
+                                size: 14,
+                                color: kb.fgFaint,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         Wrap(
                           spacing: 10,
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            SizedBox(
-                              width: 260,
-                              child: ShadInput(
-                                key: const ValueKey('all-docs-filter'),
-                                controller: filter,
-                                onChanged: (_) => setState(() {}),
-                                placeholder: const Text('按标题或路径筛选…'),
-                                decoration: ShadDecoration(
-                                  color: kb.surface,
-                                  shadows: kb.shadowCard,
-                                  border: ShadBorder.all(
-                                    radius: kb.borderRadiusControl,
-                                    width: 0,
+                            if (!compact)
+                              SizedBox(
+                                width: 260,
+                                child: ShadInput(
+                                  key: const ValueKey('all-docs-filter'),
+                                  controller: filter,
+                                  onChanged: (_) => setState(() {}),
+                                  placeholder: const Text('按标题或路径筛选…'),
+                                  decoration: ShadDecoration(
+                                    color: kb.surface,
+                                    shadows: kb.shadowCard,
+                                    border: ShadBorder.all(
+                                      radius: kb.borderRadiusControl,
+                                      width: 0,
+                                    ),
+                                    focusedBorder: ShadBorder.all(
+                                      radius: kb.borderRadiusControl,
+                                      width: 0,
+                                    ),
                                   ),
-                                  focusedBorder: ShadBorder.all(
-                                    radius: kb.borderRadiusControl,
-                                    width: 0,
-                                  ),
-                                ),
-                                leading: Padding(
-                                  padding: const EdgeInsets.only(right: 4),
-                                  child: Icon(
-                                    LucideIcons.search,
-                                    size: 14,
-                                    color: kb.fgFaint,
+                                  leading: Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Icon(
+                                      LucideIcons.search,
+                                      size: 14,
+                                      color: kb.fgFaint,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
                             DocumentSegmentedToggle<bool>(
                               value: byTitle,
                               options: const [

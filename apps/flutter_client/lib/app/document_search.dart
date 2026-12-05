@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 // Shares Flutter Material types with MaterialApp.router and existing tests.
@@ -10,6 +11,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../data/api_client.dart';
 import '../features/documents/document_reference.dart';
 import '../ui/core/ui_core.dart';
+import 'responsive_layout.dart';
 import 'workspace_search_controller.dart';
 import 'workspace_shell.dart';
 
@@ -269,91 +271,104 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     );
   }
 
-  Widget _filterRow(KbTokens kb) => Container(
-    padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-    decoration: BoxDecoration(
-      color: kb.panel,
-      border: Border(
-        bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
-      ),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            if (_search.scope != 'captures') ...<Widget>[
-              Expanded(
-                child: _filterDropdown<String>(
-                  kb: kb,
-                  value: _search.tag,
-                  icon: LucideIcons.tag,
-                  items: <DropdownMenuItem<String>>[
-                    const DropdownMenuItem(value: '', child: Text('全部标签')),
-                    for (final name in _search.tags)
-                      DropdownMenuItem(value: name, child: Text(name)),
-                  ],
-                  onChanged: (value) {
-                    _resetSearch(tag: value ?? '');
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _filterDropdown<String>(
-                  kb: kb,
-                  value: _search.rootDocumentId,
-                  icon: LucideIcons.folder,
-                  items: <DropdownMenuItem<String>>[
-                    const DropdownMenuItem(value: '', child: Text('全部位置')),
-                    for (final entry in _search.rootTitles.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(
-                          entry.value,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    _resetSearch(rootDocumentId: value ?? '');
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: _filterDropdown<int>(
-                kb: kb,
-                value: _search.updatedWithinDays,
-                icon: LucideIcons.calendar,
-                items: const <DropdownMenuItem<int>>[
-                  DropdownMenuItem(value: 0, child: Text('任意时间')),
-                  DropdownMenuItem(value: 7, child: Text('最近 7 天')),
-                  DropdownMenuItem(value: 30, child: Text('最近 30 天')),
-                ],
-                onChanged: (value) {
-                  _resetSearch(updatedWithinDays: value ?? 0);
-                },
-              ),
-            ),
-          ],
-        ),
-        if (_search.filterOptionsUnavailable)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ShadButton.ghost(
-                size: ShadButtonSize.sm,
-                onPressed: _search.loadFilterOptions,
-                child: const Text('重试加载标签与位置'),
-              ),
-            ),
+  Widget _filterRow(KbTokens kb, {required bool compact}) {
+    final tagDropdown = _filterDropdown<String>(
+      kb: kb,
+      value: _search.tag,
+      icon: LucideIcons.tag,
+      items: <DropdownMenuItem<String>>[
+        const DropdownMenuItem(value: '', child: Text('全部标签')),
+        for (final name in _search.tags)
+          DropdownMenuItem(value: name, child: Text(name)),
+      ],
+      onChanged: (value) {
+        _resetSearch(tag: value ?? '');
+      },
+    );
+    final rootDropdown = _filterDropdown<String>(
+      kb: kb,
+      value: _search.rootDocumentId,
+      icon: LucideIcons.folder,
+      items: <DropdownMenuItem<String>>[
+        const DropdownMenuItem(value: '', child: Text('全部位置')),
+        for (final entry in _search.rootTitles.entries)
+          DropdownMenuItem(
+            value: entry.key,
+            child: Text(entry.value, overflow: TextOverflow.ellipsis),
           ),
       ],
-    ),
-  );
+      onChanged: (value) {
+        _resetSearch(rootDocumentId: value ?? '');
+      },
+    );
+    final dateDropdown = _filterDropdown<int>(
+      kb: kb,
+      value: _search.updatedWithinDays,
+      icon: LucideIcons.calendar,
+      items: const <DropdownMenuItem<int>>[
+        DropdownMenuItem(value: 0, child: Text('任意时间')),
+        DropdownMenuItem(value: 7, child: Text('最近 7 天')),
+        DropdownMenuItem(value: 30, child: Text('最近 30 天')),
+      ],
+      onChanged: (value) {
+        _resetSearch(updatedWithinDays: value ?? 0);
+      },
+    );
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(compact ? 12 : 14, 8, compact ? 12 : 14, 8),
+      decoration: BoxDecoration(
+        color: kb.panel,
+        border: Border(
+          bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (compact)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  if (_search.scope != 'captures') ...<Widget>[
+                    SizedBox(width: 124, child: tagDropdown),
+                    const SizedBox(width: 8),
+                    SizedBox(width: 124, child: rootDropdown),
+                    const SizedBox(width: 8),
+                  ],
+                  SizedBox(width: 124, child: dateDropdown),
+                ],
+              ),
+            )
+          else
+            Row(
+              children: <Widget>[
+                if (_search.scope != 'captures') ...<Widget>[
+                  Expanded(child: tagDropdown),
+                  const SizedBox(width: 8),
+                  Expanded(child: rootDropdown),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(child: dateDropdown),
+              ],
+            ),
+          if (_search.filterOptionsUnavailable)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ShadButton.ghost(
+                  size: ShadButtonSize.sm,
+                  onPressed: _search.loadFilterOptions,
+                  child: const Text('重试加载标签与位置'),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _resultsList(
     KbTokens kb,
@@ -497,12 +512,58 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
         _search.rootDocumentId.isNotEmpty ||
         _search.updatedWithinDays > 0;
 
+    final compact = isCompactViewport(context);
+    final viewport = MediaQuery.sizeOf(context);
+    final inputField = Expanded(
+      child: Focus(
+        onKeyEvent: _handleKey,
+        child: TextField(
+          key: const ValueKey('command-palette-input'),
+          autofocus: true,
+          controller: _input,
+          maxLength: 200,
+          style: kb.uiTextStyle(fontSize: 14, height: 1.4, color: kb.fg),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+            hintText: '搜索或执行命令',
+            hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.fgFaint),
+            counterText: '',
+          ),
+          onSubmitted: (_) => _openSelected(),
+        ),
+      ),
+    );
+    final filterButton = WorkspaceIconButton(
+      key: const ValueKey('command-palette-filter-button'),
+      tooltip: '筛选',
+      icon: LucideIcons.slidersHorizontal,
+      selected: _showFilters || hasActiveFilters,
+      size: 28,
+      iconSize: 14,
+      onPressed: () {
+        setState(() => _showFilters = !_showFilters);
+        if (_showFilters) {
+          unawaited(_search.loadFilterOptions());
+        }
+      },
+    );
+
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 28),
+      insetPadding: compact
+          ? const EdgeInsets.fromLTRB(12, 16, 12, 16)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 28),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780, maxHeight: 500),
+        constraints: BoxConstraints(
+          maxWidth: 780,
+          maxHeight: compact ? math.min(viewport.height - 32, 620.0) : 500,
+        ),
         child: Container(
           decoration: BoxDecoration(
             color: kb.surface,
@@ -514,74 +575,74 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             children: <Widget>[
               // Top search input bar
               Container(
-                padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 12 : 14,
+                  10,
+                  compact ? 10 : 12,
+                  10,
+                ),
                 decoration: BoxDecoration(
                   color: kb.surface,
                   border: Border(
                     bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
                   ),
                 ),
-                child: Row(
-                  children: <Widget>[
-                    (_search.loading ||
-                            (_showFilters && _search.loadingFilters))
-                        ? KbSpinner(color: kb.fgMuted, label: '正在搜索')
-                        : Icon(LucideIcons.search, size: 17, color: kb.fgMuted),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Focus(
-                        onKeyEvent: _handleKey,
-                        child: TextField(
-                          key: const ValueKey('command-palette-input'),
-                          autofocus: true,
-                          controller: _input,
-                          maxLength: 200,
-                          style: kb.uiTextStyle(
-                            fontSize: 14,
-                            height: 1.4,
-                            color: kb.fg,
+                child: compact
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              (_search.loading ||
+                                      (_showFilters && _search.loadingFilters))
+                                  ? KbSpinner(color: kb.fgMuted, label: '正在搜索')
+                                  : Icon(
+                                      LucideIcons.search,
+                                      size: 17,
+                                      color: kb.fgMuted,
+                                    ),
+                              const SizedBox(width: 10),
+                              inputField,
+                              const SizedBox(width: 6),
+                              filterButton,
+                              const SizedBox(width: 2),
+                              WorkspaceIconButton(
+                                tooltip: '关闭',
+                                icon: LucideIcons.x,
+                                size: 28,
+                                iconSize: 15,
+                                onPressed: () => Navigator.pop(context),
+                              ),
+                            ],
                           ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 4,
-                            ),
-                            hintText: '搜索或执行命令',
-                            hintStyle: kb.uiTextStyle(
-                              fontSize: 14,
-                              color: kb.fgFaint,
-                            ),
-                            counterText: '',
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: _scopeSegmented(kb),
                           ),
-                          onSubmitted: (_) => _openSelected(),
-                        ),
+                        ],
+                      )
+                    : Row(
+                        children: <Widget>[
+                          (_search.loading ||
+                                  (_showFilters && _search.loadingFilters))
+                              ? KbSpinner(color: kb.fgMuted, label: '正在搜索')
+                              : Icon(
+                                  LucideIcons.search,
+                                  size: 17,
+                                  color: kb.fgMuted,
+                                ),
+                          const SizedBox(width: 10),
+                          inputField,
+                          const SizedBox(width: 8),
+                          _scopeSegmented(kb),
+                          const SizedBox(width: 6),
+                          filterButton,
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    _scopeSegmented(kb),
-                    const SizedBox(width: 6),
-                    WorkspaceIconButton(
-                      key: const ValueKey('command-palette-filter-button'),
-                      tooltip: '筛选',
-                      icon: LucideIcons.slidersHorizontal,
-                      selected: _showFilters || hasActiveFilters,
-                      size: 28,
-                      iconSize: 14,
-                      onPressed: () {
-                        setState(() => _showFilters = !_showFilters);
-                        if (_showFilters) {
-                          unawaited(_search.loadFilterOptions());
-                        }
-                      },
-                    ),
-                  ],
-                ),
               ),
-              if (_showFilters) _filterRow(kb),
+              if (_showFilters) _filterRow(kb, compact: compact),
               // Results + preview pane
               Expanded(
                 child: LayoutBuilder(
@@ -657,39 +718,49 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                     ),
                   ),
                 ),
-              // Subtle keyboard hint footer
-              Container(
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: kb.sidebar,
-                  border: Border(top: BorderSide(color: kb.line)),
+              // Subtle keyboard hint footer (desktop only)
+              if (!compact)
+                Container(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: kb.sidebar,
+                    border: Border(top: BorderSide(color: kb.line)),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const KbKbd.combo(['↑', '↓'], fontSize: 10),
+                      const SizedBox(width: 6),
+                      Text(
+                        '选择',
+                        style: kb.uiTextStyle(
+                          fontSize: 11.5,
+                          color: kb.fgMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      const KbKbd('↵', fontSize: 10),
+                      const SizedBox(width: 6),
+                      Text(
+                        '打开',
+                        style: kb.uiTextStyle(
+                          fontSize: 11.5,
+                          color: kb.fgMuted,
+                        ),
+                      ),
+                      const Spacer(),
+                      const KbKbd('Esc', fontSize: 10),
+                      const SizedBox(width: 6),
+                      Text(
+                        '关闭',
+                        style: kb.uiTextStyle(
+                          fontSize: 11.5,
+                          color: kb.fgMuted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  children: <Widget>[
-                    const KbKbd.combo(['↑', '↓'], fontSize: 10),
-                    const SizedBox(width: 6),
-                    Text(
-                      '选择',
-                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
-                    ),
-                    const SizedBox(width: 14),
-                    const KbKbd('↵', fontSize: 10),
-                    const SizedBox(width: 6),
-                    Text(
-                      '打开',
-                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
-                    ),
-                    const Spacer(),
-                    const KbKbd('Esc', fontSize: 10),
-                    const SizedBox(width: 6),
-                    Text(
-                      '关闭',
-                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),

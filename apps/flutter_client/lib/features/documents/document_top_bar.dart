@@ -1,8 +1,11 @@
+import 'dart:io';
+
 // Shares Flutter Material primitives with the document workspace bar.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
@@ -103,13 +106,15 @@ class DocumentTopBar extends StatelessWidget {
     return WindowDragArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < 360;
+          final compact =
+              isCompactViewport(context) || constraints.maxWidth < 600;
+          final hideDesktopShortcuts = compact || Platform.isAndroid;
           final horizontalPadding = compact ? 8.0 : 16.0;
-          final beforeStatusGap = compact ? 4.0 : 12.0;
+          final beforeStatusGap = compact ? 6.0 : 12.0;
           final afterStatusGap = compact ? 4.0 : 8.0;
-          final buttonGap = compact ? 0.0 : 2.0;
-          final buttonSize = compact ? 26.0 : 30.0;
-          final iconSize = compact ? 15.0 : 16.0;
+          final buttonGap = compact ? 2.0 : 2.0;
+          final buttonSize = compact ? 30.0 : 30.0;
+          final iconSize = compact ? 16.0 : 16.0;
           final shownAncestors = compact
               ? const <Map<String, dynamic>>[]
               : visibleAncestors;
@@ -205,26 +210,28 @@ class DocumentTopBar extends StatelessWidget {
                   onResolveConflict: onResolveConflict,
                 ),
                 SizedBox(width: afterStatusGap),
-                DocumentIconButton(
-                  tooltip: '专注模式',
-                  icon: LucideIcons.maximize2,
-                  size: buttonSize,
-                  iconSize: iconSize,
-                  onPressed: () {
-                    moreMenuController.hide();
-                    onToggleFocusMode(true);
-                  },
-                ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
-                DocumentIconButton(
-                  tooltip: '页面目录',
-                  icon: LucideIcons.listTree,
-                  active: outlineOpen,
-                  size: buttonSize,
-                  iconSize: iconSize,
-                  onPressed: onToggleOutline,
-                ),
-                if (buttonGap > 0) SizedBox(width: buttonGap),
+                if (!compact) ...[
+                  DocumentIconButton(
+                    tooltip: '专注模式',
+                    icon: LucideIcons.maximize2,
+                    size: buttonSize,
+                    iconSize: iconSize,
+                    onPressed: () {
+                      moreMenuController.hide();
+                      onToggleFocusMode(true);
+                    },
+                  ),
+                  if (buttonGap > 0) SizedBox(width: buttonGap),
+                  DocumentIconButton(
+                    tooltip: '页面目录',
+                    icon: LucideIcons.listTree,
+                    active: outlineOpen,
+                    size: buttonSize,
+                    iconSize: iconSize,
+                    onPressed: onToggleOutline,
+                  ),
+                  if (buttonGap > 0) SizedBox(width: buttonGap),
+                ],
                 ListenableBuilder(
                   listenable: favorite,
                   builder: (context, _) => DocumentIconButton(
@@ -254,6 +261,8 @@ class DocumentTopBar extends StatelessWidget {
                   buttonSize: buttonSize,
                   iconSize: iconSize,
                   canFindReplace: canFindReplace,
+                  hideDesktopShortcuts: hideDesktopShortcuts,
+                  onToggleOutline: compact ? onToggleOutline : null,
                   onHistory: onHistory,
                   onExportPage: onExportPage,
                   onExportMarkdown: onExportMarkdown,
@@ -348,7 +357,8 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
     };
     final tooltip = switch (session.status) {
       SaveStatus.saved => '修改已保存到服务器',
-      SaveStatus.dirty => '点击立即保存（⌘S）',
+      SaveStatus.dirty =>
+        compact || Platform.isAndroid ? '点击立即保存' : '点击立即保存（⌘S）',
       SaveStatus.saving => '正在自动保存…',
       SaveStatus.conflict => '点击查看并解决冲突',
       _ => label,
@@ -389,6 +399,8 @@ class DocumentMoreMenu extends StatelessWidget {
     required this.buttonSize,
     required this.iconSize,
     required this.canFindReplace,
+    this.hideDesktopShortcuts = false,
+    this.onToggleOutline,
     required this.onHistory,
     required this.onExportPage,
     required this.onExportMarkdown,
@@ -407,6 +419,8 @@ class DocumentMoreMenu extends StatelessWidget {
   final double buttonSize;
   final double iconSize;
   final bool canFindReplace;
+  final bool hideDesktopShortcuts;
+  final VoidCallback? onToggleOutline;
   final VoidCallback onHistory;
   final VoidCallback onExportPage;
   final VoidCallback onExportMarkdown;
@@ -441,6 +455,12 @@ class DocumentMoreMenu extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (onToggleOutline != null)
+              DocumentMenuItem(
+                icon: LucideIcons.listTree,
+                label: '页面目录',
+                onPressed: () => runAction(onToggleOutline!),
+              ),
             DocumentMenuItem(
               icon: LucideIcons.history,
               label: '历史版本',
@@ -473,16 +493,17 @@ class DocumentMoreMenu extends StatelessWidget {
             DocumentMenuItem(
               icon: LucideIcons.search,
               label: '查找与替换',
-              shortcut: '⌘F',
+              shortcut: hideDesktopShortcuts ? null : '⌘F',
               enabled: canFindReplace,
               onPressed: () => runAction(onOpenFindReplace),
             ),
-            DocumentMenuItem(
-              icon: LucideIcons.keyboard,
-              label: '键盘快捷键',
-              enabled: !session.composing,
-              onPressed: () => runAction(onShowShortcuts),
-            ),
+            if (!hideDesktopShortcuts)
+              DocumentMenuItem(
+                icon: LucideIcons.keyboard,
+                label: '键盘快捷键',
+                enabled: !session.composing,
+                onPressed: () => runAction(onShowShortcuts),
+              ),
             DocumentMenuItem(
               icon: LucideIcons.paperclip,
               label: '文档附件',

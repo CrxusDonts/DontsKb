@@ -235,7 +235,7 @@ void main() {
         expect(find.text('上下文窗口'), findsOneWidget);
         expect(find.text('48k / 200k'), findsOneWidget);
         expect(find.text('实测'), findsOneWidget);
-        expect(find.textContaining('已配窗口 200k · 约 160k 自动压缩'), findsOneWidget);
+        expect(find.textContaining('已配窗口 · 约 160k 自动压缩'), findsOneWidget);
         expect(find.text('系统与工具'), findsOneWidget);
         expect(find.text('压缩摘要'), findsOneWidget);
         expect(find.text('对话历史 (6 轮)'), findsOneWidget);
@@ -282,7 +282,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('估算'), findsOneWidget);
-        expect(find.textContaining('自动压缩阈值 160k · 模型窗口 200k'), findsOneWidget);
+        expect(find.textContaining('约 160k 自动压缩'), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey('agent-context-meter-button')),
         );

@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import '../../data/api_client.dart';
 import 'agent_approval_settings.dart';
@@ -164,11 +167,15 @@ class _AgentSettingsState extends State<AgentSettings> {
     }
 
     final viewport = MediaQuery.sizeOf(context);
+    final compact = isCompactViewport(context);
     return Dialog(
+      insetPadding: compact
+          ? const EdgeInsets.all(12)
+          : const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
-        width: (viewport.width - 48).clamp(360.0, 840.0),
-        height: (viewport.height * 0.86).clamp(380.0, 660.0),
+        width: math.min(viewport.width - (compact ? 24 : 48), 840.0),
+        height: math.min(viewport.height * 0.86, 660.0),
         child: ColoredBox(
           color: kb.paper,
           child: Column(
@@ -205,28 +212,64 @@ class _AgentSettingsState extends State<AgentSettings> {
               ),
               Divider(height: 1, color: kb.line),
               Expanded(
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      width: 172,
-                      color: kb.sidebar,
-                      child: ListView(
-                        padding: const EdgeInsets.all(8),
+                child: compact
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          for (final entry in widget.tabs)
-                            _navItem(kb, entry, selected: tab == entry),
+                          Container(
+                            color: kb.sidebar,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: ShadTabs<AgentSettingsTab>(
+                              value: tab,
+                              onChanged: (next) {
+                                if (!loading) _select(next);
+                              },
+                              tabBarAlignment: Alignment.centerLeft,
+                              scrollable: true,
+                              tabs: <ShadTab<AgentSettingsTab>>[
+                                for (final entry in widget.tabs)
+                                  ShadTab<AgentSettingsTab>(
+                                    value: entry,
+                                    enabled: !loading,
+                                    child: Text(entry.label),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Divider(height: 1, color: kb.line),
+                          Expanded(
+                            child: ListView(
+                              padding: const EdgeInsets.all(16),
+                              children: _content(context),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: <Widget>[
+                          Container(
+                            width: 172,
+                            color: kb.sidebar,
+                            child: ListView(
+                              padding: const EdgeInsets.all(8),
+                              children: <Widget>[
+                                for (final entry in widget.tabs)
+                                  _navItem(kb, entry, selected: tab == entry),
+                              ],
+                            ),
+                          ),
+                          VerticalDivider(width: 1, color: kb.line),
+                          Expanded(
+                            child: ListView(
+                              padding: const EdgeInsets.all(22),
+                              children: _content(context),
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                    VerticalDivider(width: 1, color: kb.line),
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(22),
-                        children: _content(context),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ],
           ),

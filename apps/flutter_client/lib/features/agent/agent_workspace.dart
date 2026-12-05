@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
@@ -504,8 +505,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: (viewport.width - 48).clamp(360.0, 1000.0),
-          maxHeight: (viewport.height * 0.86).clamp(400.0, 680.0),
+          maxWidth: math.min(viewport.width - 24, 1000.0),
+          maxHeight: math.min(viewport.height * 0.86, 680.0),
         ),
         child: content,
       ),

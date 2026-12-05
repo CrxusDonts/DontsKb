@@ -19,6 +19,7 @@ import 'agent_composer_interaction.dart';
 import 'agent_composer_model.dart';
 import 'agent_composer_requests.dart';
 import 'agent_composer_submission.dart';
+import 'agent_context_meter.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_conversation_navigation.dart';
@@ -906,7 +907,7 @@ class _AgentScreenState extends State<AgentScreen> {
                                     snapshot: streamSnapshot,
                                     controller: _streamController,
                                     taskStreamFor: vm.taskStreamListenable,
-                                    compact: widget.onClose != null,
+                                    compact: compact || widget.onClose != null,
                                     forkEnabled: !_navigation.forking,
                                     onFork:
                                         streamConversation == null ||
@@ -1284,12 +1285,36 @@ class _AgentScreenState extends State<AgentScreen> {
     organizing: _composerRequests.loadingCaptureSource,
   );
 
-  Widget _buildComposer() => _composer.build(
-    context: context,
-    onOrganizeCapture: _singleCaptureId == null
-        ? null
-        : () => _composerRequests.organizeCapture(context, _singleCaptureId!),
-  );
+  Widget _buildComposer() {
+    final snapshot = vm.snapshot;
+    final hasRunningTask =
+        snapshot?.tasks.any(
+          (task) => const {'running', 'stopping'}.contains(task['status']),
+        ) ??
+        false;
+    final ultraCramped =
+        isCompactViewport(context) && hasRunningTask && widget.onClose != null;
+    return _composer.build(
+      context: context,
+      onOrganizeCapture: _singleCaptureId == null
+          ? null
+          : () => _composerRequests.organizeCapture(context, _singleCaptureId!),
+      contextMeterControl: snapshot == null
+          ? null
+          : AgentContextMeter(
+              snapshot: snapshot,
+              compacting: vm.compacting,
+              switching: _navigation.switching,
+              hasPendingSubmission:
+                  vm.hasUnresolvedSubmission || _submission.preparing,
+              onCompact: vm.hasCurrentConversation && !_navigation.switching
+                  ? _compactConversation
+                  : null,
+              tight: true,
+              showPercent: !ultraCramped,
+            ),
+    );
+  }
 
   void _closeWorkspace({bool restoreComposer = false}) {
     _workspacePane.close();

@@ -2,6 +2,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'kb_tokens.dart';
 
@@ -143,54 +144,99 @@ class _SettingsRowState extends State<SettingsRow> {
     final kb = context.kb;
     final interactive = widget.onTap != null;
 
-    Widget rowContent = Padding(
-      padding: widget.padding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          if (widget.leading != null) ...<Widget>[
-            widget.leading!,
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  widget.title,
-                  style: kb.uiTextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    height: 1.35,
-                    color: kb.fg,
-                  ),
-                ),
-                if (widget.description != null) ...<Widget>[
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.description!,
-                    maxLines: widget.descriptionMaxLines,
-                    overflow: widget.descriptionMaxLines != null
-                        ? TextOverflow.ellipsis
-                        : null,
-                    style: kb.uiTextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w400,
-                      height: 1.4,
-                      color: kb.fgMuted,
-                    ),
-                  ),
-                ],
-              ],
+    final labelColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          widget.title,
+          style: kb.uiTextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            height: 1.35,
+            color: kb.fg,
+          ),
+        ),
+        if (widget.description != null) ...<Widget>[
+          const SizedBox(height: 2),
+          Text(
+            widget.description!,
+            maxLines: widget.descriptionMaxLines,
+            overflow: widget.descriptionMaxLines != null
+                ? TextOverflow.ellipsis
+                : null,
+            style: kb.uiTextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w400,
+              height: 1.4,
+              color: kb.fgMuted,
             ),
           ),
-          if (widget.trailing != null) ...<Widget>[
-            const SizedBox(width: 12),
-            widget.trailing!,
-          ],
         ],
-      ),
+      ],
+    );
+
+    final keepInlineTrailing =
+        widget.trailing is Switch || widget.trailing is ShadSwitch;
+
+    Widget rowContent = Padding(
+      padding: widget.padding,
+      child: widget.trailing == null || keepInlineTrailing
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                if (widget.leading != null) ...<Widget>[
+                  widget.leading!,
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: labelColumn),
+                if (widget.trailing != null) ...<Widget>[
+                  const SizedBox(width: 12),
+                  widget.trailing!,
+                ],
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final stackTrailing =
+                    constraints.hasBoundedWidth && constraints.maxWidth < 420;
+                if (!stackTrailing) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: <Widget>[
+                      if (widget.leading != null) ...<Widget>[
+                        widget.leading!,
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(child: labelColumn),
+                      const SizedBox(width: 12),
+                      widget.trailing!,
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        if (widget.leading != null) ...<Widget>[
+                          widget.leading!,
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(child: labelColumn),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: widget.trailing!,
+                    ),
+                  ],
+                );
+              },
+            ),
     );
 
     if (interactive) {

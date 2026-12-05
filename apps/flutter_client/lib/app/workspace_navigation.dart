@@ -1,3 +1,5 @@
+import 'dart:io';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../platform/window_chrome.dart';
 import '../ui/core/ui_core.dart';
+import 'responsive_layout.dart';
 import 'workspace_shell.dart';
 
 enum WorkspaceAccountAction { settings, trash, shortcuts, logout }
@@ -270,18 +273,19 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
                             );
                           },
                         ),
-                        _AccountPopoverOption(
-                          icon: LucideIcons.keyboard,
-                          label: '键盘快捷键',
-                          onTap: () {
-                            _accountPopover.hide();
-                            WorkspaceMobileDrawerScope.maybeOf(context)
-                                ?.closeDrawer();
-                            widget.onAccountAction(
-                              WorkspaceAccountAction.shortcuts,
-                            );
-                          },
-                        ),
+                        if (!isCompactViewport(context) && !Platform.isAndroid)
+                          _AccountPopoverOption(
+                            icon: LucideIcons.keyboard,
+                            label: '键盘快捷键',
+                            onTap: () {
+                              _accountPopover.hide();
+                              WorkspaceMobileDrawerScope.maybeOf(context)
+                                  ?.closeDrawer();
+                              widget.onAccountAction(
+                                WorkspaceAccountAction.shortcuts,
+                              );
+                            },
+                          ),
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 3),
                           child: Divider(height: 1, color: kb.line),
@@ -444,8 +448,11 @@ class _SidebarSearchButtonState extends State<_SidebarSearchButton> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  const KbKbd('⌘K', fontSize: 10.5),
+                  if (!isCompactViewport(context) &&
+                      !Platform.isAndroid) ...<Widget>[
+                    const SizedBox(width: 6),
+                    const KbKbd('⌘K', fontSize: 10.5),
+                  ],
                 ],
               ),
             ),
@@ -563,9 +570,9 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
   final bool agentHasAttention;
 
   static const _destinations = <(String, String, IconData, String)>[
+    ('/documents', '首页', LucideIcons.house, 'mobile-nav-documents'),
     ('/captures', '收集箱', LucideIcons.inbox, 'mobile-nav-captures'),
     ('/agent', 'Agent', LucideIcons.sparkles, 'mobile-nav-agent'),
-    ('/documents', '首页', LucideIcons.house, 'mobile-nav-documents'),
   ];
 
   @override
@@ -595,8 +602,10 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
                 duration: KbMotion.fastOf(context),
                 curve: KbMotion.curve,
                 decoration: BoxDecoration(
-                  color: selected ? kb.subtle : Colors.transparent,
-                  borderRadius: kb.borderRadiusControl,
+                  color: selected
+                      ? kb.subtle.withValues(alpha: 0.78)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,

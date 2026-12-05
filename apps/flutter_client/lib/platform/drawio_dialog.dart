@@ -271,84 +271,88 @@ class _DrawioDialogState extends State<DrawioDialog> {
         },
         child: Dialog.fullscreen(
           backgroundColor: kb.paper,
-          child: Column(
-            children: [
-              WindowDragArea(
-                child: Container(
-                  height: kMacTitlebarHeight,
-                  decoration: BoxDecoration(
-                    color: kb.surface,
-                    border: Border(bottom: BorderSide(color: kb.line)),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
-                  child: Row(
-                    children: [
-                      const MacTrafficLightSpacer(),
-                      Icon(LucideIcons.workflow, size: 15, color: kb.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        '图表编辑器',
-                        style: kb.uiTextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: kb.fg,
+          child: SafeArea(
+            child: Column(
+              children: [
+                WindowDragArea(
+                  child: Container(
+                    height: kMacTitlebarHeight,
+                    decoration: BoxDecoration(
+                      color: kb.surface,
+                      border: Border(bottom: BorderSide(color: kb.line)),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
+                    child: Row(
+                      children: [
+                        const MacTrafficLightSpacer(),
+                        Icon(LucideIcons.workflow, size: 15, color: kb.primary),
+                        const SizedBox(width: 8),
+                        Text(
+                          '图表编辑器',
+                          style: kb.uiTextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: kb.fg,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _working
-                            ? const KbLoadingStatus('正在保存…')
-                            : Text(
-                                '在画布中编辑，完成后点击保存并退出',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: kb.uiTextStyle(
-                                  fontSize: 12,
-                                  color: kb.fgMuted,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _working
+                              ? const KbLoadingStatus('正在保存…')
+                              : Text(
+                                  '在画布中编辑，完成后点击保存并退出',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: kb.uiTextStyle(
+                                    fontSize: 12,
+                                    color: kb.fgMuted,
+                                  ),
                                 ),
-                              ),
-                      ),
-                      ShadButton.outline(
-                        size: ShadButtonSize.sm,
-                        onPressed: _working ? null : _close,
-                        child: const Text('关闭'),
-                      ),
-                    ],
+                        ),
+                        ShadButton.outline(
+                          size: ShadButtonSize.sm,
+                          onPressed: _working ? null : _close,
+                          child: const Text('关闭'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (_error case final message?)
-                KbBanner(
-                  tone: KbStatusTone.danger,
-                  message: message,
-                  trailing: _pending != null || !_ready
-                      ? ShadButton.outline(
-                          size: ShadButtonSize.sm,
-                          onPressed: _retry,
-                          child: const Text('重试'),
+                if (_error case final message?)
+                  KbBanner(
+                    tone: KbStatusTone.danger,
+                    message: message,
+                    trailing: _pending != null || !_ready
+                        ? ShadButton.outline(
+                            size: ShadButtonSize.sm,
+                            onPressed: _retry,
+                            child: const Text('重试'),
+                          )
+                        : ShadButton.ghost(
+                            size: ShadButtonSize.sm,
+                            onPressed: () => setState(() => _error = null),
+                            child: const Text('知道了'),
+                          ),
+                  ),
+                Expanded(
+                  child: _loading
+                      ? const Center(
+                          child: KbSpinner(size: 24, label: '正在读取图表'),
                         )
-                      : ShadButton.ghost(
-                          size: ShadButtonSize.sm,
-                          onPressed: () => setState(() => _error = null),
-                          child: const Text('知道了'),
+                      : !supportsEmbeddedWebViews
+                      ? const Center(child: Text('此平台暂不支持图表编辑器。'))
+                      : widget.sourceAssetId != null && _source == null
+                      ? const SizedBox.shrink()
+                      : buildEmbeddedWebView(
+                          key: ValueKey(_attempt),
+                          viewType: 'dontskb/drawio',
+                          creationParams: {'source': _source},
+                          onPlatformViewCreated: _created,
+                          interactive: true,
                         ),
                 ),
-              Expanded(
-                child: _loading
-                    ? const Center(child: KbSpinner(size: 24, label: '正在读取图表'))
-                    : !supportsEmbeddedWebViews
-                    ? const Center(child: Text('此平台暂不支持图表编辑器。'))
-                    : widget.sourceAssetId != null && _source == null
-                    ? const SizedBox.shrink()
-                    : buildEmbeddedWebView(
-                        key: ValueKey(_attempt),
-                        viewType: 'dontskb/drawio',
-                        creationParams: {'source': _source},
-                        onPlatformViewCreated: _created,
-                        interactive: true,
-                      ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

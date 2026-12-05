@@ -140,6 +140,7 @@ class AgentConversationObserver with WidgetsBindingObserver {
     AgentSnapshot next,
     AgentEvent event,
   ) {
+    if (!identical(previous.contextUsage, next.contextUsage)) return true;
     final taskId = event.taskId;
     if (taskId == null) return true;
     final prevTask = previous.tasks.where((t) => t['id'] == taskId).firstOrNull;

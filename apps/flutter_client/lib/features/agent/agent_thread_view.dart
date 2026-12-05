@@ -344,59 +344,62 @@ class _AgentThreadViewState extends State<AgentThreadView> {
         final contentWidth = constraints.maxWidth.clamp(0.0, 768.0);
         final horizontalPadding = widget.compact ? 14.0 : 20.0;
 
-        return Column(
+        return Stack(
+          fit: StackFit.expand,
           children: <Widget>[
-            Expanded(
-              child: SelectionArea(
-                child: NotificationListener<Notification>(
-                  onNotification: _handleStreamNotification,
-                  child: ListView.custom(
-                    key: const ValueKey('agent-message-stream'),
-                    controller: _scrollController,
-                    physics: _FollowLatestPhysics(
-                      shouldFollow: () => _pinnedToBottom,
-                    ),
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      16,
-                      horizontalPadding,
-                      24,
-                    ),
-                    childrenDelegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final entry = entries[index];
-                        return KeyedSubtree(
-                          key: ValueKey(entry.id),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 768),
-                              child: _buildEntry(
-                                context,
-                                entry,
-                                contentWidth,
-                                isLastEntry: index == entries.length - 1,
-                                hasActiveTask: hasActiveTask,
-                              ),
+            SelectionArea(
+              child: NotificationListener<Notification>(
+                onNotification: _handleStreamNotification,
+                child: ListView.custom(
+                  key: const ValueKey('agent-message-stream'),
+                  controller: _scrollController,
+                  physics: _FollowLatestPhysics(
+                    shouldFollow: () => _pinnedToBottom,
+                  ),
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    16,
+                    horizontalPadding,
+                    24,
+                  ),
+                  childrenDelegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final entry = entries[index];
+                      return KeyedSubtree(
+                        key: ValueKey(entry.id),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 768),
+                            child: _buildEntry(
+                              context,
+                              entry,
+                              contentWidth,
+                              isLastEntry: index == entries.length - 1,
+                              hasActiveTask: hasActiveTask,
                             ),
                           ),
-                        );
-                      },
-                      childCount: entries.length,
-                      findChildIndexCallback: (key) {
-                        if (key is ValueKey<String>) {
-                          return indexById[key.value];
-                        }
-                        return null;
-                      },
-                    ),
+                        ),
+                      );
+                    },
+                    childCount: entries.length,
+                    findChildIndexCallback: (key) {
+                      if (key is ValueKey<String>) {
+                        return indexById[key.value];
+                      }
+                      return null;
+                    },
                   ),
                 ),
               ),
             ),
             if (_showJumpToBottom)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
+              Positioned(
+                bottom: 8,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
+                ),
               ),
           ],
         );

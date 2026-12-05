@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_theme.dart' show ensureKbShadTheme;
 import '../../ui/core/ui_core.dart';
 
@@ -237,13 +238,14 @@ class DocumentDialogFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final compact = isCompactViewport(context);
     return ensureKbShadTheme(
       context,
       child: Dialog(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        insetPadding: const EdgeInsets.all(20),
+        insetPadding: EdgeInsets.all(compact ? 12 : 20),
         child: Container(
           width: width,
           height: height,

@@ -175,7 +175,7 @@ void main() {
   );
 
   testWidgets(
-    'mobile defaults to /captures with 4-tab nav, + 随手记 FAB, Agent mobile home, and drawer access to Blog/Settings',
+    'mobile defaults to /documents with [首页, 收集箱, Agent, 搜索] nav order, single + 随手记 FAB, Agent mobile home, and drawer access to Blog/Settings',
     (tester) async {
       KbMotion.disableContinuousAnimations = true;
       addTearDown(() => KbMotion.disableContinuousAnimations = false);
@@ -191,35 +191,39 @@ void main() {
       await tester.pumpWidget(DontsKbApp(session: session, isMobile: true));
       await tester.pumpAndSettle();
 
-      // Default landing on mobile is /captures.
-      expect(find.byType(CapturesScreen), findsOneWidget);
-      expect(find.byType(DocumentsScreen), findsNothing);
+      // Default landing on mobile is /documents (Tab 1: 首页).
+      expect(find.byType(DocumentsScreen), findsOneWidget);
+      expect(find.byType(CapturesScreen), findsNothing);
 
-      // 4-tab bottom nav order: 收集箱 -> Agent -> 首页 -> 搜索 (no Blog/Settings tabs).
+      // 4-tab bottom nav order: 首页 -> 收集箱 -> Agent -> 搜索 (no Blog/Settings tabs).
+      final homeTab = find.byKey(const ValueKey('mobile-nav-documents'));
       final capturesTab = find.byKey(const ValueKey('mobile-nav-captures'));
       final agentTab = find.byKey(const ValueKey('mobile-nav-agent'));
-      final homeTab = find.byKey(const ValueKey('mobile-nav-documents'));
       final searchTab = find.byKey(const ValueKey('mobile-nav-search'));
+      expect(homeTab, findsOneWidget);
       expect(capturesTab, findsOneWidget);
       expect(agentTab, findsOneWidget);
-      expect(homeTab, findsOneWidget);
       expect(searchTab, findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-nav-blog')), findsNothing);
       expect(find.byKey(const ValueKey('mobile-nav-settings')), findsNothing);
+      expect(
+        tester.getTopLeft(homeTab).dx,
+        lessThan(tester.getTopLeft(capturesTab).dx),
+      );
       expect(
         tester.getTopLeft(capturesTab).dx,
         lessThan(tester.getTopLeft(agentTab).dx),
       );
       expect(
         tester.getTopLeft(agentTab).dx,
-        lessThan(tester.getTopLeft(homeTab).dx),
-      );
-      expect(
-        tester.getTopLeft(homeTab).dx,
         lessThan(tester.getTopLeft(searchTab).dx),
       );
 
-      // Mobile quick-capture FAB (+ 随手记) is visible on /captures inbox and opens dialog.
+      // Switch to 收集箱 tab: single + 随手记 FAB without duplicate topbar/inline create bars.
+      await tester.tap(capturesTab);
+      await tester.pumpAndSettle();
+      expect(find.byType(CapturesScreen), findsOneWidget);
+      expect(find.text('+ 收集'), findsNothing);
       final fab = find.byKey(const ValueKey('mobile-quick-capture-fab'));
       expect(fab, findsOneWidget);
       expect(

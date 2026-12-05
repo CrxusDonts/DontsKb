@@ -6,6 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../data/session.dart';
 import '../platform/window_chrome.dart';
 import '../ui/core/ui_core.dart';
+import 'responsive_layout.dart';
 import 'workspace_shell.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -318,11 +319,12 @@ class _LoginScreenState extends State<LoginScreen> {
         final kb = context.kb;
         final restoring = session.restoring;
 
+        final compact = isCompactViewport(context);
         if (widget.embedded) {
           return ColoredBox(
             color: kb.surface,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(28),
+              padding: EdgeInsets.all(compact ? 20 : 28),
               child: restoring
                   ? KbSkeleton(
                       key: const ValueKey('login-restoring-skeleton'),
@@ -334,10 +336,10 @@ class _LoginScreenState extends State<LoginScreen> {
           );
         }
 
-        final card = SizedBox(
-          width: 376,
+        final card = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 376),
           child: Container(
-            padding: const EdgeInsets.all(30),
+            padding: EdgeInsets.all(compact ? 22 : 30),
             decoration: BoxDecoration(
               color: kb.surface,
               borderRadius: kb.borderRadiusDialog,
@@ -369,7 +371,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 SafeArea(
                   child: Center(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(32),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 16 : 32,
+                        vertical: 24,
+                      ),
                       child: card,
                     ),
                   ),

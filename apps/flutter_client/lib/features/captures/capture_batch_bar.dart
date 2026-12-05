@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'package:dontskb_client/app/responsive_layout.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
 /// Floating dark pill batch action bar (`kb.floatBg` / `kb.floatFg`), positioned
@@ -37,6 +38,63 @@ class CaptureBatchBar extends StatelessWidget {
     final canOrganize =
         !trashedView && !busy && selectedCount >= 1 && selectedCount <= 5;
 
+    final compact = isCompactViewport(context);
+    final barActions = <Widget>[
+      Text(
+        '已选 $selectedCount 张',
+        style: kb.uiTextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: kb.floatFg,
+        ),
+      ),
+      if (!trashedView) ...[
+        _BatchPillAction(
+          icon: LucideIcons.sparkles,
+          label: selectedCount > 5 ? '最多 5 张给 Agent' : '用 Agent 整理',
+          primary: true,
+          enabled: canOrganize,
+          onTap: onOrganizeWithAgent,
+        ),
+        _BatchPillAction(
+          icon: LucideIcons.archive,
+          label: '归档',
+          enabled: !busy,
+          onTap: onArchiveSelected,
+        ),
+        _BatchPillAction(
+          icon: LucideIcons.trash2,
+          label: '移到回收站',
+          enabled: !busy,
+          onTap: onTrashSelected,
+        ),
+      ] else
+        _BatchPillAction(
+          icon: LucideIcons.rotateCcw,
+          label: '恢复',
+          primary: true,
+          enabled: !busy,
+          onTap: onRestoreSelected,
+        ),
+      Tooltip(
+        message: '取消选择',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onClear,
+            child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: Icon(
+                LucideIcons.x,
+                size: 14,
+                color: kb.floatFg.withValues(alpha: 0.72),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
+
     return IgnorePointer(
       ignoring: !visible,
       child: AnimatedSlide(
@@ -51,76 +109,28 @@ class CaptureBatchBar extends StatelessWidget {
             color: Colors.transparent,
             child: Container(
               key: const ValueKey('capture-batch-bar'),
-              padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 12 : 14,
+                8,
+                compact ? 10 : 10,
+                8,
+              ),
               decoration: BoxDecoration(
                 color: kb.floatBg,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: compact
+                    ? kb.borderRadiusSurface
+                    : BorderRadius.circular(999),
                 border: Border.all(
                   color: kb.lineStrong.withValues(alpha: 0.24),
                 ),
                 boxShadow: kb.shadowOverlay,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '已选 $selectedCount 张',
-                    style: kb.uiTextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: kb.floatFg,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  if (!trashedView) ...[
-                    _BatchPillAction(
-                      icon: LucideIcons.sparkles,
-                      label: selectedCount > 5 ? '最多 5 张给 Agent' : '用 Agent 整理',
-                      primary: true,
-                      enabled: canOrganize,
-                      onTap: onOrganizeWithAgent,
-                    ),
-                    const SizedBox(width: 6),
-                    _BatchPillAction(
-                      icon: LucideIcons.archive,
-                      label: '归档',
-                      enabled: !busy,
-                      onTap: onArchiveSelected,
-                    ),
-                    const SizedBox(width: 4),
-                    _BatchPillAction(
-                      icon: LucideIcons.trash2,
-                      label: '移到回收站',
-                      enabled: !busy,
-                      onTap: onTrashSelected,
-                    ),
-                  ] else
-                    _BatchPillAction(
-                      icon: LucideIcons.rotateCcw,
-                      label: '恢复',
-                      primary: true,
-                      enabled: !busy,
-                      onTap: onRestoreSelected,
-                    ),
-                  const SizedBox(width: 6),
-                  Tooltip(
-                    message: '取消选择',
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: onClear,
-                        child: Padding(
-                          padding: const EdgeInsets.all(5),
-                          child: Icon(
-                            LucideIcons.x,
-                            size: 14,
-                            color: kb.floatFg.withValues(alpha: 0.72),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              child: Wrap(
+                spacing: compact ? 6 : 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: barActions,
               ),
             ),
           ),

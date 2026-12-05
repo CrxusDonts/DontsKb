@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -132,12 +134,12 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
           child: Padding(
             padding: const EdgeInsets.only(top: 12),
             child: SizedBox(
-              width: (MediaQuery.sizeOf(context).width - 48).clamp(
-                360.0,
+              width: math.min(
+                math.max(0.0, MediaQuery.sizeOf(context).width - 48),
                 760.0,
               ),
-              height: (MediaQuery.sizeOf(context).height * 0.78).clamp(
-                280.0,
+              height: math.min(
+                math.max(0.0, MediaQuery.sizeOf(context).height * 0.78),
                 520.0,
               ),
               child: Column(

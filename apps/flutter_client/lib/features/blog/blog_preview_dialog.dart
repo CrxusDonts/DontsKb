@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -114,9 +115,12 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
         child: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: SizedBox(
-            width: (MediaQuery.sizeOf(context).width - 48).clamp(360.0, 800.0),
-            height: (MediaQuery.sizeOf(context).height * 0.78).clamp(
-              280.0,
+            width: math.min(
+              math.max(0.0, MediaQuery.sizeOf(context).width - 48),
+              800.0,
+            ),
+            height: math.min(
+              math.max(0.0, MediaQuery.sizeOf(context).height * 0.78),
               540.0,
             ),
             child: Column(

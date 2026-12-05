@@ -62,6 +62,7 @@ class AgentComposerCard extends StatefulWidget {
     required this.onSelectQuickItem,
     this.approvalControl,
     required this.modelControl,
+    this.contextMeterControl,
     this.targetRefLabel,
     this.onRemoveTargetRef,
     this.articleSourceLabel,
@@ -113,6 +114,7 @@ class AgentComposerCard extends StatefulWidget {
   final ValueChanged<QuickItem> onSelectQuickItem;
   final Widget? approvalControl;
   final Widget modelControl;
+  final Widget? contextMeterControl;
   final String? targetRefLabel;
   final VoidCallback? onRemoveTargetRef;
   final String? articleSourceLabel;
@@ -195,7 +197,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 768),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                padding: isCompactViewport(context)
+                    ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
+                    : const EdgeInsets.fromLTRB(16, 6, 16, 16),
                 child: _buildCard(context, draggingPage: draggingPage),
               ),
             ),
@@ -245,28 +249,31 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   focusNode: widget.focusNode,
                   readOnly: widget.hasPendingSteer,
                   controller: widget.inputController,
-                  minLines: 2,
-                  maxLines: 8,
+                  minLines: 1,
+                  maxLines: 6,
                   style: kb.uiTextStyle(
                     fontSize: 14,
-                    height: 1.55,
+                    height: 1.5,
                     color: kb.fg,
                   ),
                   decoration: InputDecoration(
+                    isDense: true,
                     filled: false,
                     hintText: widget.workflow is ReplaceArticleDiagram
                         ? '描述你想怎样修改这张图…'
                         : widget.targetRefLabel != null
                         ? '描述你想如何修改这份内容…'
+                        : isCompactViewport(context)
+                        ? '向 Agent 提问…'
                         : '向 Agent 提问…（@ 引用页面或收集，/ 选择技能）',
                     hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.fgFaint),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     contentPadding: EdgeInsets.fromLTRB(
-                      16,
-                      _hasChips ? 10 : 14,
-                      16,
+                      12,
+                      _hasChips ? 8 : 10,
+                      12,
                       6,
                     ),
                   ),
@@ -453,7 +460,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
   Widget _buildToolbar(BuildContext context) {
     final kb = context.kb;
     final compact = isCompactViewport(context);
-    final actionDim = compact ? 44.0 : 32.0;
+    const actionDim = 32.0;
     final value = widget.inputController.value;
     final hasText = value.text.trim().isNotEmpty;
     final hasDraft = hasText || widget.hasSendableContentWithoutText;
@@ -462,74 +469,171 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
         widget.canSend &&
         !composing &&
         (hasDraft || !widget.hasUnresolvedSubmission);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          AgentComposerContextMenu(
-            enabled: widget.canAttachContext,
-            onOrganizeCapture: widget.captureId == null
-                ? null
-                : widget.onOrganizeCapture,
-            onPickFiles: widget.onPickFiles,
-            onPasteImage: widget.onPasteImage,
-            onPickContext: widget.onPickContext,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                ?widget.approvalControl,
-                widget.modelControl,
-                if (hasText && widget.onSupplement != null)
-                  TextButton(
-                    onPressed: composing ? null : widget.onSupplement,
-                    child: Text(widget.supplementLabel),
-                  ),
-                if (!hasDraft &&
-                    widget.activeRunningTask &&
-                    widget.onStopRunningTask != null)
-                  IconButton(
-                    tooltip: widget.stopLabel,
-                    style: IconButton.styleFrom(
-                      fixedSize: Size(actionDim, actionDim),
-                      minimumSize: Size(actionDim, actionDim),
-                      padding: EdgeInsets.zero,
-                      backgroundColor: kb.dangerTint,
-                      foregroundColor: kb.danger,
-                      shape: const CircleBorder(),
-                    ),
-                    onPressed: widget.onStopRunningTask,
-                    icon: Icon(LucideIcons.square, size: compact ? 15 : 13),
-                  ),
-                if (hasDraft || !widget.activeRunningTask)
-                  IconButton.filled(
-                    tooltip: widget.sendLabel,
-                    style: IconButton.styleFrom(
-                      fixedSize: Size(actionDim, actionDim),
-                      minimumSize: Size(actionDim, actionDim),
-                      padding: EdgeInsets.zero,
-                      backgroundColor: kb.primary,
-                      foregroundColor: kb.onPrimary,
-                      disabledBackgroundColor: kb.subtle,
-                      disabledForegroundColor: kb.fgFaint,
-                      shape: const CircleBorder(),
-                    ),
-                    onPressed: enabled ? widget.onSend : null,
-                    icon: widget.preparingSend || (widget.busy && !enabled)
-                        ? const KbSpinner(label: '正在准备发送')
-                        : Icon(LucideIcons.arrowUp, size: compact ? 18 : 16),
-                  ),
-              ],
+    final showSupplement = hasText && widget.onSupplement != null;
+    final supplementButton = showSupplement
+        ? TextButton(
+            style: TextButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size(0, 28),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              visualDensity: VisualDensity.compact,
             ),
-          ),
-        ],
-      ),
+            onPressed: composing ? null : widget.onSupplement,
+            child: Text(
+              widget.supplementLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: kb.primary,
+              ),
+            ),
+          )
+        : null;
+    final showStop =
+        !hasDraft &&
+        widget.activeRunningTask &&
+        widget.onStopRunningTask != null;
+    final showSend = hasDraft || !widget.activeRunningTask;
+
+    final stopButton = showStop
+        ? SizedBox(
+            width: actionDim,
+            height: actionDim,
+            child: IconButton(
+              tooltip: widget.stopLabel,
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                fixedSize: const Size(actionDim, actionDim),
+                minimumSize: const Size(actionDim, actionDim),
+                padding: EdgeInsets.zero,
+                backgroundColor: kb.dangerTint,
+                foregroundColor: kb.danger,
+                shape: const CircleBorder(),
+              ),
+              onPressed: widget.onStopRunningTask,
+              icon: const Icon(LucideIcons.square, size: 13),
+            ),
+          )
+        : null;
+    final sendButton = showSend
+        ? SizedBox(
+            width: actionDim,
+            height: actionDim,
+            child: IconButton.filled(
+              tooltip: widget.sendLabel,
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                fixedSize: const Size(actionDim, actionDim),
+                minimumSize: const Size(actionDim, actionDim),
+                padding: EdgeInsets.zero,
+                backgroundColor: kb.primary,
+                foregroundColor: kb.onPrimary,
+                disabledBackgroundColor: kb.subtle,
+                disabledForegroundColor: kb.fgFaint,
+                shape: const CircleBorder(),
+              ),
+              onPressed: enabled ? widget.onSend : null,
+              icon: widget.preparingSend || (widget.busy && !enabled)
+                  ? const KbSpinner(label: '正在准备发送')
+                  : const Icon(LucideIcons.arrowUp, size: 16),
+            ),
+          )
+        : null;
+
+    final toolbarRow = LayoutBuilder(
+      builder: (context, constraints) {
+        final ultraNarrow =
+            constraints.hasBoundedWidth && constraints.maxWidth < 220;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            AgentComposerContextMenu(
+              enabled: widget.canAttachContext,
+              onOrganizeCapture: widget.captureId == null
+                  ? null
+                  : widget.onOrganizeCapture,
+              onPickFiles: widget.onPickFiles,
+              onPasteImage: widget.onPasteImage,
+              onPickContext: widget.onPickContext,
+            ),
+            const SizedBox(width: 4),
+            if (ultraNarrow)
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        if (widget.approvalControl case final approval?) ...[
+                          approval,
+                          const SizedBox(width: 4),
+                        ],
+                        widget.modelControl,
+                        if (widget.contextMeterControl case final meter?) ...[
+                          const SizedBox(width: 4),
+                          meter,
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    if (widget.approvalControl
+                        case final approval?) ...<Widget>[
+                      approval,
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(child: widget.modelControl),
+                    if (widget.contextMeterControl
+                        case final meter?) ...<Widget>[
+                      const SizedBox(width: 4),
+                      meter,
+                    ],
+                    if (!compact && supplementButton != null) ...<Widget>[
+                      const SizedBox(width: 4),
+                      supplementButton,
+                    ],
+                  ],
+                ),
+              ),
+            if (stopButton != null || sendButton != null)
+              const SizedBox(width: 6),
+            ?stopButton,
+            if (stopButton != null && sendButton != null)
+              const SizedBox(width: 4),
+            ?sendButton,
+          ],
+        );
+      },
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+      child: compact && supplementButton != null
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: supplementButton,
+                ),
+                toolbarRow,
+              ],
+            )
+          : toolbarRow,
     );
   }
 }
@@ -562,7 +666,6 @@ class _ComposerChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final compact = isCompactViewport(context);
     final bg = danger
         ? kb.dangerTint
         : accent
@@ -575,13 +678,8 @@ class _ComposerChip extends StatelessWidget {
         : kb.fg;
 
     Widget chip = Container(
-      constraints: BoxConstraints(maxWidth: 240, minHeight: compact ? 44 : 0),
-      padding: EdgeInsets.fromLTRB(
-        compact ? 11 : 9,
-        compact ? 0 : 4.5,
-        onDeleted != null ? (compact ? 0 : 5) : (compact ? 11 : 9),
-        compact ? 0 : 4.5,
-      ),
+      constraints: const BoxConstraints(maxWidth: 220, minHeight: 26),
+      padding: EdgeInsets.fromLTRB(8, 3.5, onDeleted != null ? 4 : 8, 3.5),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: kb.borderRadiusMenuItem,
@@ -597,50 +695,39 @@ class _ComposerChip extends StatelessWidget {
             const SizedBox(width: 5),
           ],
           Flexible(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: compact ? 6 : 0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (purpose != null)
-                    Text(
-                      purpose!,
-                      style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-                    ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (purpose != null)
                   Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: fg,
-                    ),
+                    purpose!,
+                    style: kb.uiTextStyle(fontSize: 10.5, color: kb.fgMuted),
                   ),
-                ],
-              ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    height: 1.2,
+                    color: fg,
+                  ),
+                ),
+              ],
             ),
           ),
           if (onDeleted != null) ...<Widget>[
-            SizedBox(width: compact ? 2 : 4),
+            const SizedBox(width: 3),
             Tooltip(
               message: deleteTooltip ?? '移除',
               child: InkWell(
-                borderRadius: BorderRadius.circular(compact ? 8 : 4),
+                borderRadius: BorderRadius.circular(4),
                 onTap: onDeleted,
-                child: Container(
-                  constraints: BoxConstraints(
-                    minWidth: compact ? 44 : 0,
-                    minHeight: compact ? 44 : 0,
-                  ),
-                  alignment: Alignment.center,
-                  padding: EdgeInsets.all(compact ? 8 : 2),
-                  child: Icon(
-                    LucideIcons.x,
-                    size: compact ? 15 : 12,
-                    color: fg,
-                  ),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(LucideIcons.x, size: 12, color: fg),
                 ),
               ),
             ),
