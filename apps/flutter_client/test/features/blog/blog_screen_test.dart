@@ -9,7 +9,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
 import 'package:dontskb_client/features/blog/blog_screen.dart';
-import 'package:dontskb_client/ui/core/kb_tokens.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 
 class BlogFixtureApi extends ApiClient {
   BlogFixtureApi() : super(origin: Uri.parse('https://example.test'));
@@ -20,6 +20,7 @@ class BlogFixtureApi extends ApiClient {
   bool newArticle = false;
   bool blank = false, loseSaveResponse = false;
   int catalogReads = 0;
+  int tagReads = 0;
   final suggestionRequests = <Map>[];
   final suggestion = Completer<Map<String, dynamic>>();
   final previews = <Map>[];
@@ -137,6 +138,7 @@ class BlogFixtureApi extends ApiClient {
       };
     }
     if (path == '/api/v1/publishing/tags') {
+      tagReads++;
       if (query?['q'] == '写作') {
         final page = query!['page'];
         return {
@@ -718,4 +720,59 @@ void main() {
     final heading = tester.widget<Text>(find.text('发布资料').last);
     expect(heading.style?.fontFamily, KbTokens.light.fontUi);
   });
+
+  testWidgets(
+    'BlogScreen keeps management tabs mounted across post editor open/close and BlogPostPane keeps rows during refresh',
+    (tester) async {
+      final api = BlogPostListFixture();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: BlogScreen(api: api)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final initialTagReads = api.tagReads;
+      final initialCatalogReads = api.filters.length;
+
+      // Switch to posts tab, verify loaded rows stay visible while a search refresh is pending (no KbSkeleton wipe).
+      await tester.tap(find.byKey(const ValueKey('blog-tab-posts')));
+      await tester.pumpAndSettle();
+      expect(find.text('公开文章原文'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('blog-post-search')),
+        '过期请求',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('公开文章原文'), findsOneWidget);
+      expect(find.text('正在更新…'), findsOneWidget);
+      expect(find.byType(KbSkeleton), findsNothing);
+
+      api.delayedSearch.complete({
+        'items': [
+          {
+            'id': 'published-post',
+            'revision': 5,
+            'sourceDocumentId': 'doc',
+            'metadata': {'title': '公开文章原文', 'tags': []},
+          },
+        ],
+        'total': 1,
+      });
+      await tester.pumpAndSettle();
+      final readsBeforeEditor = api.filters.length;
+      expect(readsBeforeEditor, greaterThan(initialCatalogReads));
+
+      // Open post editor and return without saving -> BlogTagManager never remounts and catalog is not reloaded.
+      await tester.tap(find.text('公开文章原文'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('blog-post-title')), findsOneWidget);
+
+      await tester.tap(find.text('返回文章列表'));
+      await tester.pumpAndSettle();
+      expect(find.text('公开文章原文'), findsOneWidget);
+      expect(api.tagReads, initialTagReads);
+      expect(api.filters.length, readsBeforeEditor);
+    },
+  );
 }

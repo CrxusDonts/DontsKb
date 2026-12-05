@@ -17,6 +17,7 @@ class CaptureImageGallery extends StatelessWidget {
     required this.title,
     required this.activeImageId,
     required this.loadAsset,
+    this.peekAsset,
     required this.onRetryAsset,
     required this.onSelectImage,
   });
@@ -25,6 +26,7 @@ class CaptureImageGallery extends StatelessWidget {
   final String title;
   final String? activeImageId;
   final CaptureImageLoader loadAsset;
+  final CaptureImagePeek? peekAsset;
   final ValueChanged<String> onRetryAsset;
   final ValueChanged<String> onSelectImage;
 
@@ -54,6 +56,7 @@ class CaptureImageGallery extends StatelessWidget {
                 asset: image,
                 label: '$title · 第 ${index + 1} 张图片',
                 loadAsset: loadAsset,
+                peekAsset: peekAsset,
                 onRetryAsset: onRetryAsset,
               ),
               if (images.length > 1)
@@ -126,6 +129,7 @@ class CaptureImageGallery extends StatelessWidget {
                               dimension: 52,
                               child: CaptureImageThumbnail(
                                 bytes: loadAsset(asset.id),
+                                initialBytes: peekAsset?.call(asset.id),
                                 label: '缩略图 ${i + 1}',
                               ),
                             ),
@@ -149,18 +153,99 @@ class CaptureAttachmentView extends StatelessWidget {
     required this.asset,
     required this.label,
     required this.loadAsset,
+    this.peekAsset,
     required this.onRetryAsset,
   });
 
   final CaptureImageAsset asset;
   final String label;
   final CaptureImageLoader loadAsset;
+  final CaptureImagePeek? peekAsset;
   final ValueChanged<String> onRetryAsset;
+
+  Widget _buildResolved(BuildContext context, Uint8List bytes) {
+    final kb = context.kb;
+    return Image.memory(
+      bytes,
+      width: double.infinity,
+      height: 240,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      semanticLabel: label,
+      frameBuilder: (context, image, frame, sync) {
+        if (frame == null && !sync) return image;
+        return Tooltip(
+          message: '放大查看图片',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.zoomIn,
+            child: GestureDetector(
+              onTap: () => unawaited(
+                showKbDialog<void>(
+                  context: context,
+                  builder: (_) => CaptureImageViewer(
+                    bytes: bytes,
+                    label: label,
+                    asset: asset,
+                  ),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: kb.borderRadiusRibbon,
+                child: image,
+              ),
+            ),
+          ),
+        );
+      },
+      errorBuilder: (_, _, _) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: kb.well.withValues(alpha: 0.6),
+          borderRadius: kb.borderRadiusTile,
+          border: Border.all(color: kb.hairline, width: 0.5),
+        ),
+        child: Row(
+          children: [
+            Icon(LucideIcons.paperclip, size: 16, color: kb.ink2),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '文件附件',
+                style: kb.uiTextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: kb.ink,
+                ),
+              ),
+            ),
+            IconButton(
+              icon: Icon(LucideIcons.download, size: 16, color: kb.ink2),
+              tooltip: '保存附件',
+              onPressed: () async {
+                final location = await getSaveLocation(
+                  suggestedName: 'attachment',
+                );
+                if (location != null) {
+                  await XFile.fromData(bytes).saveTo(location.path);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final id = asset.id;
+    if (peekAsset?.call(id) case final cached?) {
+      return KeyedSubtree(
+        key: ValueKey('capture-asset-$id'),
+        child: _buildResolved(context, cached),
+      );
+    }
     return FutureBuilder<Uint8List>(
       key: ValueKey('capture-asset-$id'),
       future: loadAsset(id),
@@ -198,74 +283,7 @@ class CaptureAttachmentView extends StatelessWidget {
         }
         final bytes = snapshot.data;
         if (bytes == null) return const SizedBox.shrink();
-        return Image.memory(
-          bytes,
-          width: double.infinity,
-          height: 240,
-          fit: BoxFit.contain,
-          semanticLabel: label,
-          frameBuilder: (context, image, frame, sync) {
-            if (frame == null && !sync) return image;
-            return Tooltip(
-              message: '放大查看图片',
-              child: MouseRegion(
-                cursor: SystemMouseCursors.zoomIn,
-                child: GestureDetector(
-                  onTap: () => unawaited(
-                    showKbDialog<void>(
-                      context: context,
-                      builder: (_) => CaptureImageViewer(
-                        bytes: bytes,
-                        label: label,
-                        asset: asset,
-                      ),
-                    ),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: kb.borderRadiusRibbon,
-                    child: image,
-                  ),
-                ),
-              ),
-            );
-          },
-          errorBuilder: (_, _, _) => Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: kb.well.withValues(alpha: 0.6),
-              borderRadius: kb.borderRadiusTile,
-              border: Border.all(color: kb.hairline, width: 0.5),
-            ),
-            child: Row(
-              children: [
-                Icon(LucideIcons.paperclip, size: 16, color: kb.ink2),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '文件附件',
-                    style: kb.uiTextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                      color: kb.ink,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(LucideIcons.download, size: 16, color: kb.ink2),
-                  tooltip: '保存附件',
-                  onPressed: () async {
-                    final location = await getSaveLocation(
-                      suggestedName: 'attachment',
-                    );
-                    if (location != null) {
-                      await XFile.fromData(bytes).saveTo(location.path);
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
+        return _buildResolved(context, bytes);
       },
     );
   }

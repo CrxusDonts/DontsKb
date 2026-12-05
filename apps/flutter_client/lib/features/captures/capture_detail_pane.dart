@@ -43,6 +43,7 @@ class CaptureDetailPane extends StatefulWidget {
     required this.tagSuggestions,
     required this.entryController,
     required this.loadAsset,
+    this.peekAsset,
     required this.onRetryAsset,
     required this.onSelectImage,
     required this.onToggleLinkReader,
@@ -82,6 +83,7 @@ class CaptureDetailPane extends StatefulWidget {
   final List<CaptureTagSummary> tagSuggestions;
   final TextEditingController entryController;
   final CaptureImageLoader loadAsset;
+  final CaptureImagePeek? peekAsset;
   final ValueChanged<String> onRetryAsset;
   final ValueChanged<String> onSelectImage;
   final ValueChanged<bool> onToggleLinkReader;
@@ -252,6 +254,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       title: imageTitle,
                       activeImageId: widget.activeImageId,
                       loadAsset: widget.loadAsset,
+                      peekAsset: widget.peekAsset,
                       onRetryAsset: widget.onRetryAsset,
                       onSelectImage: widget.onSelectImage,
                     ),
@@ -262,6 +265,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         asset: asset,
                         label: '$imageTitle · 附件 ${index + 1}',
                         loadAsset: widget.loadAsset,
+                        peekAsset: widget.peekAsset,
                         onRetryAsset: widget.onRetryAsset,
                       ),
                       const SizedBox(height: 12),
@@ -636,6 +640,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               asset: cover,
               label: '${captureDisplayTitle(card)} · 网页封面',
               loadAsset: widget.loadAsset,
+              peekAsset: widget.peekAsset,
               onRetryAsset: widget.onRetryAsset,
             ),
           ],
@@ -770,6 +775,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       asset: snapshotCover,
                       label: '$imageTitle · 网页封面',
                       loadAsset: widget.loadAsset,
+                      peekAsset: widget.peekAsset,
                       onRetryAsset: widget.onRetryAsset,
                     ),
                   ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -5,10 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
 import 'package:dontskb_client/features/blog/blog_tag_manager.dart';
+import 'package:dontskb_client/ui/core/ui_core.dart';
 
 class TagFixtureApi extends ApiClient {
   TagFixtureApi() : super(origin: Uri.parse('https://example.test'));
   int changes = 0;
+  int tagCalls = 0;
+  int postCalls = 0;
+  Completer<void>? secondTagGate;
+  Completer<void>? secondPostGate;
   Map<String, dynamic>? submitted;
   @override
   Future<Object?> get(
@@ -17,6 +24,8 @@ class TagFixtureApi extends ApiClient {
     CancelToken? cancelToken,
   }) async {
     if (path == '/api/v1/publishing/tags') {
+      tagCalls++;
+      if (tagCalls >= 2) await secondTagGate?.future;
       return {
         'items': [
           {
@@ -32,6 +41,8 @@ class TagFixtureApi extends ApiClient {
       };
     }
     if (path == '/api/v1/publishing/posts') {
+      postCalls++;
+      if (postCalls >= 2) await secondPostGate?.future;
       return {
         'items': [
           {
@@ -107,6 +118,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(needsRefresh, isFalse);
       expect(api.changes, 1);
+    },
+  );
+
+  testWidgets(
+    'BlogTagManager keeps loaded tags and associated posts visible during refreshes',
+    (tester) async {
+      final api = TagFixtureApi()
+        ..secondTagGate = Completer<void>()
+        ..secondPostGate = Completer<void>();
+      await tester.binding.setSurfaceSize(const Size(1100, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BlogTagManager(
+              api: BlogApi(api),
+              blocked: false,
+              onBusyChanged: (_) {},
+              onNeedsRefreshChanged: (_) {},
+              onChanged: () async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('#写作'), findsOneWidget);
+
+      // Search refreshes tag catalog -> existing tag row stays visible (no KbSkeleton wipe).
+      await tester.tap(find.text('搜索'));
+      await tester.pump();
+      expect(find.text('#写作'), findsOneWidget);
+      expect(find.text('正在更新…'), findsOneWidget);
+      expect(find.byType(KbSkeleton), findsNothing);
+      api.secondTagGate!.complete();
+      await tester.pumpAndSettle();
+
+      // Open associated posts, then switch action on the tag while reload is pending -> existing post row stays visible.
+      await tester.tap(find.text('关联文章'));
+      await tester.pumpAndSettle();
+      expect(find.text('文章'), findsOneWidget);
+
+      await tester.tap(find.text('重命名'));
+      await tester.pump();
+      expect(find.text('文章'), findsOneWidget);
+      expect(find.text('正在加载关联文章…'), findsOneWidget);
+      api.secondPostGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('文章'), findsOneWidget);
     },
   );
 }

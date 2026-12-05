@@ -229,7 +229,6 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
                     )
                   : ListView(
                       controller: _treeScroll,
-                      itemExtent: _treeRowHeight,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       children: _treeWidgets(treeItems),
                     ),
@@ -558,54 +557,112 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
     return '移到「${items[index].title}」$direction，空格确认。';
   }
 
-  List<Widget> _treeWidgets(List<DocumentTreeItem> items) {
+  Widget _buildTreeRow(
+    List<DocumentTreeItem> items,
+    int index,
+    DocumentTreeItem item,
+  ) {
     final account = _tree.account;
-    return [
-      for (final (index, item) in items.indexed)
-        DocumentTreeDropRow(
-          key: ValueKey('tree-drop-${item.id}'),
-          documentId: item.id,
-          title: item.title,
-          canDrop: _tree.canDrop,
-          onDrop: _drop,
-          dragEnabled: !_tree.filtered && !_tree.moving && !widget.creating,
-          onDraggingChanged: (dragging) {
-            if (!mounted) return;
-            _clearKeyboardDrop();
-            setState(() => _draggingTree = dragging);
-          },
-          child: DocumentTreeRow(
-            item: item,
-            agentReference: account == null
-                ? null
-                : (
-                    id: item.id,
-                    title: item.title,
-                    origin: _tree.api.origin,
-                    account: account,
-                  ),
-            focus: _treeFocus.putIfAbsent(
-              item.id,
-              () => FocusNode(debugLabel: item.id),
-            ),
-            selected: item.id == widget.selectedDocumentId,
-            expanded: _tree.isExpanded(item.id),
-            keyboardDrop: _keyboardDrop?.targetId == item.id
-                ? _keyboardDrop?.kind
-                : null,
-            onOpen: () => widget.onOpen(item.id),
-            onToggle: () => _tree.toggle(item.id),
-            onCreateChild: widget.creating
-                ? null
-                : () => widget.onCreate(item.id),
-            onMenu: (anchor) => _showTreeMenu(item, anchor),
-            onKey: (event) => _treeKey(items, index, event),
-            onBlur: () {
-              if (mounted && _keyboardDragId == item.id) _clearKeyboardDrop();
-            },
+    return SizedBox(
+      height: _treeRowHeight,
+      child: DocumentTreeDropRow(
+        key: ValueKey('tree-drop-${item.id}'),
+        documentId: item.id,
+        title: item.title,
+        canDrop: _tree.canDrop,
+        onDrop: _drop,
+        dragEnabled: !_tree.filtered && !_tree.moving && !widget.creating,
+        onDraggingChanged: (dragging) {
+          if (!mounted) return;
+          _clearKeyboardDrop();
+          setState(() => _draggingTree = dragging);
+        },
+        child: DocumentTreeRow(
+          item: item,
+          agentReference: account == null
+              ? null
+              : (
+                  id: item.id,
+                  title: item.title,
+                  origin: _tree.api.origin,
+                  account: account,
+                ),
+          focus: _treeFocus.putIfAbsent(
+            item.id,
+            () => FocusNode(debugLabel: item.id),
           ),
+          selected: item.id == widget.selectedDocumentId,
+          expanded: _tree.isExpanded(item.id),
+          keyboardDrop: _keyboardDrop?.targetId == item.id
+              ? _keyboardDrop?.kind
+              : null,
+          onOpen: () => widget.onOpen(item.id),
+          onToggle: () => _tree.toggle(item.id),
+          onCreateChild: widget.creating
+              ? null
+              : () => widget.onCreate(item.id),
+          onMenu: (anchor) => _showTreeMenu(item, anchor),
+          onKey: (event) => _treeKey(items, index, event),
+          onBlur: () {
+            if (mounted && _keyboardDragId == item.id) _clearKeyboardDrop();
+          },
         ),
-    ];
+      ),
+    );
+  }
+
+  List<Widget> _treeWidgets(List<DocumentTreeItem> items) {
+    if (_tree.filtered) {
+      return [
+        for (final (index, item) in items.indexed)
+          _buildTreeRow(items, index, item),
+      ];
+    }
+
+    final indexById = <String, int>{
+      for (final (index, item) in items.indexed) item.id: index,
+    };
+    final childrenByParent = <String?, List<DocumentTreeItem>>{};
+    for (final item in items) {
+      final parentKey =
+          item.parentId != null && indexById.containsKey(item.parentId)
+          ? item.parentId
+          : null;
+      childrenByParent
+          .putIfAbsent(parentKey, () => <DocumentTreeItem>[])
+          .add(item);
+    }
+
+    Widget buildBranch(DocumentTreeItem item) {
+      final children = childrenByParent[item.id];
+      final expanded =
+          _tree.isExpanded(item.id) && (children?.isNotEmpty ?? false);
+      return Column(
+        key: ValueKey('tree-branch-${item.id}'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildTreeRow(items, indexById[item.id]!, item),
+          if (item.hasChildren)
+            KbAnimatedDisclosure(
+              key: ValueKey('tree-children-${item.id}'),
+              expanded: expanded,
+              child: expanded
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final child in children!) buildBranch(child),
+                      ],
+                    )
+                  : null,
+            ),
+        ],
+      );
+    }
+
+    final roots = childrenByParent[null] ?? const <DocumentTreeItem>[];
+    return [for (final root in roots) buildBranch(root)];
   }
 
   Future<void> _drop(TreeDropIntent intent) {

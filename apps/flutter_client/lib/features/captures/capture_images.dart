@@ -10,6 +10,16 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 
 typedef CaptureImageAsset = ({String id, int? width, int? height});
 typedef CaptureImageLoader = Future<Uint8List> Function(String id);
+typedef CaptureImagePeek = Uint8List? Function(String id);
+
+int _thumbnailCacheWidth(double maxWidth, double devicePixelRatio) {
+  final physical = (maxWidth * devicePixelRatio).ceil();
+  if (physical <= 128) return 128;
+  if (physical <= 256) return 256;
+  if (physical <= 512) return 512;
+  if (physical <= 768) return 768;
+  return 1024;
+}
 
 List<CaptureImageAsset> captureImageAssets(Object? value) => [
   for (final item in (value as List? ?? []).whereType<Map>())
@@ -23,11 +33,13 @@ class CaptureCardImages extends StatelessWidget {
     required this.assets,
     required this.load,
     required this.label,
+    this.peek,
     this.fallbackRatio = 4 / 3,
   });
 
   final List<CaptureImageAsset> assets;
   final CaptureImageLoader load;
+  final CaptureImagePeek? peek;
   final String label;
   final double fallbackRatio;
 
@@ -43,6 +55,7 @@ class CaptureCardImages extends StatelessWidget {
         children: [
           CaptureImageThumbnail(
             bytes: load(visible[index].id),
+            initialBytes: peek?.call(visible[index].id),
             label: visible.length == 1 ? label : '$label (${index + 1})',
           ),
           if (index == 3 && assets.length > 4)
@@ -103,10 +116,32 @@ class CaptureImageThumbnail extends StatelessWidget {
     super.key,
     required this.bytes,
     required this.label,
+    this.initialBytes,
   });
 
   final Future<Uint8List> bytes;
+  final Uint8List? initialBytes;
   final String label;
+
+  Widget _buildImage(
+    BuildContext context,
+    Uint8List data,
+    Widget placeholder,
+  ) => LayoutBuilder(
+    builder: (context, constraints) => Image.memory(
+      data,
+      width: double.infinity,
+      height: double.infinity,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      semanticLabel: label,
+      cacheWidth: _thumbnailCacheWidth(
+        constraints.maxWidth,
+        MediaQuery.devicePixelRatioOf(context),
+      ),
+      errorBuilder: (_, _, _) => placeholder,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +150,9 @@ class CaptureImageThumbnail extends StatelessWidget {
       color: kb.well,
       child: Center(child: Icon(LucideIcons.image, size: 18, color: kb.ink3)),
     );
+    if (initialBytes case final cached?) {
+      return _buildImage(context, cached, placeholder);
+    }
     return FutureBuilder<Uint8List>(
       future: bytes,
       builder: (context, snapshot) {
@@ -122,20 +160,7 @@ class CaptureImageThumbnail extends StatelessWidget {
         if (data == null || snapshot.connectionState != ConnectionState.done) {
           return placeholder;
         }
-        return LayoutBuilder(
-          builder: (context, constraints) => Image.memory(
-            data,
-            width: double.infinity,
-            height: double.infinity,
-            fit: BoxFit.cover,
-            semanticLabel: label,
-            cacheWidth:
-                (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
-                    .ceil()
-                    .clamp(1, 1024),
-            errorBuilder: (_, _, _) => placeholder,
-          ),
-        );
+        return _buildImage(context, data, placeholder);
       },
     );
   }
@@ -275,11 +300,9 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
               height: toolbarHeight,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: kb.codeHead,
+                color: kb.floatBg,
                 border: Border(
-                  bottom: BorderSide(
-                    color: kb.lineStrong.withValues(alpha: 0.2),
-                  ),
+                  bottom: BorderSide(color: kb.floatFg.withValues(alpha: 0.14)),
                 ),
               ),
               child: ValueListenableBuilder<Matrix4>(
@@ -312,7 +335,7 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
                       semanticsLabel: '缩放比例 ${(zoom() * 100).round()}%',
                       style: kb.tabularTextStyle(
                         fontSize: 12,
-                        color: kb.codeMuted,
+                        color: kb.floatFg.withValues(alpha: 0.72),
                       ),
                     ),
                     IconButton(
@@ -353,7 +376,7 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
             ),
             Expanded(
               child: ColoredBox(
-                color: kb.codeBg,
+                color: kb.floatBg,
                 child: InteractiveViewer(
                   transformationController: _transform,
                   boundaryMargin: const EdgeInsets.all(double.infinity),
@@ -367,6 +390,7 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
                         width: natural.width * fit,
                         height: natural.height * fit,
                         fit: BoxFit.contain,
+                        gaplessPlayback: true,
                         semanticLabel: widget.label,
                       ),
                     ),

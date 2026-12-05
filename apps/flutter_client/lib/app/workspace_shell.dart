@@ -34,9 +34,12 @@ const String kWorkspaceSidebarWidthPreferenceKey = 'workspace.sidebarWidth';
 
 /// Shared Native floating glass workspace layout frame:
 /// - Desktop (`>= 680px`): floats the user-resizable left sidebar inside a 12px
-///   outer margin as a 26px frosted [KbGlassPanel] over [KbAtmosphereBackdrop],
-///   separated from [content] by a transparent resizable air gutter (revealing
-///   a subtle 2px amber indicator only while hovered/dragged).
+///   outer margin (with [kMacTrafficLightTopClearance] `36px` top clearance and
+///   a top [WindowDragArea] strip on windowed macOS, collapsing back to 12px in
+///   full-screen macOS or non-macOS) as a 26px frosted [KbGlassPanel] over
+///   [KbAtmosphereBackdrop], separated from [content] by a transparent
+///   resizable air gutter (revealing a subtle 2px amber indicator only while
+///   hovered/dragged).
 /// - Collapsed (`hidden == true`): smoothly slides the floating sidebar out and
 ///   floats a circular [KbGlassCircleButton] (`'展开侧栏'`) after
 ///   [MacTrafficLightSpacer].
@@ -222,9 +225,13 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
   bool _userDragged = false;
   bool _mobileDrawerOpen = false;
 
+  WindowChromeController get _chromeController =>
+      widget.chromeController ?? WindowChromeController.instance;
+
   @override
   void initState() {
     super.initState();
+    unawaited(_chromeController.initialize());
     final initial = widget.defaultWidth.clamp(widget.minWidth, widget.maxWidth);
     _sharedWidth = WorkspaceSidebarFrame._widthNotifierFor(
       widget.preferenceKey,
@@ -251,6 +258,9 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
   @override
   void didUpdateWidget(covariant WorkspaceSidebarFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.chromeController != widget.chromeController) {
+      unawaited(_chromeController.initialize());
+    }
     if (oldWidget.preferenceKey != widget.preferenceKey) {
       _sharedWidth.removeListener(_handleSharedWidthChanged);
       final initial = widget.defaultWidth.clamp(
@@ -564,19 +574,10 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
                                 excluding: !showSidebar,
                                 child: IgnorePointer(
                                   ignoring: !showSidebar,
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      kWorkspaceFloatingMargin,
-                                      kWorkspaceFloatingMargin,
-                                      0,
-                                      kWorkspaceFloatingMargin,
-                                    ),
-                                    // Flutter-over-Atmosphere glass sidebar (strictly beside content).
-                                    child: KbGlassPanel(
-                                      material: KbGlassMaterial.glass,
-                                      radius: kb.radiusPanel,
-                                      child: widget.sidebar!,
-                                    ),
+                                  // Flutter-over-Atmosphere glass sidebar (strictly beside content).
+                                  child: WorkspaceFloatingSidebarShell(
+                                    chromeController: widget.chromeController,
+                                    child: widget.sidebar!,
                                   ),
                                 ),
                               ),
@@ -610,6 +611,129 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
       openDrawer: _openMobileDrawer,
       closeDrawer: _closeMobileDrawer,
       child: desktopBody,
+    );
+  }
+}
+
+/// Wraps a desktop floating left-edge sidebar [KbGlassPanel] with outer
+/// margins and windowed macOS traffic-light top clearance.
+///
+/// On windowed macOS (`isMacOS && !isFullScreen`), reserves
+/// [kMacTrafficLightTopClearance] (`36px`) above the panel with a top
+/// [WindowDragArea] strip so system traffic lights sit over open atmospheric
+/// canvas without intersecting the rounded panel corner. Smoothly collapses
+/// back to [kWorkspaceFloatingMargin] (`12px`) in full-screen macOS, on
+/// non-macOS targets, or when [applyMacTopClearance] is `false`.
+class WorkspaceFloatingSidebarShell extends StatefulWidget {
+  const WorkspaceFloatingSidebarShell({
+    super.key,
+    required this.child,
+    this.width,
+    this.chromeController,
+    this.applyMacTopClearance = true,
+  });
+
+  final Widget child;
+  final double? width;
+  final WindowChromeController? chromeController;
+  final bool applyMacTopClearance;
+
+  @override
+  State<WorkspaceFloatingSidebarShell> createState() =>
+      _WorkspaceFloatingSidebarShellState();
+}
+
+class _WorkspaceFloatingSidebarShellState
+    extends State<WorkspaceFloatingSidebarShell> {
+  WindowChromeController get _controller =>
+      widget.chromeController ?? WindowChromeController.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.applyMacTopClearance) {
+      unawaited(_controller.initialize());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkspaceFloatingSidebarShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.applyMacTopClearance &&
+        (oldWidget.chromeController != widget.chromeController ||
+            !oldWidget.applyMacTopClearance)) {
+      unawaited(_controller.initialize());
+    }
+  }
+
+  Widget _buildFrame(
+    BuildContext context, {
+    required bool needsTrafficLightTopClearance,
+    required Widget panel,
+  }) {
+    final topInset = needsTrafficLightTopClearance
+        ? kMacTrafficLightTopClearance
+        : kWorkspaceFloatingMargin;
+    final stack = Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        if (needsTrafficLightTopClearance)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: kMacTrafficLightTopClearance,
+            child: WindowDragArea(
+              key: const ValueKey('sidebar-mac-titlebar-drag-strip'),
+              controller: _controller,
+              behavior: HitTestBehavior.opaque,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        AnimatedPadding(
+          duration: KbMotion.fastOf(context),
+          curve: KbMotion.curve,
+          padding: EdgeInsets.fromLTRB(
+            kWorkspaceFloatingMargin,
+            topInset,
+            0,
+            kWorkspaceFloatingMargin,
+          ),
+          child: panel,
+        ),
+      ],
+    );
+    if (widget.width case final width?) {
+      return SizedBox(width: width + kWorkspaceFloatingMargin, child: stack);
+    }
+    return stack;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final panel = KbGlassPanel(
+      key: const ValueKey('workspace-sidebar-panel'),
+      material: KbGlassMaterial.glass,
+      radius: kb.radiusPanel,
+      child: widget.child,
+    );
+    if (!widget.applyMacTopClearance || !_controller.isMacOS) {
+      return _buildFrame(
+        context,
+        needsTrafficLightTopClearance: false,
+        panel: panel,
+      );
+    }
+    return ValueListenableBuilder<bool>(
+      valueListenable: _controller.isFullScreen,
+      child: panel,
+      builder: (context, isFullScreen, child) => _buildFrame(
+        context,
+        needsTrafficLightTopClearance: !isFullScreen,
+        panel: child!,
+      ),
     );
   }
 }
@@ -684,6 +808,7 @@ class _WorkspaceNavItemState extends State<WorkspaceNavItem> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     final background = widget.selected
         ? kb.well
         : _pressed || _hovered
@@ -724,42 +849,61 @@ class _WorkspaceNavItemState extends State<WorkspaceNavItem> {
             onTapUp: (_) => setState(() => _pressed = false),
             onTapCancel: () => setState(() => _pressed = false),
             onTap: widget.onTap,
-            child: AnimatedContainer(
-              duration: KbMotion.fastOf(context),
+            child: AnimatedScale(
+              scale: _pressed && !reduced ? 0.985 : 1.0,
+              duration: KbMotion.pressOf(context),
               curve: KbMotion.curve,
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 11),
-              decoration: BoxDecoration(
-                color: background,
-                borderRadius: kb.borderRadiusFull,
-                border: _focused
-                    ? Border.all(color: kb.amber, width: 1.5)
-                    : null,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(widget.icon, size: 16, color: iconColor),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 13.5,
-                        fontWeight: widget.selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        height: 1.25,
-                        color: labelColor,
+              child: AnimatedContainer(
+                duration: KbMotion.overlayOf(context),
+                curve: KbMotion.curve,
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 11),
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: kb.borderRadiusFull,
+                  border: _focused
+                      ? Border.all(color: kb.amber, width: 1.5)
+                      : null,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(end: iconColor),
+                      duration: KbMotion.overlayOf(context),
+                      curve: KbMotion.curve,
+                      builder: (context, color, _) => Icon(
+                        widget.icon,
+                        size: 16,
+                        color: color ?? iconColor,
                       ),
                     ),
-                  ),
-                  if (widget.trailing != null) ...<Widget>[
-                    const SizedBox(width: 6),
-                    widget.trailing!,
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: TweenAnimationBuilder<Color?>(
+                        tween: ColorTween(end: labelColor),
+                        duration: KbMotion.overlayOf(context),
+                        curve: KbMotion.curve,
+                        builder: (context, color, _) => Text(
+                          widget.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 13.5,
+                            fontWeight: widget.selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            height: 1.25,
+                            color: color ?? labelColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (widget.trailing != null) ...<Widget>[
+                      const SizedBox(width: 6),
+                      widget.trailing!,
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -863,26 +1007,35 @@ class _WorkspaceIconButtonState extends State<WorkspaceIconButton> {
                   ? () => setState(() => _pressed = false)
                   : null,
               onTap: widget.onPressed,
-              child: AnimatedOpacity(
-                opacity: (_pressed && !KbMotion.isReduced(context)) ? 0.7 : 1.0,
-                duration: KbMotion.fastOf(context),
+              child: AnimatedScale(
+                scale: (_pressed && enabled && !KbMotion.isReduced(context))
+                    ? 0.96
+                    : 1.0,
+                duration: KbMotion.pressOf(context),
                 curve: KbMotion.curve,
-                child: AnimatedContainer(
-                  duration: KbMotion.fastOf(context),
+                child: AnimatedOpacity(
+                  opacity: (_pressed && enabled && !KbMotion.isReduced(context))
+                      ? 0.72
+                      : 1.0,
+                  duration: KbMotion.pressOf(context),
                   curve: KbMotion.curve,
-                  width: widget.size,
-                  height: widget.size,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: kb.borderRadiusFull,
-                    border: _focused
-                        ? Border.all(color: kb.amber, width: 1.5)
-                        : null,
+                  child: AnimatedContainer(
+                    duration: KbMotion.overlayOf(context),
+                    curve: KbMotion.curve,
+                    width: widget.size,
+                    height: widget.size,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: kb.borderRadiusFull,
+                      border: _focused
+                          ? Border.all(color: kb.amber, width: 1.5)
+                          : null,
+                    ),
+                    child: widget.busy
+                        ? KbSpinner(color: fg)
+                        : Icon(widget.icon, size: widget.iconSize, color: fg),
                   ),
-                  child: widget.busy
-                      ? KbSpinner(color: fg)
-                      : Icon(widget.icon, size: widget.iconSize, color: fg),
                 ),
               ),
             ),
@@ -940,6 +1093,8 @@ class WorkspaceContextPanelHost extends StatefulWidget {
 class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
   static const double _dockedGap = 10.0;
 
+  // Keeps an open context panel mounted when resizing across docked/drawer.
+  final _panelSlotKey = GlobalKey();
   Widget? _exitingPanel;
 
   @override
@@ -977,7 +1132,10 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
       excluding: modal,
       child: ExcludeFocus(excluding: modal, child: widget.content),
     );
-    final panel = activePanel == null
+    final panelSlot = activePanel == null
+        ? null
+        : KeyedSubtree(key: _panelSlotKey, child: activePanel);
+    final panel = panelSlot == null
         ? null
         : IgnorePointer(
             ignoring: !widget.open,
@@ -997,7 +1155,7 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
                         child: KbGlassPanel(
                           material: KbGlassMaterial.glass,
                           radius: kb.radiusPanel,
-                          child: activePanel,
+                          child: panelSlot,
                         ),
                       )
                     : CallbackShortcuts(
@@ -1016,7 +1174,7 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
                                 left: Radius.circular(kb.radiusHeroPanel),
                               ),
                               shadows: kb.shadowOverlay,
-                              child: SafeArea(top: false, child: activePanel),
+                              child: SafeArea(top: false, child: panelSlot),
                             ),
                           ),
                         ),

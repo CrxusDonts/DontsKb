@@ -303,6 +303,125 @@ void main() {
   );
 
   testWidgets(
+    'windowed macOS floating sidebar clears traffic lights vertically, keeps DontsKb brand flush-left, collapses to 12px in full-screen, and clears expand button when hidden',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final macChrome = WindowChromeController(isMacOS: true);
+      addTearDown(macChrome.dispose);
+      final nonMacChrome = WindowChromeController(isMacOS: false);
+      addTearDown(nonMacChrome.dispose);
+
+      Widget buildFrame({
+        required WindowChromeController chrome,
+        required bool hidden,
+      }) => buildWorkspaceShadApp(
+        themeMode: ThemeMode.light,
+        appBuilder: (context) => MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          builder: (context, child) => ShadAppBuilder(child: child),
+          home: Scaffold(
+            body: WorkspaceSidebarFrame(
+              hidden: hidden,
+              chromeController: chrome,
+              onExpandSidebar: () {},
+              sidebar: Column(
+                children: <Widget>[
+                  WorkspaceSidebarHeader(
+                    path: '/documents',
+                    onToggle: () {},
+                    onSearch: () {},
+                    onNavigate: (_) {},
+                  ),
+                  const Expanded(child: SizedBox.shrink()),
+                ],
+              ),
+              content: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+
+      // (a) Windowed macOS: floating glass sidebar starts below traffic lights (>= 36px)
+      // and DontsKb brand sits flush-left without an inner MacTrafficLightSpacer.
+      await tester.pumpWidget(buildFrame(chrome: macChrome, hidden: false));
+      await tester.pumpAndSettle();
+
+      final panelFinder = find.byKey(const ValueKey('workspace-sidebar-panel'));
+      final panelTopLeft = tester.getTopLeft(panelFinder);
+      expect(panelTopLeft.dx, equals(kWorkspaceFloatingMargin));
+      expect(
+        panelTopLeft.dy,
+        greaterThanOrEqualTo(kMacTrafficLightTopClearance),
+      );
+      expect(
+        find.byKey(const ValueKey('sidebar-mac-titlebar-drag-strip')),
+        findsOneWidget,
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(WorkspaceSidebarHeader),
+          matching: find.byType(MacTrafficLightSpacer),
+        ),
+        findsNothing,
+      );
+      final brandIconLeft = tester
+          .getTopLeft(find.byIcon(LucideIcons.bookOpen))
+          .dx;
+      final brandTextLeft = tester.getTopLeft(find.text('DontsKb')).dx;
+      expect(brandIconLeft, closeTo(panelTopLeft.dx + 14.0, 0.5));
+      expect(brandTextLeft, lessThan(panelTopLeft.dx + 48.0));
+
+      // (b) Full-screen macOS: floating sidebar top smoothly collapses back to 12px.
+      macChrome.setFullScreenForTesting(true);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(panelFinder).dy,
+        equals(kWorkspaceFloatingMargin),
+      );
+      expect(
+        find.byKey(const ValueKey('sidebar-mac-titlebar-drag-strip')),
+        findsNothing,
+      );
+
+      // Exiting full-screen restores 36px top clearance.
+      macChrome.setFullScreenForTesting(false);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(panelFinder).dy,
+        equals(kMacTrafficLightTopClearance),
+      );
+
+      // (c) Collapsed sidebar on windowed macOS: expand button clears kMacTrafficLightInset (76px).
+      await tester.pumpWidget(buildFrame(chrome: macChrome, hidden: true));
+      await tester.pumpAndSettle();
+      final expandButton = find.byKey(const ValueKey('sidebar-expand-button'));
+      expect(
+        tester.getTopLeft(expandButton).dx,
+        greaterThanOrEqualTo(kMacTrafficLightInset),
+      );
+
+      // Full-screen collapsed sidebar removes traffic-light horizontal spacer.
+      macChrome.setFullScreenForTesting(true);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(expandButton).dx,
+        lessThan(kMacTrafficLightInset),
+      );
+
+      // Non-macOS floating sidebar uses standard 12px top margin.
+      await tester.pumpWidget(buildFrame(chrome: nonMacChrome, hidden: false));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(panelFinder).dy,
+        equals(kWorkspaceFloatingMargin),
+      );
+    },
+  );
+
+  testWidgets(
     'WorkspaceContextPanelHost docks side-by-side at 820px and dismisses narrow slide-over drawer via scrim and Escape',
     (tester) async {
       final dpr = tester.view.devicePixelRatio;

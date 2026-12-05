@@ -28,6 +28,7 @@ import '../features/captures/captures_screen.dart';
 import '../features/documents/document_reference.dart';
 import '../features/documents/document_reference_dialog.dart';
 import '../features/documents/documents_screen.dart';
+import '../features/documents/workspace_home.dart';
 import '../features/settings/android_update_notice.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/shortcuts_settings.dart';
@@ -88,6 +89,21 @@ class _DontsKbAppState extends State<DontsKbApp> {
   final _captureCount = ValueNotifier<int>(0);
   final _agentHasAttention = ValueNotifier<bool>(false);
   final _themePreference = ValueNotifier<String>('system');
+  late final _sidebarVisibilityListenable = Listenable.merge([
+    _sidebarHidden,
+    _sidebarSlot.visibilityListenable,
+  ]);
+  late final _mobileNavListenable = Listenable.merge([
+    _mobileNavSlot,
+    _captureCount,
+    _agentHasAttention,
+  ]);
+  late final _sidebarFooterListenable = Listenable.merge([
+    _themePreference,
+    widget.session,
+  ]);
+  late final _lightTheme = workspaceTheme(Brightness.light);
+  late final _darkTheme = workspaceTheme(Brightness.dark);
   late final _localSettings = SharedPreferencesAsync();
   bool _sidebarChanged = false;
   bool _navLock = false;
@@ -370,9 +386,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
   Future<void> _openContextAgentSettings(String? conversationId) async {
     final context = _navigator.currentContext;
     if (!mounted || context == null) return;
-    await showDialog<void>(
+    await showKbDialog<void>(
       context: context,
-      barrierColor: context.kb.scrim,
       builder: (context) {
         final kb = context.kb;
         final viewport = MediaQuery.sizeOf(context);
@@ -451,6 +466,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
   void _accountChanged() {
     final owner = widget.session.account?.id;
     if (owner != _draftOwner) {
+      WorkspaceHome.clearCacheForApi(widget.session.api);
       _agentDrafts = {};
       _draftOwner = owner;
       _captureCount.value = 0;
@@ -561,9 +577,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
 
     _searchOpen = true;
     try {
-      final choice = await showDialog<WorkspaceSearchChoice>(
+      final choice = await showKbDialog<WorkspaceSearchChoice>(
         context: context,
-        barrierColor: context.kb.scrim,
         builder: (_) => ListenableBuilder(
           listenable: session,
           builder: (context, _) => isCurrent()
@@ -595,9 +610,9 @@ class _DontsKbAppState extends State<DontsKbApp> {
             blockId: choice.blockId,
           ));
         case 'peekDocument':
-          final target = await showDialog<DocumentReference>(
+          final target = await showKbDialog<DocumentReference>(
             context: context,
-            barrierColor: context.kb.scrim,
+            containsPlatformView: true,
             builder: (_) => DocumentReferenceDialog(
               api: session.api,
               target: (documentId: choice.id, blockId: choice.blockId),
@@ -1128,19 +1143,17 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   WorkspaceSidebarSlotScope(
                     controller: _sidebarSlot,
                     child: ListenableBuilder(
-                      listenable: Listenable.merge([
-                        _sidebarHidden,
-                        _sidebarSlot.visibilityListenable,
-                      ]),
+                      listenable: _sidebarVisibilityListenable,
                       child: _contextPanel(
                         path,
                         ListenableBuilder(
-                          listenable: Listenable.merge([
-                            _mobileNavSlot,
-                            _captureCount,
-                            _agentHasAttention,
-                          ]),
-                          builder: (context, _) {
+                          listenable: _mobileNavListenable,
+                          child: KbViewTransition(
+                            destination: path,
+                            enabled: !editingDocument,
+                            child: content,
+                          ),
+                          builder: (context, routeContent) {
                             final routeHidesNav = _mobileNavSlot
                                 .hidesBottomNavFor(path);
                             final showBottomNav =
@@ -1170,10 +1183,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                                       context: context,
                                       removeBottom:
                                           showBottomNav && !overlayContent,
-                                      child: KbViewTransition(
-                                        destination: path,
-                                        child: content,
-                                      ),
+                                      child: routeContent!,
                                     ),
                                   ),
                                   Positioned(
@@ -1244,10 +1254,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                                 ),
                               ),
                               ListenableBuilder(
-                                listenable: Listenable.merge([
-                                  _themePreference,
-                                  widget.session,
-                                ]),
+                                listenable: _sidebarFooterListenable,
                                 builder: (context, _) => _sidebarFooter(path),
                               ),
                             ],
@@ -1388,8 +1395,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
         appBuilder: (context) => MaterialApp.router(
           title: 'DontsKb',
           debugShowCheckedModeBanner: false,
-          theme: workspaceTheme(Brightness.light),
-          darkTheme: workspaceTheme(Brightness.dark),
+          theme: _lightTheme,
+          darkTheme: _darkTheme,
           themeMode: themeMode,
           routerConfig: _router,
           builder: (context, child) => ShadAppBuilder(

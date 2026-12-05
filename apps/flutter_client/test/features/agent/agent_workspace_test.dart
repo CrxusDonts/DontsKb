@@ -1,5 +1,6 @@
 import 'package:dontskb_client/features/agent/agent_workspace_syntax.dart';
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -11,6 +12,7 @@ import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_workspace.dart';
+import 'package:dontskb_client/features/agent/agent_workspace_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_data.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_selection.dart'
@@ -441,6 +443,7 @@ void main() {
         hasLength(1),
       );
       await tester.pumpWidget(const SizedBox.shrink());
+      AgentAssetMemoryCache.clearForApi(api);
       api.webOrigin = null;
       await tester.pumpWidget(
         MaterialApp(
@@ -1283,4 +1286,254 @@ void main() {
       vm.dispose();
     },
   );
+
+  testWidgets(
+    'workspace reuses shared cache across close/reopen, preserves IndexedStack tab state, handles SSE goalRevision bump, and keeps content while switching tasks',
+    (tester) async {
+      final pngBytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4ISL5HwAEkgH18UHs7wAAAABJRU5ErkJggg==',
+      );
+      final api = _LiveStabilityWorkspaceApi(pngBytes);
+      addTearDown(api.events.close);
+      final vm = AgentController(api);
+      await vm.select('c');
+      final taskId = ValueNotifier<String>('t1');
+      addTearDown(() {
+        taskId.dispose();
+        vm.dispose();
+      });
+
+      Widget buildWorkspace() => MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: taskId,
+            builder: (context, id, _) => AgentWorkspace(
+              api: api,
+              controller: vm,
+              initialTaskId: id,
+              selection: (
+                taskId: id,
+                tab: AgentWorkspaceTab.outputs,
+                outputId: null,
+                outputVersion: null,
+                filePath: null,
+                proposalId: null,
+                delegatedTaskId: null,
+              ),
+              onReviewProposal: (_) async {},
+            ),
+          ),
+        ),
+      );
+
+      // 1. Open workspace on image output and zoom to 125%.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentWorkspace(
+              api: api,
+              controller: vm,
+              initialTaskId: 't1',
+              onReviewProposal: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('100%'), findsOneWidget);
+      expect(api.assetReads['img-1'], 1);
+
+      await tester.tap(find.byTooltip('放大'));
+      await tester.pumpAndSettle();
+      expect(find.text('125%'), findsOneWidget);
+
+      // Switch to terminal tab and back -> IndexedStack preserves 125% zoom!
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-terminal')));
+      await tester.pumpAndSettle();
+      expect(find.text('echo ok'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-outputs')));
+      await tester.pumpAndSettle();
+      expect(find.text('125%'), findsOneWidget);
+      expect(api.assetReads['img-1'], 1);
+
+      // 2. SSE bumps goalRevision 1 -> 2: keeps existing content rendered while reloading (never flashes error empty state).
+      api.task1GoalRevision = 2;
+      api.task1Rev2Gate = Completer<void>();
+      api.emitEvent(
+        AgentEvent('c', 't1', 2, 'task', {
+          'task': {
+            'id': 't1',
+            'conversationId': 'c',
+            'goal': '任务一（续）',
+            'goalRevision': 2,
+          },
+        }),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('无法读取当前内容'), findsNothing);
+      expect(find.text('125%'), findsOneWidget);
+
+      api.task1Rev2Gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('无法读取当前内容'), findsNothing);
+      expect(api.workspaceReads.where((id) => id == 't1').length, 2);
+
+      // 3. Close and reopen workspace with the same api -> hits shared AgentAssetMemoryCache with zero refetch.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(buildWorkspace());
+      await tester.pumpAndSettle();
+      expect(api.assetReads['img-1'], 1);
+      expect(find.text('100%'), findsOneWidget);
+
+      // 4. Switching tasks keeps previous content visible while loading task 2 (no skeleton flash).
+      api.task2Gate = Completer<void>();
+      taskId.value = 't2';
+      await tester.pump();
+      expect(find.text('无法读取当前内容'), findsNothing);
+      expect(find.text('100%'), findsOneWidget);
+
+      api.task2Gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('second.txt'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+}
+
+class _LiveStabilityWorkspaceApi extends ApiClient {
+  _LiveStabilityWorkspaceApi(this.pngBytes)
+    : super(origin: Uri.parse('http://localhost'));
+
+  final Uint8List pngBytes;
+  final events = StreamController<List<int>>.broadcast();
+  int task1GoalRevision = 1;
+  Completer<void>? task1Rev2Gate;
+  Completer<void>? task2Gate;
+  final workspaceReads = <String>[];
+  final assetReads = <String, int>{};
+
+  void emitEvent(AgentEvent event) {
+    final frame =
+        'event: ${event.kind}\n'
+        'data: ${jsonEncode({'schemaVersion': 2, 'eventId': 'e-${event.sequence}', 'conversationId': event.conversationId, 'taskId': event.taskId, 'sequence': event.sequence, 'kind': event.kind, 'payload': event.payload})}\n\n';
+    events.add(utf8.encode(frame));
+  }
+
+  @override
+  Stream<List<int>> stream(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) => events.stream;
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    if (path == '/api/v1/agent/conversations/c/snapshot') {
+      return {
+        'conversation': {'id': 'c'},
+        'sequence': 1,
+        'tasks': [
+          {'id': 't1', 'goal': '任务一', 'goalRevision': 1},
+          {'id': 't2', 'goal': '任务二', 'goalRevision': 1},
+        ],
+        'messages': const [],
+        'references': const [],
+      };
+    }
+    if (path == '/api/v1/agent/conversations/c/schedules') {
+      return const [];
+    }
+    if (path == '/api/v1/agent/models') {
+      return {'profiles': const [], 'defaultProfileId': null};
+    }
+    if (path == '/api/v1/agent/conversations/c/model') {
+      return {'profileId': null};
+    }
+    if (path == '/api/v1/agent/tasks/t1/workspace') {
+      workspaceReads.add('t1');
+      if (task1GoalRevision == 2) {
+        await task1Rev2Gate?.future;
+      }
+      return {
+        'taskId': 't1',
+        'goalRevision': task1GoalRevision,
+        'sandbox': null,
+        'inputAssets': const [],
+        'outputs': [
+          {
+            'id': 'o1',
+            'relativePath': 'outputs/chart.png',
+            'workspacePath': 'outputs/chart.png',
+            'fileName': 'chart.png',
+            'role': 'output',
+            'sourceKind': 'explicit',
+            'assetId': 'img-1',
+            'contentType': 'image/png',
+            'size': pngBytes.length,
+            'sha256': sha256.convert(pngBytes).toString(),
+            'version': 1,
+          },
+        ],
+        'files': const [],
+        'commands': [
+          {
+            'callId': 'cmd-1',
+            'state': 'succeeded',
+            'command': 'echo ok',
+            'stdout': 'ok',
+            'stderr': '',
+          },
+        ],
+      };
+    }
+    if (path == '/api/v1/agent/tasks/t2/workspace') {
+      workspaceReads.add('t2');
+      await task2Gate?.future;
+      final textBytes = utf8.encode('hello second');
+      return {
+        'taskId': 't2',
+        'goalRevision': 1,
+        'sandbox': null,
+        'inputAssets': const [],
+        'outputs': [
+          {
+            'id': 'o2',
+            'relativePath': 'outputs/second.txt',
+            'workspacePath': 'outputs/second.txt',
+            'fileName': 'second.txt',
+            'role': 'output',
+            'sourceKind': 'explicit',
+            'assetId': 'txt-2',
+            'contentType': 'text/plain',
+            'size': textBytes.length,
+            'sha256': sha256.convert(textBytes).toString(),
+            'version': 1,
+          },
+        ],
+        'files': const [],
+        'commands': const [],
+      };
+    }
+    return null;
+  }
+
+  @override
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
+    if (path.contains('img-1')) {
+      assetReads['img-1'] = (assetReads['img-1'] ?? 0) + 1;
+      return pngBytes;
+    }
+    assetReads['txt-2'] = (assetReads['txt-2'] ?? 0) + 1;
+    return Uint8List.fromList(utf8.encode('hello second'));
+  }
 }

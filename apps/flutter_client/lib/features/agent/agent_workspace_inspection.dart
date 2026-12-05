@@ -474,65 +474,81 @@ class _TerminalCommandCardState extends State<_TerminalCommandCard> {
                   ),
                   if (hasOutput) ...<Widget>[
                     const SizedBox(width: 6),
-                    Icon(
-                      _expanded
-                          ? LucideIcons.chevronDown
-                          : LucideIcons.chevronRight,
-                      size: 14,
-                      color: kb.codeMuted,
+                    AnimatedRotation(
+                      turns: _expanded ? 0.25 : 0,
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
+                      child: Icon(
+                        LucideIcons.chevronRight,
+                        size: 14,
+                        color: kb.codeMuted,
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
           ),
-          if (_expanded && hasOutput)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (stdout.isNotEmpty) ...<Widget>[
-                    Text(
-                      '标准输出',
-                      style: kb.uiTextStyle(fontSize: 11, color: kb.codeMuted),
+          KbAnimatedDisclosure(
+            expanded: _expanded && hasOutput,
+            child: _expanded && hasOutput
+                ? Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (stdout.isNotEmpty) ...<Widget>[
+                          Text(
+                            '标准输出',
+                            style: kb.uiTextStyle(
+                              fontSize: 11,
+                              color: kb.codeMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          SelectableText(
+                            stdout,
+                            style: kb.monoTextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: kb.codeFg,
+                            ),
+                          ),
+                        ],
+                        if (stderr.isNotEmpty) ...<Widget>[
+                          if (stdout.isNotEmpty) const SizedBox(height: 10),
+                          Text(
+                            '标准错误',
+                            style: kb.uiTextStyle(
+                              fontSize: 11,
+                              color: kb.danger,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          SelectableText(
+                            stderr,
+                            style: kb.monoTextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: kb.danger,
+                            ),
+                          ),
+                        ],
+                        if (command['truncated'] == true) ...<Widget>[
+                          const SizedBox(height: 6),
+                          Text(
+                            '输出已截断',
+                            style: kb.uiTextStyle(
+                              fontSize: 11,
+                              color: kb.codeMuted,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      stdout,
-                      style: kb.monoTextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: kb.codeFg,
-                      ),
-                    ),
-                  ],
-                  if (stderr.isNotEmpty) ...<Widget>[
-                    if (stdout.isNotEmpty) const SizedBox(height: 10),
-                    Text(
-                      '标准错误',
-                      style: kb.uiTextStyle(fontSize: 11, color: kb.danger),
-                    ),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      stderr,
-                      style: kb.monoTextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: kb.danger,
-                      ),
-                    ),
-                  ],
-                  if (command['truncated'] == true) ...<Widget>[
-                    const SizedBox(height: 6),
-                    Text(
-                      '输出已截断',
-                      style: kb.uiTextStyle(fontSize: 11, color: kb.codeMuted),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+                  )
+                : null,
+          ),
         ],
       ),
     );

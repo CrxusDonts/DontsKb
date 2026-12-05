@@ -1,15 +1,14 @@
 @import "@dontskb/editor/browser/rich-blocks.css";
 
-/* Stringers Native 深黑曜石代码块、Mermaid 与富可视块样式 */
+/* Stringers Native 明暗自适应代码块、Mermaid 与富可视块样式 */
 .native-code {
   box-sizing: border-box;
   margin: 1em 0;
-  border: 0.5px solid var(--kb-line-strong);
+  border: 0.5px solid var(--kb-hairline);
   border-radius: var(--kb-radius-tile);
   overflow: hidden;
   background: var(--kb-code-bg);
   color: var(--kb-code-fg);
-  box-shadow: var(--kb-shadow-glass);
 }
 
 .native-code-toolbar,
@@ -27,11 +26,11 @@
 .native-code-toolbar {
   justify-content: flex-end;
   flex-wrap: wrap;
-  border-bottom: 0.5px solid rgb(255 255 255 / 0.08);
+  border-bottom: 0.5px solid var(--kb-hairline);
 }
 .native-code-toolbar button {
   height: 28px;
-  color: var(--kb-code-fg);
+  color: var(--kb-code-muted);
   background: transparent;
   border: 0.5px solid transparent;
   border-radius: var(--kb-radius-full);
@@ -46,7 +45,9 @@
 }
 .native-code-toolbar .native-code-select {
   margin-right: auto;
-  background: rgb(255 255 255 / 0.08);
+  background: var(--kb-code-bg);
+  border-color: var(--kb-hairline);
+  color: var(--kb-code-fg);
   font-family: var(--kb-font-mono);
   font-size: 11.5px;
   padding: 0 9px 0 11px;
@@ -55,22 +56,31 @@
   color: var(--kb-code-muted);
 }
 .native-code-toolbar button:hover {
-  background: rgb(255 255 255 / 0.12);
+  background: var(--kb-hover);
+  color: var(--kb-code-fg);
+}
+.native-code-toolbar .native-code-select:hover {
+  background: var(--kb-hover);
+  border-color: var(--kb-line-strong);
+  color: var(--kb-code-fg);
 }
 .native-code-toolbar button:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--kb-amber);
+  color: var(--kb-code-fg);
 }
-.native-code-toolbar [aria-pressed="true"] {
-  background: rgb(233 180 92 / 0.2);
-  color: #f3cb84;
+.native-code-toolbar button[aria-pressed="true"],
+.native-code-toolbar button[aria-pressed="true"]:hover {
+  background: var(--kb-accent-soft);
+  color: var(--kb-accent-fg);
   font-weight: 600;
 }
 .native-code-language {
   margin-right: auto;
   font-family: var(--kb-font-mono);
   font-size: 11.5px;
-  color: var(--kb-code-muted);
+  font-weight: 500;
+  color: var(--kb-code-fg);
 }
 
 .tiptap .native-code pre {
@@ -81,6 +91,11 @@
   background: transparent;
   color: inherit;
   overflow: auto;
+  scrollbar-color: color-mix(in srgb, var(--kb-scroll-thumb) 55%, transparent) transparent;
+}
+.tiptap .native-code pre ::selection {
+  background: var(--kb-accent-soft);
+  color: var(--kb-code-fg);
 }
 .tiptap .native-code pre code {
   border: 0;
@@ -98,15 +113,15 @@
 }
 
 .native-code-footer {
-  border-top: 0.5px solid rgb(255 255 255 / 0.08);
+  border-top: 0.5px solid var(--kb-hairline);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .native-code-notice:not(:empty) {
   padding: 7px 14px;
   background: var(--kb-code-head);
-  color: #f3cb84;
-  border-bottom: 0.5px solid rgb(255 255 255 / 0.08);
+  color: var(--kb-accent-fg);
+  border-bottom: 0.5px solid var(--kb-hairline);
   font-family: var(--kb-font-ui);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -192,7 +207,7 @@
   }
 }
 
-/* High-contrast syntax highlighting on obsidian dark code canvas (both light & dark themes) */
+/* Theme-adaptive WCAG AA syntax highlighting (Light warm surface & Dark obsidian canvas) */
 .native-code .hljs-comment,
 .native-code .hljs-quote,
 .native-code .hljs-operator,

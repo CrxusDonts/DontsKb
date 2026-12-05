@@ -73,6 +73,7 @@ class AgentReferenceNavigation {
     final owner = _navigation.account();
     final target = await showKbDialog<DocumentReference>(
       context: context,
+      containsPlatformView: true,
       builder: (_) => DocumentReferenceDialog(
         api: _api(),
         target: (documentId: ref['documentId'] as String, blockId: null),

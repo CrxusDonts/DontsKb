@@ -12,16 +12,18 @@ class KbSegmentedOption<T> {
     required this.label,
     this.icon,
     this.key,
+    this.enabled = true,
   });
 
   final T value;
   final String label;
   final IconData? icon;
   final Key? key;
+  final bool enabled;
 }
 
-/// Native full-capsule segmented control (`well` track + raised `segmentThumb`
-/// pill with `shadowSegment`, `DESIGN.md` §4).
+/// Native full-capsule segmented control (`well` track + gliding
+/// `segmentThumb` pill with `shadowSegment`, `DESIGN.md` §4).
 class KbSegmentedControl<T> extends StatelessWidget {
   const KbSegmentedControl({
     super.key,
@@ -66,6 +68,7 @@ class KbSegmentedControl<T> extends StatelessWidget {
         (compact
             ? const EdgeInsets.symmetric(horizontal: 10, vertical: 4)
             : const EdgeInsets.symmetric(horizontal: 12, vertical: 5));
+    final selectedIndex = options.indexWhere((option) => option.value == value);
 
     final children = <Widget>[
       for (final option in options)
@@ -74,12 +77,12 @@ class KbSegmentedControl<T> extends StatelessWidget {
           label: option.label,
           icon: option.icon,
           selected: option.value == value,
-          enabled: interactive,
+          enabled: interactive && option.enabled,
           expand: expand,
           padding: effectiveItemPadding,
           fontSize: fontSize ?? (compact ? 12 : 13),
           selectedFontWeight: selectedFontWeight ?? FontWeight.w600,
-          onTap: interactive
+          onTap: interactive && option.enabled
               ? () {
                   if (option.value != value) onChanged!(option.value);
                 }
@@ -95,11 +98,20 @@ class KbSegmentedControl<T> extends StatelessWidget {
         borderRadius: trackRadius ?? kb.borderRadiusFull,
         border: trackBorder,
       ),
-      child: Row(
-        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-        children: expand
-            ? <Widget>[for (final child in children) Expanded(child: child)]
-            : children,
+      child: KbSlidingTrack(
+        selectedIndex: selectedIndex,
+        expand: expand,
+        duration: KbMotion.segment,
+        curve: KbMotion.curve,
+        thumb: DecoratedBox(
+          key: const ValueKey('kb-segmented-thumb'),
+          decoration: BoxDecoration(
+            color: kb.segmentThumb,
+            borderRadius: kb.borderRadiusFull,
+            boxShadow: kb.shadowSegment,
+          ),
+        ),
+        children: children,
       ),
     );
     if (semanticLabel == null) return control;
@@ -141,9 +153,7 @@ class _KbSegmentItemState extends State<_KbSegmentItem> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final bg = widget.selected
-        ? kb.segmentThumb
-        : _hovered && widget.enabled
+    final bg = !widget.selected && _hovered && widget.enabled
         ? kb.hover
         : Colors.transparent;
     final fg = !widget.enabled
@@ -168,39 +178,49 @@ class _KbSegmentItemState extends State<_KbSegmentItem> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: KbMotion.tabOf(context),
+            duration: KbMotion.overlayOf(context),
             curve: KbMotion.curve,
             padding: widget.padding,
             alignment: widget.expand ? Alignment.center : null,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: kb.borderRadiusFull,
-              boxShadow: widget.selected ? kb.shadowSegment : null,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                if (widget.icon != null) ...<Widget>[
-                  Icon(widget.icon, size: 13, color: fg),
-                  const SizedBox(width: 5),
-                ],
-                Flexible(
-                  child: Text(
-                    widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(
-                      fontSize: widget.fontSize,
-                      fontWeight: widget.selected
-                          ? widget.selectedFontWeight
-                          : FontWeight.w500,
-                      height: 1.25,
-                      color: fg,
-                    ),
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: fg),
+              duration: KbMotion.segmentOf(context),
+              curve: KbMotion.curve,
+              builder: (context, animatedColor, _) {
+                final resolvedFg = animatedColor ?? fg;
+                return Center(
+                  widthFactor: widget.expand ? null : 1.0,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      if (widget.icon != null) ...<Widget>[
+                        Icon(widget.icon, size: 13, color: resolvedFg),
+                        const SizedBox(width: 5),
+                      ],
+                      Flexible(
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: widget.fontSize,
+                            fontWeight: widget.selected
+                                ? widget.selectedFontWeight
+                                : FontWeight.w500,
+                            height: 1.25,
+                            color: resolvedFg,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ),

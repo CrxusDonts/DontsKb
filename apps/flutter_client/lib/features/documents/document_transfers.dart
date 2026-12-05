@@ -160,6 +160,7 @@ class DocumentTransfers {
     await showKbDialog<Map<String, dynamic>>(
       context: context,
       barrierDismissible: false,
+      containsPlatformView: true,
       builder: (_) => HtmlEditorDialog(
         assets: AssetService(api),
         isCurrent: isCurrent,

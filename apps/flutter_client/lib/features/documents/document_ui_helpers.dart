@@ -344,7 +344,7 @@ class DocumentDialogFrame extends StatelessWidget {
   }
 }
 
-/// Native capsule segmented toggle (`well` track + `segmentThumb` raised pill).
+/// Native capsule segmented toggle (`well` track + gliding `segmentThumb` pill).
 class DocumentSegmentedToggle<T> extends StatelessWidget {
   const DocumentSegmentedToggle({
     super.key,
@@ -359,86 +359,18 @@ class DocumentSegmentedToggle<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 32),
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: kb.well,
-        borderRadius: kb.borderRadiusFull,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final option in options)
-            _SegmentedChip(
-              label: option.label,
-              selected: option.value == value,
-              enabled: option.enabled,
-              onTap: option.enabled ? () => onChanged(option.value) : null,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SegmentedChip extends StatefulWidget {
-  const _SegmentedChip({
-    required this.label,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback? onTap;
-
-  @override
-  State<_SegmentedChip> createState() => _SegmentedChipState();
-}
-
-class _SegmentedChipState extends State<_SegmentedChip> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return MouseRegion(
-      cursor: widget.enabled
-          ? SystemMouseCursors.click
-          : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: KbMotion.tabOf(context),
-          curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? kb.segmentThumb
-                : (_hovered && widget.enabled ? kb.hover : Colors.transparent),
-            borderRadius: kb.borderRadiusFull,
-            boxShadow: widget.selected ? kb.shadowSegment : null,
+    return KbSegmentedControl<T>(
+      value: value,
+      fontSize: 12.5,
+      options: <KbSegmentedOption<T>>[
+        for (final option in options)
+          KbSegmentedOption<T>(
+            value: option.value,
+            label: option.label,
+            enabled: option.enabled,
           ),
-          child: Text(
-            widget.label,
-            style: kb.uiTextStyle(
-              fontSize: 12.5,
-              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
-              color: !widget.enabled
-                  ? kb.ink3
-                  : widget.selected
-                  ? kb.ink
-                  : kb.ink2,
-            ),
-          ),
-        ),
-      ),
+      ],
+      onChanged: onChanged,
     );
   }
 }

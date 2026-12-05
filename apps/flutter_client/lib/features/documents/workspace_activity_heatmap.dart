@@ -144,12 +144,15 @@ class WorkspaceActivityHeatmap extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 2),
-                      Icon(
-                        expanded
-                            ? LucideIcons.chevronUp
-                            : LucideIcons.chevronRight,
-                        size: 13,
-                        color: kb.ink3,
+                      AnimatedRotation(
+                        turns: expanded ? 0.25 : 0,
+                        duration: KbMotion.viewOf(context),
+                        curve: KbMotion.easeOut,
+                        child: Icon(
+                          LucideIcons.chevronRight,
+                          size: 13,
+                          color: kb.ink3,
+                        ),
                       ),
                     ],
                   ),

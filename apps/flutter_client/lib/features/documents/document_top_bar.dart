@@ -560,6 +560,8 @@ class DocumentMoreMenu extends StatelessWidget {
 
     return ShadPopover(
       controller: controller,
+      effects: KbMotion.overlayInEffects(context),
+      reverseDuration: KbMotion.overlayOf(context),
       padding: const EdgeInsets.all(8),
       popover: (_) => SizedBox(
         width: 224,

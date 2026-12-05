@@ -29,20 +29,44 @@ class AgentScheduleLibrary extends StatefulWidget {
   State<AgentScheduleLibrary> createState() => _AgentScheduleLibraryState();
 }
 
+typedef _ScheduleLocationCache = ({
+  List<Map<String, dynamic>> rows,
+  int page,
+  int total,
+});
+
 class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
     with WidgetsBindingObserver {
   static const pageSize = 20;
+  static const _maxCachedLocations = 8;
+  final Map<AgentLocation, _ScheduleLocationCache> _cache =
+      <AgentLocation, _ScheduleLocationCache>{};
   int page = 1, total = 0, request = 0;
   List<Map<String, dynamic>> rows = [];
   bool loading = false;
   bool backgroundRefresh = false;
   String? error;
   Timer? timer;
+  AgentLocation _lastRunsLocation = agentLocation(AgentView.runs);
   bool get runs => widget.location.view == AgentView.runs;
+
+  void _rememberLocation(
+    AgentLocation location, {
+    required List<Map<String, dynamic>> rows,
+    required int page,
+    required int total,
+  }) {
+    _cache.remove(location);
+    _cache[location] = (rows: rows, page: page, total: total);
+    while (_cache.length > _maxCachedLocations) {
+      _cache.remove(_cache.keys.first);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    if (runs) _lastRunsLocation = widget.location;
     WidgetsBinding.instance.addObserver(this);
     _load();
     timer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -62,12 +86,24 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
   void didUpdateWidget(AgentScheduleLibrary oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.location != oldWidget.location) {
-      page = 1;
-      rows = [];
-      total = 0;
-      _load();
+      if (runs) _lastRunsLocation = widget.location;
+      final cached = _cache.remove(widget.location);
+      if (cached != null) {
+        _cache[widget.location] = cached;
+        page = cached.page;
+        rows = cached.rows;
+        total = cached.total;
+        error = null;
+        _load(background: true);
+      } else {
+        page = 1;
+        rows = [];
+        total = 0;
+        error = null;
+        _load();
+      }
     } else if (oldWidget.reloadToken != widget.reloadToken) {
-      _load();
+      _load(background: rows.isNotEmpty);
     }
   }
 
@@ -79,6 +115,7 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
   }
 
   Future<void> _load({int? targetPage, bool background = false}) async {
+    final targetLocation = widget.location;
     final id = ++request, desired = targetPage ?? page;
     setState(() {
       loading = true;
@@ -88,23 +125,32 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
     try {
       final result = agentMap(
         await widget.api.get(
-          '/api/v1/agent/schedules${runs ? '/runs' : ''}',
+          '/api/v1/agent/schedules${targetLocation.view == AgentView.runs ? '/runs' : ''}',
           query: {
             'page': desired,
             'pageSize': pageSize,
-            'scheduleId': ?widget.location.schedule,
+            'scheduleId': ?targetLocation.schedule,
           },
         ),
       );
-      if (!mounted || request != id) return;
+      if (!mounted || request != id || widget.location != targetLocation) {
+        return;
+      }
       final count = result['total'] as int;
       final last = (count / pageSize).ceil();
       if (desired > 1 && desired > last) {
         await _load(targetPage: last < 1 ? 1 : last, background: background);
         return;
       }
+      final nextRows = agentList(result['items']);
+      _rememberLocation(
+        targetLocation,
+        rows: nextRows,
+        page: desired,
+        total: count,
+      );
       setState(() {
-        rows = agentList(result['items']);
+        rows = nextRows;
         total = count;
         page = desired;
       });
@@ -142,6 +188,133 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
         ),
       );
     }
+  }
+
+  Widget _buildTabPane(
+    BuildContext context, {
+    required bool forRuns,
+    required bool compact,
+  }) {
+    final kb = context.kb;
+    final active = runs == forRuns;
+    final targetLocation = forRuns
+        ? (active ? widget.location : _lastRunsLocation)
+        : agentLocation(AgentView.schedules);
+    final cached = _cache[targetLocation];
+    final tabRows = active
+        ? rows
+        : (cached?.rows ?? const <Map<String, dynamic>>[]);
+    final tabLoading = active && loading;
+    final tabError = active ? error : null;
+
+    return ExcludeFocus(
+      excluding: !active,
+      child: tabRows.isEmpty
+          ? Center(
+              child: tabLoading
+                  ? KbSpinner(
+                      size: 24,
+                      label: forRuns ? '正在读取运行记录' : '正在读取定时计划',
+                    )
+                  : Text(
+                      tabError != null
+                          ? ''
+                          : forRuns
+                          ? '暂无运行记录'
+                          : '暂无定时计划',
+                    ),
+            )
+          : ListView.separated(
+              key: PageStorageKey(targetLocation),
+              padding: EdgeInsets.fromLTRB(16, 14, 16, compact ? 108 : 20),
+              itemCount: tabRows.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final row = tabRows[index];
+                final cron = row['cron'] as String?;
+                final occurrence = row['type'] == 'cron' && cron != null
+                    ? ScheduleCron.parse(cron).describe(cron)
+                    : '单次执行';
+                return KbGlassPanel(
+                  radius: kb.radiusPanel,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${row['instruction']}',
+                        style: kb.uiTextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: kb.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${forRuns ? _runStatus(row['status']) : agentScheduleStatusLabel(row['status'] as String)} · ${forRuns ? _date(row['scheduledFor']) : '$occurrence · ${row['timeZone']}'}',
+                        style: kb.tabularTextStyle(
+                          fontSize: 12.5,
+                          color: kb.ink2,
+                        ),
+                      ),
+                      if (!forRuns && row['nextRunAt'] != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            '下次运行 ${_date(row['nextRunAt'])}',
+                            style: kb.tabularTextStyle(
+                              fontSize: 12.5,
+                              color: kb.ink2,
+                            ),
+                          ),
+                        ),
+                      if (forRuns && row['resultSummary'] is String)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            row['resultSummary'] as String,
+                            style: kb.uiTextStyle(
+                              fontSize: 13.5,
+                              color: kb.ink,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 4,
+                        children: [
+                          TextButton.icon(
+                            icon: Icon(
+                              LucideIcons.messagesSquare,
+                              size: 14,
+                              color: kb.ink2,
+                            ),
+                            onPressed: () => _open(row, 'createdByTaskId'),
+                            label: Text('${row['conversationTitle'] ?? '原对话'}'),
+                          ),
+                          if (forRuns)
+                            TextButton(
+                              onPressed: () => _open(row, 'taskId'),
+                              child: const Text('查看本次任务'),
+                            )
+                          else
+                            TextButton(
+                              onPressed: () => widget.onNavigate(
+                                agentLocation(
+                                  AgentView.runs,
+                                  schedule: row['id'] as String,
+                                ),
+                              ),
+                              child: const Text('查看运行记录'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
   }
 
   @override
@@ -268,122 +441,17 @@ class _AgentScheduleLibraryState extends State<AgentScheduleLibrary>
                   if (error != null)
                     TextButton(onPressed: _load, child: Text(error!)),
                   Expanded(
-                    child: rows.isEmpty
-                        ? Center(
-                            child: loading
-                                ? KbSpinner(
-                                    size: 24,
-                                    label: runs ? '正在读取运行记录' : '正在读取定时计划',
-                                  )
-                                : Text(
-                                    error != null
-                                        ? ''
-                                        : runs
-                                        ? '暂无运行记录'
-                                        : '暂无定时计划',
-                                  ),
-                          )
-                        : ListView.separated(
-                            key: PageStorageKey(widget.location),
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              14,
-                              16,
-                              compact ? 108 : 20,
-                            ),
-                            itemCount: rows.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final row = rows[index];
-                              final cron = row['cron'] as String?;
-                              final occurrence =
-                                  row['type'] == 'cron' && cron != null
-                                  ? ScheduleCron.parse(cron).describe(cron)
-                                  : '单次执行';
-                              return KbGlassPanel(
-                                radius: kb.radiusPanel,
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${row['instruction']}',
-                                      style: kb.uiTextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                        color: kb.ink,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${runs ? _runStatus(row['status']) : agentScheduleStatusLabel(row['status'] as String)} · ${runs ? _date(row['scheduledFor']) : '$occurrence · ${row['timeZone']}'}',
-                                      style: kb.tabularTextStyle(
-                                        fontSize: 12.5,
-                                        color: kb.ink2,
-                                      ),
-                                    ),
-                                    if (!runs && row['nextRunAt'] != null)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text(
-                                          '下次运行 ${_date(row['nextRunAt'])}',
-                                          style: kb.tabularTextStyle(
-                                            fontSize: 12.5,
-                                            color: kb.ink2,
-                                          ),
-                                        ),
-                                      ),
-                                    if (runs && row['resultSummary'] is String)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 6),
-                                        child: Text(
-                                          row['resultSummary'] as String,
-                                          style: kb.uiTextStyle(
-                                            fontSize: 13.5,
-                                            color: kb.ink,
-                                          ),
-                                        ),
-                                      ),
-                                    const SizedBox(height: 6),
-                                    Wrap(
-                                      spacing: 4,
-                                      children: [
-                                        TextButton.icon(
-                                          icon: Icon(
-                                            LucideIcons.messagesSquare,
-                                            size: 14,
-                                            color: kb.ink2,
-                                          ),
-                                          onPressed: () =>
-                                              _open(row, 'createdByTaskId'),
-                                          label: Text(
-                                            '${row['conversationTitle'] ?? '原对话'}',
-                                          ),
-                                        ),
-                                        if (runs)
-                                          TextButton(
-                                            onPressed: () =>
-                                                _open(row, 'taskId'),
-                                            child: const Text('查看本次任务'),
-                                          )
-                                        else
-                                          TextButton(
-                                            onPressed: () => widget.onNavigate(
-                                              agentLocation(
-                                                AgentView.runs,
-                                                schedule: row['id'] as String,
-                                              ),
-                                            ),
-                                            child: const Text('查看运行记录'),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
+                    child: KbAnimatedIndexedStack(
+                      index: runs ? 1 : 0,
+                      children: <Widget>[
+                        _buildTabPane(
+                          context,
+                          forRuns: false,
+                          compact: compact,
+                        ),
+                        _buildTabPane(context, forRuns: true, compact: compact),
+                      ],
+                    ),
                   ),
                   if (total > pageSize)
                     Padding(

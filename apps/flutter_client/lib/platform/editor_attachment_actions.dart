@@ -39,6 +39,7 @@ Future<void> showEditorHtmlPreview({
     if (!context.mounted || !isCurrent() || !authenticated()) return;
     await showKbDialog<void>(
       context: context,
+      containsPlatformView: true,
       builder: (context) {
         final kb = context.kb;
         final viewport = MediaQuery.sizeOf(context);

@@ -185,10 +185,11 @@ class CaptureInboxController extends ChangeNotifier {
       _listError = null;
       _reportError(null);
       if (!more) {
-        if (_listScope != (api, scope) ||
-            !mapEquals(_firstPageQuery, query) ||
-            view == 'random') {
+        final scopeChanged = _listScope != (api, scope);
+        if (scopeChanged) {
           _items = const [];
+          _selectedIds.clear();
+        } else if (!mapEquals(_firstPageQuery, query) || view == 'random') {
           _selectedIds.clear();
         }
         _listScope = (api, scope);

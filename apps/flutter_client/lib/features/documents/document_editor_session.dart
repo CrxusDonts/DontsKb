@@ -124,6 +124,7 @@ class DocumentEditorSession extends ChangeNotifier {
   ) => showKbDialog<DocumentConflictResolution>(
     context: _context(),
     barrierDismissible: false,
+    containsPlatformView: true,
     builder: (_) =>
         DocumentConflictDialog(session: current, isCurrent: isCurrent),
   );

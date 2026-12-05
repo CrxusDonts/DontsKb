@@ -5,8 +5,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:val_highlight/val_highlight.dart'
+    show HighlightResult, Scopes, Style, ValTheme;
 
 import '../../../ui/core/ui_core.dart';
+import '../agent_workspace_syntax.dart';
 import 'mermaid_block.dart';
 import 'rich_block_schema.dart';
 import 'rich_block_view.dart';
@@ -142,14 +145,78 @@ class AgentCalloutCard extends StatelessWidget {
   }
 }
 
+/// Builds the Native Light/Dark [ValTheme] mapped 1:1 from [KbTokens] syntax
+/// colors so code blocks stay WCAG AA readable across both themes.
+ValTheme nativeCodeSyntaxTheme(KbTokens kb) {
+  final isDark = kb.brightness == Brightness.dark;
+  return ValTheme(
+    name: isDark ? 'dontskb-native-dark' : 'dontskb-native-light',
+    dark: isDark,
+    root: Style(color: kb.codeFg.toARGB32(), background: kb.codeBg.toARGB32()),
+    styles: <String, Style>{
+      Scopes.comment: Style(color: kb.codeMuted.toARGB32(), italic: true),
+      Scopes.commentDoc: Style(color: kb.codeMuted.toARGB32(), italic: true),
+      Scopes.quote: Style(color: kb.codeMuted.toARGB32(), italic: true),
+      Scopes.operator: Style(color: kb.codeMuted.toARGB32()),
+      Scopes.punctuation: Style(color: kb.codeMuted.toARGB32()),
+      Scopes.keyword: Style(color: kb.codeKeyword.toARGB32()),
+      Scopes.tag: Style(color: kb.codeKeyword.toARGB32()),
+      Scopes.variableLanguage: Style(
+        color: kb.codeKeyword.toARGB32(),
+        italic: true,
+      ),
+      Scopes.string: Style(color: kb.codeString.toARGB32()),
+      Scopes.stringEscape: Style(color: kb.codeNumber.toARGB32()),
+      Scopes.regexp: Style(color: kb.codeString.toARGB32()),
+      Scopes.code: Style(color: kb.codeString.toARGB32()),
+      Scopes.number: Style(color: kb.codeNumber.toARGB32()),
+      Scopes.literal: Style(color: kb.codeNumber.toARGB32()),
+      Scopes.function: Style(color: kb.codeFunction.toARGB32()),
+      Scopes.heading: Style(color: kb.codeFunction.toARGB32(), bold: true),
+      Scopes.link: Style(color: kb.codeFunction.toARGB32(), underline: true),
+      Scopes.type: Style(color: kb.codeType.toARGB32()),
+      Scopes.typeBuiltin: Style(color: kb.codeType.toARGB32()),
+      Scopes.meta: Style(color: kb.codeType.toARGB32()),
+      Scopes.property: Style(color: kb.codeProperty.toARGB32()),
+      Scopes.attribute: Style(color: kb.codeProperty.toARGB32()),
+      Scopes.variable: Style(color: kb.codeProperty.toARGB32()),
+      Scopes.interpolation: Style(color: kb.codeFg.toARGB32()),
+      Scopes.emphasis: const Style(italic: true),
+      Scopes.strong: const Style(bold: true),
+      Scopes.addition: Style(
+        color: kb.codeFg.toARGB32(),
+        background: kb.successTint.toARGB32(),
+      ),
+      Scopes.deletion: Style(
+        color: kb.codeFg.toARGB32(),
+        background: kb.dangerTint.toARGB32(),
+      ),
+      Scopes.invalid: Style(color: kb.danger.toARGB32(), underline: true),
+    },
+  );
+}
+
+TextStyle _syntaxTokenStyle(Style style) => TextStyle(
+  color: style.color == null ? null : Color(style.color!),
+  backgroundColor: style.background == null ? null : Color(style.background!),
+  fontWeight: style.bold == true ? FontWeight.bold : null,
+  fontStyle: style.italic == true ? FontStyle.italic : null,
+  decoration: style.underline == true
+      ? TextDecoration.underline
+      : style.strikethrough == true
+      ? TextDecoration.lineThrough
+      : null,
+);
+
 /// Native fenced-code and structured visual block widget matching Web's
 /// `MarkdownCodeBlock`:
 /// - `dontskb-chart` / `dontskb-metrics` / `dontskb-timeline` / `dontskb-tabs`
 ///   render interactive native views with `视图 / 源码` toggle and streaming fallback.
 /// - Prose blocks (`markdown`, `md`, `text`, `txt`, empty, etc.) use calm reading
 ///   surfaces and soft-wrap by default.
-/// - Programming code blocks use deep obsidian surfaces with horizontal scroll
-///   by default and an interactive `自动换行` toggle.
+/// - Programming code blocks use Light/Dark theme-adaptive Native surfaces
+///   (`codeBg` / `codeHead`) with `val_highlight` syntax highlighting,
+///   horizontal scroll by default, and an interactive `自动换行` toggle.
 class AgentRichCodeBlock extends StatefulWidget {
   const AgentRichCodeBlock({
     super.key,
@@ -174,6 +241,11 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
   bool _userToggledWrap = false;
   bool _showSource = false;
   Timer? _copiedResetTimer;
+  Future<WorkspaceSyntax>? _highlight;
+  HighlightResult? _cachedTokens;
+  Color? _cachedCodeFg;
+  Color? _cachedCodeKeyword;
+  List<TextSpan>? _cachedSpans;
 
   String get _normalizedLang => widget.language.trim().toLowerCase();
   bool get _isRichBlock => isDontskbRichBlockLanguage(_normalizedLang);
@@ -181,11 +253,18 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
   bool get _isVisualBlock => _isRichBlock || _isMermaid;
   bool get _isProse => _defaultWrapLanguages.contains(_normalizedLang);
   bool get _isStreamingIncomplete => !widget.closed || widget.streaming;
+  bool get _shouldHighlight =>
+      !_isProse &&
+      _normalizedLang.isNotEmpty &&
+      widget.code.isNotEmpty &&
+      !_isStreamingIncomplete &&
+      (!_isVisualBlock || _showSource);
 
   @override
   void initState() {
     super.initState();
     _wrapped = _isProse;
+    _prepareHighlight();
   }
 
   @override
@@ -194,6 +273,46 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
     if (oldWidget.language != widget.language && !_userToggledWrap) {
       _wrapped = _isProse;
     }
+    if (oldWidget.code != widget.code ||
+        oldWidget.language != widget.language ||
+        oldWidget.closed != widget.closed ||
+        oldWidget.streaming != widget.streaming) {
+      _prepareHighlight();
+    }
+  }
+
+  void _prepareHighlight() {
+    _cachedTokens = null;
+    _cachedSpans = null;
+    _highlight = _shouldHighlight
+        ? workspaceSyntax(widget.code, '', _normalizedLang)
+        : null;
+  }
+
+  List<TextSpan> _spansFor(HighlightResult result, KbTokens kb) {
+    if (identical(_cachedTokens, result) &&
+        _cachedCodeFg == kb.codeFg &&
+        _cachedCodeKeyword == kb.codeKeyword &&
+        _cachedSpans != null) {
+      return _cachedSpans!;
+    }
+    final palette = nativeCodeSyntaxTheme(kb);
+    final styles = palette
+        .resolve(result.scopes)
+        .map(_syntaxTokenStyle)
+        .toList();
+    final spans = <TextSpan>[
+      for (var i = 0; i < result.tokenCount; i++)
+        TextSpan(
+          text: widget.code.substring(result.tokenStart(i), result.tokenEnd(i)),
+          style: styles[result.tokenStack(i)],
+        ),
+    ];
+    _cachedTokens = result;
+    _cachedCodeFg = kb.codeFg;
+    _cachedCodeKeyword = kb.codeKeyword;
+    _cachedSpans = spans;
+    return spans;
   }
 
   @override
@@ -230,20 +349,21 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
         ? LucideIcons.layoutGrid
         : (_isProse ? LucideIcons.fileText : LucideIcons.code2);
 
-    final containerColor = (_isVisualBlock || _isProse)
-        ? kb.readingSurfaceSolid
-        : kb.well.withValues(alpha: 0.45);
-    final headerColor = (_isVisualBlock || _isProse)
-        ? kb.well.withValues(alpha: 0.55)
-        : kb.well.withValues(alpha: 0.8);
+    final isCodeSurface = !_isVisualBlock && !_isProse;
+    final containerColor = isCodeSurface ? kb.codeBg : kb.readingSurfaceSolid;
+    final headerColor = isCodeSurface
+        ? kb.codeHead
+        : kb.well.withValues(alpha: 0.55);
+    final headerIconColor = isCodeSurface ? kb.codeMuted : kb.fgFaint;
+    final headerLabelColor = isCodeSurface ? kb.codeFg : kb.fgMuted;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
         color: containerColor,
         borderRadius: kb.borderRadiusTile,
-        border: Border.all(color: kb.rimFlat, width: 0.5),
-        boxShadow: kb.shadowGlass,
+        border: Border.all(color: kb.hairline, width: 0.5),
+        boxShadow: _isVisualBlock ? kb.shadowGlass : null,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -260,7 +380,7 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
             ),
             child: Row(
               children: <Widget>[
-                Icon(headerIcon, size: 13.5, color: kb.fgFaint),
+                Icon(headerIcon, size: 13.5, color: headerIconColor),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
@@ -269,7 +389,7 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
                     style: kb.monoTextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      color: kb.fgMuted,
+                      color: headerLabelColor,
                     ),
                   ),
                 ),
@@ -279,13 +399,18 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
                     icon: _showSource ? LucideIcons.eye : LucideIcons.code2,
                     label: _showSource ? '视图' : '源码',
                     active: _showSource,
-                    onTap: () => setState(() => _showSource = !_showSource),
+                    codeSurface: false,
+                    onTap: () => setState(() {
+                      _showSource = !_showSource;
+                      _prepareHighlight();
+                    }),
                   )
                 else
                   _HeaderActionButton(
                     icon: LucideIcons.wrapText,
                     label: '自动换行',
                     active: _wrapped,
+                    codeSurface: isCodeSurface,
                     onTap: () => setState(() {
                       _userToggledWrap = true;
                       _wrapped = !_wrapped;
@@ -296,26 +421,35 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
                   icon: _copied ? LucideIcons.check : LucideIcons.copy,
                   label: _copied ? '已复制' : '复制',
                   success: _copied,
+                  codeSurface: isCodeSurface,
                   onTap: _copy,
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: !_showSource && _isMermaid
-                ? RichMermaidBlock(
-                    source: widget.code,
-                    streaming: _isStreamingIncomplete,
-                  )
-                : !_showSource && _isRichBlock
-                ? RichBlockView(
-                    language: _normalizedLang,
-                    source: widget.code,
-                    streaming: _isStreamingIncomplete,
-                  )
-                : _buildSourceBody(context),
-          ),
+          if (!_showSource && _isMermaid)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: RichMermaidBlock(
+                source: widget.code,
+                streaming: _isStreamingIncomplete,
+              ),
+            )
+          else if (!_showSource && _isRichBlock)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: RichBlockView(
+                language: _normalizedLang,
+                source: widget.code,
+                streaming: _isStreamingIncomplete,
+              ),
+            )
+          else
+            Container(
+              color: _isVisualBlock ? kb.codeBg : null,
+              padding: const EdgeInsets.all(14),
+              child: _buildSourceBody(context),
+            ),
         ],
       ),
     );
@@ -325,25 +459,44 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
     final kb = context.kb;
     final style = _isProse && !_isVisualBlock
         ? kb.uiTextStyle(fontSize: 13.5, height: 1.72, color: kb.fg)
-        : kb.monoTextStyle(fontSize: 13, height: 1.65, color: kb.fg);
+        : kb.monoTextStyle(fontSize: 13, height: 1.68, color: kb.codeFg);
 
-    if (_wrapped && !_isVisualBlock) {
-      return SelectableText(widget.code, style: style);
+    Widget wrapScroller(Widget content) {
+      if (_wrapped && !_isVisualBlock) return content;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: content,
+      );
     }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SelectableText(widget.code, style: style),
+
+    if (_highlight == null) {
+      return wrapScroller(SelectableText(widget.code, style: style));
+    }
+
+    return FutureBuilder<WorkspaceSyntax>(
+      key: ObjectKey(_highlight),
+      future: _highlight,
+      builder: (context, snapshot) {
+        final tokens = snapshot.data?.tokens;
+        final textWidget = tokens == null
+            ? SelectableText(widget.code, style: style)
+            : SelectableText.rich(
+                TextSpan(style: style, children: _spansFor(tokens, kb)),
+              );
+        return wrapScroller(textWidget);
+      },
     );
   }
 }
 
-class _HeaderActionButton extends StatelessWidget {
+class _HeaderActionButton extends StatefulWidget {
   const _HeaderActionButton({
     required this.icon,
     required this.label,
     required this.onTap,
     this.active = false,
     this.success = false,
+    this.codeSurface = false,
   });
 
   final IconData icon;
@@ -351,37 +504,61 @@ class _HeaderActionButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool active;
   final bool success;
+  final bool codeSurface;
+
+  @override
+  State<_HeaderActionButton> createState() => _HeaderActionButtonState();
+}
+
+class _HeaderActionButtonState extends State<_HeaderActionButton> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final bg = success
+    final baseFg = widget.codeSurface ? kb.codeMuted : kb.fgMuted;
+    final strongFg = widget.codeSurface ? kb.codeFg : kb.fg;
+    final bg = widget.success
         ? kb.successTint
-        : (active ? kb.well : Colors.transparent);
-    final fg = success ? kb.success : (active ? kb.fg : kb.fgMuted);
+        : widget.active
+        ? (widget.codeSurface ? kb.accentSoft : kb.well)
+        : (_hovered ? kb.hover : Colors.transparent);
+    final fg = widget.success
+        ? kb.success
+        : widget.active
+        ? (widget.codeSurface ? kb.accentFg : kb.amber)
+        : (_hovered ? strongFg : baseFg);
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-        decoration: BoxDecoration(color: bg, borderRadius: kb.borderRadiusFull),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(icon, size: 12.5, color: fg),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: kb.uiTextStyle(
-                fontSize: 11.5,
-                fontWeight: active || success
-                    ? FontWeight.w600
-                    : FontWeight.w400,
-                color: fg,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: kb.borderRadiusFull,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(widget.icon, size: 12.5, color: fg),
+              const SizedBox(width: 4),
+              Text(
+                widget.label,
+                style: kb.uiTextStyle(
+                  fontSize: 11.5,
+                  fontWeight: widget.active || widget.success
+                      ? FontWeight.w600
+                      : FontWeight.w500,
+                  color: fg,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

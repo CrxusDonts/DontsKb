@@ -29,78 +29,20 @@ class AgentWorkspacePreviewMode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
-    return Semantics(
-      label: label,
-      child: Container(
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: kb.well,
-          borderRadius: kb.borderRadiusFull,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _PreviewSegment(
-              label: primary,
-              selected: !showSource,
-              compact: compact,
-              onTap: () => onChanged(false),
-            ),
-            _PreviewSegment(
-              label: '源码',
-              selected: showSource,
-              compact: compact,
-              onTap: () => onChanged(true),
-            ),
-          ],
-        ),
+    return KbSegmentedControl<bool>(
+      value: showSource,
+      compact: compact,
+      semanticLabel: label,
+      fontSize: 12,
+      itemPadding: EdgeInsets.symmetric(
+        horizontal: compact ? 9 : 11,
+        vertical: compact ? 3 : 4,
       ),
-    );
-  }
-}
-
-class _PreviewSegment extends StatelessWidget {
-  const _PreviewSegment({
-    required this.label,
-    required this.selected,
-    required this.compact,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool compact;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 9 : 11,
-            vertical: compact ? 3 : 4,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? kb.segmentThumb : Colors.transparent,
-            borderRadius: kb.borderRadiusFull,
-            boxShadow: selected ? kb.shadowSegment : null,
-          ),
-          child: Text(
-            label,
-            style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? kb.fg : kb.fgMuted,
-            ),
-          ),
-        ),
-      ),
+      options: <KbSegmentedOption<bool>>[
+        KbSegmentedOption<bool>(value: false, label: primary),
+        const KbSegmentedOption<bool>(value: true, label: '源码'),
+      ],
+      onChanged: onChanged,
     );
   }
 }

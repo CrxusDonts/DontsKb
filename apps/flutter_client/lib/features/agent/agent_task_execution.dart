@@ -278,93 +278,119 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                   ],
                   Flexible(flex: 2, child: buildHeaderStatusText()),
                   const SizedBox(width: 4),
-                  Icon(
-                    _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                    size: 14,
-                    color: kb.fgMuted,
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0,
+                    duration: KbMotion.viewOf(context),
+                    curve: KbMotion.easeOut,
+                    child: Icon(
+                      LucideIcons.chevronDown,
+                      size: 14,
+                      color: kb.fgMuted,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
         ),
-        if (_expanded) ...[
-          if (widget.task['plan'] case final String plan
-              when plan.trim().isNotEmpty)
-            _RunPlan(plan: plan),
-          if (_history.loading)
-            KbLoadingStatus(
-              '正在读取…',
-              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-            )
-          else if (_history.failed || _history.nextCursor != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ShadButton.ghost(
-                size: ShadButtonSize.sm,
-                onPressed: _readEarlier,
-                leading: Icon(
-                  _history.failed ? LucideIcons.rotateCw : LucideIcons.arrowUp,
-                  size: 13,
-                ),
-                child: Text(_history.failed ? '重试读取步骤' : '查看更早步骤'),
-              ),
-            ),
-          if (rows.isEmpty && _history.loaded)
-            Text(
-              '暂无执行步骤',
-              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-            ),
-          if (rows.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2, bottom: 4),
-              child: Builder(
-                builder: (_) {
-                  final entries = groupAgentExecutionItems(rows);
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      for (final (index, entry) in entries.indexed)
-                        Column(
-                          key: ValueKey('agent-execution-item-${entry.keyId}'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            SizedBox(
-                              height: 0,
-                              key: entry.items.any((e) => e['id'] == _anchorId)
-                                  ? _pageAnchor
-                                  : null,
-                            ),
-                            switch (entry) {
-                              AgentExecutionSingleEntry(:final item) =>
-                                AgentExecutionStep(
-                                  api: widget.api,
-                                  item: item,
-                                  taskId: _taskId,
-                                  historyVersion: widget.historyVersion,
-                                  onOpenFile: widget.onOpenFile,
-                                  isFirst: index == 0,
-                                  isLast: index == entries.length - 1,
-                                ),
-                              AgentExecutionBatchEntry() =>
-                                AgentExecutionBatchStep(
-                                  api: widget.api,
-                                  batch: entry,
-                                  taskId: _taskId,
-                                  historyVersion: widget.historyVersion,
-                                  onOpenFile: widget.onOpenFile,
-                                  isFirst: index == 0,
-                                  isLast: index == entries.length - 1,
-                                ),
-                            },
-                          ],
+        KbAnimatedDisclosure(
+          expanded: _expanded,
+          child: _expanded
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.task['plan'] case final String plan
+                        when plan.trim().isNotEmpty)
+                      _RunPlan(plan: plan),
+                    if (_history.loading)
+                      KbLoadingStatus(
+                        '正在读取…',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      )
+                    else if (_history.failed || _history.nextCursor != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: ShadButton.ghost(
+                          size: ShadButtonSize.sm,
+                          onPressed: _readEarlier,
+                          leading: Icon(
+                            _history.failed
+                                ? LucideIcons.rotateCw
+                                : LucideIcons.arrowUp,
+                            size: 13,
+                          ),
+                          child: Text(_history.failed ? '重试读取步骤' : '查看更早步骤'),
                         ),
-                    ],
-                  );
-                },
-              ),
-            ),
-        ],
+                      ),
+                    if (rows.isEmpty && _history.loaded)
+                      Text(
+                        '暂无执行步骤',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
+                    if (rows.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, bottom: 4),
+                        child: Builder(
+                          builder: (_) {
+                            final entries = groupAgentExecutionItems(rows);
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                for (final (index, entry) in entries.indexed)
+                                  Column(
+                                    key: ValueKey(
+                                      'agent-execution-item-${entry.keyId}',
+                                    ),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: <Widget>[
+                                      SizedBox(
+                                        height: 0,
+                                        key:
+                                            entry.items.any(
+                                              (e) => e['id'] == _anchorId,
+                                            )
+                                            ? _pageAnchor
+                                            : null,
+                                      ),
+                                      switch (entry) {
+                                        AgentExecutionSingleEntry(
+                                          :final item,
+                                        ) =>
+                                          AgentExecutionStep(
+                                            api: widget.api,
+                                            item: item,
+                                            taskId: _taskId,
+                                            historyVersion:
+                                                widget.historyVersion,
+                                            onOpenFile: widget.onOpenFile,
+                                            isFirst: index == 0,
+                                            isLast: index == entries.length - 1,
+                                          ),
+                                        AgentExecutionBatchEntry() =>
+                                          AgentExecutionBatchStep(
+                                            api: widget.api,
+                                            batch: entry,
+                                            taskId: _taskId,
+                                            historyVersion:
+                                                widget.historyVersion,
+                                            onOpenFile: widget.onOpenFile,
+                                            isFirst: index == 0,
+                                            isLast: index == entries.length - 1,
+                                          ),
+                                      },
+                                    ],
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                )
+              : null,
+        ),
       ],
     );
   }
@@ -506,8 +532,8 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                     const SizedBox(width: 4),
                     AnimatedRotation(
                       turns: open ? 0.25 : 0,
-                      duration: KbMotion.fastOf(context),
-                      curve: KbMotion.curve,
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
                       child: Icon(
                         LucideIcons.chevronRight,
                         size: 12,
@@ -519,75 +545,82 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               ),
             ),
           ),
-          if (open)
-            Padding(
-              padding: const EdgeInsets.only(top: 2, left: 4),
-              child: showFadedPreview
-                  ? GestureDetector(
-                      onTap: () {
-                        _thinkingFullExpanded = true;
-                        setState(() {});
-                      },
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: <double>[0.0, 0.62, 1.0],
-                            // Pure alpha mask for BlendMode.dstIn fade preview.
-                            colors: <Color>[
-                              Color.fromRGBO(255, 255, 255, 1.0),
-                              Color.fromRGBO(255, 255, 255, 1.0),
-                              Color.fromRGBO(255, 255, 255, 0.16),
+          KbAnimatedDisclosure(
+            expanded: open,
+            child: open
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 2, left: 4),
+                    child: showFadedPreview
+                        ? GestureDetector(
+                            onTap: () {
+                              _thinkingFullExpanded = true;
+                              setState(() {});
+                            },
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: ShaderMask(
+                                shaderCallback: (bounds) =>
+                                    const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: <double>[0.0, 0.62, 1.0],
+                                      // Pure alpha mask for BlendMode.dstIn fade preview.
+                                      colors: <Color>[
+                                        Color.fromRGBO(255, 255, 255, 1.0),
+                                        Color.fromRGBO(255, 255, 255, 1.0),
+                                        Color.fromRGBO(255, 255, 255, 0.16),
+                                      ],
+                                    ).createShader(bounds),
+                                blendMode: BlendMode.dstIn,
+                                child: Text(
+                                  summary,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.fade,
+                                  style: kb.uiTextStyle(
+                                    fontSize: 12,
+                                    height: 1.55,
+                                    color: kb.fgMuted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  summary,
+                                  maxLines: isLongSummary ? 10 : null,
+                                  overflow: isLongSummary
+                                      ? TextOverflow.ellipsis
+                                      : null,
+                                  style: kb.uiTextStyle(
+                                    fontSize: 12,
+                                    height: 1.55,
+                                    color: kb.fgMuted,
+                                  ),
+                                ),
+                              ),
+                              if (isLongSummary)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: ShadButton.ghost(
+                                    size: ShadButtonSize.sm,
+                                    onPressed: () => _openFullThinkingSheet(
+                                      context,
+                                      summary,
+                                    ),
+                                    child: const Text('查看完整思考摘要'),
+                                  ),
+                                ),
                             ],
-                          ).createShader(bounds),
-                          blendMode: BlendMode.dstIn,
-                          child: Text(
-                            summary,
-                            maxLines: 3,
-                            overflow: TextOverflow.fade,
-                            style: kb.uiTextStyle(
-                              fontSize: 12,
-                              height: 1.55,
-                              color: kb.fgMuted,
-                            ),
                           ),
-                        ),
-                      ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            summary,
-                            maxLines: isLongSummary ? 10 : null,
-                            overflow: isLongSummary
-                                ? TextOverflow.ellipsis
-                                : null,
-                            style: kb.uiTextStyle(
-                              fontSize: 12,
-                              height: 1.55,
-                              color: kb.fgMuted,
-                            ),
-                          ),
-                        ),
-                        if (isLongSummary)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: ShadButton.ghost(
-                              size: ShadButtonSize.sm,
-                              onPressed: () =>
-                                  _openFullThinkingSheet(context, summary),
-                              child: const Text('查看完整思考摘要'),
-                            ),
-                          ),
-                      ],
-                    ),
-            ),
+                  )
+                : null,
+          ),
         ],
       ),
     );

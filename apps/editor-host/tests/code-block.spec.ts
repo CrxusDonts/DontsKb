@@ -274,3 +274,39 @@ test('mermaid-render.html rasterizes Chinese multiline flowchart to PNG without 
   expect(rendered.pngBase64.length).toBeGreaterThan(1000);
   expect(remote).toEqual([]);
 });
+
+test('code blocks adapt surface, chrome, and syntax highlight colors between light and dark themes', async ({
+  page,
+}) => {
+  await open(page, 'typescript', 'const count: number = 42;\nconst label = "Native";');
+  const block = page.getByRole('group', { name: '代码块' });
+  const toolbar = block.locator('.native-code-toolbar');
+  const languageTrigger = block.getByRole('combobox', { name: '代码语言' });
+  await expect(block.locator('.hljs-keyword').first()).toHaveText('const');
+
+  // Light theme: airy warm-light surface (#f3f3f0 / #ecece8) with WCAG AA light syntax tokens
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+  await expect(block).toHaveCSS('background-color', 'rgb(243, 243, 240)');
+  await expect(block).toHaveCSS('color', 'rgb(24, 24, 27)');
+  await expect(toolbar).toHaveCSS('background-color', 'rgb(236, 236, 232)');
+  await expect(languageTrigger).toHaveCSS('background-color', 'rgb(243, 243, 240)');
+  await expect(languageTrigger).toHaveCSS('color', 'rgb(24, 24, 27)');
+  await expect(block.locator('.hljs-keyword').first()).toHaveCSS('color', 'rgb(121, 63, 160)');
+  await expect(block.locator('.hljs-string').first()).toHaveCSS('color', 'rgb(43, 107, 70)');
+  await expect(block.locator('.hljs-number').first()).toHaveCSS('color', 'rgb(154, 93, 16)');
+
+  // Dark theme: deep obsidian surface (#111114 / #1a1a1e) with obsidian pastel syntax tokens
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+  });
+  await expect(block).toHaveCSS('background-color', 'rgb(17, 17, 20)');
+  await expect(block).toHaveCSS('color', 'rgb(242, 242, 245)');
+  await expect(toolbar).toHaveCSS('background-color', 'rgb(26, 26, 30)');
+  await expect(languageTrigger).toHaveCSS('background-color', 'rgb(17, 17, 20)');
+  await expect(languageTrigger).toHaveCSS('color', 'rgb(242, 242, 245)');
+  await expect(block.locator('.hljs-keyword').first()).toHaveCSS('color', 'rgb(200, 164, 237)');
+  await expect(block.locator('.hljs-string').first()).toHaveCSS('color', 'rgb(124, 196, 160)');
+  await expect(block.locator('.hljs-number').first()).toHaveCSS('color', 'rgb(243, 203, 132)');
+});

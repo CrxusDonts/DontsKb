@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
@@ -8,6 +10,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
 import '../../ui/core/ui_core.dart';
+import '../agent/agent_workspace_cache.dart';
 import 'blog_cover_input.dart';
 import 'blog_pending_writes.dart';
 
@@ -41,7 +44,10 @@ class BlogPostCover extends StatefulWidget {
 class _BlogPostCoverState extends State<BlogPostCover> {
   final _focus = FocusNode();
   bool _dragging = false;
-  late Future<Uint8List>? _preview = _readPreview();
+  Uint8List? _loadedBytes;
+  bool _loading = false;
+  bool _failed = false;
+  int _request = 0;
 
   bool get _mac => defaultTargetPlatform == TargetPlatform.macOS;
   bool get _desktop =>
@@ -50,10 +56,73 @@ class _BlogPostCoverState extends State<BlogPostCover> {
       defaultTargetPlatform == TargetPlatform.linux;
   bool get _canPaste => _mac || defaultTargetPlatform == TargetPlatform.android;
 
-  Future<Uint8List>? _readPreview() {
+  @override
+  void initState() {
+    super.initState();
+    _syncPreview(notify: false);
+  }
+
+  void _syncPreview({bool bypassCache = false, bool notify = true}) {
     final id = widget.assetId;
-    if (id == null || widget.localBytes != null) return null;
-    return AssetService(widget.api).read(id);
+    final req = ++_request;
+    if (id == null || widget.localBytes != null) {
+      _loadedBytes = null;
+      _loading = false;
+      _failed = false;
+      if (notify && mounted) setState(() {});
+      return;
+    }
+    final cache = AgentAssetMemoryCache.forApi(widget.api);
+    if (!bypassCache) {
+      final cached = cache.get(id);
+      if (cached != null) {
+        _loadedBytes = cached;
+        _loading = false;
+        _failed = false;
+        if (notify && mounted) setState(() {});
+        return;
+      }
+    } else {
+      cache.removeAsset(id);
+    }
+    _loadedBytes = null;
+    _loading = true;
+    _failed = false;
+    if (notify && mounted) setState(() {});
+    final epoch = cache.epoch;
+    final api = widget.api;
+    unawaited(
+      AssetService(api)
+          .read(id)
+          .then(
+            (bytes) {
+              cache.put(id, bytes, expectedEpoch: epoch);
+              if (!mounted ||
+                  req != _request ||
+                  widget.api != api ||
+                  widget.assetId != id) {
+                return;
+              }
+              setState(() {
+                _loadedBytes = bytes;
+                _loading = false;
+                _failed = false;
+              });
+            },
+            onError: (Object _, StackTrace _) {
+              if (!mounted ||
+                  req != _request ||
+                  widget.api != api ||
+                  widget.assetId != id) {
+                return;
+              }
+              setState(() {
+                _loading = false;
+                _failed = true;
+              });
+            },
+          ),
+    );
   }
 
   @override
@@ -62,13 +131,14 @@ class _BlogPostCoverState extends State<BlogPostCover> {
     if (widget.assetId != oldWidget.assetId ||
         widget.api != oldWidget.api ||
         widget.localBytes != oldWidget.localBytes) {
-      _preview = _readPreview();
+      _syncPreview(notify: false);
     }
     if (!widget.editable) _dragging = false;
   }
 
   @override
   void dispose() {
+    _request++;
     _focus.dispose();
     super.dispose();
   }
@@ -83,6 +153,7 @@ class _BlogPostCoverState extends State<BlogPostCover> {
     key: const ValueKey('blog-cover-image'),
     semanticLabel: '文章封面预览',
     fit: BoxFit.contain,
+    gaplessPlayback: true,
     errorBuilder: (context, error, stack) =>
         const Center(child: Text('此设备无法预览这张图片。')),
   );
@@ -105,22 +176,19 @@ class _BlogPostCoverState extends State<BlogPostCover> {
       );
     }
     if (widget.localBytes case final bytes?) return _picture(bytes);
-    return FutureBuilder<Uint8List>(
-      key: ValueKey((widget.api, widget.assetId)),
-      future: _preview,
-      builder: (context, result) {
-        if (result.hasData) return _picture(result.requireData);
-        if (result.hasError) {
-          return Center(
-            child: ShadButton.ghost(
-              onPressed: () => setState(() => _preview = _readPreview()),
-              child: const Text('封面读取失败，重试预览'),
-            ),
-          );
-        }
-        return const Center(child: KbSpinner(size: 24, label: '正在读取封面'));
-      },
-    );
+    if (_loadedBytes case final bytes?) return _picture(bytes);
+    if (_failed) {
+      return Center(
+        child: ShadButton.ghost(
+          onPressed: () => _syncPreview(bypassCache: true),
+          child: const Text('封面读取失败，重试预览'),
+        ),
+      );
+    }
+    if (_loading) {
+      return const Center(child: KbSpinner(size: 24, label: '正在读取封面'));
+    }
+    return const SizedBox.shrink();
   }
 
   @override

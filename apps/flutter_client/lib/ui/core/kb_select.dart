@@ -199,6 +199,8 @@ class _KbSelectState<T> extends State<KbSelect<T>> {
             controller: _controller,
             popoverController: _popoverController,
             enabled: interactive,
+            effects: KbMotion.overlayInEffects(context),
+            popoverReverseDuration: KbMotion.overlayOf(context),
             minWidth: effectiveMinWidth,
             maxWidth: effectiveMaxWidth,
             maxHeight: widget.maxHeight ?? 340,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 
 class FakeApi extends ApiClient {
   FakeApi() : super(origin: Uri.parse('https://example.test'));
+  Completer<void>? tagGate;
   @override
   Future<Object?> get(
     String path, {
@@ -23,6 +26,7 @@ class FakeApi extends ApiClient {
       ];
     }
     if (path == '/api/v1/tags/tag/documents') {
+      await tagGate?.future;
       return [
         {'id': 'child', 'title': '子页面', 'updatedAt': '2026-01-01T00:00:00Z'},
       ];
@@ -106,4 +110,37 @@ void main() {
     expect(find.text('共 1 篇文档'), findsOneWidget);
     expect(find.text('子页面'), findsOneWidget);
   });
+
+  testWidgets(
+    'switching tag filter keeps existing documents visible while loading',
+    (tester) async {
+      final api = FakeApi()..tagGate = Completer<void>();
+      await tester.pumpWidget(
+        _wrap(
+          AllDocumentsView(
+            api: api,
+            tree: const [
+              {'id': 'parent', 'title': '上级', 'parentId': null},
+            ],
+            onCreate: () {},
+            onOpenDocument: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('上级'), findsOneWidget);
+
+      await tester.tap(find.text('#写作'));
+      await tester.pump();
+      // Existing rows stay rendered instead of wiping to skeleton rows.
+      expect(find.text('上级'), findsOneWidget);
+      expect(find.text('正在更新…'), findsOneWidget);
+      expect(find.byType(KbSkeleton), findsNothing);
+
+      api.tagGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('子页面'), findsOneWidget);
+      expect(find.text('正在更新…'), findsNothing);
+    },
+  );
 }

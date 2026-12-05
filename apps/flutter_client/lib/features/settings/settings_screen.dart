@@ -113,10 +113,13 @@ class SettingsScreenState extends State<SettingsScreen> {
   final _mcp = GlobalKey();
   final _capture = GlobalKey();
   final _androidUpdate = GlobalKey();
+  // Keeps visited settings tabs mounted across narrow/wide breakpoint resizes.
+  final _panelsKey = GlobalKey();
   late final _preferences =
       widget.accountPreferences ?? AccountPreferences(widget.api);
   List<Map<String, dynamic>> devices = [];
   int page = 1, total = 0;
+  int _requestedDevicesPage = 1;
   bool loadingDevices = false;
   bool changingDevices = false;
   String? deviceError;
@@ -177,12 +180,11 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadDevices([int? targetPage]) async {
     if (loadingDevices) return;
-    final requestedPage = targetPage ?? page;
+    final requestedPage = targetPage ?? _requestedDevicesPage;
     setState(() {
       loadingDevices = true;
       deviceError = null;
-      if (page != requestedPage) devices = [];
-      page = requestedPage;
+      _requestedDevicesPage = requestedPage;
     });
     try {
       final raw = await widget.api.get(
@@ -196,6 +198,7 @@ class SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       setState(() {
         devices = items;
+        page = requestedPage;
         total = data['total'] as int;
       });
     } catch (failure) {
@@ -206,10 +209,8 @@ class SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> revoke(Map device) async {
-    final kb = context.kb;
-    final accepted = await showDialog<bool>(
+    final accepted = await showKbDialog<bool>(
       context: context,
-      barrierColor: kb.scrim,
       builder: (dialogContext) => ensureKbShadTheme(
         dialogContext,
         child: ShadDialog.alert(
@@ -473,7 +474,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           tone: KbStatusTone.danger,
           action: ShadButton.outline(
             size: ShadButtonSize.sm,
-            onPressed: _loadDevices,
+            onPressed: () => _loadDevices(_requestedDevicesPage),
             child: const Text('重试'),
           ),
         ),
@@ -540,7 +541,7 @@ class SettingsScreenState extends State<SettingsScreen> {
         children: <Widget>[
           if (loadingDevices)
             KbLoadingStatus(
-              '正在加载第 $page 页设备…',
+              '正在加载第 $_requestedDevicesPage 页设备…',
               style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
             )
           else
@@ -897,40 +898,37 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Widget _panels(BuildContext context) {
     final compact = isCompactViewport(context);
-    return KbViewTransition(
-      destination: _category,
-      child: IndexedStack(
-        index: _category.index,
-        children: <Widget>[
-          for (final entry in SettingsCategory.values)
-            if (_visited.contains(entry))
-              ExcludeFocus(
-                excluding: _category != entry,
-                child: SingleChildScrollView(
-                  key: PageStorageKey(entry),
-                  padding: EdgeInsets.fromLTRB(
-                    compact ? 16 : 36,
-                    compact ? 12 : 16,
-                    compact ? 16 : 36,
-                    compact ? 108 : 28,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: _contentMaxWidth,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: _contents(entry),
-                      ),
+    return KbAnimatedIndexedStack(
+      index: _category.index,
+      children: <Widget>[
+        for (final entry in SettingsCategory.values)
+          if (_visited.contains(entry))
+            ExcludeFocus(
+              excluding: _category != entry,
+              child: SingleChildScrollView(
+                key: PageStorageKey(entry),
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 16 : 36,
+                  compact ? 12 : 16,
+                  compact ? 16 : 36,
+                  compact ? 108 : 28,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: _contentMaxWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _contents(entry),
                     ),
                   ),
                 ),
-              )
-            else
-              const SizedBox.shrink(),
-        ],
-      ),
+              ),
+            )
+          else
+            const SizedBox.shrink(),
+      ],
     );
   }
 
@@ -947,7 +945,12 @@ class SettingsScreenState extends State<SettingsScreen> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final panels = Expanded(child: _panels(context));
+                  final panels = Expanded(
+                    child: KeyedSubtree(
+                      key: _panelsKey,
+                      child: _panels(context),
+                    ),
+                  );
                   if (constraints.maxWidth <= _narrowBreakpoint) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -988,13 +991,15 @@ class _SettingsNavItem extends StatefulWidget {
 
 class _SettingsNavItemState extends State<_SettingsNavItem> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     final bg = widget.selected
         ? kb.well
-        : _hovered
+        : _hovered || _pressed
         ? kb.hover
         : Colors.transparent;
     final fg = widget.selected ? kb.fg : kb.fgMuted;
@@ -1008,40 +1013,65 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
+          onExit: (_) => setState(() {
+            _hovered = false;
+            _pressed = false;
+          }),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
             onTap: widget.onTap,
-            child: AnimatedContainer(
-              duration: KbMotion.fastOf(context),
+            child: AnimatedScale(
+              scale: _pressed && !reduced ? 0.985 : 1.0,
+              duration: KbMotion.pressOf(context),
               curve: KbMotion.curve,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 7.5,
-              ),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: kb.borderRadiusFull,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(widget.icon, size: 15, color: iconColor),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 13,
-                        fontWeight: widget.selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        height: 1.25,
-                        color: fg,
+              child: AnimatedContainer(
+                duration: KbMotion.overlayOf(context),
+                curve: KbMotion.curve,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7.5,
+                ),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: kb.borderRadiusFull,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(end: iconColor),
+                      duration: KbMotion.overlayOf(context),
+                      curve: KbMotion.curve,
+                      builder: (context, color, _) => Icon(
+                        widget.icon,
+                        size: 15,
+                        color: color ?? iconColor,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: TweenAnimationBuilder<Color?>(
+                        tween: ColorTween(end: fg),
+                        duration: KbMotion.overlayOf(context),
+                        curve: KbMotion.curve,
+                        builder: (context, color, _) => Text(
+                          widget.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 13,
+                            fontWeight: widget.selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            height: 1.25,
+                            color: color ?? fg,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

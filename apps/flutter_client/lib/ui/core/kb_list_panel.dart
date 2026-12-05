@@ -194,13 +194,17 @@ class _KbListRowState extends State<KbListRow> {
           )
         : null;
 
-    Widget row = Container(
+    Widget row = AnimatedContainer(
+      duration: KbMotion.overlayOf(context),
+      curve: KbMotion.curve,
       constraints: BoxConstraints(minHeight: minHeight),
       padding:
           widget.padding ??
           const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
       decoration: BoxDecoration(
-        color: interactive && _hovered ? kb.hover : Colors.transparent,
+        color: interactive && (_hovered || _pressed)
+            ? kb.hover
+            : Colors.transparent,
         border: _focused ? Border.all(color: kb.amber, width: 1.5) : null,
       ),
       child: Row(
@@ -309,11 +313,16 @@ class _KbListRowState extends State<KbListRow> {
             onTap: widget.onTap,
             child: KbMotion.isReduced(context)
                 ? row
-                : AnimatedOpacity(
-                    opacity: _pressed ? 0.7 : 1.0,
-                    duration: KbMotion.fastOf(context),
+                : AnimatedScale(
+                    scale: _pressed ? 0.985 : 1.0,
+                    duration: KbMotion.pressOf(context),
                     curve: KbMotion.curve,
-                    child: row,
+                    child: AnimatedOpacity(
+                      opacity: _pressed ? 0.78 : 1.0,
+                      duration: KbMotion.pressOf(context),
+                      curve: KbMotion.curve,
+                      child: row,
+                    ),
                   ),
           ),
         ),
@@ -362,9 +371,13 @@ class _KbSingleRowPanelState extends State<KbSingleRowPanel> {
       radius: kb.radiusTile,
       enableBlur: widget.enableBlur,
       constraints: const BoxConstraints(minHeight: 72),
-      child: DecoratedBox(
+      child: AnimatedContainer(
+        duration: KbMotion.overlayOf(context),
+        curve: KbMotion.curve,
         decoration: BoxDecoration(
-          color: interactive && _hovered ? kb.hover : Colors.transparent,
+          color: interactive && (_hovered || _pressed)
+              ? kb.hover
+              : Colors.transparent,
           borderRadius: kb.borderRadiusTile,
           border: _focused ? Border.all(color: kb.amber, width: 1.5) : null,
         ),

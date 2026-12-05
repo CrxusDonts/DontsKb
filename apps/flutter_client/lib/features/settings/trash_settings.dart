@@ -15,25 +15,38 @@ class TrashSettings extends StatefulWidget {
   State<TrashSettings> createState() => _TrashSettingsState();
 }
 
-class _TrashSettingsState extends State<TrashSettings> {
-  bool captures = false, loading = false, restoring = false;
+class _TrashTabState {
   List<Map<String, dynamic>> items = [];
-  int page = 0, total = 0;
-  String? cursor, error;
+  int page = 0;
+  int total = 0;
+  String? cursor;
+  String? error;
+  bool loaded = false;
+  bool loading = false;
   int generation = 0;
+}
+
+class _TrashSettingsState extends State<TrashSettings> {
+  final _pages = _TrashTabState();
+  final _captures = _TrashTabState();
+  bool captures = false, restoring = false;
+
+  _TrashTabState _bucket(bool isCaptures) => isCaptures ? _captures : _pages;
 
   @override
   void initState() {
     super.initState();
-    load();
+    load(forCaptures: false);
   }
 
-  Future<void> load({bool append = false}) async {
-    if (loading) return;
-    final version = ++generation, selected = captures;
+  Future<void> load({bool append = false, bool? forCaptures}) async {
+    final selected = forCaptures ?? captures;
+    final state = _bucket(selected);
+    if (state.loading) return;
+    final version = ++state.generation;
     setState(() {
-      loading = true;
-      error = null;
+      state.loading = true;
+      state.error = null;
     });
     try {
       final result = Map<String, dynamic>.from(
@@ -43,81 +56,84 @@ class _TrashSettingsState extends State<TrashSettings> {
               ? {
                   'view': 'trashed',
                   'limit': 50,
-                  if (append && cursor != null) 'cursor': cursor,
+                  if (append && state.cursor != null) 'cursor': state.cursor,
                 }
-              : {'page': append ? page + 1 : 1, 'pageSize': 50},
+              : {'page': append ? state.page + 1 : 1, 'pageSize': 50},
         ) as Map,
       );
-      if (!mounted || version != generation) return;
+      if (!mounted || version != state.generation) return;
       final list = (result['items'] as List)
           .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
       setState(() {
-        items = append ? [...items, ...list] : list;
+        state.items = append ? [...state.items, ...list] : list;
+        state.loaded = true;
         if (selected) {
-          cursor = result['nextCursor'] as String?;
+          state.cursor = result['nextCursor'] as String?;
         } else {
-          page = result['page'] as int;
-          total = result['total'] as int;
+          state.page = result['page'] as int;
+          state.total = result['total'] as int;
         }
       });
     } catch (e) {
-      if (mounted && version == generation) {
-        setState(() => error = '加载失败，请重试：$e');
+      if (mounted && version == state.generation) {
+        setState(() => state.error = '加载失败，请重试：$e');
       }
     } finally {
-      if (mounted && version == generation) setState(() => loading = false);
+      if (mounted && version == state.generation) {
+        setState(() => state.loading = false);
+      }
     }
   }
 
   void select(bool value) {
     if (value == captures || restoring) return;
-    setState(() {
-      generation++;
-      captures = value;
-      items = [];
-      page = 0;
-      total = 0;
-      cursor = null;
-      loading = false;
-      error = null;
-    });
-    load();
+    setState(() => captures = value);
+    final next = _bucket(value);
+    if (!next.loaded && !next.loading && next.error == null) {
+      load(forCaptures: value);
+    }
   }
 
-  Future<void> restore(Map<String, dynamic> item) async {
-    if (restoring || loading) return;
+  Future<void> restore(
+    Map<String, dynamic> item, {
+    required bool isCaptures,
+  }) async {
+    final state = _bucket(isCaptures);
+    if (restoring || state.loading) return;
     setState(() {
       restoring = true;
-      error = null;
+      state.error = null;
     });
     try {
       final id = Uri.encodeComponent(item['id'] as String);
       await widget.api.post(
-        captures ? '/api/v1/captures/$id/restore' : '/api/v1/trash/$id/restore',
-        data: captures ? null : {'baseRevision': item['revision']},
+        isCaptures
+            ? '/api/v1/captures/$id/restore'
+            : '/api/v1/trash/$id/restore',
+        data: isCaptures ? null : {'baseRevision': item['revision']},
       );
       if (!mounted) return;
       setState(() => restoring = false);
-      widget.onRestored?.call(captures);
-      await load();
+      widget.onRestored?.call(isCaptures);
+      await load(forCaptures: isCaptures);
     } catch (e) {
       if (mounted) {
         setState(() {
           restoring = false;
-          error = '恢复失败，请刷新后核对：$e';
+          state.error = '恢复失败，请刷新后核对：$e';
         });
       }
     }
   }
 
-  String _itemTitle(Map<String, dynamic> item) {
+  String _itemTitle(Map<String, dynamic> item, {required bool isCaptures}) {
     for (final key
-        in captures ? ['title', 'displayTitle', 'rawText'] : ['title']) {
+        in isCaptures ? ['title', 'displayTitle', 'rawText'] : ['title']) {
       final text = item[key];
       if (text is String && text.trim().isNotEmpty) return text.trim();
     }
-    return captures ? '无标题卡片' : '无标题';
+    return isCaptures ? '无标题卡片' : '无标题';
   }
 
   String _itemTime(Map<String, dynamic> item) {
@@ -140,11 +156,98 @@ class _TrashSettingsState extends State<TrashSettings> {
     ),
   );
 
+  Widget _buildTabBody(BuildContext context, {required bool isCaptures}) {
+    final kb = context.kb;
+    final state = _bucket(isCaptures);
+    final hasMore = isCaptures
+        ? state.cursor != null
+        : state.page * 50 < state.total;
+    return ExcludeFocus(
+      excluding: captures != isCaptures,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (state.error case final message?)
+            SettingsNoticeBanner(
+              message: message,
+              tone: KbStatusTone.danger,
+              action: ShadButton.outline(
+                size: ShadButtonSize.sm,
+                enabled: !state.loading,
+                onPressed: state.loading
+                    ? null
+                    : () => load(forCaptures: isCaptures),
+                child: const Text('重试'),
+              ),
+            ),
+          if (state.loading && state.items.isEmpty)
+            _buildSkeleton()
+          else if (state.items.isEmpty && state.error == null)
+            KbGlassPanel(
+              radius: kb.radiusPanel,
+              enableBlur: false,
+              child: KbEmptyState(
+                icon: LucideIcons.trash2,
+                title: '回收站为空',
+                description: isCaptures ? '没有已移入回收站的收集卡片。' : '没有已移入回收站的页面。',
+              ),
+            )
+          else if (state.items.isNotEmpty)
+            SettingsGroup(
+              title: isCaptures ? '已删除收集卡片' : '已删除页面',
+              trailing: state.loading
+                  ? KbLoadingStatus(
+                      '正在更新…',
+                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                    )
+                  : null,
+              children: <Widget>[
+                for (final item in state.items)
+                  SettingsRow(
+                    leading: Icon(
+                      isCaptures ? LucideIcons.inbox : LucideIcons.fileText,
+                      size: 16,
+                      color: kb.fgMuted,
+                    ),
+                    title: _itemTitle(item, isCaptures: isCaptures),
+                    description: _itemTime(item).isEmpty
+                        ? null
+                        : _itemTime(item),
+                    trailing: ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      enabled: !restoring && !state.loading,
+                      onPressed: restoring || state.loading
+                          ? null
+                          : () => restore(item, isCaptures: isCaptures),
+                      leading: const Icon(LucideIcons.rotateCcw, size: 13),
+                      child: const Text('恢复'),
+                    ),
+                  ),
+              ],
+            ),
+          if (hasMore)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ShadButton.outline(
+                size: ShadButtonSize.sm,
+                enabled: !state.loading && !restoring,
+                onPressed: state.loading || restoring
+                    ? null
+                    : () => load(append: true, forCaptures: isCaptures),
+                child: KbBusyLabel(
+                  busy: state.loading,
+                  label: '加载更多',
+                  busyLabel: '正在加载',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
-    final hasMore = captures ? cursor != null : page * 50 < total;
-
     return ensureKbShadTheme(
       context,
       child: Column(
@@ -170,72 +273,14 @@ class _TrashSettingsState extends State<TrashSettings> {
               onChanged: select,
             ),
           ),
-          if (error case final message?)
-            SettingsNoticeBanner(
-              message: message,
-              tone: KbStatusTone.danger,
-              action: ShadButton.outline(
-                size: ShadButtonSize.sm,
-                enabled: !loading,
-                onPressed: loading ? null : () => load(),
-                child: const Text('重试'),
-              ),
-            ),
-          if (loading && items.isEmpty)
-            _buildSkeleton()
-          else if (items.isEmpty && error == null)
-            KbGlassPanel(
-              radius: kb.radiusPanel,
-              enableBlur: false,
-              child: KbEmptyState(
-                icon: LucideIcons.trash2,
-                title: '回收站为空',
-                description: captures ? '没有已移入回收站的收集卡片。' : '没有已移入回收站的页面。',
-              ),
-            )
-          else if (items.isNotEmpty)
-            SettingsGroup(
-              title: captures ? '已删除收集卡片' : '已删除页面',
-              children: <Widget>[
-                for (final item in items)
-                  SettingsRow(
-                    leading: Icon(
-                      captures ? LucideIcons.inbox : LucideIcons.fileText,
-                      size: 16,
-                      color: kb.fgMuted,
-                    ),
-                    title: _itemTitle(item),
-                    description: _itemTime(item).isEmpty
-                        ? null
-                        : _itemTime(item),
-                    trailing: ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      enabled: !restoring && !loading,
-                      onPressed: restoring || loading
-                          ? null
-                          : () => restore(item),
-                      leading: const Icon(LucideIcons.rotateCcw, size: 13),
-                      child: const Text('恢复'),
-                    ),
-                  ),
-              ],
-            ),
-          if (hasMore)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ShadButton.outline(
-                size: ShadButtonSize.sm,
-                enabled: !loading && !restoring,
-                onPressed: loading || restoring
-                    ? null
-                    : () => load(append: true),
-                child: KbBusyLabel(
-                  busy: loading,
-                  label: '加载更多',
-                  busyLabel: '正在加载',
-                ),
-              ),
-            ),
+          KbAnimatedIndexedStack(
+            index: captures ? 1 : 0,
+            sizeToActive: true,
+            children: <Widget>[
+              _buildTabBody(context, isCaptures: false),
+              _buildTabBody(context, isCaptures: true),
+            ],
+          ),
         ],
       ),
     );

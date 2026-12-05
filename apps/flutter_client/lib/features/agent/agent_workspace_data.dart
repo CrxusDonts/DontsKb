@@ -292,33 +292,14 @@ Map<String, dynamic>? findWorkspaceFile(
 }
 
 class AgentWorkspaceRepository {
-  AgentWorkspaceRepository(this.api);
+  AgentWorkspaceRepository(this.api)
+    : cache = AgentAssetMemoryCache.forApi(api);
   final ApiClient api;
-  final AgentAssetMemoryCache cache = AgentAssetMemoryCache();
-  Uri? _cachedWebOrigin;
-  Future<Uri>? _webOriginRequest;
+  final AgentAssetMemoryCache cache;
 
-  Uri? peekWebOrigin() => _cachedWebOrigin;
+  Uri? peekWebOrigin() => AgentAssetMemoryCache.peekWebOrigin(api);
 
-  Future<Uri> readWebOrigin() {
-    if (_cachedWebOrigin case final cached?) return Future<Uri>.value(cached);
-    final inFlight = _webOriginRequest;
-    if (inFlight != null) return inFlight;
-    late final Future<Uri> request;
-    request = api.readWebOrigin().then(
-      (uri) {
-        _cachedWebOrigin = uri;
-        if (identical(_webOriginRequest, request)) _webOriginRequest = null;
-        return uri;
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        if (identical(_webOriginRequest, request)) _webOriginRequest = null;
-        Error.throwWithStackTrace(error, stackTrace);
-      },
-    );
-    _webOriginRequest = request;
-    return request;
-  }
+  Future<Uri> readWebOrigin() => AgentAssetMemoryCache.readWebOrigin(api);
 
   Future<AgentWorkspaceData> load(
     Map<String, dynamic> task,

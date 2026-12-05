@@ -23,7 +23,8 @@ class _DelegatedTestApi extends ApiClient {
   }) : super(origin: Uri.parse('http://localhost'));
 
   final List<Map<String, dynamic>> tasks;
-  final Map<String, Map<String, dynamic> Function(int? afterStep)> details;
+  final Map<String, FutureOr<Map<String, dynamic>> Function(int? afterStep)>
+  details;
   final Map<String, Map<String, dynamic>> materials;
   final events = StreamController<List<int>>.broadcast();
 
@@ -923,6 +924,96 @@ void main() {
       expect(api.cancelRequests.single.childId, 'c-running');
       expect(find.text('已手动停止此子任务'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'AgentWorkspaceSubagents keeps previous sibling visible while loading and caches visited children per task',
+    (tester) async {
+      final delegated = _sampleDelegatedTasks();
+      final failedGate = Completer<void>();
+      final api = _DelegatedTestApi(
+        tasks: [_sampleParentTask(delegated)],
+        details: {
+          'c-running': (_) => {
+            'task': delegated[0],
+            'steps': [
+              {
+                'id': 's1',
+                'stepNo': 1,
+                'kind': 'tool_call',
+                'status': 'completed',
+                'title': 'read_document',
+                'detailSummary': '子任务一已加载轨迹',
+                'durationMs': 300,
+              },
+            ],
+            'materials': const [],
+          },
+          'c-failed': (_) async {
+            await failedGate.future;
+            return {
+              'task': delegated[1],
+              'steps': [
+                {
+                  'id': 'fs1',
+                  'stepNo': 1,
+                  'kind': 'error',
+                  'status': 'failed',
+                  'title': '子任务二失败轨迹',
+                  'detailSummary': '超时详情',
+                  'durationMs': 500,
+                },
+              ],
+              'materials': const [],
+            };
+          },
+        },
+      );
+      addTearDown(api.events.close);
+
+      final vm = AgentController(api);
+      addTearDown(vm.dispose);
+      final selectedChild = ValueNotifier<String>('c-running');
+      addTearDown(selectedChild.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<String>(
+              valueListenable: selectedChild,
+              builder: (context, childId, _) => AgentWorkspaceSubagents(
+                controller: vm,
+                taskId: 'task-1',
+                delegatedTasks: delegated,
+                selectedDelegatedTaskId: childId,
+                onOpenMaterial: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('子任务一已加载轨迹'), findsOneWidget);
+      expect(api.detailRequests, hasLength(1));
+
+      // Switch to c-failed while response is pending -> keeps c-running detail visible (no skeleton wipe).
+      selectedChild.value = 'c-failed';
+      await tester.pump();
+      expect(find.textContaining('子任务一已加载轨迹'), findsOneWidget);
+      expect(find.text('正在加载子任务详情…'), findsOneWidget);
+      expect(find.byType(KbSkeleton), findsNothing);
+
+      failedGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('子任务二失败轨迹'), findsOneWidget);
+      expect(api.detailRequests, hasLength(2));
+
+      // Switching back to c-running hits per-task cache immediately with zero extra fetch.
+      selectedChild.value = 'c-running';
+      await tester.pump();
+      expect(find.textContaining('子任务一已加载轨迹'), findsOneWidget);
+      expect(api.detailRequests, hasLength(2));
     },
   );
 }

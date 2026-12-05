@@ -358,7 +358,8 @@ class _AgentExecutionBatchStepState extends State<AgentExecutionBatchStep> {
                     const SizedBox(width: 6),
                     AnimatedRotation(
                       turns: _open ? .5 : 0,
-                      duration: KbMotion.fastOf(context),
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
                       child: Icon(
                         LucideIcons.chevronDown,
                         size: 13.5,
@@ -370,32 +371,38 @@ class _AgentExecutionBatchStepState extends State<AgentExecutionBatchStep> {
               ),
             ),
           ),
-          if (_open)
-            Container(
-              margin: const EdgeInsets.only(left: 6, top: 2, bottom: 6),
-              padding: const EdgeInsets.only(left: 10),
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: kb.hairline, width: 0.5),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (final (index, item) in batch.items.indexed)
-                    AgentExecutionStep(
-                      key: ValueKey('agent-execution-subitem-${item['id']}'),
-                      api: widget.api,
-                      item: item,
-                      taskId: widget.taskId,
-                      historyVersion: widget.historyVersion,
-                      onOpenFile: widget.onOpenFile,
-                      nested: true,
-                      nestedIndex: index,
+          KbAnimatedDisclosure(
+            expanded: _open,
+            child: _open
+                ? Container(
+                    margin: const EdgeInsets.only(left: 6, top: 2, bottom: 6),
+                    padding: const EdgeInsets.only(left: 10),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
                     ),
-                ],
-              ),
-            ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (final (index, item) in batch.items.indexed)
+                          AgentExecutionStep(
+                            key: ValueKey(
+                              'agent-execution-subitem-${item['id']}',
+                            ),
+                            api: widget.api,
+                            item: item,
+                            taskId: widget.taskId,
+                            historyVersion: widget.historyVersion,
+                            onOpenFile: widget.onOpenFile,
+                            nested: true,
+                            nestedIndex: index,
+                          ),
+                      ],
+                    ),
+                  )
+                : null,
+          ),
         ],
       ),
     );
@@ -514,7 +521,8 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                     const SizedBox(width: 6),
                     AnimatedRotation(
                       turns: _open ? .5 : 0,
-                      duration: KbMotion.fastOf(context),
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
                       child: Icon(
                         LucideIcons.chevronDown,
                         size: 13.5,
@@ -526,24 +534,28 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
               ),
             ),
           ),
-          if (_open)
-            Container(
-              margin: const EdgeInsets.only(top: 4, bottom: 6),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: kb.readingSurfaceSolid,
-                borderRadius: kb.borderRadiusTile,
-                border: Border.all(color: kb.rimFlat, width: 0.5),
-                boxShadow: kb.shadowGlass,
-              ),
-              child: _ExecutionDetail(
-                key: detailKey,
-                api: widget.api,
-                taskId: widget.taskId,
-                item: item,
-                onOpenFile: widget.onOpenFile,
-              ),
-            ),
+          KbAnimatedDisclosure(
+            expanded: _open,
+            child: _open
+                ? Container(
+                    margin: const EdgeInsets.only(top: 4, bottom: 6),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: kb.readingSurfaceSolid,
+                      borderRadius: kb.borderRadiusTile,
+                      border: Border.all(color: kb.rimFlat, width: 0.5),
+                      boxShadow: kb.shadowGlass,
+                    ),
+                    child: _ExecutionDetail(
+                      key: detailKey,
+                      api: widget.api,
+                      taskId: widget.taskId,
+                      item: item,
+                      onOpenFile: widget.onOpenFile,
+                    ),
+                  )
+                : null,
+          ),
         ],
       );
       return _ExecutionRailFrame(
@@ -700,7 +712,8 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                   const SizedBox(width: 6),
                   AnimatedRotation(
                     turns: _open ? .5 : 0,
-                    duration: KbMotion.fastOf(context),
+                    duration: KbMotion.viewOf(context),
+                    curve: KbMotion.easeOut,
                     child: Icon(
                       LucideIcons.chevronDown,
                       size: 13.5,
@@ -712,47 +725,56 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
             ),
           ),
         ),
-        if (_open)
-          Container(
-            margin: const EdgeInsets.only(top: 4, bottom: 6),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: kb.readingSurfaceSolid,
-              borderRadius: kb.borderRadiusTile,
-              border: Border.all(
-                color: failed ? kb.danger.withValues(alpha: .35) : kb.rimFlat,
-                width: 0.5,
-              ),
-              boxShadow: kb.shadowGlass,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                if (path != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () => widget.onOpenFile(path),
-                      child: Text(
-                        path,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+        KbAnimatedDisclosure(
+          expanded: _open,
+          child: _open
+              ? Container(
+                  margin: const EdgeInsets.only(top: 4, bottom: 6),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: kb.readingSurfaceSolid,
+                    borderRadius: kb.borderRadiusTile,
+                    border: Border.all(
+                      color: failed
+                          ? kb.danger.withValues(alpha: .35)
+                          : kb.rimFlat,
+                      width: 0.5,
                     ),
+                    boxShadow: kb.shadowGlass,
                   ),
-                _ExecutionDetail(
-                  key: detailKey,
-                  api: widget.api,
-                  taskId: widget.taskId,
-                  item: item,
-                  onOpenFile: widget.onOpenFile,
-                  fallbackError: failed
-                      ? [if (result.isNotEmpty) result, ?error].join(' · ')
-                      : null,
-                ),
-              ],
-            ),
-          ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (path != null)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () => widget.onOpenFile(path),
+                            child: Text(
+                              path,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      _ExecutionDetail(
+                        key: detailKey,
+                        api: widget.api,
+                        taskId: widget.taskId,
+                        item: item,
+                        onOpenFile: widget.onOpenFile,
+                        fallbackError: failed
+                            ? [
+                                if (result.isNotEmpty) result,
+                                ?error,
+                              ].join(' · ')
+                            : null,
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+        ),
       ],
     );
 

@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/responsive_layout.dart';
 import '../../app/workspace_navigation.dart';
+import 'kb_motion.dart';
 import 'kb_status.dart';
 import 'kb_tokens.dart';
 
@@ -59,6 +60,7 @@ Future<T?> showKbBottomSheet<T>({
   BoxConstraints? constraints,
 }) {
   final kb = context.kb;
+  final reduced = KbMotion.isReduced(context);
   return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: useRootNavigator,
@@ -67,6 +69,14 @@ Future<T?> showKbBottomSheet<T>({
     enableDrag: enableDrag,
     useSafeArea: useSafeArea,
     showDragHandle: showDragHandle,
+    sheetAnimationStyle: reduced
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: KbMotion.navPill,
+            reverseDuration: KbMotion.crossFade,
+            curve: KbMotion.easeOut,
+            reverseCurve: KbMotion.easeIn,
+          ),
     backgroundColor: kb.readingSurfaceSolid,
     barrierColor: kb.scrim,
     elevation: 0,
@@ -82,21 +92,88 @@ Future<T?> showKbBottomSheet<T>({
   );
 }
 
-/// Opens a modal dialog with the Native [KbTokens.scrim] backdrop instead of
-/// Flutter's default black54 overlay.
+/// Opens a modal dialog with the Native [KbTokens.scrim] backdrop and crisp
+/// Native scale (`0.96 -> 1.0`) + fade (`200ms` enter / `140ms` exit).
+///
+/// Set [containsPlatformView] to `true` whenever the dialog hosts an
+/// `EditorView`, `HtmlRuntimePreview`, `DrawioDialog`, or `WebViewWidget` so
+/// the platform view is NEVER wrapped in `FadeTransition`, `ScaleTransition`,
+/// or `Transform` animations.
 Future<T?> showKbDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
+  bool useRootNavigator = true,
+  bool useSafeArea = true,
+  bool containsPlatformView = false,
   RouteSettings? routeSettings,
 }) {
-  return showDialog<T>(
-    context: context,
-    barrierDismissible: barrierDismissible,
-    barrierColor: context.kb.scrim,
-    routeSettings: routeSettings,
-    builder: builder,
+  final kb = context.kb;
+  final reduced = KbMotion.isReduced(context);
+  final animate = !containsPlatformView && !reduced;
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  final barrierLabel = Localizations.of<MaterialLocalizations>(
+    context,
+    MaterialLocalizations,
+  )?.modalBarrierDismissLabel;
+
+  return navigator.push<T>(
+    _KbDialogRoute<T>(
+      animate ? KbMotion.overlay : Duration.zero,
+      barrierDismissible: barrierDismissible,
+      barrierColor: kb.scrim,
+      barrierLabel: barrierLabel,
+      settings: routeSettings,
+      transitionDuration: animate ? KbMotion.view : Duration.zero,
+      pageBuilder: (routeContext, _, _) {
+        final content = Builder(builder: builder);
+        return themes.wrap(useSafeArea ? SafeArea(child: content) : content);
+      },
+      transitionBuilder: (routeContext, animation, _, child) {
+        if (!animate) return child;
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: KbMotion.easeOut,
+          reverseCurve: KbMotion.easeIn,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: AnimatedBuilder(
+            animation: curved,
+            child: child,
+            builder: (context, inner) {
+              final t = curved.value;
+              final scale = 0.96 + 0.04 * t;
+              final dy = 6.0 * (1 - t);
+              return Transform.translate(
+                offset: Offset(0, dy),
+                child: Transform.scale(scale: scale, child: inner),
+              );
+            },
+          ),
+        );
+      },
+    ),
   );
+}
+
+class _KbDialogRoute<T> extends RawDialogRoute<T> {
+  _KbDialogRoute(
+    this._reverseTransitionDuration, {
+    required super.pageBuilder,
+    required super.transitionBuilder,
+    required super.transitionDuration,
+    super.barrierDismissible,
+    super.barrierColor,
+    super.barrierLabel,
+    super.settings,
+  });
+
+  final Duration _reverseTransitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _reverseTransitionDuration;
 }
 
 /// Shows a lightweight Native floating capsule toast notification using
@@ -229,6 +306,8 @@ void showKbToast(
         padding: EdgeInsets.fromLTRB(16, 9, horizontalEnd, 9),
         mainAxisSize: MainAxisSize.min,
         closeIcon: const SizedBox.shrink(),
+        animateIn: KbMotion.toastInEffects(context),
+        animateOut: KbMotion.toastOutEffects(context),
         description: buildContent(onDismiss: () => toaster.hide()),
       ),
     );
@@ -278,27 +357,40 @@ class _KbToastActionPill extends StatefulWidget {
 
 class _KbToastActionPillState extends State<_KbToastActionPill> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     return Semantics(
       button: true,
       label: widget.label,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onPressed,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: _hovered ? kb.glowHover : kb.glow,
-              borderRadius: kb.borderRadiusFull,
-              border: Border.all(color: kb.rimFlat, width: 0.5),
-            ),
-            child: Padding(
+          child: AnimatedScale(
+            scale: _pressed && !reduced ? 0.97 : 1.0,
+            duration: KbMotion.pressOf(context),
+            curve: KbMotion.curve,
+            child: AnimatedContainer(
+              duration: KbMotion.overlayOf(context),
+              curve: KbMotion.curve,
+              decoration: BoxDecoration(
+                color: _hovered ? kb.glowHover : kb.glow,
+                borderRadius: kb.borderRadiusFull,
+                border: Border.all(color: kb.rimFlat, width: 0.5),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
               child: Text(
                 widget.label,
@@ -328,26 +420,39 @@ class _KbToastCloseButton extends StatefulWidget {
 
 class _KbToastCloseButtonState extends State<_KbToastCloseButton> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     return Semantics(
       button: true,
       label: '关闭提示',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onPressed,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: _hovered ? kb.well : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
-            child: Padding(
+          child: AnimatedScale(
+            scale: _pressed && !reduced ? 0.94 : 1.0,
+            duration: KbMotion.pressOf(context),
+            curve: KbMotion.curve,
+            child: AnimatedContainer(
+              duration: KbMotion.overlayOf(context),
+              curve: KbMotion.curve,
+              decoration: BoxDecoration(
+                color: _hovered ? kb.well : Colors.transparent,
+                shape: BoxShape.circle,
+              ),
               padding: const EdgeInsets.all(5),
               child: Icon(
                 LucideIcons.x,

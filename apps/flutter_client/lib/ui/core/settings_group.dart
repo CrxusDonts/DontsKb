@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'kb_glass.dart';
+import 'kb_motion.dart';
 import 'kb_tokens.dart';
 
 /// Native 26px floating frosted-glass settings group container (`DESIGN.md` §4).
@@ -139,6 +140,7 @@ class SettingsRow extends StatefulWidget {
 
 class _SettingsRowState extends State<SettingsRow> {
   bool _hovered = false;
+  bool _pressed = false;
   bool _focused = false;
 
   @override
@@ -242,6 +244,7 @@ class _SettingsRowState extends State<SettingsRow> {
     );
 
     if (interactive) {
+      final reduced = KbMotion.isReduced(context);
       rowContent = Focus(
         onFocusChange: (focused) => setState(() => _focused = focused),
         onKeyEvent: (_, event) {
@@ -256,18 +259,31 @@ class _SettingsRowState extends State<SettingsRow> {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
+          onExit: (_) => setState(() {
+            _hovered = false;
+            _pressed = false;
+          }),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
             onTap: widget.onTap,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: _hovered ? kb.hover : Colors.transparent,
-                border: _focused
-                    ? Border.all(color: kb.amber, width: 1.5)
-                    : null,
+            child: AnimatedScale(
+              scale: _pressed && !reduced ? 0.985 : 1.0,
+              duration: KbMotion.pressOf(context),
+              curve: KbMotion.curve,
+              child: AnimatedContainer(
+                duration: KbMotion.overlayOf(context),
+                curve: KbMotion.curve,
+                decoration: BoxDecoration(
+                  color: _hovered || _pressed ? kb.hover : Colors.transparent,
+                  border: _focused
+                      ? Border.all(color: kb.amber, width: 1.5)
+                      : null,
+                ),
+                child: rowContent,
               ),
-              child: rowContent,
             ),
           ),
         ),

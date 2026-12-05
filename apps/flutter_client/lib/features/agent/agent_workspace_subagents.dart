@@ -94,6 +94,7 @@ class AgentWorkspaceSubagents extends StatefulWidget {
     required this.delegatedTasks,
     required this.selectedDelegatedTaskId,
     required this.onOpenMaterial,
+    this.active = true,
     this.onRedelegate,
     this.onAdjustAndRerun,
     this.onFollowUp,
@@ -104,6 +105,7 @@ class AgentWorkspaceSubagents extends StatefulWidget {
   final List<Map<String, dynamic>> delegatedTasks;
   final String? selectedDelegatedTaskId;
   final ValueChanged<Map<String, dynamic>> onOpenMaterial;
+  final bool active;
   final ValueChanged<Map<String, dynamic>>? onRedelegate;
   final ValueChanged<Map<String, dynamic>>? onAdjustAndRerun;
   final ValueChanged<Map<String, dynamic>>? onFollowUp;
@@ -113,8 +115,21 @@ class AgentWorkspaceSubagents extends StatefulWidget {
       _AgentWorkspaceSubagentsState();
 }
 
+typedef _CachedSubagentDetail = ({
+  Map<String, dynamic> detail,
+  Map<String, dynamic> summary,
+  int traceVersion,
+  String? status,
+});
+
 class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
+  static const int _maxCachedDetails = 16;
+
+  final Map<String, _CachedSubagentDetail> _detailCache =
+      <String, _CachedSubagentDetail>{};
   Map<String, dynamic>? _detail;
+  String? _detailChildId;
+  Map<String, dynamic>? _detailSummary;
   String? _activeChildId;
   int? _loadedTraceVersion;
   String? _loadedStatus;
@@ -133,6 +148,25 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
 
   CancelToken? _request;
   int _generation = 0;
+
+  void _rememberDetail(
+    String childId, {
+    required Map<String, dynamic> detail,
+    required Map<String, dynamic> summary,
+    required int traceVersion,
+    required String? status,
+  }) {
+    _detailCache.remove(childId);
+    _detailCache[childId] = (
+      detail: detail,
+      summary: summary,
+      traceVersion: traceVersion,
+      status: status,
+    );
+    while (_detailCache.length > _maxCachedDetails) {
+      _detailCache.remove(_detailCache.keys.first);
+    }
+  }
 
   Map<String, dynamic>? _resolveSummary(
     List<Map<String, dynamic>> tasks,
@@ -158,7 +192,11 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     final childId = summary?['id'] as String?;
     _activeChildId = childId;
     if (childId != null) {
-      unawaited(_fetchDetail(childId, incremental: false));
+      if (widget.active) {
+        unawaited(_fetchDetail(childId, incremental: false));
+      } else {
+        _pendingRefresh = true;
+      }
     }
   }
 
@@ -167,14 +205,11 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     super.didUpdateWidget(oldWidget);
     final summary = _summary;
     final nextChildId = summary?['id'] as String?;
-    final targetChanged =
-        oldWidget.taskId != widget.taskId || _activeChildId != nextChildId;
-    if (targetChanged) {
+    final taskChanged = oldWidget.taskId != widget.taskId;
+    final childChanged = _activeChildId != nextChildId;
+    if (taskChanged || childChanged) {
       _cancelInFlight();
       _activeChildId = nextChildId;
-      _detail = null;
-      _loadedTraceVersion = null;
-      _loadedStatus = null;
       _loading = false;
       _updating = false;
       _initialError = false;
@@ -186,13 +221,69 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
       _traceManualExpanded = null;
       _copied = false;
       _copiedTimer?.cancel();
-      if (nextChildId != null) {
+      if (taskChanged) {
+        _detailCache.clear();
+        _detail = null;
+        _detailChildId = null;
+        _detailSummary = null;
+        _loadedTraceVersion = null;
+        _loadedStatus = null;
+      }
+      if (nextChildId == null) {
+        _detail = null;
+        _detailChildId = null;
+        _detailSummary = null;
+        _loadedTraceVersion = null;
+        _loadedStatus = null;
+        return;
+      }
+      final cached = _detailCache.remove(nextChildId);
+      if (cached != null) {
+        _detailCache[nextChildId] = cached;
+        _detail = cached.detail;
+        _detailChildId = nextChildId;
+        _detailSummary = summary ?? cached.summary;
+        _loadedTraceVersion = cached.traceVersion;
+        _loadedStatus = cached.status;
+        final traceVersion = summary?['traceVersion'] is int
+            ? summary!['traceVersion'] as int
+            : 0;
+        final status = summary?['status'] as String?;
+        final behind =
+            traceVersion > cached.traceVersion ||
+            (status != null && status != cached.status);
+        if (behind) {
+          if (widget.active) {
+            unawaited(_fetchDetail(nextChildId, incremental: true));
+          } else {
+            _pendingRefresh = true;
+          }
+        }
+        return;
+      }
+      _loadedTraceVersion = null;
+      _loadedStatus = null;
+      if (widget.active) {
         unawaited(_fetchDetail(nextChildId, incremental: false));
+      } else {
+        _pendingRefresh = true;
       }
       return;
     }
 
     if (nextChildId == null || summary == null) return;
+    if (!oldWidget.active && widget.active && _pendingRefresh) {
+      _pendingRefresh = false;
+      if (!_loading && !_updating) {
+        unawaited(
+          _fetchDetail(
+            nextChildId,
+            incremental: _detail != null && _detailChildId == nextChildId,
+          ),
+        );
+      }
+      return;
+    }
     final traceVersion = summary['traceVersion'] is int
         ? summary['traceVersion'] as int
         : 0;
@@ -202,10 +293,15 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     final statusChanged = _loadedStatus != null && status != _loadedStatus;
 
     if (versionChanged || statusChanged) {
-      if (_loading || _updating) {
+      if (!widget.active || _loading || _updating) {
         _pendingRefresh = true;
       } else {
-        unawaited(_fetchDetail(nextChildId, incremental: _detail != null));
+        unawaited(
+          _fetchDetail(
+            nextChildId,
+            incremental: _detail != null && _detailChildId == nextChildId,
+          ),
+        );
       }
     }
   }
@@ -228,8 +324,9 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     _request?.cancel();
     final token = CancelToken();
     _request = token;
-    final currentSteps = incremental
-        ? agentList(_detail?['steps'])
+    final sameChildDetail = _detailChildId == childId ? _detail : null;
+    final currentSteps = incremental && sameChildDetail != null
+        ? agentList(sameChildDetail['steps'])
         : const <Map<String, dynamic>>[];
     final afterStep = incremental ? computeDelegatedAfterStep(currentSteps) : 0;
 
@@ -264,7 +361,7 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
           _activeChildId != childId) {
         return;
       }
-      final prev = _detail;
+      final prev = _detailChildId == childId ? _detail : null;
       final incomingTask = agentMap(incoming['task']);
       final prevTask = agentMap(prev?['task']);
       final incomingStatus = incomingTask['status'] as String?;
@@ -304,9 +401,20 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
         incomingTraceVersion,
       );
       final resolvedStatus = requestedStatus ?? incomingStatus;
+      final currentSummary = _summary ?? mergedTask;
+
+      _rememberDetail(
+        childId,
+        detail: mergedDetail,
+        summary: currentSummary,
+        traceVersion: resolvedTraceVersion,
+        status: resolvedStatus,
+      );
 
       setState(() {
         _detail = mergedDetail;
+        _detailChildId = childId;
+        _detailSummary = currentSummary;
         _loadedTraceVersion = resolvedTraceVersion;
         _loadedStatus = resolvedStatus;
         _loading = false;
@@ -328,7 +436,11 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
               latestStatus != resolvedStatus);
       _pendingRefresh = false;
       if (stillBehind && _activeChildId == childId) {
-        unawaited(_fetchDetail(childId, incremental: true));
+        if (widget.active) {
+          unawaited(_fetchDetail(childId, incremental: true));
+        } else {
+          _pendingRefresh = true;
+        }
       }
     } catch (_) {
       if (!mounted ||
@@ -341,9 +453,12 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
       setState(() {
         _loading = false;
         _updating = false;
-        if (incremental && _detail != null) {
+        if (incremental && _detailChildId == childId && _detail != null) {
           _incrementalError = true;
         } else {
+          _detail = null;
+          _detailChildId = null;
+          _detailSummary = null;
           _initialError = true;
         }
       });
@@ -364,9 +479,19 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
       setState(() => _cancelError = true);
       return;
     }
-    if (_detail case final existing?) {
+    if (_detail case final existing? when _detailChildId == childId) {
+      final updatedDetail = <String, dynamic>{...existing, 'task': updated};
+      _rememberDetail(
+        childId,
+        detail: updatedDetail,
+        summary: _summary ?? updated,
+        traceVersion: _loadedTraceVersion ?? 0,
+        status: updated['status'] as String? ?? _loadedStatus,
+      );
       setState(() {
-        _detail = {...existing, 'task': updated};
+        _detail = updatedDetail;
+        _detailSummary = _summary ?? updated;
+        _loadedStatus = updated['status'] as String? ?? _loadedStatus;
       });
     }
   }
@@ -388,8 +513,11 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     }
   }
 
-  Map<String, dynamic> _effectiveTask(Map<String, dynamic> summary) {
-    final detailTask = agentMap(_detail?['task']);
+  Map<String, dynamic> _effectiveTask(
+    Map<String, dynamic> summary,
+    Map<String, dynamic>? detail,
+  ) {
+    final detailTask = agentMap(detail?['task']);
     if (detailTask.isEmpty) return summary;
     return <String, dynamic>{
       ...detailTask,
@@ -422,7 +550,19 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
       return const KbEmptyState(icon: LucideIcons.gitBranch, title: '暂无子任务记录');
     }
 
-    final task = _effectiveTask(summary);
+    final switchingChild =
+        _loading &&
+        _detail != null &&
+        _detailChildId != null &&
+        _detailChildId != _activeChildId;
+    final displaySummary = switchingChild
+        ? (_detailSummary ?? summary)
+        : summary;
+    final displayDetail = switchingChild || _detailChildId == _activeChildId
+        ? _detail
+        : null;
+
+    final task = _effectiveTask(displaySummary, displayDetail);
     final childId = '${task['id'] ?? ''}';
     final status = task['status'];
     final isRunning = status == 'running';
@@ -436,11 +576,11 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
 
     final role = agentDelegatedRoleLabel(task);
     final goal = '${task['goal'] ?? ''}'.trim();
-    final contextText = _detail?['context'] is String
-        ? (_detail!['context'] as String).trim()
+    final contextText = displayDetail?['context'] is String
+        ? (displayDetail!['context'] as String).trim()
         : '';
-    final fullOutputRaw = _detail?['fullOutput'] is String
-        ? (_detail!['fullOutput'] as String).trim()
+    final fullOutputRaw = displayDetail?['fullOutput'] is String
+        ? (displayDetail!['fullOutput'] as String).trim()
         : '';
     final fallbackSummary = task['summary'] is String
         ? (task['summary'] as String).trim()
@@ -448,15 +588,15 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
     final outputText = fullOutputRaw.isNotEmpty
         ? fullOutputRaw
         : (isSucceeded ? fallbackSummary : '');
-    final outputTruncated = _detail?['outputTruncated'] == true;
+    final outputTruncated = displayDetail?['outputTruncated'] == true;
     final summaryTruncated = task['truncated'] == true;
     final outputChars = task['fullResultChars'] is int
         ? task['fullResultChars'] as int
         : (outputText.isNotEmpty ? outputText.characters.length : null);
-    final steps = agentList(_detail?['steps']);
-    final materials = agentList(_detail?['materials']);
-    final errorDiagnostic = _detail?['errorDiagnostic'] is String
-        ? (_detail!['errorDiagnostic'] as String).trim()
+    final steps = agentList(displayDetail?['steps']);
+    final materials = agentList(displayDetail?['materials']);
+    final errorDiagnostic = displayDetail?['errorDiagnostic'] is String
+        ? (displayDetail!['errorDiagnostic'] as String).trim()
         : '';
 
     final defaultTraceExpanded = !(isSucceeded && outputText.isNotEmpty);
@@ -498,6 +638,15 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
                 children: [
+                  if (switchingChild) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: KbLoadingStatus(
+                        '正在加载子任务详情…',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
+                    ),
+                  ],
                   _buildMetaHeader(
                     context,
                     compact: compact,
@@ -537,10 +686,10 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                       errorDiagnostic: errorDiagnostic,
                     ),
                   ],
-                  if (_loading && _detail == null) ...[
+                  if (_loading && displayDetail == null) ...[
                     const SizedBox(height: 14),
                     const AgentLoadingPlaceholder(lines: 4),
-                  ] else if (_initialError && _detail == null) ...[
+                  ] else if (_initialError && displayDetail == null) ...[
                     const SizedBox(height: 14),
                     KbBanner(
                       message: '无法读取子任务详情与执行轨迹。',
@@ -550,13 +699,16 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                       trailing: ShadButton.outline(
                         size: ShadButtonSize.sm,
                         onPressed: () => unawaited(
-                          _fetchDetail(childId, incremental: false),
+                          _fetchDetail(
+                            _activeChildId ?? childId,
+                            incremental: false,
+                          ),
                         ),
                         child: const Text('重试'),
                       ),
                     ),
                   ],
-                  if (_incrementalError && _detail != null) ...[
+                  if (_incrementalError && displayDetail != null) ...[
                     const SizedBox(height: 12),
                     KbBanner(
                       message: '最新轨迹步骤尚未同步，请重试。',
@@ -565,13 +717,17 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                       margin: EdgeInsets.zero,
                       trailing: ShadButton.outline(
                         size: ShadButtonSize.sm,
-                        onPressed: () =>
-                            unawaited(_fetchDetail(childId, incremental: true)),
+                        onPressed: () => unawaited(
+                          _fetchDetail(
+                            _activeChildId ?? childId,
+                            incremental: true,
+                          ),
+                        ),
                         child: const Text('重新同步'),
                       ),
                     ),
                   ],
-                  if (_detail != null) ...[
+                  if (displayDetail != null) ...[
                     const SizedBox(height: 16),
                     _buildTraceSection(
                       context,
@@ -580,7 +736,7 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                       expanded: traceExpanded,
                       collapsedCompactStyle:
                           isSucceeded && outputText.isNotEmpty,
-                      updating: _updating,
+                      updating: _updating || switchingChild,
                     ),
                   ],
                   if (outputText.isNotEmpty) ...[
@@ -824,7 +980,8 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                   children: [
                     AnimatedRotation(
                       turns: _contextExpanded ? 0.25 : 0,
-                      duration: KbMotion.fastOf(context),
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
                       child: Icon(
                         LucideIcons.chevronRight,
                         size: 14,
@@ -848,25 +1005,31 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
               ),
             ),
           ),
-          if (_contextExpanded)
-            Container(
-              decoration: BoxDecoration(
-                color: kb.readingSurfaceSolid,
-                border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
-              ),
-              constraints: const BoxConstraints(maxHeight: 220),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  contextText,
-                  style: kb.uiTextStyle(
-                    fontSize: 12.5,
-                    height: 1.6,
-                    color: kb.fgMuted,
-                  ),
-                ),
-              ),
-            ),
+          KbAnimatedDisclosure(
+            expanded: _contextExpanded,
+            child: _contextExpanded
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: kb.readingSurfaceSolid,
+                      border: Border(
+                        top: BorderSide(color: kb.hairline, width: 0.5),
+                      ),
+                    ),
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        contextText,
+                        style: kb.uiTextStyle(
+                          fontSize: 12.5,
+                          height: 1.6,
+                          color: kb.fgMuted,
+                        ),
+                      ),
+                    ),
+                  )
+                : null,
+          ),
         ],
       ),
     );
@@ -997,7 +1160,8 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                     children: [
                       AnimatedRotation(
                         turns: _diagnosticExpanded ? 0.25 : 0,
-                        duration: KbMotion.fastOf(context),
+                        duration: KbMotion.viewOf(context),
+                        curve: KbMotion.easeOut,
                         child: Icon(
                           LucideIcons.chevronRight,
                           size: 13,
@@ -1025,27 +1189,32 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                 ),
               ),
             ),
-            if (_diagnosticExpanded) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: kb.readingSurfaceSolid,
-                  borderRadius: kb.borderRadiusRibbon,
-                  border: Border.all(color: kb.hairline, width: 0.5),
-                ),
-                child: Text(
-                  errorDiagnostic.isNotEmpty
-                      ? errorDiagnostic
-                      : 'errorCode=$errorCode',
-                  style: kb.monoTextStyle(
-                    fontSize: 11.5,
-                    height: 1.5,
-                    color: kb.fgMuted,
-                  ),
-                ),
-              ),
-            ],
+            KbAnimatedDisclosure(
+              expanded: _diagnosticExpanded,
+              child: _diagnosticExpanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: kb.readingSurfaceSolid,
+                          borderRadius: kb.borderRadiusRibbon,
+                          border: Border.all(color: kb.hairline, width: 0.5),
+                        ),
+                        child: Text(
+                          errorDiagnostic.isNotEmpty
+                              ? errorDiagnostic
+                              : 'errorCode=$errorCode',
+                          style: kb.monoTextStyle(
+                            fontSize: 11.5,
+                            height: 1.5,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
           ],
         ],
       ),
@@ -1084,7 +1253,8 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                     children: [
                       AnimatedRotation(
                         turns: expanded ? 0.25 : 0,
-                        duration: KbMotion.fastOf(context),
+                        duration: KbMotion.viewOf(context),
+                        curve: KbMotion.easeOut,
                         child: Icon(
                           LucideIcons.chevronRight,
                           size: 14,
@@ -1138,12 +1308,15 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
-                      expanded
-                          ? LucideIcons.chevronUp
-                          : LucideIcons.chevronDown,
-                      size: 14,
-                      color: kb.fgFaint,
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
+                      child: Icon(
+                        LucideIcons.chevronDown,
+                        size: 14,
+                        color: kb.fgFaint,
+                      ),
                     ),
                   ],
                 ),
@@ -1155,48 +1328,58 @@ class _AgentWorkspaceSubagentsState extends State<AgentWorkspaceSubagents> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
-        if (expanded) ...[
-          const SizedBox(height: 8),
-          if (steps.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: kb.well.withValues(alpha: 0.45),
-                borderRadius: kb.borderRadiusRibbon,
-                border: Border.all(color: kb.hairline, width: 0.5),
-              ),
-              child: Text(
-                '暂无已记录的执行步骤。',
-                style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-              ),
-            )
-          else
-            Container(
-              margin: const EdgeInsets.only(left: 4),
-              padding: const EdgeInsets.only(left: 12),
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: kb.hairline, width: 0.5),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < steps.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 8),
-                    _DelegatedStepCard(
-                      key: ValueKey(
-                        'agent-subagent-step-${steps[i]['id'] ?? steps[i]['stepNo']}',
-                      ),
-                      step: steps[i],
-                      materials: materials,
-                      onOpenMaterial: widget.onOpenMaterial,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
+        KbAnimatedDisclosure(
+          expanded: expanded,
+          child: expanded
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: steps.isEmpty
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: kb.well.withValues(alpha: 0.45),
+                            borderRadius: kb.borderRadiusRibbon,
+                            border: Border.all(color: kb.hairline, width: 0.5),
+                          ),
+                          child: Text(
+                            '暂无已记录的执行步骤。',
+                            style: kb.uiTextStyle(
+                              fontSize: 12,
+                              color: kb.fgMuted,
+                            ),
+                          ),
+                        )
+                      : Container(
+                          margin: const EdgeInsets.only(left: 4),
+                          padding: const EdgeInsets.only(left: 12),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              left: BorderSide(color: kb.hairline, width: 0.5),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < steps.length; i++) ...[
+                                if (i > 0) const SizedBox(height: 8),
+                                _DelegatedStepCard(
+                                  key: ValueKey(
+                                    'agent-subagent-step-${steps[i]['id'] ?? steps[i]['stepNo']}',
+                                  ),
+                                  step: steps[i],
+                                  materials: materials,
+                                  onOpenMaterial: widget.onOpenMaterial,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                )
+              : null,
+        ),
       ],
     );
   }
@@ -1370,12 +1553,15 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
                       KbSpinner(size: 12, color: kb.amber),
                       const SizedBox(width: 6),
                     ] else ...[
-                      Icon(
-                        _expanded
-                            ? LucideIcons.chevronDown
-                            : LucideIcons.chevronRight,
-                        size: 13,
-                        color: kb.fgFaint,
+                      AnimatedRotation(
+                        turns: _expanded ? 0.25 : 0,
+                        duration: KbMotion.viewOf(context),
+                        curve: KbMotion.easeOut,
+                        child: Icon(
+                          LucideIcons.chevronRight,
+                          size: 13,
+                          color: kb.fgFaint,
+                        ),
                       ),
                       const SizedBox(width: 4),
                     ],
@@ -1404,24 +1590,28 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
                 ),
               ),
             ),
-            if (_expanded && hasBody)
-              Container(
-                decoration: BoxDecoration(
-                  color: kb.readingSurfaceSolid,
-                  border: Border(
-                    top: BorderSide(color: kb.hairline, width: 0.5),
-                  ),
-                ),
-                padding: const EdgeInsets.all(10),
-                child: Text(
-                  body,
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    height: 1.55,
-                    color: kb.fgMuted,
-                  ),
-                ),
-              ),
+            KbAnimatedDisclosure(
+              expanded: _expanded && hasBody,
+              child: _expanded && hasBody
+                  ? Container(
+                      decoration: BoxDecoration(
+                        color: kb.readingSurfaceSolid,
+                        border: Border(
+                          top: BorderSide(color: kb.hairline, width: 0.5),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        body,
+                        style: kb.uiTextStyle(
+                          fontSize: 12,
+                          height: 1.55,
+                          color: kb.fgMuted,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
           ],
         ),
       );
@@ -1587,7 +1777,8 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
                     const SizedBox(width: 6),
                     AnimatedRotation(
                       turns: _expanded ? 0.5 : 0,
-                      duration: KbMotion.fastOf(context),
+                      duration: KbMotion.viewOf(context),
+                      curve: KbMotion.easeOut,
                       child: Icon(
                         LucideIcons.chevronDown,
                         size: 14,
@@ -1599,52 +1790,59 @@ class _DelegatedStepCardState extends State<_DelegatedStepCard> {
               ),
             ),
           ),
-          if (_expanded && hasDetails)
-            Container(
-              decoration: BoxDecoration(
-                color: kb.well.withValues(alpha: 0.35),
-                border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
-              ),
-              padding: const EdgeInsets.all(11),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (inputJson.isNotEmpty || outputPreview.isNotEmpty)
-                    AgentExecutionDetailView(
-                      tool: title,
-                      failed: isFailed,
-                      detail: <String, dynamic>{
-                        'input': inputJson,
-                        'output': outputPreview,
-                      },
-                      workspacePath: null,
-                      onOpenFile: (_) {},
-                    ),
-                  if (matchedMaterial != null) ...[
-                    if (inputJson.isNotEmpty || outputPreview.isNotEmpty)
-                      const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: ShadButton.ghost(
-                        size: ShadButtonSize.sm,
-                        onPressed: () => widget.onOpenMaterial(matchedMaterial),
-                        leading: Icon(
-                          LucideIcons.fileText,
-                          size: 13,
-                          color: kb.amber,
-                        ),
-                        trailing: Icon(
-                          LucideIcons.arrowUpRight,
-                          size: 12,
-                          color: kb.fgMuted,
-                        ),
-                        child: const Text('预览冻结材料'),
+          KbAnimatedDisclosure(
+            expanded: _expanded && hasDetails,
+            child: _expanded && hasDetails
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: kb.well.withValues(alpha: 0.35),
+                      border: Border(
+                        top: BorderSide(color: kb.hairline, width: 0.5),
                       ),
                     ),
-                  ],
-                ],
-              ),
-            ),
+                    padding: const EdgeInsets.all(11),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (inputJson.isNotEmpty || outputPreview.isNotEmpty)
+                          AgentExecutionDetailView(
+                            tool: title,
+                            failed: isFailed,
+                            detail: <String, dynamic>{
+                              'input': inputJson,
+                              'output': outputPreview,
+                            },
+                            workspacePath: null,
+                            onOpenFile: (_) {},
+                          ),
+                        if (matchedMaterial != null) ...[
+                          if (inputJson.isNotEmpty || outputPreview.isNotEmpty)
+                            const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ShadButton.ghost(
+                              size: ShadButtonSize.sm,
+                              onPressed: () =>
+                                  widget.onOpenMaterial(matchedMaterial),
+                              leading: Icon(
+                                LucideIcons.fileText,
+                                size: 13,
+                                color: kb.amber,
+                              ),
+                              trailing: Icon(
+                                LucideIcons.arrowUpRight,
+                                size: 12,
+                                color: kb.fgMuted,
+                              ),
+                              child: const Text('预览冻结材料'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  )
+                : null,
+          ),
         ],
       ),
     );

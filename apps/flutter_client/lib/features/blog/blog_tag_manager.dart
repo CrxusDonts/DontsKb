@@ -40,7 +40,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
   int? postTotal;
   _TagRead? reading;
   bool busy = false, needsRefresh = false;
-  String? error, selectedSlug, selectedName, action, mergeSlug;
+  String? error, selectedSlug, selectedName, action, mergeSlug, _postsSlug;
   bool noticeSuccess = false;
   int generation = 0;
 
@@ -62,6 +62,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
       page = 1;
       busy = false;
       postTotal = null;
+      _postsSlug = null;
       needsRefresh = false;
       mergeSlug = null;
       _mergeSelectController.value = {};
@@ -98,8 +99,6 @@ class _BlogTagManagerState extends State<BlogTagManager>
     } catch (e) {
       if (mounted && token == generation) {
         setState(() {
-          tags = [];
-          total = 0;
           error = '读取标签失败：$e';
           noticeSuccess = false;
         });
@@ -124,7 +123,6 @@ class _BlogTagManagerState extends State<BlogTagManager>
       rename.text = selectedName!;
       action = kind;
       postPage = 1;
-      posts = [];
       mergeSlug = null;
       _mergeSelectController.value = {};
     });
@@ -132,11 +130,10 @@ class _BlogTagManagerState extends State<BlogTagManager>
   }
 
   Future<void> _loadPosts() async {
-    if (selectedSlug == null) return;
+    final slug = selectedSlug;
+    if (slug == null) return;
     final token = ++generation;
     setState(() {
-      posts = [];
-      postTotal = null;
       reading = _TagRead.posts;
       busy = true;
       error = null;
@@ -145,7 +142,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
 
     try {
       final result = await widget.api.posts(
-        tag: selectedSlug,
+        tag: slug,
         page: postPage,
         pageSize: 100,
       );
@@ -153,11 +150,17 @@ class _BlogTagManagerState extends State<BlogTagManager>
         setState(() {
           posts = result['items'] as List;
           postTotal = result['total'] as int;
+          _postsSlug = slug;
         });
       }
     } catch (e) {
       if (mounted && generation == token) {
         setState(() {
+          if (_postsSlug != slug) {
+            posts = [];
+            postTotal = null;
+            _postsSlug = null;
+          }
           error = '读取关联文章失败：$e';
           noticeSuccess = false;
         });
@@ -199,6 +202,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
           if (association != null) {
             posts = association['items'] as List;
             postTotal = association['total'] as int;
+            _postsSlug = selectedSlug;
           }
           needsRefresh = false;
           error = '已重新读取，请核对当前文章后再操作。';
@@ -225,6 +229,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
         widget.blocked ||
         needsRefresh ||
         selectedSlug == null ||
+        _postsSlug != selectedSlug ||
         posts.isEmpty ||
         action == null ||
         action == 'inspect') {
@@ -320,6 +325,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
           total = catalog['total'] as int;
           posts = association['items'] as List;
           postTotal = association['total'] as int;
+          _postsSlug = selectedSlug;
           error = '本批发布草稿已更新，请核对剩余文章。';
           noticeSuccess = true;
         });
@@ -516,7 +522,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                           )
                         : null,
                   ),
-                if (reading == _TagRead.catalog)
+                if (reading == _TagRead.catalog && tags.isEmpty)
                   KbSkeleton(
                     enabled: true,
                     child: SettingsGroup(
@@ -547,6 +553,15 @@ class _BlogTagManagerState extends State<BlogTagManager>
                 else if (tags.isNotEmpty)
                   SettingsGroup(
                     title: '标签目录',
+                    trailing: reading == _TagRead.catalog
+                        ? KbLoadingStatus(
+                            '正在更新…',
+                            style: kb.uiTextStyle(
+                              fontSize: 12,
+                              color: kb.fgMuted,
+                            ),
+                          )
+                        : null,
                     children: <Widget>[
                       for (final raw in tags.whereType<Map>())
                         SettingsRow(
@@ -672,7 +687,12 @@ class _BlogTagManagerState extends State<BlogTagManager>
                   ),
                 Row(
                   children: <Widget>[
-                    if (reading != _TagRead.catalog)
+                    if (reading == _TagRead.catalog)
+                      KbLoadingStatus(
+                        '正在读取标签…',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      )
+                    else
                       Text(
                         '共 $total 个标签',
                         style: kb
@@ -742,6 +762,8 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                 selectedSlug = null;
                                 action = null;
                                 posts = [];
+                                postTotal = null;
+                                _postsSlug = null;
                               }),
                         child: Icon(LucideIcons.x, size: 14, color: kb.fgMuted),
                       ),
@@ -821,7 +843,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                             ),
                           ),
                         ),
-                      if (reading == _TagRead.posts)
+                      if (reading == _TagRead.posts && posts.isEmpty)
                         const KbDetailLoading(label: '正在加载关联文章…')
                       else if (posts.isEmpty && postTotal != null && !busy)
                         const Padding(
@@ -853,7 +875,15 @@ class _BlogTagManagerState extends State<BlogTagManager>
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
-                            if (postTotal != null)
+                            if (reading == _TagRead.posts)
+                              KbLoadingStatus(
+                                '正在加载关联文章…',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgMuted,
+                                ),
+                              )
+                            else if (postTotal != null)
                               Text(
                                 '共 $postTotal 篇',
                                 style: kb
@@ -915,9 +945,13 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                       ? ShadButton.destructive(
                                           size: ShadButtonSize.sm,
                                           enabled:
-                                              interactive && posts.isNotEmpty,
+                                              interactive &&
+                                              _postsSlug == selectedSlug &&
+                                              posts.isNotEmpty,
                                           onPressed:
-                                              !interactive || posts.isEmpty
+                                              !interactive ||
+                                                  _postsSlug != selectedSlug ||
+                                                  posts.isEmpty
                                               ? null
                                               : _submit,
                                           child: const Text('移除此批标签'),
@@ -925,9 +959,13 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                       : ShadButton(
                                           size: ShadButtonSize.sm,
                                           enabled:
-                                              interactive && posts.isNotEmpty,
+                                              interactive &&
+                                              _postsSlug == selectedSlug &&
+                                              posts.isNotEmpty,
                                           onPressed:
-                                              !interactive || posts.isEmpty
+                                              !interactive ||
+                                                  _postsSlug != selectedSlug ||
+                                                  posts.isEmpty
                                               ? null
                                               : _submit,
                                           child: Text(

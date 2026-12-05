@@ -399,7 +399,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
       maxHeight: 360,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       optionsPadding: const EdgeInsets.all(8),
-      popoverReverseDuration: KbMotion.fast,
+      effects: KbMotion.popoverEffects,
+      popoverReverseDuration: KbMotion.overlay,
       shadows: tokens.shadowGlass,
       placeholderStyle: textTheme.small.copyWith(
         fontWeight: FontWeight.w400,
@@ -443,7 +444,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
     ),
     // WebView-safe popover: opaque readingSurfaceSolid + 0.5px rim, zero blur.
     popoverTheme: ShadPopoverTheme(
-      reverseDuration: KbMotion.fast,
+      effects: KbMotion.popoverEffects,
+      reverseDuration: KbMotion.overlay,
       shadows: tokens.shadowGlass,
       padding: const EdgeInsets.all(6),
       decoration: ShadDecoration(
@@ -464,6 +466,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
       border: Border.all(color: overlayRim, width: 0.5),
       shadows: tokens.shadowGlass,
       padding: const EdgeInsets.all(22),
+      animateIn: KbMotion.defaultDialogInEffects,
+      animateOut: KbMotion.defaultDialogOutEffects,
       titleStyle: textTheme.h3,
       descriptionStyle: textTheme.muted,
     ),
@@ -474,6 +478,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
       border: Border.all(color: overlayRim, width: 0.5),
       shadows: tokens.shadowGlass,
       padding: const EdgeInsets.all(22),
+      animateIn: KbMotion.defaultDialogInEffects,
+      animateOut: KbMotion.defaultDialogOutEffects,
       titleStyle: textTheme.h3,
       descriptionStyle: textTheme.muted,
     ),
@@ -530,6 +536,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
       alignment: Alignment.bottomCenter,
       constraints: const BoxConstraints(maxWidth: 440),
       backgroundColor: tokens.readingSurfaceSolid,
+      animateIn: KbMotion.defaultToastInEffects,
+      animateOut: KbMotion.defaultToastOutEffects,
       titleStyle: textTheme.small.copyWith(
         fontWeight: FontWeight.w500,
         color: tokens.ink,
@@ -553,6 +561,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
       alignment: Alignment.bottomCenter,
       constraints: const BoxConstraints(maxWidth: 440),
       backgroundColor: tokens.readingSurfaceSolid,
+      animateIn: KbMotion.defaultToastInEffects,
+      animateOut: KbMotion.defaultToastOutEffects,
       titleStyle: textTheme.small.copyWith(
         fontWeight: FontWeight.w500,
         color: tokens.danger,
@@ -578,7 +588,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
       height: 34,
       selectedBackgroundColor: tokens.well,
       shadows: tokens.shadowGlass,
-      popoverReverseDuration: KbMotion.fast,
+      effects: KbMotion.popoverEffects,
+      popoverReverseDuration: KbMotion.overlay,
       decoration: ShadDecoration(
         color: tokens.readingSurfaceSolid,
         shadows: tokens.shadowGlass,
@@ -612,11 +623,36 @@ ShadThemeData workspaceShadTheme(Brightness brightness, {KbTokens? palette}) {
   );
 }
 
-/// Native typography & rationed amber accent theme for `GptMarkdown`.
+/// Native typography, Light/Dark adaptive code styling & rationed amber accent
+/// theme for `GptMarkdown`.
 GptMarkdownThemeData kbGptMarkdownTheme(KbTokens tokens) =>
     GptMarkdownThemeData(
       brightness: tokens.brightness,
       highlightColor: tokens.accentSoft,
+      inlineCode: InlineCodeStyle(
+        fontFamily: tokens.fontMono,
+        fontFamilyFallback: tokens.fontMonoFallback,
+        color: tokens.accentFg,
+        backgroundColor: tokens.well,
+        borderColor: tokens.hairline,
+        borderWidth: 0.5,
+        borderRadius: Radius.circular(tokens.radiusRibbon),
+      ),
+      styleSheet: GptMarkdownStyleSheet(
+        codeBlock: CodeBlockStyle(
+          backgroundColor: tokens.codeBg,
+          borderColor: tokens.hairline,
+          borderWidth: 0.5,
+          borderRadius: Radius.circular(tokens.radiusTile),
+          fontFamily: tokens.fontMono,
+          textColor: tokens.codeFg,
+          languageStyle: tokens.monoTextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: tokens.codeMuted,
+          ),
+        ),
+      ),
       h1: tokens.uiTextStyle(
         fontSize: 19,
         fontWeight: FontWeight.w600,

@@ -465,11 +465,18 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
         children: [
           WindowDragArea(
             child: SizedBox(
-              height: 44,
+              height: widget.fullScreen ? kMacTitlebarHeight : 44,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
+                    if (widget.fullScreen &&
+                        WorkspaceSidebarChromeScope.isCollapsedOf(
+                          context,
+                        )) ...const [
+                      MacTrafficLightSpacer(),
+                      SizedBox(width: 44),
+                    ],
                     Icon(titleIcon, size: 16, color: iconColor),
                     const SizedBox(width: 8),
                     Expanded(
@@ -739,6 +746,8 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
     final kb = context.kb;
     return ShadPopover(
       controller: _taskPopover,
+      effects: KbMotion.overlayInEffects(context),
+      reverseDuration: KbMotion.overlayOf(context),
       padding: const EdgeInsets.all(6),
       popover: (_) => ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 180, maxWidth: 280),
@@ -802,74 +811,124 @@ class _HeaderSegmentedTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final selectedIndex = tabs.indexWhere((entry) => entry.tab == resolvedTab);
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: kb.well,
         borderRadius: kb.borderRadiusFull,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: KbSlidingTrack(
+        selectedIndex: selectedIndex,
+        duration: KbMotion.segment,
+        curve: KbMotion.curve,
+        thumb: DecoratedBox(
+          decoration: BoxDecoration(
+            color: kb.segmentThumb,
+            borderRadius: kb.borderRadiusFull,
+            boxShadow: kb.shadowSegment,
+          ),
+        ),
         children: [
           for (final entry in tabs)
-            Semantics(
-              button: true,
+            _HeaderSegmentedTabItem(
+              key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
+              label: entry.label,
+              count: entry.tab == AgentWorkspaceTab.subagents ? entry.count : 0,
               selected: entry.tab == resolvedTab,
-              child: GestureDetector(
-                key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelectTab(entry.tab),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: entry.tab == resolvedTab
-                          ? kb.segmentThumb
-                          : Colors.transparent,
-                      borderRadius: kb.borderRadiusFull,
-                      boxShadow: entry.tab == resolvedTab
-                          ? kb.shadowSegment
-                          : null,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          entry.label,
-                          style: kb.uiTextStyle(
-                            fontSize: 11.5,
-                            fontWeight: entry.tab == resolvedTab
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: entry.tab == resolvedTab
-                                ? kb.fg
-                                : kb.fgMuted,
-                          ),
-                        ),
-                        if (entry.tab == AgentWorkspaceTab.subagents &&
-                            entry.count > 0) ...[
-                          const SizedBox(width: 3),
-                          Text(
-                            '(${entry.count})',
-                            style: kb.monoTextStyle(
-                              fontSize: 10.5,
-                              color: entry.tab == resolvedTab
-                                  ? kb.fgMuted
-                                  : kb.fgFaint,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              onTap: () => onSelectTab(entry.tab),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _HeaderSegmentedTabItem extends StatefulWidget {
+  const _HeaderSegmentedTabItem({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_HeaderSegmentedTabItem> createState() =>
+      _HeaderSegmentedTabItemState();
+}
+
+class _HeaderSegmentedTabItemState extends State<_HeaderSegmentedTabItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final fg = widget.selected
+        ? kb.fg
+        : _hovered
+        ? kb.fg
+        : kb.fgMuted;
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: KbMotion.overlayOf(context),
+            curve: KbMotion.curve,
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: !widget.selected && _hovered
+                  ? kb.hover
+                  : Colors.transparent,
+              borderRadius: kb.borderRadiusFull,
+            ),
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: fg),
+              duration: KbMotion.segmentOf(context),
+              curve: KbMotion.curve,
+              builder: (context, animatedColor, _) {
+                final resolvedFg = animatedColor ?? fg;
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.label,
+                      style: kb.uiTextStyle(
+                        fontSize: 11.5,
+                        fontWeight: widget.selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: resolvedFg,
+                      ),
+                    ),
+                    if (widget.count > 0) ...[
+                      const SizedBox(width: 3),
+                      Text(
+                        '(${widget.count})',
+                        style: kb.monoTextStyle(
+                          fontSize: 10.5,
+                          color: widget.selected ? kb.fgMuted : kb.fgFaint,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
       ),
     );
   }

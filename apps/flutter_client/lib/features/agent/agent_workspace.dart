@@ -85,7 +85,9 @@ class AgentWorkspace extends StatefulWidget {
 class _AgentWorkspaceState extends State<AgentWorkspace> {
   late final AgentWorkspaceRepository repository;
   late AgentWorkspaceSelection _localSelection;
-  late final AgentWorkspaceAsset _asset;
+  late final AgentWorkspaceAsset _outputAsset;
+  late final AgentWorkspaceAsset _fileAsset;
+  final Set<AgentWorkspaceTab> _mountedTabs = <AgentWorkspaceTab>{};
 
   AgentWorkspaceData? data;
   bool loading = false;
@@ -96,6 +98,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   String? error;
   int generation = 0;
   int _lastWorkspaceVersion = -1;
+  String? _requestedTaskId;
+  Object? _requestedGoalRevision;
   ({
     AgentWorkspaceData? base,
     Map<String, dynamic>? latest,
@@ -110,7 +114,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   void initState() {
     super.initState();
     repository = AgentWorkspaceRepository(widget.api);
-    _asset = AgentWorkspaceAsset(repository)..addListener(_assetChanged);
+    _outputAsset = AgentWorkspaceAsset(repository)..addListener(_assetChanged);
+    _fileAsset = AgentWorkspaceAsset(repository)..addListener(_assetChanged);
     _localSelection = (
       taskId: widget.initialTaskId,
       tab: AgentWorkspaceTab.outputs,
@@ -129,7 +134,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   void dispose() {
     generation++;
     _fileTreeScope.dispose();
-    _asset.dispose();
+    _outputAsset.dispose();
+    _fileAsset.dispose();
     widget.controller.removeListener(_changed);
     super.dispose();
   }
@@ -140,10 +146,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     final previousTask = oldWidget.selection?.taskId ?? oldWidget.initialTaskId;
     if (previousTask != taskId) {
       _browsingFiles = false;
-      data = null;
       _cachedCurrent = null;
       _lastWorkspaceVersion = widget.controller.workspaceVersion;
-      _asset.clear();
       unawaited(_load());
     } else if (oldWidget.selection != widget.selection) {
       if (oldWidget.selection?.filePath != widget.selection?.filePath) {
@@ -179,10 +183,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     }
     setState(() {
       _localSelection = next;
-      data = null;
+      _browsingFiles = false;
       _cachedCurrent = null;
       _lastWorkspaceVersion = widget.controller.workspaceVersion;
-      _asset.clear();
     });
     unawaited(_load());
   }
@@ -249,27 +252,58 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     final nextVersion = widget.controller.workspaceVersion;
     if (nextVersion == _lastWorkspaceVersion) return;
     _lastWorkspaceVersion = nextVersion;
+    final latest = task;
+    final needsReload =
+        latest != null &&
+        (data == null ||
+            data!.task['id'] != latest['id'] ||
+            data!.task['goalRevision'] != latest['goalRevision']) &&
+        (_requestedTaskId != latest['id'] ||
+            _requestedGoalRevision != latest['goalRevision']);
     setState(() {});
-    _syncActiveAsset();
+    if (needsReload) {
+      unawaited(_load());
+    } else {
+      _syncActiveAsset();
+    }
   }
 
   Future<void> _load({bool reloadAsset = false}) async {
     final target = task;
     if (target == null) return;
     final currentGen = ++generation;
+    final targetId = target['id'] as String?;
+    final targetGoalRevision = target['goalRevision'];
+    _requestedTaskId = targetId;
+    _requestedGoalRevision = targetGoalRevision;
     setState(() {
       loading = true;
       error = null;
     });
     try {
       final result = await repository.load(target);
-      if (!mounted || currentGen != generation) return;
+      if (!mounted || currentGen != generation || result.task['id'] != taskId) {
+        return;
+      }
+      final switchedTask =
+          data != null && data!.task['id'] != result.task['id'];
       _cachedCurrent = null;
+      if (switchedTask) {
+        _mountedTabs.clear();
+        _outputAsset.clear();
+        _fileAsset.clear();
+      }
       setState(() {
         data = result;
         loading = false;
       });
       _syncActiveAsset(force: reloadAsset);
+      final latest = task;
+      if (latest != null &&
+          latest['id'] == taskId &&
+          latest['goalRevision'] != result.task['goalRevision']) {
+        unawaited(_load());
+      }
     } catch (e) {
       if (mounted && currentGen == generation) {
         setState(() {
@@ -286,9 +320,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       _cachedCurrent = null;
       return null;
     }
-    if (base == null ||
-        base.task['id'] != latest['id'] ||
-        base.task['goalRevision'] != latest['goalRevision']) {
+    if (base == null) {
       _cachedCurrent = null;
       if (_selection.tab == AgentWorkspaceTab.subagents &&
           agentList(latest['delegatedTasks']).isNotEmpty) {
@@ -303,6 +335,26 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         });
       }
       return null;
+    }
+    if (base.task['id'] != latest['id']) {
+      _cachedCurrent = null;
+      if (_selection.tab == AgentWorkspaceTab.subagents &&
+          agentList(latest['delegatedTasks']).isNotEmpty) {
+        return AgentWorkspaceData.fromJson(latest, {
+          'taskId': latest['id'],
+          'goalRevision': latest['goalRevision'],
+          'sandbox': latest['sandbox'],
+          'outputs': latest['workspaceOutputs'] ?? const [],
+          'inputAssets': latest['inputAssets'] ?? const [],
+          'files': const [],
+          'commands': latest['sandboxCommands'] ?? const [],
+        });
+      }
+      return loading ? base : null;
+    }
+    if (base.task['goalRevision'] != latest['goalRevision']) {
+      _cachedCurrent = null;
+      return base;
     }
     final cached = _cachedCurrent;
     if (cached != null &&
@@ -329,16 +381,42 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     canReviewProposal: widget.buildProposalReview != null,
   );
 
+  AgentWorkspaceView _projectTab(
+    AgentWorkspaceData? view,
+    AgentWorkspaceTab tab,
+  ) => agentWorkspaceView(view, (
+    taskId: _selection.taskId,
+    tab: tab,
+    outputId: _selection.outputId,
+    outputVersion: _selection.outputVersion,
+    filePath: _selection.filePath,
+    proposalId: tab == AgentWorkspaceTab.outputs ? _selection.proposalId : null,
+    delegatedTaskId: _selection.delegatedTaskId,
+  ), canReviewProposal: widget.buildProposalReview != null);
+
   void _syncActiveAsset({bool force = false}) {
     final view = current;
-    final active = _project(view).active;
-    _asset.select(
-      active.item,
-      taskId: taskId,
-      goalRevision: view?.task['goalRevision'],
-      isOutput: active.isOutput,
-      force: force,
-    );
+    final projection = _project(view);
+    final resolvedTab = projection.resolvedTab;
+    final active = projection.active;
+    final viewTaskId = view?.task['id'] as String? ?? taskId;
+    if (resolvedTab == AgentWorkspaceTab.outputs) {
+      _outputAsset.select(
+        active.item,
+        taskId: viewTaskId,
+        goalRevision: view?.task['goalRevision'],
+        isOutput: active.isOutput,
+        force: force,
+      );
+    } else if (resolvedTab == AgentWorkspaceTab.files) {
+      _fileAsset.select(
+        active.item,
+        taskId: viewTaskId,
+        goalRevision: view?.task['goalRevision'],
+        isOutput: active.isOutput,
+        force: force,
+      );
+    }
   }
 
   void _finishArticleAction(
@@ -348,6 +426,13 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   ) {
     if (!widget.allowArticleActions ||
         widget.isMaterialScopeCurrent?.call() == false) {
+      return;
+    }
+    final latest = task;
+    if (latest == null ||
+        latest['id'] != originalTask['id'] ||
+        latest['goalRevision'] != originalTask['goalRevision']) {
+      setState(() => error = '产物已变更，请刷新后重新选择。');
       return;
     }
     final request = workspaceArticleRequest(
@@ -377,9 +462,25 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     final tasks = widget.controller.snapshot?.tasks ?? <Map<String, dynamic>>[];
     final view = current;
     final projection = _project(view);
-    final docProposals = projection.docProposals;
     final resolvedTab = projection.resolvedTab;
-    final active = projection.active;
+    final activeAsset = resolvedTab == AgentWorkspaceTab.files
+        ? _fileAsset
+        : _outputAsset;
+    if (view != null) {
+      _mountedTabs.add(resolvedTab);
+    }
+    final outputsProjection =
+        view == null || !_mountedTabs.contains(AgentWorkspaceTab.outputs)
+        ? null
+        : resolvedTab == AgentWorkspaceTab.outputs
+        ? projection
+        : _projectTab(view, AgentWorkspaceTab.outputs);
+    final filesProjection =
+        view == null || !_mountedTabs.contains(AgentWorkspaceTab.files)
+        ? null
+        : resolvedTab == AgentWorkspaceTab.files
+        ? projection
+        : _projectTab(view, AgentWorkspaceTab.files);
 
     final content = Material(
       color: widget.onClose != null
@@ -398,7 +499,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
             browsingFiles:
                 resolvedTab == AgentWorkspaceTab.files &&
                 (_browsingFiles || _selection.filePath == null),
-            asset: _asset,
+            asset: activeAsset,
             loading: loading,
             onSelectTask: _selectTask,
             onSelectTab: _selectTab,
@@ -451,50 +552,82 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                             ),
                           ),
                   )
-                : KbViewTransition(
-                    destination: resolvedTab,
-                    child: switch (resolvedTab) {
-                      AgentWorkspaceTab.outputs => _buildOutputsCanvas(
-                        context,
-                        view: view,
-                        docProposals: docProposals,
-                        selected: active.item,
-                        review: active.proposal,
-                      ),
-                      AgentWorkspaceTab.files => AgentWorkspaceFiles(
-                        key: ValueKey(taskId),
-                        view: view,
-                        browsingFiles: _browsingFiles,
-                        fileTreeScope: _fileTreeScope,
-                        onBrowseFiles: _browseFiles,
-                        selected: active.item,
-                        selectedPath: active.filePath,
-                        requestedPath: _selection.filePath,
-                        iconForItem: agentWorkspaceAssetIcon,
-                        buildAssetPreview: (_, item) =>
-                            AgentWorkspaceAssetPreview(
-                              asset: _asset,
-                              item: item,
-                            ),
-                        onSelectFile: _selectFile,
-                        onOpenMaterial: (material) =>
-                            _openMaterial(context, material),
-                      ),
-                      AgentWorkspaceTab.subagents => AgentWorkspaceSubagents(
-                        controller: widget.controller,
-                        taskId: taskId,
-                        delegatedTasks: view.delegatedTasks,
-                        selectedDelegatedTaskId: _selection.delegatedTaskId,
-                        onOpenMaterial: (material) =>
-                            _openSubagentMaterial(context, view, material),
-                        onRedelegate: widget.onDelegatedRedelegate,
-                        onAdjustAndRerun: widget.onDelegatedAdjust,
-                        onFollowUp: widget.onDelegatedFollowUp,
-                      ),
-                      AgentWorkspaceTab.terminal => AgentWorkspaceTerminal(
-                        view: view,
-                      ),
+                : KbAnimatedIndexedStack(
+                    index: resolvedTab.index,
+                    unanimatedIndices: <int>{
+                      AgentWorkspaceTab.outputs.index,
+                      AgentWorkspaceTab.files.index,
                     },
+                    children: <Widget>[
+                      outputsProjection != null
+                          ? ExcludeFocus(
+                              excluding:
+                                  resolvedTab != AgentWorkspaceTab.outputs,
+                              child: _buildOutputsCanvas(
+                                context,
+                                view: view,
+                                docProposals: outputsProjection.docProposals,
+                                selected: outputsProjection.active.item,
+                                review: outputsProjection.active.proposal,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                      filesProjection != null
+                          ? ExcludeFocus(
+                              excluding: resolvedTab != AgentWorkspaceTab.files,
+                              child: AgentWorkspaceFiles(
+                                key: ValueKey(view.task['id'] ?? taskId),
+                                view: view,
+                                browsingFiles: _browsingFiles,
+                                fileTreeScope: _fileTreeScope,
+                                onBrowseFiles: _browseFiles,
+                                selected: filesProjection.active.item,
+                                selectedPath: filesProjection.active.filePath,
+                                requestedPath: _selection.filePath,
+                                iconForItem: agentWorkspaceAssetIcon,
+                                buildAssetPreview: (_, item) =>
+                                    AgentWorkspaceAssetPreview(
+                                      asset: _fileAsset,
+                                      item: item,
+                                    ),
+                                onSelectFile: _selectFile,
+                                onOpenMaterial: (material) =>
+                                    _openMaterial(context, material),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                      _mountedTabs.contains(AgentWorkspaceTab.subagents)
+                          ? ExcludeFocus(
+                              excluding:
+                                  resolvedTab != AgentWorkspaceTab.subagents,
+                              child: AgentWorkspaceSubagents(
+                                controller: widget.controller,
+                                taskId: '${view.task['id'] ?? taskId}',
+                                delegatedTasks: view.delegatedTasks,
+                                selectedDelegatedTaskId:
+                                    _selection.delegatedTaskId,
+                                active:
+                                    resolvedTab == AgentWorkspaceTab.subagents,
+                                onOpenMaterial: (material) =>
+                                    _openSubagentMaterial(
+                                      context,
+                                      view,
+                                      material,
+                                    ),
+                                onRedelegate: widget.onDelegatedRedelegate,
+                                onAdjustAndRerun: widget.onDelegatedAdjust,
+                                onFollowUp: widget.onDelegatedFollowUp,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                      _mountedTabs.contains(AgentWorkspaceTab.terminal)
+                          ? ExcludeFocus(
+                              excluding:
+                                  resolvedTab != AgentWorkspaceTab.terminal,
+                              child: AgentWorkspaceTerminal(view: view),
+                            )
+                          : const SizedBox.shrink(),
+                    ],
                   ),
           ),
         ],
@@ -548,7 +681,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       );
     }
     if (selected != null) {
-      return AgentWorkspaceAssetPreview(asset: _asset, item: selected);
+      return AgentWorkspaceAssetPreview(asset: _outputAsset, item: selected);
     }
     if (_selection.outputId != null && review == null) {
       return KbEmptyState(

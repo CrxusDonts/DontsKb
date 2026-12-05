@@ -360,6 +360,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (!mounted || session != current) return;
     await showKbDialog<void>(
       context: context,
+      containsPlatformView: true,
       builder: (context) => DocumentHistoryDialog(
         api: widget.api,
         documentId: documentId,
@@ -731,6 +732,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     }
     final target = await showKbDialog<DocumentReference>(
       context: context,
+      containsPlatformView: true,
       builder: (_) => DocumentReferenceDialog(
         api: api,
         target: (documentId: id, blockId: block),
@@ -849,9 +851,13 @@ class DocumentsScreenState extends State<DocumentsScreen> {
               ],
             ),
           if (loading)
-            Expanded(child: _buildDocumentLoadingSkeleton())
+            Expanded(
+              key: const ValueKey('documents-loading-slot'),
+              child: _buildDocumentLoadingSkeleton(),
+            )
           else if (widget.showAllDocuments && s == null)
             Expanded(
+              key: const ValueKey('all-documents-slot'),
               child: AllDocumentsView(
                 api: widget.api,
                 tree: _tree.nodes,
@@ -862,6 +868,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             )
           else if (s == null)
             Expanded(
+              key: ValueKey((
+                'workspace-home-slot',
+                widget.api,
+                _currentAccount(),
+              )),
               child: WorkspaceHome(
                 key: ValueKey((widget.api, _currentAccount())),
                 api: widget.api,
@@ -1050,6 +1061,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       ),
       content: KbViewTransition(
         destination: (widget.documentId, widget.showAllDocuments),
+        enabled:
+            s == null &&
+            (widget.documentId == null || widget.documentId!.isEmpty),
         child: bodyColumn,
       ),
       onDismiss: () => setState(() => _outlineOpen = false),

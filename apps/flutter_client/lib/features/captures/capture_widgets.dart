@@ -36,10 +36,12 @@ class CaptureActionButton extends StatefulWidget {
 
 class _CaptureActionButtonState extends State<CaptureActionButton> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     final enabled = widget.onPressed != null && !widget.busy;
 
     final Color bg;
@@ -70,8 +72,14 @@ class _CaptureActionButtonState extends State<CaptureActionButton> {
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
+        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
         onTap: enabled ? widget.onPressed : null,
         child: Semantics(
           button: true,
@@ -81,30 +89,39 @@ class _CaptureActionButtonState extends State<CaptureActionButton> {
               : widget.label,
           excludeSemantics: true,
           liveRegion: widget.busy,
-          child: AnimatedContainer(
-            duration: KbMotion.fastOf(context),
+          child: AnimatedScale(
+            scale: _pressed && enabled && !reduced ? 0.98 : 1.0,
+            duration: KbMotion.pressOf(context),
             curve: KbMotion.curve,
-            height: widget.compact ? 30 : 34,
-            alignment: Alignment.center,
-            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 12 : 14),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: kb.borderRadiusFull,
-              border: Border.all(color: border, width: 0.5),
-              boxShadow: shadows,
-            ),
-            child: KbBusyLabel(
-              busy: widget.busy,
-              label: widget.label,
-              busyLabel: widget.busyLabel ?? widget.label,
-              leading: widget.icon == null
-                  ? null
-                  : Icon(widget.icon, size: 14, color: fg),
-              style: kb.uiTextStyle(
-                fontSize: widget.compact ? 12 : 13,
-                fontWeight: widget.primary ? FontWeight.w600 : FontWeight.w500,
-                height: 1.2,
-                color: fg,
+            child: AnimatedContainer(
+              duration: KbMotion.overlayOf(context),
+              curve: KbMotion.curve,
+              height: widget.compact ? 30 : 34,
+              alignment: Alignment.center,
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.compact ? 12 : 14,
+              ),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: kb.borderRadiusFull,
+                border: Border.all(color: border, width: 0.5),
+                boxShadow: shadows,
+              ),
+              child: KbBusyLabel(
+                busy: widget.busy,
+                label: widget.label,
+                busyLabel: widget.busyLabel ?? widget.label,
+                leading: widget.icon == null
+                    ? null
+                    : Icon(widget.icon, size: 14, color: fg),
+                style: kb.uiTextStyle(
+                  fontSize: widget.compact ? 12 : 13,
+                  fontWeight: widget.primary
+                      ? FontWeight.w600
+                      : FontWeight.w500,
+                  height: 1.2,
+                  color: fg,
+                ),
               ),
             ),
           ),

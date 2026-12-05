@@ -15,6 +15,7 @@ import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import '../agent/agent_workspace_cache.dart';
 import '../documents/document_content.dart';
 import 'blog_about_editor.dart';
 import 'blog_api.dart';
@@ -96,6 +97,7 @@ class BlogScreenState extends State<BlogScreen> {
   ({String id, Uint8List bytes})? _localCover;
   bool _aboutEditorOpen = false;
   bool _tagNeedsRefresh = false;
+  bool _postChangedInEditor = false;
   bool _busy = false;
   bool _loading = true;
   String? _error;
@@ -150,6 +152,7 @@ class BlogScreenState extends State<BlogScreen> {
     }
     _postDraft.dirty = false;
     _siteDraft.dirty = false;
+    _postChangedInEditor = false;
     _sourceId = widget.documentId;
     if (sourceChanged && widget.documentId != null) _activeTab = 1;
     _service = BlogApi(widget.api);
@@ -191,6 +194,7 @@ class BlogScreenState extends State<BlogScreen> {
     setState(() {
       _cancelSuggestion();
       _sourceId = id;
+      _postChangedInEditor = false;
       _source = null;
       _sourceText = '';
       _coverError = null;
@@ -285,6 +289,7 @@ class BlogScreenState extends State<BlogScreen> {
       return true;
     }
     if (!await canLeave(postOnly: true) || !mounted) return true;
+    final shouldReloadCatalog = _postChangedInEditor;
     setState(() {
       ++_sourceRequest;
       _cancelSuggestion();
@@ -293,12 +298,15 @@ class BlogScreenState extends State<BlogScreen> {
       _post = null;
       _sourceFailure = null;
       _postDraft.dirty = false;
+      _postChangedInEditor = false;
       _pendingDraft = null;
       _pendingUpload = null;
       _publication.reset();
       _error = null;
     });
-    await _catalog.reload();
+    if (shouldReloadCatalog) {
+      await _catalog.reload();
+    }
     return true;
   }
 
@@ -309,11 +317,9 @@ class BlogScreenState extends State<BlogScreen> {
         !_hasPending) {
       return true;
     }
-    final kb = context.kb;
     final hasUncertain = _hasPending || _tagNeedsRefresh;
-    return await showDialog<bool>(
+    return await showKbDialog<bool>(
           context: context,
-          barrierColor: kb.scrim,
           builder: (dialogContext) => ensureKbShadTheme(
             dialogContext,
             child: ShadDialog.alert(
@@ -340,10 +346,8 @@ class BlogScreenState extends State<BlogScreen> {
   }
 
   Future<bool> _confirm(String prompt, {bool destructive = false}) async {
-    final kb = context.kb;
-    return await showDialog<bool>(
+    return await showKbDialog<bool>(
           context: context,
-          barrierColor: kb.scrim,
           builder: (dialogContext) => ensureKbShadTheme(
             dialogContext,
             child: ShadDialog.alert(
@@ -412,11 +416,10 @@ class BlogScreenState extends State<BlogScreen> {
     }
     setState(() => _aboutEditorOpen = true);
     try {
-      final kb = context.kb;
-      final editor = await showDialog<Map<String, dynamic>>(
+      final editor = await showKbDialog<Map<String, dynamic>>(
         context: context,
         barrierDismissible: false,
-        barrierColor: kb.scrim,
+        containsPlatformView: true,
         builder: (context) => BlogAboutEditor(content: currentEditor),
       );
       if (editor != null && mounted) {
@@ -469,6 +472,7 @@ class BlogScreenState extends State<BlogScreen> {
     } else {
       _post = saved;
       _postDraft.dirty = false;
+      _postChangedInEditor = true;
     }
     _pendingDraft = null;
   }
@@ -550,6 +554,7 @@ class BlogScreenState extends State<BlogScreen> {
           _siteDraft.avatarAssetId = assetId;
           _siteDraft.dirty = true;
         } else {
+          AgentAssetMemoryCache.forApi(widget.api).put(assetId, upload.bytes);
           _postDraft.coverAssetId = assetId;
           _localCover = (id: assetId, bytes: upload.bytes);
           _postDraft.dirty = true;
@@ -835,9 +840,8 @@ class BlogScreenState extends State<BlogScreen> {
     final path = value is String ? value : null;
     final url = path == null ? null : _service.publicUrl(path);
     final kb = context.kb;
-    await showDialog<void>(
+    await showKbDialog<void>(
       context: context,
-      barrierColor: kb.scrim,
       builder: (dialogContext) => ensureKbShadTheme(
         dialogContext,
         child: ShadDialog(
@@ -1007,7 +1011,20 @@ class BlogScreenState extends State<BlogScreen> {
         border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
       ),
       padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 36),
-      child: Row(
+      alignment: Alignment.centerLeft,
+      child: KbSlidingTrack(
+        selectedIndex: _activeTab,
+        spacing: 22,
+        duration: KbMotion.segment,
+        curve: KbMotion.curve,
+        thumbHeight: 2,
+        thumb: DecoratedBox(
+          key: const ValueKey('blog-tab-indicator'),
+          decoration: BoxDecoration(
+            color: kb.amber,
+            borderRadius: kb.borderRadiusFull,
+          ),
+        ),
         children: <Widget>[
           for (final (index, label, keyName) in tabs)
             _UnderlineTab(
@@ -1193,23 +1210,23 @@ class BlogScreenState extends State<BlogScreen> {
             _buildTopbar(context),
             if (_sourceId == null) _buildUnderlineTabs(context),
             if (_error != null) _buildErrorBanner(context),
-            if (_sourceId case final id?)
+            if (widget.documentId != null && _sourceId != null)
               Expanded(
                 child: KbViewTransition(
-                  destination: id,
-                  child: _buildPostEditor(id),
+                  destination: _sourceId,
+                  child: _buildPostEditor(_sourceId!),
                 ),
               )
-            else if (_loading)
+            else if (_loading && _sourceId == null)
               Expanded(child: _buildLoadingSkeleton())
             else
               Expanded(
-                child: KbViewTransition(
-                  destination: _activeTab,
-                  child: IndexedStack(
-                    index: _activeTab,
-                    children: <Widget>[
-                      BlogSitePane(
+                child: KbAnimatedIndexedStack(
+                  index: _sourceId != null ? 3 : _activeTab,
+                  children: <Widget>[
+                    ExcludeFocus(
+                      excluding: _sourceId != null || _activeTab != 0,
+                      child: BlogSitePane(
                         site: _site,
                         draft: _siteDraft,
                         editable: _editable,
@@ -1230,7 +1247,10 @@ class BlogScreenState extends State<BlogScreen> {
                         onPreview: () => _preview(true),
                         onSave: _saveSite,
                       ),
-                      BlogPostPane(
+                    ),
+                    ExcludeFocus(
+                      excluding: _sourceId != null || _activeTab != 1,
+                      child: BlogPostPane(
                         catalog: _catalog,
                         editable: _editable,
                         publicPath: _publishedPostPath,
@@ -1242,19 +1262,30 @@ class BlogScreenState extends State<BlogScreen> {
                         onSelectSource: _loadSource,
                         onWithdraw: (article) => _withdraw(article: article),
                       ),
-                      BlogTagManager(
+                    ),
+                    ExcludeFocus(
+                      excluding: _sourceId != null || _activeTab != 2,
+                      child: BlogTagManager(
                         api: _service,
                         blocked: _dirty || _hasPending,
                         onBusyChanged: (value) {
                           if (mounted) setState(() => _busy = value);
                         },
                         onNeedsRefreshChanged: (value) {
-                          if (mounted) setState(() => _tagNeedsRefresh = value);
+                          if (mounted) {
+                            setState(() => _tagNeedsRefresh = value);
+                          }
                         },
                         onChanged: _catalog.reload,
                       ),
-                    ],
-                  ),
+                    ),
+                    ExcludeFocus(
+                      excluding: _sourceId == null,
+                      child: _sourceId == null
+                          ? const SizedBox.shrink()
+                          : _buildPostEditor(_sourceId!),
+                    ),
+                  ],
                 ),
               ),
           ],
@@ -1302,25 +1333,21 @@ class _UnderlineTabState extends State<_UnderlineTab> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: KbMotion.fastOf(context),
-            curve: KbMotion.curve,
-            padding: const EdgeInsets.fromLTRB(2, 10, 2, 9),
-            margin: const EdgeInsets.only(right: 22),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: widget.selected ? kb.amber : Colors.transparent,
-                  width: 2,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(2, 10, 2, 11),
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: fg),
+              duration: KbMotion.segmentOf(context),
+              curve: KbMotion.curve,
+              builder: (context, animatedColor, _) => Text(
+                widget.label,
+                style: kb.uiTextStyle(
+                  fontSize: 13,
+                  fontWeight: widget.selected
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                  color: animatedColor ?? fg,
                 ),
-              ),
-            ),
-            child: Text(
-              widget.label,
-              style: kb.uiTextStyle(
-                fontSize: 13,
-                fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
-                color: fg,
               ),
             ),
           ),

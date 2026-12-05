@@ -6,6 +6,7 @@ import 'package:dontskb_client/app/workspace_navigation.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/session.dart';
+import 'package:dontskb_client/features/agent/rich_blocks/agent_rich_code_block.dart';
 import 'package:dontskb_client/features/captures/capture_detail_pane.dart';
 import 'package:dontskb_client/features/captures/capture_repository.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
@@ -515,6 +516,82 @@ void main() {
       expect(find.byType(KbSheetGrabber), findsOneWidget);
       expect(find.text('Native 底部抽屉'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'AgentRichCodeBlock and kbGptMarkdownTheme adapt surface and syntax colors between Light and Dark',
+    (tester) async {
+      for (final brightness in Brightness.values) {
+        final kb = KbTokens.forBrightness(brightness);
+        final mdTheme = kbGptMarkdownTheme(kb);
+        expect(mdTheme.inlineCode.backgroundColor, kb.well);
+        expect(mdTheme.inlineCode.color, kb.accentFg);
+        expect(mdTheme.styleSheet.codeBlock?.backgroundColor, kb.codeBg);
+        expect(mdTheme.styleSheet.codeBlock?.textColor, kb.codeFg);
+        expect(mdTheme.styleSheet.codeBlock?.borderColor, kb.hairline);
+
+        final syntaxTheme = nativeCodeSyntaxTheme(kb);
+        expect(syntaxTheme.dark, brightness == Brightness.dark);
+        expect(syntaxTheme.root.color, kb.codeFg.toARGB32());
+        expect(syntaxTheme.root.background, kb.codeBg.toARGB32());
+
+        final mode = brightness == Brightness.dark
+            ? ThemeMode.dark
+            : ThemeMode.light;
+        await tester.pumpWidget(
+          buildWorkspaceShadApp(
+            themeMode: mode,
+            appBuilder: (_) => MaterialApp(
+              theme: workspaceTheme(brightness),
+              home: const Scaffold(
+                body: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: AgentRichCodeBlock(
+                    language: 'typescript',
+                    code: 'const count = 42;\nconst label = "Native";',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final codeSurfaceFinder = find.byWidgetPredicate((widget) {
+          if (widget is! Container) return false;
+          final decoration = widget.decoration;
+          return decoration is BoxDecoration &&
+              decoration.color == kb.codeBg &&
+              decoration.borderRadius == kb.borderRadiusTile;
+        });
+        expect(
+          codeSurfaceFinder,
+          findsOneWidget,
+          reason: '$brightness surface',
+        );
+
+        final codeHeaderFinder = find.byWidgetPredicate((widget) {
+          if (widget is! Container) return false;
+          final decoration = widget.decoration;
+          return decoration is BoxDecoration && decoration.color == kb.codeHead;
+        });
+        expect(codeHeaderFinder, findsOneWidget, reason: '$brightness header');
+
+        final richText = tester.widget<SelectableText>(
+          find.byType(SelectableText),
+        );
+        final rootSpan = richText.textSpan;
+        expect(rootSpan, isNotNull, reason: '$brightness highlighted span');
+        final childColors = rootSpan!.children
+            ?.whereType<TextSpan>()
+            .map((span) => span.style?.color)
+            .whereType<Color>()
+            .toSet();
+        expect(childColors, contains(kb.codeKeyword), reason: '$brightness kw');
+        expect(childColors, contains(kb.codeString), reason: '$brightness str');
+        expect(childColors, contains(kb.codeNumber), reason: '$brightness num');
+      }
     },
   );
 }

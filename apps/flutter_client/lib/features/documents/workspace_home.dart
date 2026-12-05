@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 // ignore: deprecated_member_use
@@ -12,6 +13,13 @@ import '../../ui/core/ui_core.dart';
 import 'document_ui_helpers.dart';
 import 'workspace_activity.dart';
 import 'workspace_activity_data.dart';
+
+typedef _CapturePreviews = ({List<Map> items, int count});
+
+class _HomeAccountCache {
+  List<Map>? recentPages;
+  _CapturePreviews? capturePreviews;
+}
 
 class WorkspaceHome extends StatefulWidget {
   const WorkspaceHome({
@@ -47,25 +55,49 @@ class WorkspaceHome extends StatefulWidget {
   final String? username;
   final Object? Function()? authenticatedScope;
 
+  static final _cacheByApi = Expando<Map<Object, _HomeAccountCache>>();
+  static final _defaultScope = Object();
+
+  static _HomeAccountCache? _peekAccountCache(ApiClient api, Object? scope) {
+    final byAccount = _cacheByApi[api];
+    if (byAccount == null) return null;
+    return byAccount[scope ?? _defaultScope];
+  }
+
+  static _HomeAccountCache _ensureAccountCache(ApiClient api, Object? scope) {
+    var byAccount = _cacheByApi[api];
+    if (byAccount == null) {
+      byAccount = <Object, _HomeAccountCache>{};
+      _cacheByApi[api] = byAccount;
+    }
+    return byAccount.putIfAbsent(scope ?? _defaultScope, _HomeAccountCache.new);
+  }
+
+  /// Clears cached home previews and activity snapshots associated with [api].
+  static void clearCacheForApi(ApiClient api) {
+    _cacheByApi[api]?.clear();
+    WorkspaceActivity.clearCacheForApi(api);
+  }
+
   @override
   State<WorkspaceHome> createState() => _WorkspaceHomeState();
 }
 
-typedef _CapturePreviews = ({List<Map> items, int count});
-
 class _WorkspaceHomeState extends State<WorkspaceHome> {
   late final Object? _owner = widget.authenticatedScope?.call();
-  Future<List<Map>>? _navigation;
-  Future<_CapturePreviews>? _captures;
+  final _activityKey = GlobalKey<WorkspaceActivityState>();
   List<Map>? _recentPages;
-  int? _captureTotal;
-  WorkspaceActivityStateSnapshot _activityState = (
-    loading: true,
-    hasError: false,
-    range: WorkspaceActivityRange.month,
-    summary: null,
-  );
-  int _activityRefreshGeneration = 0;
+  bool _loadingNavigation = false;
+  Object? _navigationError;
+  int _navigationSequence = 0;
+  _CapturePreviews? _capturePreviews;
+  bool _loadingCaptures = false;
+  Object? _capturesError;
+  int _capturesSequence = 0;
+  late WorkspaceActivityStateSnapshot _activityState;
+
+  Object? get _cacheScope => widget.authenticatedScope == null ? null : _owner;
+  int? get _captureTotal => _capturePreviews?.count;
 
   bool _authorized() =>
       widget.authenticatedScope == null ||
@@ -75,49 +107,118 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
   void initState() {
     super.initState();
     if (_authorized()) {
-      _navigation = _loadNavigation();
-      if (widget.onOpenCaptures != null) _captures = _loadCaptures();
+      final cached = WorkspaceHome._peekAccountCache(widget.api, _cacheScope);
+      if (cached != null) {
+        _recentPages = cached.recentPages;
+        _capturePreviews = cached.capturePreviews;
+      }
+      _activityState =
+          WorkspaceActivity.peekCachedState(
+            widget.api,
+            cacheScope: _cacheScope,
+          ) ??
+          (
+            loading: true,
+            hasError: false,
+            range: WorkspaceActivityRange.month,
+            summaryRange: null,
+            summary: null,
+          );
+      unawaited(_loadNavigation(fromInit: true));
+      if (widget.onOpenCaptures != null) {
+        unawaited(_loadCaptures(fromInit: true));
+      }
+    } else {
+      _activityState = (
+        loading: false,
+        hasError: false,
+        range: WorkspaceActivityRange.month,
+        summaryRange: null,
+        summary: null,
+      );
     }
   }
 
-  Future<List<Map>> _loadNavigation() async {
-    final data = await widget.api.get('/api/v1/navigation') as Map;
-    final items = (data['recent'] as List).cast<Map>().take(8).toList();
-    if (mounted && _authorized()) {
-      setState(() => _recentPages = items);
+  Future<void> _loadNavigation({bool fromInit = false}) async {
+    if (!_authorized()) return;
+    final sequence = ++_navigationSequence;
+    if (fromInit) {
+      _loadingNavigation = true;
+      _navigationError = null;
+    } else if (mounted) {
+      setState(() {
+        _loadingNavigation = true;
+        _navigationError = null;
+      });
     }
-    return items;
+    try {
+      final data = await widget.api.get('/api/v1/navigation') as Map;
+      final items = (data['recent'] as List).cast<Map>().take(8).toList();
+      if (!mounted || sequence != _navigationSequence || !_authorized()) return;
+      WorkspaceHome._ensureAccountCache(widget.api, _cacheScope).recentPages =
+          items;
+      setState(() {
+        _recentPages = items;
+        _loadingNavigation = false;
+        _navigationError = null;
+      });
+    } catch (error) {
+      if (!mounted || sequence != _navigationSequence || !_authorized()) return;
+      setState(() {
+        _loadingNavigation = false;
+        _navigationError = error;
+      });
+    }
   }
 
-  Future<_CapturePreviews> _loadCaptures() async {
-    final result = await Future.wait([
-      widget.api.get('/api/v1/captures', query: {'view': 'all', 'limit': 3}),
-      widget.api.get('/api/v1/captures/stats'),
-    ]);
-    final count = (result[1] as Map)['total'] as int;
-    if (mounted && _authorized()) {
-      setState(() => _captureTotal = count);
+  Future<void> _loadCaptures({bool fromInit = false}) async {
+    if (!_authorized()) return;
+    final sequence = ++_capturesSequence;
+    if (fromInit) {
+      _loadingCaptures = true;
+      _capturesError = null;
+    } else if (mounted) {
+      setState(() {
+        _loadingCaptures = true;
+        _capturesError = null;
+      });
+    }
+    try {
+      final result = await Future.wait([
+        widget.api.get('/api/v1/captures', query: {'view': 'all', 'limit': 3}),
+        widget.api.get('/api/v1/captures/stats'),
+      ]);
+      final count = (result[1] as Map)['total'] as int;
+      final previews = (
+        items: ((result[0] as Map)['items'] as List).cast<Map>(),
+        count: count,
+      );
+      if (!mounted || sequence != _capturesSequence || !_authorized()) return;
+      WorkspaceHome._ensureAccountCache(
+        widget.api,
+        _cacheScope,
+      ).capturePreviews = previews;
+      setState(() {
+        _capturePreviews = previews;
+        _loadingCaptures = false;
+        _capturesError = null;
+      });
       widget.onCaptureCountChanged?.call(count);
+    } catch (error) {
+      if (!mounted || sequence != _capturesSequence || !_authorized()) return;
+      setState(() {
+        _loadingCaptures = false;
+        _capturesError = error;
+      });
     }
-    return (
-      items: ((result[0] as Map)['items'] as List).cast<Map>(),
-      count: count,
-    );
   }
 
   Future<void> _refreshAll() async {
     if (!_authorized()) return;
-    final nextNav = _loadNavigation();
-    final nextCaptures = widget.onOpenCaptures != null ? _loadCaptures() : null;
-    setState(() {
-      _navigation = nextNav;
-      if (nextCaptures != null) _captures = nextCaptures;
-      _activityRefreshGeneration++;
-    });
     await Future.wait([
-      nextNav.then<void>((_) {}, onError: (_) {}),
-      if (nextCaptures != null)
-        nextCaptures.then<void>((_) {}, onError: (_) {}),
+      _loadNavigation(),
+      if (widget.onOpenCaptures != null) _loadCaptures(),
+      if (_activityKey.currentState case final activity?) activity.refresh(),
     ]);
   }
 
@@ -156,12 +257,82 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    final platform = Theme.of(context).platform;
+    final enablePullToRefresh =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
     final compactDrawerAvailable =
         drawer != null && drawer.isCompact && drawer.hasDrawer;
     final bottomClearance =
         WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0.0;
+
+    final scrollView = SingleChildScrollView(
+      physics: enablePullToRefresh
+          ? const AlwaysScrollableScrollPhysics()
+          : null,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1024),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 690;
+              final previews = [
+                _recentSection(now, compact: compact),
+                if (widget.onOpenCaptures != null)
+                  _capturesSection(now, compact: compact),
+              ];
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 20 : 28,
+                  compact ? 10 : 10,
+                  compact ? 20 : 28,
+                  math.max(44.0, bottomClearance + 20.0),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeroBlock(context, now, compact: compact),
+                    const SizedBox(height: 12),
+                    WorkspaceActivity(
+                      key: _activityKey,
+                      api: widget.api,
+                      cacheScope: _cacheScope,
+                      authorized: _authorized,
+                      openItem: _openActivityItem,
+                      onStateChanged: (next) {
+                        if (mounted && _activityState != next) {
+                          setState(() => _activityState = next);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildQuickActions(context, compact: compact),
+                    if (_authorized()) ...[
+                      SizedBox(height: compact ? 20 : 24),
+                      if (compact || previews.length == 1)
+                        for (final (index, section) in previews.indexed) ...[
+                          if (index > 0) const SizedBox(height: 18),
+                          section,
+                        ]
+                      else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: previews[0]),
+                            const SizedBox(width: 18),
+                            Expanded(child: previews[1]),
+                          ],
+                        ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
 
     return ensureKbShadTheme(
       context,
@@ -176,74 +347,9 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
               ),
             ),
           Expanded(
-            child: RefreshIndicator(
-              onRefresh: _refreshAll,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1024),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final compact = constraints.maxWidth < 690;
-                        final previews = [
-                          _recentSection(now, compact: compact),
-                          if (widget.onOpenCaptures != null)
-                            _capturesSection(now, compact: compact),
-                        ];
-                        return Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            compact ? 20 : 28,
-                            compact ? 10 : 10,
-                            compact ? 20 : 28,
-                            math.max(44.0, bottomClearance + 20.0),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _buildHeroBlock(context, now, compact: compact),
-                              const SizedBox(height: 12),
-                              WorkspaceActivity(
-                                key: ValueKey(_activityRefreshGeneration),
-                                api: widget.api,
-                                authorized: _authorized,
-                                openItem: _openActivityItem,
-                                onStateChanged: (next) {
-                                  if (mounted) {
-                                    setState(() => _activityState = next);
-                                  }
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                              _buildQuickActions(context, compact: compact),
-                              if (_authorized()) ...[
-                                SizedBox(height: compact ? 20 : 24),
-                                if (compact || previews.length == 1)
-                                  for (final (index, section)
-                                      in previews.indexed) ...[
-                                    if (index > 0) const SizedBox(height: 18),
-                                    section,
-                                  ]
-                                else
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(child: previews[0]),
-                                      const SizedBox(width: 18),
-                                      Expanded(child: previews[1]),
-                                    ],
-                                  ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            child: enablePullToRefresh
+                ? RefreshIndicator(onRefresh: _refreshAll, child: scrollView)
+                : scrollView,
           ),
         ],
       ),
@@ -336,7 +442,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     final activeDays = summary?.activeDays;
     final editedPages = summary?.counts.editedPages;
     final newCaptures = summary?.counts.newCaptures;
-    final rangeLabel = _activityState.range.label;
+    final rangeLabel =
+        (_activityState.summaryRange ?? _activityState.range).label;
 
     final String statement;
     if (loadingActivity) {
@@ -554,163 +661,164 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     );
   }
 
-  Widget _recentSection(DateTime now, {required bool compact}) =>
-      FutureBuilder<List<Map>>(
-        future: _navigation,
-        builder: (context, snapshot) {
-          final headerLink = widget.onShowAllDocuments == null
-              ? null
-              : _SectionLink(label: '全部页面', onTap: widget.onShowAllDocuments!);
-
-          if (snapshot.connectionState != ConnectionState.done) {
-            return KbListPanel(
-              title: '继续写作',
-              trailing: headerLink,
-              showDividers: false,
-              children: [const _HomePreviewStatus('正在加载最近的页面…', loading: true)],
-            );
-          }
-          if (snapshot.hasError) {
-            return KbListPanel(
-              title: '继续写作',
-              trailing: headerLink,
-              showDividers: false,
-              children: [
-                _HomePreviewStatus(
-                  '最近的页面暂时无法加载',
-                  onRetry: () =>
-                      setState(() => _navigation = _loadNavigation()),
-                ),
-              ],
-            );
-          }
-          final pages = snapshot.requireData;
-          if (pages.isEmpty) {
-            return KbListPanel(
-              title: '继续写作',
-              trailing: headerLink,
-              showDividers: false,
-              children: const [_HomePreviewStatus('还没有最近访问的页面')],
-            );
-          }
-          return KbListPanel(
-            title: '继续写作',
-            trailing: headerLink,
-            children: [
-              for (final (index, page) in pages.indexed)
-                KbListRow(
-                  icon: LucideIcons.fileText,
-                  title: (page['title'] as String?)?.trim().isNotEmpty == true
-                      ? page['title'] as String
-                      : '无标题',
-                  subtitle: index == 0 ? '最近编辑' : null,
-                  trailingText: _relative(
-                    page['visitedAt'] ?? page['updatedAt'],
-                    now,
-                  ),
-                  isCurrent: index == 0,
-                  dense: !compact,
-                  showChevron: true,
-                  onTap: () {
-                    if (_authorized()) {
-                      widget.onOpenDocument(page['id'] as String);
-                    }
-                  },
-                ),
-            ],
-          );
-        },
+  Widget _recentSection(DateTime now, {required bool compact}) {
+    final headerLink = widget.onShowAllDocuments == null
+        ? null
+        : _SectionLink(label: '全部页面', onTap: widget.onShowAllDocuments!);
+    final pages = _recentPages;
+    if (pages == null) {
+      if (_navigationError != null && !_loadingNavigation) {
+        return KbListPanel(
+          title: '继续写作',
+          trailing: headerLink,
+          showDividers: false,
+          children: [
+            _HomePreviewStatus(
+              '最近的页面暂时无法加载',
+              onRetry: () => unawaited(_loadNavigation()),
+            ),
+          ],
+        );
+      }
+      return KbListPanel(
+        title: '继续写作',
+        trailing: headerLink,
+        children: [
+          for (var i = 0; i < 3; i++)
+            _HomePreviewSkeletonRow(
+              compact: compact,
+              titleWidthFactor: i.isEven ? 0.58 : 0.42,
+              showTrailing: true,
+            ),
+        ],
       );
-
-  Widget _capturesSection(DateTime now, {required bool compact}) =>
-      FutureBuilder<_CapturePreviews>(
-        future: _captures,
-        builder: (context, snapshot) {
-          final kb = context.kb;
-          final count = snapshot.data?.count;
-          final trailing = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if ((count ?? 0) > 0) ...[
-                Text(
-                  '$count 条',
-                  style: kb.tabularTextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: kb.ink2,
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              if (widget.onOpenCaptures != null)
-                _SectionLink(label: '进入收集箱', onTap: widget.onOpenCaptures!),
-            ],
-          );
-
-          if (snapshot.connectionState != ConnectionState.done) {
-            return KbListPanel(
-              title: '待整理收集',
-              trailing: trailing,
-              showDividers: false,
-              children: const [_HomePreviewStatus('正在加载收集…', loading: true)],
-            );
-          }
-          if (snapshot.hasError) {
-            return KbListPanel(
-              title: '待整理收集',
-              trailing: trailing,
-              showDividers: false,
-              children: [
-                _HomePreviewStatus(
-                  '收集暂时无法加载',
-                  onRetry: () => setState(() => _captures = _loadCaptures()),
-                ),
-              ],
-            );
-          }
-          final items = snapshot.requireData.items;
-          if (items.isEmpty) {
-            return KbListPanel(
-              title: '待整理收集',
-              trailing: trailing,
-              showDividers: false,
-              children: const [_HomePreviewStatus('暂无收集卡片')],
-            );
-          }
-          return KbListPanel(
-            title: '待整理收集',
-            trailing: trailing,
-            children: [
-              for (final capture in items)
-                KbListRow(
-                  icon: _captureKindGlyph(capture['kind']),
-                  title:
-                      (capture['displayTitle'] as String?)?.trim().isNotEmpty ==
-                          true
-                      ? capture['displayTitle'] as String
-                      : (capture['rawText'] as String?)?.trim().isNotEmpty ==
-                            true
-                      ? capture['rawText'] as String
-                      : '未命名收集',
-                  subtitle: capture['sourceHostname'] as String? ?? '收集',
-                  trailingText: _relative(capture['createdAt'], now),
-                  dense: !compact,
-                  showChevron: true,
-                  onTap: () {
-                    if (!_authorized()) return;
-                    final id = capture['id'];
-                    final open = widget.onOpenCapture;
-                    if (id is String && open != null) {
-                      open(id);
-                    } else {
-                      widget.onOpenCaptures?.call();
-                    }
-                  },
-                ),
-            ],
-          );
-        },
+    }
+    if (pages.isEmpty) {
+      return KbListPanel(
+        title: '继续写作',
+        trailing: headerLink,
+        showDividers: false,
+        children: const [_HomePreviewStatus('还没有最近访问的页面')],
       );
+    }
+    return KbListPanel(
+      title: '继续写作',
+      trailing: headerLink,
+      children: [
+        for (final (index, page) in pages.indexed)
+          KbListRow(
+            icon: LucideIcons.fileText,
+            title: (page['title'] as String?)?.trim().isNotEmpty == true
+                ? page['title'] as String
+                : '无标题',
+            subtitle: index == 0 ? '最近编辑' : null,
+            trailingText: _relative(
+              page['visitedAt'] ?? page['updatedAt'],
+              now,
+            ),
+            isCurrent: index == 0,
+            dense: !compact,
+            showChevron: true,
+            onTap: () {
+              if (_authorized()) {
+                widget.onOpenDocument(page['id'] as String);
+              }
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _capturesSection(DateTime now, {required bool compact}) {
+    final kb = context.kb;
+    final previews = _capturePreviews;
+    final count = previews?.count;
+    final trailing = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if ((count ?? 0) > 0) ...[
+          Text(
+            '$count 条',
+            style: kb.tabularTextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: kb.ink2,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        if (widget.onOpenCaptures != null)
+          _SectionLink(label: '进入收集箱', onTap: widget.onOpenCaptures!),
+      ],
+    );
+
+    if (previews == null) {
+      if (_capturesError != null && !_loadingCaptures) {
+        return KbListPanel(
+          title: '待整理收集',
+          trailing: trailing,
+          showDividers: false,
+          children: [
+            _HomePreviewStatus(
+              '收集暂时无法加载',
+              onRetry: () => unawaited(_loadCaptures()),
+            ),
+          ],
+        );
+      }
+      return KbListPanel(
+        title: '待整理收集',
+        trailing: trailing,
+        children: [
+          for (var i = 0; i < 3; i++)
+            _HomePreviewSkeletonRow(
+              compact: compact,
+              titleWidthFactor: i.isEven ? 0.68 : 0.48,
+              showTrailing: false,
+            ),
+        ],
+      );
+    }
+    final items = previews.items;
+    if (items.isEmpty) {
+      return KbListPanel(
+        title: '待整理收集',
+        trailing: trailing,
+        showDividers: false,
+        children: const [_HomePreviewStatus('暂无收集卡片')],
+      );
+    }
+    return KbListPanel(
+      title: '待整理收集',
+      trailing: trailing,
+      children: [
+        for (final capture in items)
+          KbListRow(
+            icon: _captureKindGlyph(capture['kind']),
+            title:
+                (capture['displayTitle'] as String?)?.trim().isNotEmpty == true
+                ? capture['displayTitle'] as String
+                : (capture['rawText'] as String?)?.trim().isNotEmpty == true
+                ? capture['rawText'] as String
+                : '未命名收集',
+            subtitle: capture['sourceHostname'] as String? ?? '收集',
+            trailingText: _relative(capture['createdAt'], now),
+            dense: !compact,
+            showChevron: true,
+            onTap: () {
+              if (!_authorized()) return;
+              final id = capture['id'];
+              final open = widget.onOpenCapture;
+              if (id is String && open != null) {
+                open(id);
+              } else {
+                widget.onOpenCaptures?.call();
+              }
+            },
+          ),
+      ],
+    );
+  }
 }
 
 class _SectionLink extends StatefulWidget {
@@ -725,33 +833,52 @@ class _SectionLink extends StatefulWidget {
 
 class _SectionLinkState extends State<_SectionLink> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
+    final fg = _hovered ? kb.ink : kb.ink2;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                widget.label,
-                style: kb.uiTextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: _hovered ? kb.ink : kb.ink2,
-                ),
+        child: AnimatedScale(
+          scale: _pressed && !reduced ? 0.97 : 1.0,
+          duration: KbMotion.pressOf(context),
+          curve: KbMotion.curve,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: fg),
+              duration: KbMotion.overlayOf(context),
+              curve: KbMotion.curve,
+              builder: (context, color, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.label,
+                    style: kb.uiTextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: color ?? fg,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(LucideIcons.chevronRight, size: 13.5, color: kb.ink3),
+                ],
               ),
-              const SizedBox(width: 2),
-              Icon(LucideIcons.chevronRight, size: 13.5, color: kb.ink3),
-            ],
+            ),
           ),
         ),
       ),
@@ -786,13 +913,15 @@ class _QuickActionTileState extends State<_QuickActionTile> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final reduced = KbMotion.isReduced(context);
-    final duration = KbMotion.fastOf(context);
+    final duration = KbMotion.pressOf(context);
     final tile = KbGlassPanel(
       radius: kb.radiusTile,
       height: widget.compact ? 68 : 76,
-      child: DecoratedBox(
+      child: AnimatedContainer(
+        duration: KbMotion.overlayOf(context),
+        curve: KbMotion.curve,
         decoration: BoxDecoration(
-          color: _hovered ? kb.hover : Colors.transparent,
+          color: _hovered || _pressed ? kb.hover : Colors.transparent,
           borderRadius: kb.borderRadiusTile,
         ),
         child: Padding(
@@ -920,12 +1049,93 @@ class _ImportQuickActionTile extends StatelessWidget {
   }
 }
 
+class _HomePreviewSkeletonRow extends StatelessWidget {
+  const _HomePreviewSkeletonRow({
+    required this.compact,
+    required this.titleWidthFactor,
+    required this.showTrailing,
+  });
+
+  final bool compact;
+  final double titleWidthFactor;
+  final bool showTrailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return KbSkeleton(
+      enabled: true,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: compact ? 66 : 54),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 20,
+                height: 20,
+                margin: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  color: kb.well,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    FractionallySizedBox(
+                      widthFactor: titleWidthFactor,
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: kb.well,
+                          borderRadius: kb.borderRadiusFull,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    FractionallySizedBox(
+                      widthFactor: 0.28,
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: kb.well,
+                          borderRadius: kb.borderRadiusFull,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (showTrailing) ...[
+                const SizedBox(width: 12),
+                Container(
+                  width: 44,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusFull,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HomePreviewStatus extends StatelessWidget {
-  const _HomePreviewStatus(this.label, {this.onRetry, this.loading = false});
+  const _HomePreviewStatus(this.label, {this.onRetry});
 
   final String label;
   final VoidCallback? onRetry;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -936,13 +1146,7 @@ class _HomePreviewStatus extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 8,
         children: [
-          if (loading)
-            KbLoadingStatus(
-              label,
-              style: kb.uiTextStyle(fontSize: 13, color: kb.ink2),
-            )
-          else
-            Text(label, style: kb.uiTextStyle(fontSize: 13, color: kb.ink2)),
+          Text(label, style: kb.uiTextStyle(fontSize: 13, color: kb.ink2)),
           if (onRetry != null)
             TextButton(onPressed: onRetry, child: const Text('重试')),
         ],

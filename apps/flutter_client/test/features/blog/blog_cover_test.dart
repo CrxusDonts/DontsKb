@@ -5,9 +5,11 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:dio/dio.dart';
+import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/features/blog/blog_cover_input.dart';
+import 'package:dontskb_client/features/blog/blog_post_cover.dart';
 import 'package:dontskb_client/features/blog/blog_screen.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -357,6 +359,50 @@ void main() {
       expect(api.uploads.single['fileName'], 'note.png');
     },
     skip: !Platform.isMacOS,
+    variant: desktop,
+  );
+
+  testWidgets(
+    'BlogPostCover hits account-scoped cache synchronously on reopen with gaplessPlayback',
+    (tester) async {
+      final api = _CoverApi();
+      Widget buildCover() => MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ensureKbShadTheme(
+              context,
+              child: SingleChildScrollView(
+                child: BlogPostCover(
+                  api: api,
+                  assetId: 'original',
+                  localBytes: null,
+                  editable: true,
+                  busy: false,
+                  error: null,
+                  onImport: (_) {},
+                  onRetry: null,
+                  onDiscardUpload: () {},
+                  onRemove: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildCover());
+      await tester.pumpAndSettle();
+      expect(api.reads, ['/api/v1/assets/original/content']);
+      expect(_picture, findsOneWidget);
+      expect(tester.widget<Image>(_picture).gaplessPlayback, isTrue);
+
+      // Unmount and remount with same api -> synchronous frame-1 render, zero spinner, zero second read!
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(buildCover());
+      expect(_picture, findsOneWidget);
+      expect(find.bySemanticsLabel('正在读取封面'), findsNothing);
+      expect(api.reads, hasLength(1));
+    },
     variant: desktop,
   );
 }

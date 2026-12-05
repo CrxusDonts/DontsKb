@@ -971,6 +971,7 @@ class _EditorViewState extends State<EditorView> {
       await showKbDialog<Map<String, dynamic>>(
         context: context,
         barrierDismissible: false,
+        containsPlatformView: true,
         builder: (_) => HtmlEditorDialog(
           assets: assets,
           initialAttributes: initial is Map<String, dynamic> ? initial : null,
@@ -1066,6 +1067,7 @@ class _EditorViewState extends State<EditorView> {
       final result = await showKbDialog<DiagramAssets>(
         context: context,
         barrierDismissible: false,
+        containsPlatformView: true,
         builder: (_) =>
             DrawioDialog(assets: assets, sourceAssetId: source as String?),
       );

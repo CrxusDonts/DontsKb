@@ -2,8 +2,9 @@ import 'dart:typed_data';
 
 import '../../data/api_client.dart';
 
-/// Bounded in-memory LRU cache for verified workspace and proposal assets,
-/// scoped to each [ApiClient] instance to isolate sessions and unit tests.
+/// Bounded in-memory LRU cache for private workspace, proposal, and cover
+/// assets, scoped to each [ApiClient] instance and cleared on session
+/// sign-out, invalidation, or account switch.
 class AgentAssetMemoryCache {
   AgentAssetMemoryCache({
     this.maxEntries = 24,
@@ -22,6 +23,14 @@ class AgentAssetMemoryCache {
     return created;
   }
 
+  /// Clears all cached asset bytes and resolved web origin for [api], and
+  /// advances the cache epoch so stale in-flight reads cannot repopulate it.
+  static void clearForApi(ApiClient api) {
+    _perClient[api]?.clear();
+    _originRequests[api] = null;
+    _resolvedOrigins[api] = null;
+  }
+
   /// Synchronously returns the cached web origin for [api], if already loaded.
   static Uri? peekWebOrigin(ApiClient api) => _resolvedOrigins[api];
 
@@ -36,8 +45,8 @@ class AgentAssetMemoryCache {
     late final Future<Uri> request;
     request = api.readWebOrigin().then(
       (uri) {
-        _resolvedOrigins[api] = uri;
         if (identical(_originRequests[api], request)) {
+          _resolvedOrigins[api] = uri;
           _originRequests[api] = null;
         }
         return uri;
@@ -57,6 +66,11 @@ class AgentAssetMemoryCache {
   final int maxTotalBytes;
   final Map<String, Uint8List> _entries = <String, Uint8List>{};
   int _totalBytes = 0;
+  int _epoch = 0;
+
+  /// Monotonically incremented whenever [clear] runs, letting callers reject
+  /// stale in-flight downloads from a previous session.
+  int get epoch => _epoch;
 
   static String _key(String assetId, String? sha256) =>
       '$assetId|${sha256?.toLowerCase() ?? ''}';
@@ -69,7 +83,13 @@ class AgentAssetMemoryCache {
     return value;
   }
 
-  void put(String assetId, Uint8List bytes, {String? sha256}) {
+  void put(
+    String assetId,
+    Uint8List bytes, {
+    String? sha256,
+    int? expectedEpoch,
+  }) {
+    if (expectedEpoch != null && expectedEpoch != _epoch) return;
     if (bytes.length > maxTotalBytes) return;
     final key = _key(assetId, sha256);
     final previous = _entries.remove(key);
@@ -93,6 +113,7 @@ class AgentAssetMemoryCache {
   }
 
   void clear() {
+    _epoch++;
     _entries.clear();
     _totalBytes = 0;
   }

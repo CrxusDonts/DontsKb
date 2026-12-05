@@ -21,6 +21,7 @@ class CaptureCardTile extends StatefulWidget {
     required this.selectionMode,
     required this.busy,
     required this.loadAsset,
+    this.peekAsset,
     required this.onTap,
     required this.onToggleSelect,
     required this.onAction,
@@ -36,6 +37,7 @@ class CaptureCardTile extends StatefulWidget {
   final bool selectionMode;
   final bool busy;
   final CaptureImageLoader loadAsset;
+  final CaptureImagePeek? peekAsset;
   final VoidCallback onTap;
   final VoidCallback onToggleSelect;
   final ValueChanged<CaptureCardAction> onAction;
@@ -50,6 +52,7 @@ class CaptureCardTile extends StatefulWidget {
 
 class _CaptureCardTileState extends State<CaptureCardTile> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -133,11 +136,17 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
       );
     }
 
+    final reduced = KbMotion.isReduced(context);
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
       onTap: widget.onTap,
       onLongPress: widget.busy ? null : widget.onToggleSelect,
-      child: ColoredBox(
+      child: AnimatedContainer(
+        duration: KbMotion.overlayOf(context),
+        curve: KbMotion.curve,
         color: widget.opened || widget.multiSelected
             ? kb.well.withValues(alpha: widget.opened ? 0.85 : 0.65)
             : Colors.transparent,
@@ -150,6 +159,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                 CaptureCardImages(
                   assets: cardImages,
                   load: widget.loadAsset,
+                  peek: widget.peekAsset,
                   label: title,
                   fallbackRatio: cover == null ? 4 / 3 : 16 / 9,
                 ),
@@ -208,30 +218,46 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: AnimatedContainer(
-          duration: KbMotion.fastOf(context),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
+        child: AnimatedScale(
+          scale: _pressed && !reduced ? 0.985 : 1.0,
+          duration: KbMotion.pressOf(context),
           curve: KbMotion.curve,
-          decoration: BoxDecoration(
-            borderRadius: kb.borderRadiusPanel,
-            boxShadow: widget.opened || widget.multiSelected
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: (widget.opened ? kb.amber : kb.ink).withValues(
-                        alpha: widget.opened ? 0.38 : 0.22,
+          child: AnimatedContainer(
+            duration: KbMotion.overlayOf(context),
+            curve: KbMotion.curve,
+            decoration: BoxDecoration(
+              borderRadius: kb.borderRadiusPanel,
+              boxShadow: widget.opened || widget.multiSelected
+                  ? <BoxShadow>[
+                      BoxShadow(
+                        color: (widget.opened ? kb.amber : kb.ink).withValues(
+                          alpha: widget.opened ? 0.38 : 0.22,
+                        ),
+                        blurRadius: 0,
+                        spreadRadius: 1.5,
                       ),
-                      blurRadius: 0,
-                      spreadRadius: 1.5,
-                    ),
-                  ]
-                : const <BoxShadow>[],
-          ),
-          child: KbGlassPanel(
-            radius: kb.radiusPanel,
-            material: _hovered || widget.opened
-                ? KbGlassMaterial.chrome
-                : KbGlassMaterial.glass,
-            child: content,
+                    ]
+                  : _hovered
+                  ? <BoxShadow>[
+                      BoxShadow(
+                        color: kb.hairline.withValues(alpha: 0.9),
+                        blurRadius: 0,
+                        spreadRadius: 0.5,
+                      ),
+                    ]
+                  : const <BoxShadow>[],
+            ),
+            child: KbGlassPanel(
+              radius: kb.radiusPanel,
+              material: _hovered || widget.opened
+                  ? KbGlassMaterial.chrome
+                  : KbGlassMaterial.glass,
+              child: content,
+            ),
           ),
         ),
       ),
@@ -258,192 +284,218 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
     required bool trashed,
   }) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     final showCheckbox = widget.selectionMode || widget.multiSelected;
-    return Material(
-      color: widget.opened || widget.multiSelected
-          ? kb.well.withValues(alpha: 0.72)
-          : Colors.transparent,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
         onLongPress: widget.busy ? null : widget.onToggleSelect,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 13, 10, 13),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: SizedBox(
-                  width: 28,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: showCheckbox
-                        ? GestureDetector(
-                            key: ValueKey('capture-card-select-$id'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: widget.onToggleSelect,
-                            child: Icon(
-                              widget.multiSelected
-                                  ? LucideIcons.squareCheck
-                                  : LucideIcons.square,
-                              size: 18,
-                              color: widget.multiSelected ? kb.ink : kb.ink3,
-                            ),
-                          )
-                        : Icon(
-                            captureKindIcon(kind),
-                            size: 18,
-                            color: pinned ? kb.amber : kb.ink2,
-                          ),
+        child: AnimatedScale(
+          scale: _pressed && !reduced ? 0.985 : 1.0,
+          duration: KbMotion.pressOf(context),
+          curve: KbMotion.curve,
+          child: AnimatedContainer(
+            duration: KbMotion.overlayOf(context),
+            curve: KbMotion.curve,
+            color: widget.opened || widget.multiSelected
+                ? kb.well.withValues(alpha: 0.72)
+                : _hovered || _pressed
+                ? kb.hover
+                : Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 13, 10, 13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: SizedBox(
+                      width: 28,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: showCheckbox
+                            ? GestureDetector(
+                                key: ValueKey('capture-card-select-$id'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: widget.onToggleSelect,
+                                child: Icon(
+                                  widget.multiSelected
+                                      ? LucideIcons.squareCheck
+                                      : LucideIcons.square,
+                                  size: 18,
+                                  color: widget.multiSelected
+                                      ? kb.ink
+                                      : kb.ink3,
+                                ),
+                              )
+                            : Icon(
+                                captureKindIcon(kind),
+                                size: 18,
+                                color: pinned ? kb.amber : kb.ink2,
+                              ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: kb.uiTextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.35,
-                                  color: kb.ink,
-                                ),
-                              ),
-                              if (site != null && site != title) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  site,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: kb.uiTextStyle(
-                                    fontSize: 12,
-                                    color: kb.ink3,
-                                  ),
-                                ),
-                              ],
-                              if (excerpt != null) ...[
-                                const SizedBox(height: 4),
-                                if (kind == 'quote')
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      border: Border(
-                                        left: BorderSide(
-                                          color: kb.amber,
-                                          width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                    padding: const EdgeInsets.only(left: 10),
-                                    child: Text(
-                                      excerpt,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: kb.uiTextStyle(
-                                        fontSize: 13,
-                                        height: 1.5,
-                                        color: kb.ink2,
-                                      ),
-                                    ),
-                                  )
-                                else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   Text(
-                                    excerpt,
+                                    title,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: kb.uiTextStyle(
-                                      fontSize: 13,
-                                      height: 1.5,
-                                      color: kb.ink2,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.35,
+                                      color: kb.ink,
                                     ),
                                   ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (pending)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: kb.amber,
-                                    shape: BoxShape.circle,
+                                  if (site != null && site != title) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      site,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: kb.uiTextStyle(
+                                        fontSize: 12,
+                                        color: kb.ink3,
+                                      ),
+                                    ),
+                                  ],
+                                  if (excerpt != null) ...[
+                                    const SizedBox(height: 4),
+                                    if (kind == 'quote')
+                                      Container(
+                                        decoration: BoxDecoration(
+                                          border: Border(
+                                            left: BorderSide(
+                                              color: kb.amber,
+                                              width: 2,
+                                            ),
+                                          ),
+                                        ),
+                                        padding: const EdgeInsets.only(
+                                          left: 10,
+                                        ),
+                                        child: Text(
+                                          excerpt,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: kb.uiTextStyle(
+                                            fontSize: 13,
+                                            height: 1.5,
+                                            color: kb.ink2,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Text(
+                                        excerpt,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: kb.uiTextStyle(
+                                          fontSize: 13,
+                                          height: 1.5,
+                                          color: kb.ink2,
+                                        ),
+                                      ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (pending)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: kb.amber,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
                                   ),
+                                if (kind == 'link' && source != null)
+                                  _triageIconButton(
+                                    context,
+                                    icon: LucideIcons.externalLink,
+                                    tooltip: '打开原始链接',
+                                    color: kb.ink2,
+                                    onTap: () => widget.onOpenLink(source),
+                                  ),
+                                _actionsMenu(
+                                  context,
+                                  id: id,
+                                  pinned: pinned,
+                                  archived: archived,
+                                  trashed: trashed,
                                 ),
-                              ),
-                            if (kind == 'link' && source != null)
-                              _triageIconButton(
-                                context,
-                                icon: LucideIcons.externalLink,
-                                tooltip: '打开原始链接',
-                                color: kb.ink2,
-                                onTap: () => widget.onOpenLink(source),
-                              ),
-                            _actionsMenu(
-                              context,
-                              id: id,
-                              pinned: pinned,
-                              archived: archived,
-                              trashed: trashed,
+                              ],
                             ),
                           ],
                         ),
+                        if (cardImages.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          CaptureCardImages(
+                            assets: cardImages,
+                            load: widget.loadAsset,
+                            peek: widget.peekAsset,
+                            label: title,
+                            fallbackRatio: cover == null ? 4 / 3 : 16 / 9,
+                          ),
+                        ],
+                        if (statusPills.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final pill in statusPills)
+                                KbStatusPill(
+                                  label: pill.label,
+                                  tone: pill.tone,
+                                  showDot: true,
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (latestEntry.isNotEmpty || entryCount > 0) ...[
+                          const SizedBox(height: 8),
+                          _entryPreview(context, latestEntry, entryCount),
+                        ],
+                        if (tags.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _tagWrap(context, tags, trashed: trashed),
+                        ],
                       ],
                     ),
-                    if (cardImages.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      CaptureCardImages(
-                        assets: cardImages,
-                        load: widget.loadAsset,
-                        label: title,
-                        fallbackRatio: cover == null ? 4 / 3 : 16 / 9,
-                      ),
-                    ],
-                    if (statusPills.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          for (final pill in statusPills)
-                            KbStatusPill(
-                              label: pill.label,
-                              tone: pill.tone,
-                              showDot: true,
-                            ),
-                        ],
-                      ),
-                    ],
-                    if (latestEntry.isNotEmpty || entryCount > 0) ...[
-                      const SizedBox(height: 8),
-                      _entryPreview(context, latestEntry, entryCount),
-                    ],
-                    if (tags.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      _tagWrap(context, tags, trashed: trashed),
-                    ],
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

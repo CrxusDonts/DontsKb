@@ -128,8 +128,8 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
                               child: Center(
                                 child: AnimatedRotation(
                                   turns: widget.expanded ? 0.25 : 0,
-                                  duration: KbMotion.fastOf(context),
-                                  curve: KbMotion.curve,
+                                  duration: KbMotion.viewOf(context),
+                                  curve: KbMotion.easeOut,
                                   child: Icon(
                                     LucideIcons.chevronRight,
                                     size: 13,

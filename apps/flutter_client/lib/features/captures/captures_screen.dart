@@ -77,7 +77,10 @@ class CapturesScreen extends StatefulWidget {
 class CapturesScreenState extends State<CapturesScreen> {
   late final CaptureRepository repo;
   late final AssetService assets;
+  static const _maxCachedAssetBytes = 128;
   final Map<String, Future<Uint8List>> assetReads = {};
+  final Map<String, Uint8List> _assetBytes = {};
+  (ApiClient, Object?)? _assetCacheScope;
 
   late final CaptureComposerController _composer;
 
@@ -516,6 +519,7 @@ class CapturesScreenState extends State<CapturesScreen> {
   @override
   void initState() {
     super.initState();
+    _assetCacheScope = (widget.api, _currentScope());
     assets = widget.assetService ?? AssetService(widget.api);
     repo = CaptureRepository(
       request: (method, path, {data, query}) {
@@ -574,6 +578,12 @@ class CapturesScreenState extends State<CapturesScreen> {
     unawaited(_restoreLayout());
     load();
     if (widget.initialCaptureId case final id?) select(id);
+  }
+
+  @override
+  void didUpdateWidget(covariant CapturesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncAssetScope();
   }
 
   @override
@@ -1048,8 +1058,38 @@ class CapturesScreenState extends State<CapturesScreen> {
     _showToast(message: '无法打开原链接。');
   }
 
-  Future<Uint8List> _readAsset(String id) =>
-      assetReads.putIfAbsent(id, () => assets.read(id));
+  void _syncAssetScope() {
+    final scope = (widget.api, _currentScope());
+    if (_assetCacheScope == scope) return;
+    _assetCacheScope = scope;
+    assetReads.clear();
+    _assetBytes.clear();
+  }
+
+  Uint8List? _peekAsset(String id) {
+    _syncAssetScope();
+    final bytes = _assetBytes.remove(id);
+    if (bytes != null) _assetBytes[id] = bytes;
+    return bytes;
+  }
+
+  Future<Uint8List> _readAsset(String id) {
+    _syncAssetScope();
+    final scope = _assetCacheScope;
+    return assetReads.putIfAbsent(id, () async {
+      final bytes = await assets.read(id);
+      if (mounted && _assetCacheScope == scope) {
+        _assetBytes.remove(id);
+        _assetBytes[id] = bytes;
+        while (_assetBytes.length > _maxCachedAssetBytes) {
+          final evicted = _assetBytes.keys.first;
+          _assetBytes.remove(evicted);
+          assetReads.remove(evicted);
+        }
+      }
+      return bytes;
+    });
+  }
 
   Future<void> editEntry(Map e) async {
     final id = detail?['id'] as String?;
@@ -1294,18 +1334,49 @@ class CapturesScreenState extends State<CapturesScreen> {
               onPressed: createDialog,
             ),
           ),
-        if (_activeToast case final toast?)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16 + navClearance,
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 16 + navClearance,
+          child: IgnorePointer(
+            ignoring: _activeToast == null,
             child: Center(
-              child: CaptureFloatingToast(
-                notice: toast,
-                onDismiss: () => _dismissToast(toast.id),
+              child: AnimatedSwitcher(
+                duration: KbMotion.viewOf(context),
+                reverseDuration: KbMotion.overlayOf(context),
+                switchInCurve: KbMotion.easeOut,
+                switchOutCurve: KbMotion.easeIn,
+                transitionBuilder: (child, animation) {
+                  if (KbMotion.isReduced(context)) return child;
+                  return FadeTransition(
+                    opacity: animation,
+                    child: AnimatedBuilder(
+                      animation: animation,
+                      child: child,
+                      builder: (context, inner) {
+                        final t = animation.value;
+                        return Transform.translate(
+                          offset: Offset(0, 10.0 * (1 - t)),
+                          child: Transform.scale(
+                            scale: 0.96 + 0.04 * t,
+                            child: inner,
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+                child: _activeToast == null
+                    ? const SizedBox.shrink(key: ValueKey('no-capture-toast'))
+                    : CaptureFloatingToast(
+                        key: ValueKey('capture-toast-${_activeToast!.id}'),
+                        notice: _activeToast!,
+                        onDismiss: () => _dismissToast(_activeToast!.id),
+                      ),
               ),
             ),
           ),
+        ),
       ],
     );
 
@@ -1391,22 +1462,27 @@ class CapturesScreenState extends State<CapturesScreen> {
             ),
           ),
         Expanded(
-          child: CaptureInboxList(
-            controller: _inbox,
-            masonry: compactViewport ? false : _masonry,
-            compactGrouped: compactViewport,
-            reserveBottomSpace:
-                _inbox.selectedIds.isNotEmpty ||
-                _activeToast != null ||
-                reserveFabSpace,
-            onRefresh: compactViewport
-                ? () async {
-                    _refreshSidebar();
-                    await _inbox.load();
-                  }
-                : null,
-            buildCard: (card) =>
-                _buildCaptureCard(card, groupedRow: compactViewport),
+          child: KbViewTransition(
+            destination: compactViewport ? false : _masonry,
+            duration: KbMotion.expand,
+            slideOffsetY: 6.0,
+            child: CaptureInboxList(
+              controller: _inbox,
+              masonry: compactViewport ? false : _masonry,
+              compactGrouped: compactViewport,
+              reserveBottomSpace:
+                  _inbox.selectedIds.isNotEmpty ||
+                  _activeToast != null ||
+                  reserveFabSpace,
+              onRefresh: compactViewport
+                  ? () async {
+                      _refreshSidebar();
+                      await _inbox.load();
+                    }
+                  : null,
+              buildCard: (card) =>
+                  _buildCaptureCard(card, groupedRow: compactViewport),
+            ),
           ),
         ),
       ],
@@ -1788,6 +1864,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     final id = card['id'] as String;
     final selected = _inbox.selectedIds;
     return CaptureCardTile(
+      key: ValueKey('capture-card-$id'),
       item: card,
       opened: _selectedId == id,
       multiSelected: selected.contains(id),
@@ -1795,6 +1872,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       busy: busy,
       groupedRow: groupedRow,
       loadAsset: _readAsset,
+      peekAsset: _peekAsset,
       onTap: () => select(id),
       onToggleSelect: () => _inbox.toggleSelection(id),
       onAction: (action) => _runCardAction(card, action),
@@ -1880,7 +1958,11 @@ class CapturesScreenState extends State<CapturesScreen> {
       tagSuggestions: _scopedTags,
       entryController: entry,
       loadAsset: _readAsset,
-      onRetryAsset: (id) => setState(() => assetReads.remove(id)),
+      peekAsset: _peekAsset,
+      onRetryAsset: (id) => setState(() {
+        assetReads.remove(id);
+        _assetBytes.remove(id);
+      }),
       onSelectImage: _detailEditor.selectImage,
       onToggleLinkReader: _detailEditor.toggleLinkReader,
       onTitleChanged: _detailEditor.titleChanged,

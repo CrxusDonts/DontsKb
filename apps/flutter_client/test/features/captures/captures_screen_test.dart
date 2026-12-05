@@ -2073,4 +2073,107 @@ void main() {
       expect(cardPanel.material, KbGlassMaterial.glass);
     },
   );
+
+  testWidgets(
+    'keeps capture cover images cached with gapless playback across detail open, layout toggle, and clears on account switch',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4ISL5HwAEkgH18UHs7wAAAABJRU5ErkJggg==',
+      );
+      final api = FakeApi()
+        ..created = true
+        ..twoCaptures = true
+        ..captureKind = 'link'
+        ..source = 'https://example.com/article'
+        ..snapshotOverride = {
+          'status': 'ready',
+          'origin': 'server',
+          'title': '封面文章',
+          'description': '含封面链接',
+          'siteName': 'example.com',
+          'coverAssetId': 'cover-asset-1',
+          'coverWidth': 1200,
+          'coverHeight': 630,
+          'hasReadableContent': true,
+        };
+      final assets = FakeAssets(api)..imageBytes = png;
+      Object scope = 'user-a';
+
+      Widget buildApp() => MaterialApp(
+        home: Scaffold(
+          body: CapturesScreen(
+            api: api,
+            assetService: assets,
+            authenticatedScope: () => scope,
+            onOpenDocument: (_) {},
+            onOpenAgent: (_) {},
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+
+      expect(assets.reads, ['cover-asset-1']);
+      final coverFinder = find.descendant(
+        of: find.byType(CaptureCardTile),
+        matching: find.byType(Image),
+      );
+      expect(coverFinder, findsAtLeastNWidgets(1));
+      for (final image in tester.widgetList<Image>(coverFinder)) {
+        expect(image.gaplessPlayback, isTrue);
+      }
+
+      // Open desktop split detail pane, switch layout, and close detail pane:
+      // cover images must remain rendered without re-fetching.
+      await tester.tap(find.byType(CaptureCardTile).first);
+      await tester.pump();
+      expect(coverFinder, findsAtLeastNWidgets(1));
+      await tester.pumpAndSettle();
+      expect(assets.reads, ['cover-asset-1']);
+
+      await tester.tap(find.text('时间流'));
+      await tester.pump();
+      // Synchronous byte cache hit renders the Image immediately on the first frame.
+      expect(coverFinder, findsAtLeastNWidgets(1));
+      await tester.pumpAndSettle();
+      expect(assets.reads, ['cover-asset-1']);
+
+      await tester.tap(find.text('瀑布流'));
+      await tester.pump();
+      expect(coverFinder, findsAtLeastNWidgets(1));
+      await tester.pumpAndSettle();
+      expect(assets.reads, ['cover-asset-1']);
+
+      // Same-account filter refresh must keep current cards visible instead of wiping to skeletons.
+      final pendingFiltered = Completer<Object?>();
+      api.listResponse = (query) {
+        if (query['kind'] == 'link') return pendingFiltered.future;
+        return {
+          'items': [api.card],
+          'nextCursor': null,
+        };
+      };
+      await tester.tap(find.byKey(const ValueKey('capture-kind-select')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('链接').last);
+      await tester.pump();
+      expect(coverFinder, findsAtLeastNWidgets(1));
+      pendingFiltered.complete({
+        'items': [api.card],
+        'nextCursor': null,
+      });
+      await tester.pumpAndSettle();
+      api.listResponse = null;
+
+      // Account scope switch must purge cached image reads and re-fetch under the new scope.
+      scope = 'user-b';
+      await tester.pumpWidget(buildApp());
+      await tester.pumpAndSettle();
+      expect(assets.reads, ['cover-asset-1', 'cover-asset-1']);
+    },
+  );
 }

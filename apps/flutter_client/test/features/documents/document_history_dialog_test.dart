@@ -22,10 +22,12 @@ Map<String, dynamic> paragraph(String text) => {
 };
 
 class HistoryApi extends ApiClient {
-  HistoryApi({this.schemaVersion = 4})
+  HistoryApi({this.schemaVersion = 4, this.includeSecondRevision = false})
     : super(origin: Uri.parse('https://example.test'));
   final int schemaVersion;
+  final bool includeSecondRevision;
   Completer<void>? versionRead;
+  Completer<void>? secondVersionRead;
   @override
   Future<Object?> get(
     String path, {
@@ -36,6 +38,8 @@ class HistoryApi extends ApiClient {
       return {
         'items': [
           {'revision': 1, 'title': '旧标题', 'savedAt': '2026-01-01'},
+          if (includeSecondRevision)
+            {'revision': 2, 'title': '修订二标题', 'savedAt': '2026-01-02'},
         ],
         'nextCursor': null,
       };
@@ -50,6 +54,20 @@ class HistoryApi extends ApiClient {
           'editor': {
             'type': 'doc',
             'content': [paragraph('历史内容')],
+          },
+        },
+      };
+    }
+    if (path.endsWith('/versions/2')) {
+      await secondVersionRead?.future;
+      return {
+        'revision': 2,
+        'title': '修订二标题',
+        'content': {
+          'schemaVersion': schemaVersion,
+          'editor': {
+            'type': 'doc',
+            'content': [paragraph('修订二内容')],
           },
         },
       };
@@ -164,4 +182,80 @@ void main() {
     expect(restore.onPressed, isNull);
     expect(find.byType(EditorView), findsNothing);
   });
+
+  testWidgets(
+    'switching revisions keeps previous version visible and toggling diff preserves EditorView',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var createdFullEditorViews = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform_views, (
+            call,
+          ) async {
+            if (call.method == 'create') {
+              createdFullEditorViews++;
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform_views, null),
+      );
+      final api = HistoryApi(includeSecondRevision: true)
+        ..secondVersionRead = Completer<void>();
+      await tester.pumpWidget(
+        _wrap(
+          DocumentHistoryDialog(
+            api: api,
+            documentId: 'doc',
+            currentTitle: '新标题',
+            currentContent: {
+              'type': 'doc',
+              'content': [paragraph('当前内容')],
+            },
+            onRestore: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Load revision 1, open full preview once, toggle back to diff and back to full preview.
+      await tester.tap(find.text('修订 1 · 旧标题'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('查看全文'));
+      await tester.pumpAndSettle();
+      final firstEditorState = tester.state(
+        find.byKey(const ValueKey('history-doc-1')),
+      );
+      final viewsAfterFirstOpen = createdFullEditorViews;
+
+      await tester.tap(find.text('查看对比'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('查看全文'));
+      await tester.pumpAndSettle();
+      final secondEditorState = tester.state(
+        find.byKey(const ValueKey('history-doc-1')),
+      );
+      expect(secondEditorState, same(firstEditorState));
+      expect(createdFullEditorViews, viewsAfterFirstOpen);
+
+      // Return to diff and select revision 2 while pending -> revision 1 remains visible.
+      await tester.tap(find.text('查看对比'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('修订 2 · 修订二标题'));
+      await tester.pump();
+      expect(find.text('标题变更'), findsOneWidget);
+      expect(find.text('正在读取修订 2…'), findsOneWidget);
+      final restoreWhileLoading = tester.widget<ShadButton>(
+        find.byKey(const ValueKey('history-restore-button')),
+      );
+      expect(restoreWhileLoading.enabled, isFalse);
+
+      api.secondVersionRead!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('恢复后：修订二标题'), findsOneWidget);
+      expect(find.text('正在读取修订 2…'), findsNothing);
+    },
+  );
 }

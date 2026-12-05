@@ -316,7 +316,7 @@ class BlogPostPane extends StatelessWidget {
                           ],
                         ),
                       )
-                    else if (catalog.loading)
+                    else if (catalog.loading && catalog.posts.isEmpty)
                       KbSkeleton(
                         enabled: true,
                         child: SettingsGroup(
@@ -347,6 +347,15 @@ class BlogPostPane extends StatelessWidget {
                     else
                       SettingsGroup(
                         title: '文章列表',
+                        trailing: catalog.loading
+                            ? KbLoadingStatus(
+                                '正在更新…',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgMuted,
+                                ),
+                              )
+                            : null,
                         children: <Widget>[
                           for (final item in catalog.posts)
                             _postRow(context, item),

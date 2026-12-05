@@ -1,3 +1,5 @@
+import 'package:dontskb_client/app/workspace_shell.dart';
+import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/platform/window_chrome.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'package:flutter/gestures.dart';
@@ -6,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 void main() {
   const testChannel = MethodChannel('dontskb/window_test');
@@ -192,4 +195,107 @@ void main() {
 
     expect(tester.getSize(find.byType(MacTrafficLightSpacer)).width, 0.0);
   });
+
+  testWidgets(
+    'WorkspaceFloatingSidebarShell reserves 36px macOS top clearance with drag strip and collapses in full-screen or non-macOS',
+    (tester) async {
+      expect(controller.trafficLightTopClearance, kMacTrafficLightTopClearance);
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (context) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            builder: (context, child) => ShadAppBuilder(child: child),
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                height: 600,
+                child: WorkspaceFloatingSidebarShell(
+                  chromeController: controller,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initializing chrome controller on mount queries macOS full-screen state.
+      expect(invokedMethods, contains('isFullScreen'));
+      invokedMethods.clear();
+
+      // Windowed macOS: floating panel sits at y = 36px below traffic lights.
+      final panelFinder = find.byKey(const ValueKey('workspace-sidebar-panel'));
+      expect(
+        tester.getTopLeft(panelFinder).dy,
+        equals(kMacTrafficLightTopClearance),
+      );
+      expect(
+        tester.getTopLeft(panelFinder).dx,
+        equals(kWorkspaceFloatingMargin),
+      );
+
+      // Dragging the 36px strip above the sidebar initiates native window drag.
+      final stripFinder = find.byKey(
+        const ValueKey('sidebar-mac-titlebar-drag-strip'),
+      );
+      expect(stripFinder, findsOneWidget);
+      final stripRect = tester.getRect(stripFinder);
+      expect(stripRect.top, equals(0.0));
+      expect(stripRect.height, equals(kMacTrafficLightTopClearance));
+
+      final gesture = await tester.startGesture(
+        stripRect.center,
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryMouseButton,
+      );
+      await gesture.moveBy(const Offset(24, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(invokedMethods, contains('startDrag'));
+
+      // Full-screen macOS: top clearance collapses cleanly back to 12px.
+      controller.setFullScreenForTesting(true);
+      expect(controller.trafficLightTopClearance, 0.0);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(panelFinder).dy,
+        equals(kWorkspaceFloatingMargin),
+      );
+      expect(stripFinder, findsNothing);
+
+      // Non-macOS targets keep standard 12px floating margin.
+      final nonMacChrome = WindowChromeController(isMacOS: false);
+      addTearDown(nonMacChrome.dispose);
+      expect(nonMacChrome.trafficLightTopClearance, 0.0);
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (context) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            builder: (context, child) => ShadAppBuilder(child: child),
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                height: 600,
+                child: WorkspaceFloatingSidebarShell(
+                  chromeController: nonMacChrome,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(panelFinder).dy,
+        equals(kWorkspaceFloatingMargin),
+      );
+      expect(stripFinder, findsNothing);
+    },
+  );
 }

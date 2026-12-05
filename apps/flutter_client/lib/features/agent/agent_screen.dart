@@ -993,22 +993,15 @@ class _AgentScreenState extends State<AgentScreen> {
             : ColoredBox(
                 color: Colors.transparent,
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     if (sidebarVisible)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          kWorkspaceFloatingMargin,
-                          kWorkspaceFloatingMargin,
-                          0,
-                          kWorkspaceFloatingMargin,
-                        ),
-                        child: KbGlassPanel(
-                          width: narrow ? 196 : 220,
-                          radius: kb.radiusPanel,
-                          child: _buildSidebarWidget(
-                            header: widget.sidebarHeader,
-                            footer: widget.sidebarFooter,
-                          ),
+                      WorkspaceFloatingSidebarShell(
+                        width: narrow ? 196 : 220,
+                        applyMacTopClearance: widget.onClose == null,
+                        child: _buildSidebarWidget(
+                          header: widget.sidebarHeader,
+                          footer: widget.sidebarFooter,
                         ),
                       ),
                     Expanded(child: content),

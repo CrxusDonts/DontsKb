@@ -51,17 +51,17 @@
   --kb-float-bg: #1c1c1e;
   --kb-float-fg: #f5f5f7;
 
-  /* 深黑曜石代码块与高对比语法色 */
-  --kb-code-bg: #161618;
-  --kb-code-fg: #efeff2;
-  --kb-code-head: #202024;
-  --kb-code-muted: #98989f;
-  --kb-code-keyword: #c8a4ed;
-  --kb-code-string: #7cc4a0;
-  --kb-code-number: #f3cb84;
-  --kb-code-function: #91bcf5;
-  --kb-code-type: #d6c5f5;
-  --kb-code-property: #f28b82;
+  /* 亮色原生暖灰代码块与 WCAG AA 语法色 */
+  --kb-code-bg: #f3f3f0;
+  --kb-code-fg: #18181b;
+  --kb-code-head: #ecece8;
+  --kb-code-muted: #6e6e73;
+  --kb-code-keyword: #793fa0;
+  --kb-code-string: #2b6b46;
+  --kb-code-number: #9a5d10;
+  --kb-code-function: #215896;
+  --kb-code-type: #6b3fa0;
+  --kb-code-property: #a13426;
 
   --kb-mark-blue: #dce9fa;
   --kb-mark-purple: #eddff5;
@@ -146,11 +146,17 @@
   --kb-float-bg: #2c2c30;
   --kb-float-fg: #f5f5f7;
 
-  --kb-code-bg: #101012;
-  --kb-code-fg: #efeff2;
-  --kb-code-head: #18181c;
-  --kb-code-muted: #8e8e96;
+  /* 深黑曜石代码块与高对比语法色 */
+  --kb-code-bg: #111114;
+  --kb-code-fg: #f2f2f5;
+  --kb-code-head: #1a1a1e;
+  --kb-code-muted: #98989f;
+  --kb-code-keyword: #c8a4ed;
+  --kb-code-string: #7cc4a0;
   --kb-code-number: #f3cb84;
+  --kb-code-function: #91bcf5;
+  --kb-code-type: #d6c5f5;
+  --kb-code-property: #f28b82;
 
   --kb-mark-blue: #22334a;
   --kb-mark-purple: #34283f;
@@ -613,7 +619,7 @@ textarea {
 .tiptap pre {
   overflow-x: auto;
   margin-block: 1em;
-  border: 0.5px solid var(--kb-line-strong);
+  border: 0.5px solid var(--kb-hairline);
   border-radius: var(--kb-radius-tile);
   background: var(--kb-code-bg);
   color: var(--kb-code-fg);

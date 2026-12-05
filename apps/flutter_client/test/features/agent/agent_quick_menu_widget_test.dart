@@ -25,6 +25,7 @@ import 'package:dontskb_client/features/agent/agent_run_turn.dart';
 import 'package:dontskb_client/features/agent/agent_task_execution.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/agent/agent_workspace.dart';
+import 'package:dontskb_client/features/agent/agent_workspace_cache.dart';
 import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/platform/editor_view.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
@@ -1825,6 +1826,7 @@ void main() {
       await show('blocked', 4);
       expect(tool, findsOneWidget);
       await tester.tap(toggle);
+      await tester.pumpAndSettle();
       await show('running', 5);
       expect(tool, findsNothing);
       expect(headerSpinner, findsOneWidget);
@@ -2729,6 +2731,7 @@ void main() {
       await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
 
+      AgentAssetMemoryCache.clearForApi(api);
       api.corruptOutput = true;
       await tester.tap(
         find.byKey(const ValueKey('agent-artifact-card-output')),

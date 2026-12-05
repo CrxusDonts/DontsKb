@@ -462,7 +462,8 @@ void main() {
       await tester.tap(find.text('下一页'));
       await tester.pump();
       expect(find.text('正在加载第 2 页设备…'), findsOneWidget);
-      expect(find.text('DontsKb macOS'), findsNothing);
+      expect(find.text('DontsKb macOS'), findsOneWidget);
+      expect(find.byType(KbSkeleton), findsNothing);
       api.secondPage.complete({
         'items': [
           {'id': 'dev-2', 'clientName': '第二页设备'},
@@ -475,6 +476,53 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(KbKbd), findsWidgets);
       expect(find.text('保存当前文章'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'resizing settings across narrow and wide breakpoints preserves visited tab state',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final api = _TrashBreakpointApi();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsScreen(
+              api: api,
+              initialCategory: SettingsCategory.trash,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(api.trashCalls, 1);
+      expect(find.text('已删页面甲'), findsOneWidget);
+
+      // Switch Trash tab to 收集, then resize across 840px breakpoint and back.
+      await tester.tap(find.text('收集').last);
+      await tester.pumpAndSettle();
+      expect(api.captureCalls, 1);
+      expect(find.text('已删收集甲'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(640, 900);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('settings-category-select')),
+        findsOneWidget,
+      );
+      expect(find.text('已删收集甲'), findsOneWidget);
+      expect(api.trashCalls, 1);
+      expect(api.captureCalls, 1);
+
+      tester.view.physicalSize = const Size(1200, 900);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-nav-trash')), findsOneWidget);
+      expect(find.text('已删收集甲'), findsOneWidget);
+      expect(api.trashCalls, 1);
+      expect(api.captureCalls, 1);
     },
   );
 
@@ -677,6 +725,40 @@ class _DevicesFixtureApi extends FakeSettingsApi {
         'total': 21,
         'page': 1,
         'pageSize': 20,
+      };
+    }
+    return super.get(path, query: query, cancelToken: cancelToken);
+  }
+}
+
+class _TrashBreakpointApi extends FakeSettingsApi {
+  int trashCalls = 0;
+  int captureCalls = 0;
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    if (path == '/api/v1/trash') {
+      trashCalls++;
+      return {
+        'items': [
+          {'id': 'doc-1', 'title': '已删页面甲', 'revision': 1, 'trashedAt': '2026'},
+        ],
+        'page': 1,
+        'pageSize': 50,
+        'total': 1,
+      };
+    }
+    if (path == '/api/v1/captures') {
+      captureCalls++;
+      return {
+        'items': [
+          {'id': 'cap-1', 'title': '已删收集甲', 'trashedAt': '2026'},
+        ],
+        'nextCursor': null,
       };
     }
     return super.get(path, query: query, cancelToken: cancelToken);

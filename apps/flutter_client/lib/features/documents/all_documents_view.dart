@@ -33,8 +33,11 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
   List<dynamic> summaries = [];
   List<dynamic> tags = [];
   List<dynamic>? tagDocuments;
+  final Map<String, List<dynamic>> _tagDocumentsCache =
+      <String, List<dynamic>>{};
   final selected = <String>{};
   String? tagId;
+  String? _loadedTagId;
   bool loading = true;
   bool tagsUnavailable = false;
   String? error;
@@ -82,12 +85,18 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
 
   Future<void> _selectTag(String? id) async {
     final token = ++generation;
+    final cached = id == null ? null : _tagDocumentsCache[id];
     setState(() {
       tagId = id;
       selected.clear();
       loading = id != null;
       error = null;
-      tagDocuments = null;
+      if (id == null) {
+        _loadedTagId = null;
+      } else if (cached != null) {
+        tagDocuments = cached;
+        _loadedTagId = id;
+      }
     });
     if (id == null) return;
     try {
@@ -95,7 +104,13 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
         '/api/v1/tags/${Uri.encodeComponent(id)}/documents',
         query: {'limit': 100},
       ) as List;
-      if (mounted && generation == token) setState(() => tagDocuments = data);
+      if (mounted && generation == token) {
+        _tagDocumentsCache[id] = data;
+        setState(() {
+          tagDocuments = data;
+          _loadedTagId = id;
+        });
+      }
     } catch (_) {
       if (mounted && generation == token) setState(() => error = '无法加载此标签的文档');
     } finally {
@@ -210,13 +225,16 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
       return titles.isEmpty ? '个人空间' : '个人空间 / ${titles.reversed.join(' / ')}';
     }
 
+    final effectiveTagId = tagId == null
+        ? null
+        : (_loadedTagId == tagId ? tagId : _loadedTagId);
     final merged = <String, Map<String, dynamic>>{};
-    if (tagId == null) {
+    if (effectiveTagId == null) {
       for (final item in treeById.values) {
         merged[item['id'] as String] = {...item};
       }
     }
-    for (final raw in tagId == null ? summaries : tagDocuments ?? []) {
+    for (final raw in effectiveTagId == null ? summaries : tagDocuments ?? []) {
       if (raw is Map && raw['id'] is String) {
         final id = raw['id'] as String;
         merged[id] = {...?merged[id], ...Map<String, dynamic>.from(raw)};
@@ -547,12 +565,28 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                     ),
                                   ),
                                   const SizedBox(height: 6),
-                                  Text(
-                                    '共 ${items.length} 篇文档',
-                                    style: kb.tabularTextStyle(
-                                      color: kb.ink2,
-                                      fontSize: 13.5,
-                                    ),
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        '共 ${items.length} 篇文档',
+                                        style: kb.tabularTextStyle(
+                                          color: kb.ink2,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      if (loading && items.isNotEmpty)
+                                        KbLoadingStatus(
+                                          '正在更新…',
+                                          style: kb.uiTextStyle(
+                                            fontSize: 12,
+                                            color: kb.ink3,
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -679,7 +713,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                             ),
                           ),
                         const SizedBox(height: 18),
-                        if (loading)
+                        if (loading && items.isEmpty)
                           _skeletonList(kb)
                         else if (error != null)
                           ShadButton.ghost(

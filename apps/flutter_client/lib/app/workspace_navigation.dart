@@ -179,7 +179,7 @@ class WorkspaceSidebarHeader extends StatelessWidget {
         SizedBox(
           height: kMacTitlebarHeight,
           child: Padding(
-            padding: const EdgeInsets.only(left: 12, right: 10),
+            padding: const EdgeInsets.only(left: 14, right: 10),
             child: Row(
               children: <Widget>[
                 Expanded(
@@ -188,7 +188,6 @@ class WorkspaceSidebarHeader extends StatelessWidget {
                       height: kMacTitlebarHeight,
                       child: Row(
                         children: <Widget>[
-                          const MacTrafficLightSpacer(),
                           Icon(LucideIcons.bookOpen, size: 18, color: kb.amber),
                           const SizedBox(width: 8),
                           Expanded(
@@ -353,6 +352,8 @@ class _WorkspaceSidebarFooterState extends State<WorkspaceSidebarFooter> {
               Expanded(
                 child: ShadPopover(
                   controller: _accountPopover,
+                  effects: KbMotion.overlayInEffects(context),
+                  reverseDuration: KbMotion.overlayOf(context),
                   padding: const EdgeInsets.all(6),
                   popover: (_) => SizedBox(
                     width: 188,
@@ -499,10 +500,12 @@ class _SidebarSearchButton extends StatefulWidget {
 class _SidebarSearchButtonState extends State<_SidebarSearchButton> {
   bool _hovered = false;
   bool _focused = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     return Semantics(
       button: true,
       label: '搜索或执行命令',
@@ -520,45 +523,58 @@ class _SidebarSearchButtonState extends State<_SidebarSearchButton> {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
+          onExit: (_) => setState(() {
+            _hovered = false;
+            _pressed = false;
+          }),
           child: GestureDetector(
             key: const ValueKey('sidebar-search-button'),
             behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
             onTap: widget.onTap,
-            child: AnimatedContainer(
-              duration: KbMotion.fastOf(context),
+            child: AnimatedScale(
+              scale: _pressed && !reduced ? 0.985 : 1.0,
+              duration: KbMotion.pressOf(context),
               curve: KbMotion.curve,
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 11),
-              decoration: BoxDecoration(
-                color: _hovered ? Color.alphaBlend(kb.hover, kb.well) : kb.well,
-                borderRadius: kb.borderRadiusFull,
-                border: _focused
-                    ? Border.all(color: kb.amber, width: 1.5)
-                    : null,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(LucideIcons.search, size: 14, color: kb.ink2),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '搜索或执行命令',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 12.5,
-                        color: kb.ink2,
-                        height: 1.2,
+              child: AnimatedContainer(
+                duration: KbMotion.overlayOf(context),
+                curve: KbMotion.curve,
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 11),
+                decoration: BoxDecoration(
+                  color: _hovered
+                      ? Color.alphaBlend(kb.hover, kb.well)
+                      : kb.well,
+                  borderRadius: kb.borderRadiusFull,
+                  border: _focused
+                      ? Border.all(color: kb.amber, width: 1.5)
+                      : null,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Icon(LucideIcons.search, size: 14, color: kb.ink2),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '搜索或执行命令',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kb.uiTextStyle(
+                          fontSize: 12.5,
+                          color: kb.ink2,
+                          height: 1.2,
+                        ),
                       ),
                     ),
-                  ),
-                  if (!isCompactViewport(context) &&
-                      !Platform.isAndroid) ...<Widget>[
-                    const SizedBox(width: 6),
-                    const KbKbd('⌘K', fontSize: 10.5),
+                    if (!isCompactViewport(context) &&
+                        !Platform.isAndroid) ...<Widget>[
+                      const SizedBox(width: 6),
+                      const KbKbd('⌘K', fontSize: 10.5),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -585,10 +601,12 @@ class _AccountMenuTrigger extends StatefulWidget {
 class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
   bool _hovered = false;
   bool _focused = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     return Semantics(
       button: true,
       label: '账户',
@@ -606,49 +624,60 @@ class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
+          onExit: (_) => setState(() {
+            _hovered = false;
+            _pressed = false;
+          }),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
             onTap: widget.onTap,
-            child: AnimatedContainer(
-              duration: KbMotion.fastOf(context),
+            child: AnimatedScale(
+              scale: _pressed && !reduced ? 0.985 : 1.0,
+              duration: KbMotion.pressOf(context),
               curve: KbMotion.curve,
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              decoration: BoxDecoration(
-                color: _hovered ? kb.hover : Colors.transparent,
-                borderRadius: kb.borderRadiusFull,
-                border: _focused
-                    ? Border.all(color: kb.amber, width: 1.5)
-                    : null,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: kb.well,
-                      shape: BoxShape.circle,
+              child: AnimatedContainer(
+                duration: KbMotion.overlayOf(context),
+                curve: KbMotion.curve,
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                decoration: BoxDecoration(
+                  color: _hovered || _pressed ? kb.hover : Colors.transparent,
+                  borderRadius: kb.borderRadiusFull,
+                  border: _focused
+                      ? Border.all(color: kb.amber, width: 1.5)
+                      : null,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: kb.well,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(LucideIcons.user, size: 12, color: kb.ink2),
                     ),
-                    alignment: Alignment.center,
-                    child: Icon(LucideIcons.user, size: 12, color: kb.ink2),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.username,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: kb.ink,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kb.uiTextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: kb.ink,
+                        ),
                       ),
                     ),
-                  ),
-                  Icon(LucideIcons.chevronsUpDown, size: 13, color: kb.ink3),
-                ],
+                    Icon(LucideIcons.chevronsUpDown, size: 13, color: kb.ink3),
+                  ],
+                ),
               ),
             ),
           ),
@@ -712,7 +741,20 @@ class WorkspaceMobileBottomNav extends StatelessWidget {
                     height: kWorkspaceMobileBottomNavHeight,
                     padding: const EdgeInsets.all(4),
                     enableBlur: enableBlur,
-                    child: Row(
+                    child: KbSlidingTrack(
+                      selectedIndex: _destinations.indexWhere(
+                        (d) => d.$1 == currentPath,
+                      ),
+                      expand: true,
+                      duration: KbMotion.navPill,
+                      curve: KbMotion.easeOut,
+                      thumb: DecoratedBox(
+                        key: const ValueKey('mobile-nav-active-pill'),
+                        decoration: BoxDecoration(
+                          color: kb.well,
+                          borderRadius: kb.borderRadiusFull,
+                        ),
+                      ),
                       children: <Widget>[
                         for (final (route, label, icon, keyName)
                             in _destinations)
@@ -823,77 +865,75 @@ class _FloatingMobileTabState extends State<_FloatingMobileTab> {
     final fg = widget.selected ? kb.amber : kb.ink;
     final reduced = KbMotion.isReduced(context);
 
-    final pill = AnimatedContainer(
-      duration: KbMotion.tabOf(context),
-      curve: KbMotion.curve,
-      decoration: BoxDecoration(
-        color: widget.selected ? kb.well : Colors.transparent,
-        borderRadius: kb.borderRadiusFull,
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              Icon(widget.icon, size: 22, color: fg),
-              if (widget.showDot)
-                Positioned(
-                  right: -4,
-                  top: -2,
-                  child: SizedBox.square(
-                    dimension: 6,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: kb.amber,
-                        shape: BoxShape.circle,
+    final pill = TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: fg),
+      duration: KbMotion.navPillOf(context),
+      curve: KbMotion.easeOut,
+      builder: (context, animatedColor, _) {
+        final resolvedFg = animatedColor ?? fg;
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                Icon(widget.icon, size: 22, color: resolvedFg),
+                if (widget.showDot)
+                  Positioned(
+                    right: -4,
+                    top: -2,
+                    child: SizedBox.square(
+                      dimension: 6,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: kb.amber,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            widget.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: kb.uiTextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
-              color: fg,
+              ],
             ),
-          ),
-        ],
-      ),
+            const SizedBox(height: 2),
+            Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+                color: resolvedFg,
+              ),
+            ),
+          ],
+        );
+      },
     );
 
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: widget.selected,
-        label: widget.label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTap: widget.onTap,
-          child: reduced
-              ? pill
-              : AnimatedScale(
-                  scale: _pressed ? 0.97 : 1.0,
-                  duration: KbMotion.fastOf(context),
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: reduced
+            ? pill
+            : AnimatedScale(
+                scale: _pressed ? 0.97 : 1.0,
+                duration: KbMotion.pressOf(context),
+                curve: KbMotion.curve,
+                child: AnimatedOpacity(
+                  opacity: _pressed ? 0.7 : 1.0,
+                  duration: KbMotion.pressOf(context),
                   curve: KbMotion.curve,
-                  child: AnimatedOpacity(
-                    opacity: _pressed ? 0.7 : 1.0,
-                    duration: KbMotion.fastOf(context),
-                    curve: KbMotion.curve,
-                    child: pill,
-                  ),
+                  child: pill,
                 ),
-        ),
+              ),
       ),
     );
   }
@@ -918,38 +958,53 @@ class _AccountPopoverOption extends StatefulWidget {
 
 class _AccountPopoverOptionState extends State<_AccountPopoverOption> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final reduced = KbMotion.isReduced(context);
     final fg = widget.destructive ? kb.danger : kb.ink;
     final iconColor = widget.destructive ? kb.danger : kb.ink2;
     final hoverBg = widget.destructive ? kb.dangerTint : kb.well;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 34),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: _hovered ? hoverBg : Colors.transparent,
-            borderRadius: kb.borderRadiusRibbon,
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(widget.icon, size: 15, color: iconColor),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  style: kb.uiTextStyle(fontSize: 13.5, color: fg),
+        child: AnimatedScale(
+          scale: _pressed && !reduced ? 0.985 : 1.0,
+          duration: KbMotion.pressOf(context),
+          curve: KbMotion.curve,
+          child: AnimatedContainer(
+            duration: KbMotion.overlayOf(context),
+            curve: KbMotion.curve,
+            constraints: const BoxConstraints(minHeight: 34),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: _hovered || _pressed ? hoverBg : Colors.transparent,
+              borderRadius: kb.borderRadiusRibbon,
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(widget.icon, size: 15, color: iconColor),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    style: kb.uiTextStyle(fontSize: 13.5, color: fg),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

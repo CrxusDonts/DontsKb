@@ -72,6 +72,7 @@ class AgentProposalFlow {
 
     await showKbDialog<void>(
       context: context,
+      containsPlatformView: true,
       builder: (context) => ensureKbShadTheme(
         context,
         child: KbAsyncView<Map<String, dynamic>>(

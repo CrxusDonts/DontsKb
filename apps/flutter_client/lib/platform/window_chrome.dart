@@ -12,6 +12,11 @@ const double kMacTitlebarHeight = 46.0;
 /// (close, minimize, zoom) when the window is not in full-screen mode.
 const double kMacTrafficLightInset = 76.0;
 
+/// Safe top vertical clearance below macOS traffic-light window buttons when a
+/// floating left-edge surface (such as the workspace sidebar) sits below the
+/// transparent titlebar in windowed mode.
+const double kMacTrafficLightTopClearance = 36.0;
+
 /// Thin Dart bridge to the native macOS `dontskb/window` method channel.
 ///
 /// Tracks full-screen state via [isFullScreen] so chrome layouts can collapse
@@ -49,6 +54,13 @@ class WindowChromeController {
   /// Collapses to `0.0` in full-screen mode or on non-macOS platforms.
   double get trafficLightInset =>
       (isMacOS && !_isFullScreen.value) ? kMacTrafficLightInset : 0.0;
+
+  /// Current top vertical clearance required below macOS traffic lights for
+  /// floating left-edge surfaces.
+  ///
+  /// Collapses to `0.0` in full-screen mode or on non-macOS platforms.
+  double get trafficLightTopClearance =>
+      (isMacOS && !_isFullScreen.value) ? kMacTrafficLightTopClearance : 0.0;
 
   /// Registers the native `fullScreenChanged` callback and fetches the initial
   /// full-screen state. Safe to call multiple times.

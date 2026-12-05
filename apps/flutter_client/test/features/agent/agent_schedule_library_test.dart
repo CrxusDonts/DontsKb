@@ -461,4 +461,76 @@ void main() {
     );
     expect(goals.length, 2);
   });
+
+  testWidgets(
+    'toggling between schedules and runs reuses cached rows without wiping to spinner',
+    (tester) async {
+      final api = _Pages();
+      final location = ValueNotifier(agentLocation(AgentView.schedules));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: location,
+              builder: (context, value, _) => AgentScheduleLibrary(
+                api: api,
+                location: value,
+                reloadToken: 0,
+                onNavigate: (value) => location.value = value,
+              ),
+            ),
+          ),
+        ),
+      );
+      api.pending.single.reply.complete({
+        'total': 1,
+        'items': [
+          {
+            'id': 's1',
+            'instruction': '每日摘要计划',
+            'status': 'active',
+            'type': 'once',
+            'conversationTitle': '原对话',
+          },
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('每日摘要计划'), findsOneWidget);
+
+      // Switch to runs and complete its initial load.
+      await tester.tap(find.text('运行记录'));
+      await tester.pump();
+      api.pending.last.reply.complete({
+        'total': 1,
+        'items': [
+          {
+            'conversationId': 'c1',
+            'createdByTaskId': 't0',
+            'taskId': 't1',
+            'instruction': '每日摘要运行',
+            'resultSummary': '运行已完成',
+            'status': 'completed',
+          },
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('每日摘要运行'), findsOneWidget);
+
+      // Toggle back to schedules while background refresh is still pending -> cached row renders immediately!
+      await tester.tap(find.text('所有计划'));
+      await tester.pump();
+      expect(find.text('每日摘要计划'), findsOneWidget);
+      expect(find.text('正在读取定时计划'), findsNothing);
+
+      // Toggle back to runs while pending -> cached run renders immediately!
+      await tester.tap(find.text('运行记录'));
+      await tester.pump();
+      expect(find.text('每日摘要运行'), findsOneWidget);
+      expect(find.text('正在读取运行记录'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      location.dispose();
+    },
+  );
 }
