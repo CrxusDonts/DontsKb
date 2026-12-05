@@ -14,6 +14,10 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * 多模态预览图片产出时有界缩放器。
@@ -21,6 +25,7 @@ import javax.imageio.stream.ImageOutputStream;
  * <p>将返回给模型的图片缩放至长边不超过 1280px，无透明像素时优先以 0.85 质量编码为 JPEG，
  * 含透明像素时保留 PNG，并在超出 150 KB 体积目标时阶梯降质或缩边以控制模型视觉 Token 与请求体开销。
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ImageDownscaler {
   /** 允许的最大长边像素数。 */
   public static final int MAX_EDGE = 1280;
@@ -43,8 +48,6 @@ public final class ImageDownscaler {
   /** 超出体积目标时按序尝试的长边缩边阶梯。 */
   private static final int[] FALLBACK_EDGES = {MAX_EDGE, 1024, 800, 640, 480};
 
-  private ImageDownscaler() {}
-
   /**
    * 按长边与字节预算缩放并重编码图片；小图且未超预算时不放大、原样返回。
    *
@@ -53,7 +56,7 @@ public final class ImageDownscaler {
    * @return 缩放编码后的图片结果
    */
   public static ScaledImage downscale(byte[] rawBytes, String mediaType) {
-    if (rawBytes == null || rawBytes.length == 0) {
+    if (ArrayUtils.isEmpty(rawBytes)) {
       throw new IllegalArgumentException("Image bytes must not be empty");
     }
     String normalizedType = normalizeMediaType(mediaType);
@@ -194,7 +197,7 @@ public final class ImageDownscaler {
   }
 
   private static String normalizeMediaType(String mediaType) {
-    if (mediaType == null || mediaType.isBlank()) {
+    if (StringUtils.isBlank(mediaType)) {
       return MEDIA_TYPE_PNG;
     }
     String lower = mediaType.strip().toLowerCase(Locale.ROOT);

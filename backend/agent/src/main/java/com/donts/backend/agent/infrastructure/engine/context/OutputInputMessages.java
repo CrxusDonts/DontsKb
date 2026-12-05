@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 
 /** 将本轮明确选择的产物版本装配为真实模型输入。 */
 @Component
@@ -40,7 +41,7 @@ public class OutputInputMessages {
   private final TaskFence fence;
 
   public List<Msg> load(RunLease lease, List<OutputRef> refs) {
-    if (refs.isEmpty()) {
+    if (CollectionUtils.isEmpty(refs)) {
       return List.of();
     }
     fence.fenced(lease, () -> null);

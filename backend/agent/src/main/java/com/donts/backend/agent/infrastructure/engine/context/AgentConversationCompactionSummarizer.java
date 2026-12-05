@@ -26,12 +26,15 @@ import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
@@ -77,7 +80,7 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
   @Override
   public CompletableFuture<String> summarize(CompactionSummaryRequest request) {
     ModelExecutionOptions configured =
-        request.options() == null ? ModelExecutionOptions.defaults() : request.options();
+        Objects.requireNonNullElse(request.options(), ModelExecutionOptions.defaults());
     int timeoutSeconds = Math.min(MAX_TIMEOUT_SECONDS, configured.requestTimeoutSeconds());
     int maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, configured.maxOutputTokens());
     String reasoningEffort =
@@ -151,10 +154,7 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
               }
               boolean strictTerminal =
                   model instanceof GeminiChatModel || model instanceof OpenAIResponsesChatModel;
-              String apiStyle =
-                  model instanceof GeminiChatModel
-                      ? "gemini"
-                      : model instanceof OpenAIResponsesChatModel ? "responses" : null;
+              String apiStyle = resolveApiStyle(model);
               ModelCallTraceContext traceContext =
                   ModelCallTraceContext.builder()
                       .modelName(model.getModelName())
@@ -175,6 +175,16 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
                   .onErrorMap(this::classifyFailure);
             })
         .subscribeOn(agentBlockingScheduler);
+  }
+
+  private static String resolveApiStyle(Model model) {
+    if (model instanceof GeminiChatModel) {
+      return "gemini";
+    }
+    if (model instanceof OpenAIResponsesChatModel) {
+      return "responses";
+    }
+    return null;
   }
 
   private Throwable classifyFailure(Throwable error) {
@@ -203,7 +213,7 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
             .textContent(AgentPrompt.CONVERSATION_COMPACTION.text())
             .build();
     StringBuilder userText = new StringBuilder();
-    if (request.instruction() != null && !request.instruction().isBlank()) {
+    if (StringUtils.isNotBlank(request.instruction())) {
       userText.append("【用户指定的保留重点】\n").append(request.instruction().strip()).append("\n\n");
     }
     userText.append("【待压缩的较早对话历史】\n").append(request.sourceTranscript());
@@ -232,16 +242,14 @@ public class AgentConversationCompactionSummarizer implements ConversationCompac
       }
       String finish = chunk.getFinishReason();
       if (finish != null) {
-        if (strictTerminal
-            && !"completed".equalsIgnoreCase(finish)
-            && !"stop".equalsIgnoreCase(finish)) {
+        if (strictTerminal && !StringUtils.equalsAnyIgnoreCase(finish, "completed", "stop")) {
           String safeFinish = TraceText.limit(TraceText.scrub(finish), MAX_FINISH_REASON_CHARS);
           throw new IllegalStateException(
               "Incomplete compaction summary reply: finishReason=" + safeFinish);
         }
         completed = true;
       }
-      if (chunk.getContent() == null) {
+      if (CollectionUtils.isEmpty(chunk.getContent())) {
         return this;
       }
       for (ContentBlock block : chunk.getContent()) {

@@ -6,45 +6,37 @@ import static com.donts.backend.agent.infrastructure.engine.AgentTool.READ_FILE;
 import static com.donts.backend.agent.infrastructure.engine.AgentTool.WRITE_FILE;
 
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
-import com.donts.backend.agent.application.sandbox.dto.RasterImage;
-import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
-import com.donts.backend.agent.infrastructure.engine.context.ImageDownscaler;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
-import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
-import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
-import io.agentscope.core.message.Base64Source;
 import io.agentscope.core.message.ContentBlock;
-import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
-import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.tool.AgentTool;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import io.opentelemetry.context.Context;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import lombok.AccessLevel;
 import lombok.Builder;
+import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.util.CollectionUtils;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.SynchronousSink;
 
@@ -53,57 +45,43 @@ import reactor.core.publisher.SynchronousSink;
  * 提供只读目录保护、{@code read_file} 图片缩放与 16 KiB 有界截断、{@code execute} 头 4 KiB + 尾 12 KiB 截断、
  * 技能路径兜底懒挂载（防并行调用竞态并忽略穿越路径）及单工具真实耗时 OTel 属性埋点。
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SandboxToolBindings {
-  /** JSON Schema 属性字段名。 */
+  /**
+   * JSON Schema 属性字段名。
+   */
   private static final String FIELD_PROPERTIES = "properties";
 
-  /** 命令超时字段名。 */
+  /**
+   * 命令超时字段名。
+   */
   private static final String FIELD_TIMEOUT = "timeout";
 
-  /** JSON Schema 描述字段名。 */
+  /**
+   * JSON Schema 描述字段名。
+   */
   private static final String FIELD_DESCRIPTION = "description";
 
-  /** 文件路径字段名。 */
-  private static final String FIELD_PATH = "path";
-
-  /** 单工具真实执行毫秒耗时 OTel 属性名。 */
+  /**
+   * 单工具真实执行毫秒耗时 OTel 属性名。
+   */
   public static final String ATTR_ACTUAL_DURATION_MS = AgentTracer.ATTR_TOOL_ACTUAL_DURATION_MS;
 
-  /** 图片文件最大字节数（6 MiB）。 */
-  private static final int MAX_IMAGE_BYTES = 6 * 1024 * 1024;
-
-  /** 匹配命令或路径参数中引用的沙箱技能目录段。 */
-  private static final Pattern SKILL_PATH_PATTERN =
-      Pattern.compile("/home/user/workspace/skills/([^\\s\"'`;|&<>]+)");
-
-  /** 合法技能名模式（拒绝前导点与路径分隔符）。 */
-  private static final Pattern SAFE_SKILL_NAME = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._-]*");
-
-  /** 支持直接通过 read_file 缩放预览的位图后缀集合。 */
-  private static final Set<String> IMAGE_EXTENSIONS =
-      Set.of(".png", ".jpg", ".jpeg", ".webp", ".gif");
-
-  /** 需穿透中止循环的致命沙箱错误编码。 */
-  private static final Set<SandboxFailureCode> RETHROWABLE_FAILURES =
-      Set.of(
-          SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN,
-          SandboxFailureCode.SANDBOX_CREATION_UNKNOWN,
-          SandboxFailureCode.SANDBOX_CLEANUP_PENDING,
-          SandboxFailureCode.SANDBOX_DEADLINE);
-
-  /** execute 工具补充说明。 */
+  /**
+   * execute 工具补充说明。
+   */
   private static final String EXECUTE_EXTRA_DESC =
       "\n使用 Shell 命令（如 ls/find/rg/grep）直接浏览与检索工作区。沙箱无宿主凭据，联网取决于本次授权。"
           + "预装 /opt/dontskb-python（含 Python Playwright）、Node Playwright+Chromium"
           + "（PLAYWRIGHT_BROWSERS_PATH=/ms-playwright、NODE_PATH=/opt/dontskb-render/node_modules）、"
           + "fonts-noto-cjk、jq、poppler-utils、zip。超时默认 60 秒，上限 180 秒。";
 
-  /** read_file 工具补充说明。 */
+  /**
+   * read_file 工具补充说明。
+   */
   private static final String READ_FILE_EXTRA_DESC =
       "\n读取图片文件（PNG/JPEG/WebP/GIF）会自动缩放至 ≤1280px、≤150KB 并直接返回给视觉模型检查；"
           + "超长文本按 16 KiB UTF-8 边界分页截断。";
-
-  private SandboxToolBindings() {}
 
   /**
    * 沙箱工具绑定装配配置。
@@ -167,7 +145,8 @@ public final class SandboxToolBindings {
    */
   public static void bind(Toolkit toolkit, BindingConfig config) {
     BindingConfig effective = config == null ? BindingConfig.builder().build() : config;
-    Map<String, FrozenSkill> mountableSkills = indexMountableSkills(effective.frozenSkills());
+    Map<String, FrozenSkill> mountableSkills =
+        SandboxSkillPathResolver.indexMountableSkills(effective.frozenSkills());
     for (String name : AgentToolNames.SANDBOX_FILESYSTEM_NAMES) {
       AgentTool original = toolkit.getTool(name);
       if (original == null) {
@@ -189,8 +168,21 @@ public final class SandboxToolBindings {
     }
   }
 
+  static void ensureReferencedSkillsMounted(
+      String toolName,
+      Map<String, Object> input,
+      DemandSandbox sandbox,
+      Map<String, FrozenSkill> mountableSkills) {
+    SandboxSkillPathResolver.ensureReferencedSkillsMounted(
+        toolName, input, sandbox, mountableSkills);
+  }
+
+  static Set<String> extractSafeReferencedSkillNames(String rawText, Set<String> allowedNames) {
+    return SandboxSkillPathResolver.extractSafeReferencedSkillNames(rawText, allowedNames);
+  }
+
   private static String describeTool(String name, String originalDescription) {
-    String base = originalDescription == null ? "" : originalDescription;
+    String base = StringUtils.defaultString(originalDescription);
     if (EXECUTE.getCode().equals(name)) {
       return base + EXECUTE_EXTRA_DESC;
     }
@@ -198,16 +190,6 @@ public final class SandboxToolBindings {
       return base + READ_FILE_EXTRA_DESC;
     }
     return base;
-  }
-
-  private static Map<String, FrozenSkill> indexMountableSkills(List<FrozenSkill> frozenSkills) {
-    Map<String, FrozenSkill> map = new LinkedHashMap<>();
-    for (FrozenSkill item : frozenSkills) {
-      if (item != null && item.hasFiles() && item.name() != null && !item.name().isBlank()) {
-        map.put(item.name().strip(), item);
-      }
-    }
-    return Map.copyOf(map);
   }
 
   private static ToolBase wrapSandboxTool(
@@ -218,10 +200,9 @@ public final class SandboxToolBindings {
       Map<String, FrozenSkill> mountableSkills) {
     boolean mutation = WRITE_FILE.getCode().equals(name) || EDIT_FILE.getCode().equals(name);
     Consumer<ToolCallParam> beforeIo = config.beforeSandboxIo();
-    Consumer<Throwable> fatal = config.fatal() == null ? ignored -> {} : config.fatal();
-    Runnable fatalCheck = config.checkFatal() == null ? () -> {} : config.checkFatal();
-    BooleanSupplier vision =
-        config.visionSupported() == null ? () -> true : config.visionSupported();
+    Consumer<Throwable> fatal = Objects.requireNonNullElse(config.fatal(), ignored -> {});
+    Runnable fatalCheck = Objects.requireNonNullElse(config.checkFatal(), () -> {});
+    BooleanSupplier vision = Objects.requireNonNullElse(config.visionSupported(), () -> true);
     return new ToolBase(definition) {
       @Override
       public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
@@ -229,7 +210,7 @@ public final class SandboxToolBindings {
                 ctxView -> {
                   long startedNanos = System.nanoTime();
                   Context otelContext = AgentTracer.resolveOtelContext(ctxView);
-                  if (mutation && targetsReadOnlyDirectory(parameter)) {
+                  if (mutation && SandboxSkillPathResolver.targetsReadOnlyDirectory(parameter)) {
                     return Mono.error(
                         new IllegalArgumentException(
                             SandboxFailureCode.WORKSPACE_READ_ONLY_INPUT.getCode()));
@@ -243,33 +224,15 @@ public final class SandboxToolBindings {
                             .withIdAndName(parameter.getToolUseBlock().getId(), name));
                   }
                   if (READ_FILE.getCode().equals(name) || EXECUTE.getCode().equals(name)) {
-                    ensureReferencedSkillsMounted(
+                    SandboxSkillPathResolver.ensureReferencedSkillsMounted(
                         name, parameter.getInput(), config.sandbox(), mountableSkills);
                     if (beforeIo != null) {
                       beforeIo.accept(parameter);
                     }
                   }
-                  Mono<ToolResultBlock> execution;
-                  String readPath =
-                      READ_FILE.getCode().equals(name)
-                          ? extractReadPath(parameter.getInput())
-                          : null;
-                  if (readPath != null && config.sandbox() != null && isImagePath(readPath)) {
-                    execution =
-                        Mono.fromCallable(
-                            () ->
-                                readDownscaledImage(
-                                    parameter, readPath, config.sandbox(), vision, fatalCheck));
-                  } else {
-                    execution =
-                        original
-                            .callAsync(call)
-                            .handle(
-                                (ToolResultBlock result, SynchronousSink<ToolResultBlock> sink) -> {
-                                  fatalCheck.run();
-                                  sink.next(boundOutput(name, result));
-                                });
-                  }
+                  Mono<ToolResultBlock> execution =
+                      executeTool(
+                          name, original, parameter, call, config.sandbox(), vision, fatalCheck);
                   String callId =
                       parameter.getToolUseBlock() == null
                           ? null
@@ -288,182 +251,35 @@ public final class SandboxToolBindings {
     };
   }
 
-  /**
-   * 扫描 {@code execute} 命令与 {@code read_file} 路径中引用的 {@code /home/user/workspace/skills/<name>}；
-   * 仅对冻结且含附带文件的合法技能名触发同步补挂，严格忽略路径穿越（如 {@code ..}）与未冻结名称。
-   *
-   * @param toolName 当前工具名
-   * @param input 工具入参
-   * @param sandbox 按需沙箱门面
-   * @param mountableSkills 冻结且含附带文件的技能索引
-   */
-  static void ensureReferencedSkillsMounted(
-      String toolName,
-      Map<String, Object> input,
-      DemandSandbox sandbox,
-      Map<String, FrozenSkill> mountableSkills) {
-    if (sandbox == null || input == null || mountableSkills == null || mountableSkills.isEmpty()) {
-      return;
-    }
-    String rawText =
-        EXECUTE.getCode().equals(toolName) ? extractCommand(input) : extractReadPath(input);
-    if (rawText == null || rawText.isBlank()) {
-      return;
-    }
-    Set<String> matched = extractSafeReferencedSkillNames(rawText, mountableSkills.keySet());
-    for (String skillName : matched) {
-      sandbox.ensureSkillMounted(skillName);
-    }
-  }
-
-  /**
-   * 从命令或路径文本中提取受控的沙箱技能名集合，自动过滤含 {@code ..} 越级或不在允许列表中的路径。
-   *
-   * @param rawText 命令或路径原文
-   * @param allowedNames 冻结且允许挂载的技能名集合
-   * @return 合法的技能名有序集合
-   */
-  static Set<String> extractSafeReferencedSkillNames(String rawText, Set<String> allowedNames) {
-    if (rawText == null || rawText.isBlank() || allowedNames == null || allowedNames.isEmpty()) {
-      return Set.of();
-    }
-    Set<String> names = new LinkedHashSet<>();
-    Matcher matcher = SKILL_PATH_PATTERN.matcher(rawText);
-    while (matcher.find()) {
-      String tail = matcher.group(1);
-      if (tail == null || tail.isEmpty() || containsTraversalSegment(tail)) {
-        continue;
-      }
-      int slash = tail.indexOf('/');
-      String candidate = slash < 0 ? tail : tail.substring(0, slash);
-      if (SAFE_SKILL_NAME.matcher(candidate).matches() && allowedNames.contains(candidate)) {
-        names.add(candidate);
-      }
-    }
-    return Set.copyOf(names);
-  }
-
-  private static boolean containsTraversalSegment(String tail) {
-    if (tail.contains("\\")) {
-      return true;
-    }
-    String[] segments = tail.split("/");
-    for (String segment : segments) {
-      if ("..".equals(segment) || ".".equals(segment)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private static String extractCommand(Map<String, Object> input) {
-    Object raw = input.get("command");
-    if (raw instanceof String cmd && !cmd.isBlank()) {
-      return cmd;
-    }
-    Object alias = input.get("cmd");
-    return alias instanceof String cmd && !cmd.isBlank() ? cmd : null;
-  }
-
-  private static String extractReadPath(Map<String, Object> input) {
-    if (input == null) {
-      return null;
-    }
-    for (String key : List.of(FIELD_PATH, "file_path", "filePath")) {
-      if (input.get(key) instanceof String path && !path.isBlank()) {
-        return path.strip();
-      }
-    }
-    return null;
-  }
-
-  private static boolean isImagePath(String path) {
-    String lower = path.toLowerCase(Locale.ROOT);
-    for (String ext : IMAGE_EXTENSIONS) {
-      if (lower.endsWith(ext)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private static ToolResultBlock readDownscaledImage(
+  private static Mono<ToolResultBlock> executeTool(
+      String name,
+      AgentTool original,
+      ToolCallParam parameter,
       ToolCallParam call,
-      String path,
       DemandSandbox sandbox,
-      BooleanSupplier visionSupported,
-      Runnable fatalCheck)
-      throws Exception {
-    String callId = call.getToolUseBlock().getId();
-    try {
-      byte[] rawBytes = sandbox.downloadFile(path);
-      fatalCheck.run();
-      if (rawBytes == null || rawBytes.length == 0) {
-        return imageProblem(callId, "image_empty", "指定的沙箱图片为空或不存在。");
-      }
-      if (rawBytes.length > MAX_IMAGE_BYTES) {
-        return imageProblem(callId, "image_too_large", "沙箱图片超过 6 MiB 大小限制。");
-      }
-      RasterImage raster = RasterImage.read(rawBytes);
-      if (raster == null) {
-        return imageProblem(
-            callId, "invalid_image", "仅支持合法且有界的 PNG/JPEG/WebP/GIF 图片（<=4096px、<=16M像素）。");
-      }
-      ImageDownscaler.ScaledImage scaled = downscaleSafely(rawBytes, raster);
-      boolean attachImage = visionSupported.getAsBoolean();
-      Map<String, Object> metadata = new LinkedHashMap<>();
-      metadata.put(FIELD_PATH, path);
-      metadata.put("mimeType", scaled.mediaType());
-      metadata.put("width", scaled.width());
-      metadata.put("height", scaled.height());
-      metadata.put("originalWidth", raster.width());
-      metadata.put("originalHeight", raster.height());
-      metadata.put("byteSize", scaled.bytes().length);
-      metadata.put("visionAttached", attachImage);
-      List<ContentBlock> blocks = new ArrayList<>();
-      TextBlock metaBlock = TextBlock.builder().text(JsonUtils.toJson(metadata)).build();
-      blocks.add(metaBlock);
-      if (attachImage) {
-        Base64Source source =
-            new Base64Source(
-                scaled.mediaType(), Base64.getEncoder().encodeToString(scaled.bytes()));
-        blocks.add(new ImageBlock(source));
-      } else {
-        TextBlock omitted = TextBlock.builder().text("当前模型未声明支持图片输入，仅返回图片格式、像素尺寸与字节大小元数据。").build();
-        blocks.add(omitted);
-      }
-      return ToolResultBlock.of(blocks)
-          .withState(ToolResultState.SUCCESS)
-          .withIdAndName(callId, READ_FILE.getCode());
-    } catch (SandboxFailure failed) {
-      if (SandboxFailureCode.findByCode(failed.getCode())
-          .filter(RETHROWABLE_FAILURES::contains)
-          .isPresent()) {
-        throw failed;
-      }
-      return imageProblem(callId, failed.getCode(), "读取沙箱图片失败，请确认路径后重试。");
+      BooleanSupplier vision,
+      Runnable fatalCheck) {
+    String readPath =
+        READ_FILE.getCode().equals(name)
+            ? SandboxSkillPathResolver.extractReadPath(parameter.getInput())
+            : null;
+    if (readPath != null && sandbox != null && SandboxImageReader.isImagePath(readPath)) {
+      return Mono.fromCallable(
+          () ->
+              SandboxImageReader.readDownscaledImage(
+                  parameter, readPath, sandbox, vision, fatalCheck));
     }
-  }
-
-  private static ImageDownscaler.ScaledImage downscaleSafely(byte[] rawBytes, RasterImage raster) {
-    try {
-      return ImageDownscaler.downscale(rawBytes, raster.mime());
-    } catch (RuntimeException fallback) {
-      return new ImageDownscaler.ScaledImage(
-          rawBytes, raster.mime(), raster.width(), raster.height());
-    }
-  }
-
-  private static ToolResultBlock imageProblem(String callId, String code, String message) {
-    String json =
-        JsonUtils.toJson(Map.of("status", "needs_correction", "code", code, "message", message));
-    return ToolResultBlock.text(json)
-        .withState(ToolResultState.ERROR)
-        .withIdAndName(callId, READ_FILE.getCode());
+    return original
+        .callAsync(call)
+        .handle(
+            (ToolResultBlock result, SynchronousSink<ToolResultBlock> sink) -> {
+              fatalCheck.run();
+              sink.next(boundOutput(name, result));
+            });
   }
 
   private static ToolResultBlock boundOutput(String name, ToolResultBlock result) {
-    if (result == null || result.getOutput() == null || result.getOutput().isEmpty()) {
+    if (result == null || CollectionUtils.isEmpty(result.getOutput())) {
       return result;
     }
     boolean isRead = READ_FILE.getCode().equals(name);
@@ -513,25 +329,6 @@ public final class SandboxToolBindings {
         + "，请通过 offset/limit 分页读取剩余内容]";
   }
 
-  private static boolean targetsReadOnlyDirectory(ToolCallParam parameter) {
-    if (parameter.getInput() == null) {
-      return false;
-    }
-    for (Map.Entry<String, Object> argument : parameter.getInput().entrySet()) {
-      if (argument.getKey().toLowerCase(Locale.ROOT).contains(FIELD_PATH)
-          && argument.getValue() instanceof String path) {
-        String relative = WorkspacePaths.relative(path);
-        if (relative.equals("inputs")
-            || relative.startsWith("inputs/")
-            || relative.equals("skills")
-            || relative.startsWith("skills/")) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
   private static ToolCallParam buildTrustedCallParam(
       String name, boolean mutation, ToolCallParam parameter) {
     RuntimeContext.Builder contextBuilder = RuntimeContext.builder(parameter.getRuntimeContext());
@@ -551,7 +348,7 @@ public final class SandboxToolBindings {
 
   private static void applyDefaultExecuteTimeout(
       Map<String, Object> input, ToolCallParam.Builder callBuilder) {
-    Map<String, Object> updated = new LinkedHashMap<>(input == null ? Map.of() : input);
+    Map<String, Object> updated = new LinkedHashMap<>(Objects.requireNonNullElse(input, Map.of()));
     int seconds =
         ToolInputSchema.integer(
             updated,

@@ -26,6 +26,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
@@ -39,13 +40,22 @@ public class WorkspaceSandboxTools {
   /** 沙箱路径参数名。 */
   private static final String FIELD_SANDBOX_PATH = "sandboxPath";
 
-  /** 需中止循环的致命沙箱错误集合。 */
+  /**
+   * 需中止循环的致命沙箱错误集合。
+   */
   private static final Set<SandboxFailureCode> RETHROWABLE_FAILURES =
       Set.of(
           SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN,
           SandboxFailureCode.SANDBOX_CREATION_UNKNOWN,
           SandboxFailureCode.SANDBOX_CLEANUP_PENDING,
           SandboxFailureCode.SANDBOX_DEADLINE);
+
+  /**
+   * 需直接向上透传中断推理的致命业务控制错误集合。
+   */
+  private static final Set<ErrorCode> FATAL_BUSINESS_ERRORS =
+      Set.of(
+          ErrorCode.AGENT_LEASE_LOST, ErrorCode.UNAUTHENTICATED, ErrorCode.AGENT_BUDGET_EXHAUSTED);
 
   /** 工作区产物同步服务。 */
   private final WorkspaceOutputs outputs;
@@ -125,7 +135,7 @@ public class WorkspaceSandboxTools {
       if (input == null
           || !input.keySet().equals(Set.of(FIELD_SANDBOX_PATH))
           || !(input.get(FIELD_SANDBOX_PATH) instanceof String path)
-          || path.isBlank()) {
+          || StringUtils.isBlank(path)) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       E2bRunSession session = sandbox.session();
@@ -150,9 +160,7 @@ public class WorkspaceSandboxTools {
   }
 
   private static boolean isFatalBusiness(BusinessException error) {
-    return Set.of(
-            ErrorCode.AGENT_LEASE_LOST, ErrorCode.UNAUTHENTICATED, ErrorCode.AGENT_BUDGET_EXHAUSTED)
-        .contains(error.getCode());
+    return FATAL_BUSINESS_ERRORS.contains(error.getCode());
   }
 
   private static ToolResultBlock problem(ToolCallParam call, String code) {

@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.delegation;
 import com.donts.backend.agent.application.task.port.DelegatedRunCancellation;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -43,7 +44,7 @@ public class ActiveDelegatedRunRegistry implements DelegatedRunCancellation {
 
   @Override
   public void cancel(String childId) {
-    if (childId == null || childId.isBlank()) {
+    if (StringUtils.isBlank(childId)) {
       return;
     }
     ActiveRunHandle handle = activeRuns.get(childId);

@@ -14,12 +14,18 @@ import com.openai.errors.OpenAIServiceException;
 import io.agentscope.core.model.ModelHttpException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
+import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 /**
  * 将子 Agent 运行期间捕获的异常归类为公开错误码、脱敏中文说明与安全技术诊断行，绝不泄漏原始凭据或内部消息。
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class DelegatedFailureClassifier {
   /**
    * 异常链最大回溯深度，防止循环引用导致无限遍历。
@@ -46,8 +52,6 @@ final class DelegatedFailureClassifier {
    */
   private static final String STATUS_PREFIX = "status=";
 
-  private DelegatedFailureClassifier() {}
-
   /**
    * 结合异常链与预算标记生成结构化失败诊断。
    *
@@ -65,16 +69,13 @@ final class DelegatedFailureClassifier {
               error,
               CODE_PREFIX + ErrorCode.AGENT_BUDGET_EXHAUSTED.getCode()));
     }
-    Throwable cursor = error;
-    for (int depth = 0; cursor != null && depth < MAX_DEPTH; depth++) {
-      ClassifiedFailure matched = matchSingle(cursor);
+    List<Throwable> causes = ExceptionUtils.getThrowableList(error);
+    int limit = Math.min(causes.size(), MAX_DEPTH);
+    for (int i = 0; i < limit; i++) {
+      ClassifiedFailure matched = matchSingle(causes.get(i));
       if (matched != null) {
         return matched;
       }
-      if (cursor.getCause() == cursor) {
-        break;
-      }
-      cursor = cursor.getCause();
     }
     return new ClassifiedFailure(
         DelegatedErrorCode.INTERNAL_ERROR,
@@ -175,7 +176,7 @@ final class DelegatedFailureClassifier {
   private static String diagnostic(DelegatedErrorCode code, Throwable error, String extra) {
     String typeName = error == null ? "UnknownError" : error.getClass().getSimpleName();
     String raw =
-        extra == null || extra.isBlank()
+        StringUtils.isBlank(extra)
             ? code.getCode() + ": " + typeName
             : code.getCode() + ": " + typeName + "(" + extra + ")";
     return TraceText.limit(TraceText.scrub(raw), 500);

@@ -41,6 +41,7 @@ import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -52,6 +53,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import reactor.core.scheduler.Schedulers;
@@ -63,6 +65,13 @@ import reactor.core.scheduler.Schedulers;
 @Component
 @RequiredArgsConstructor
 public class SandboxExecution {
+  /**
+   * 检查点阶段不可降级、必须向上透传的致命业务控制错误集合。
+   */
+  private static final Set<ErrorCode> FATAL_CHECKPOINT_ERRORS =
+      Set.of(
+          ErrorCode.AGENT_LEASE_LOST, ErrorCode.UNAUTHENTICATED, ErrorCode.AGENT_BUDGET_EXHAUSTED);
+
   /** 受控正式SDK桥接。 */
   private final E2bSessionBridge bridge;
 
@@ -274,10 +283,7 @@ public class SandboxExecution {
     if (failure instanceof BusinessException business) {
       return "BusinessException:" + business.getCode().getCode();
     }
-    Throwable root = failure;
-    for (int depth = 0; root.getCause() != null && root.getCause() != root && depth < 32; depth++) {
-      root = root.getCause();
-    }
+    Throwable root = Objects.requireNonNullElse(ExceptionUtils.getRootCause(failure), failure);
     return root.getClass().getSimpleName();
   }
 
@@ -478,11 +484,7 @@ public class SandboxExecution {
       }
       return archive;
     } catch (BusinessException denied) {
-      if (Set.of(
-              ErrorCode.AGENT_LEASE_LOST,
-              ErrorCode.UNAUTHENTICATED,
-              ErrorCode.AGENT_BUDGET_EXHAUSTED)
-          .contains(denied.getCode())) {
+      if (FATAL_CHECKPOINT_ERRORS.contains(denied.getCode())) {
         throw denied;
       }
       log.warn(

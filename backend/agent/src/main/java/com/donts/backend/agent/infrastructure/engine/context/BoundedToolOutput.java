@@ -1,6 +1,9 @@
 package com.donts.backend.agent.infrastructure.engine.context;
 
-import java.nio.charset.StandardCharsets;
+import com.google.common.base.Utf8;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * 产出时有界工具输出截断器。
@@ -8,6 +11,7 @@ import java.nio.charset.StandardCharsets;
  * <p>在工具返回 {@code ToolResultBlock} 前按 UTF-8 码点边界执行确定性截断，避免事后原地篡改历史消息导致前缀缓存失效，
  * 同时保证绝不在多字节汉字或 4 字节 Emoji / UTF-16 代理对中间切断。
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BoundedToolOutput {
   /** 通用只读工具单次默认最大返回字节数（16 KiB UTF-8）。 */
   public static final int MAX_READ_BYTES = 16 * 1024;
@@ -26,8 +30,6 @@ public final class BoundedToolOutput {
 
   /** 三字节 UTF-8 码点上界。 */
   private static final int UTF8_THREE_BYTE_MAX = 0xFFFF;
-
-  private BoundedToolOutput() {}
 
   /**
    * 按默认 16 KiB UTF-8 上限从指定字符偏移处读取文本切片。
@@ -52,11 +54,11 @@ public final class BoundedToolOutput {
     if (maxUtf8Bytes < 1) {
       throw new IllegalArgumentException("maxUtf8Bytes must be positive");
     }
-    if (text == null || text.isEmpty()) {
+    if (StringUtils.isEmpty(text)) {
       return new TextSlice("", false, 0, null);
     }
     int totalChars = text.length();
-    int start = Math.max(0, Math.min(offset, totalChars));
+    int start = Math.clamp(offset, 0, totalChars);
     // 若调用方偏移恰好落在低代理项上，向后对齐到下一个完整码点。
     if (start > 0 && start < totalChars && Character.isLowSurrogate(text.charAt(start))) {
       start++;
@@ -85,10 +87,10 @@ public final class BoundedToolOutput {
    * @return 未超限时原样返回，超限时返回头尾保留并附精确省略字节数提示的文本
    */
   public static String commandOutput(String text) {
-    if (text == null || text.isEmpty()) {
+    if (StringUtils.isEmpty(text)) {
       return "";
     }
-    int totalBytes = text.getBytes(StandardCharsets.UTF_8).length;
+    int totalBytes = Utf8.encodedLength(text);
     if (totalBytes <= HEAD_BYTES + TAIL_BYTES) {
       return text;
     }
