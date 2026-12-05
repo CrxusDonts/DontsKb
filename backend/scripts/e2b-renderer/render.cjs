@@ -9,6 +9,10 @@ const MAX_OUTPUT_BYTES = 30 * 1024 * 1024;
 const MAX_PNG_BYTES = 10 * 1024 * 1024;
 const MAX_PAGE_NAME_LENGTH = 500;
 const DIAGRAM_VIEWPORT = { width: 1600, height: 1200 };
+const DIAGRAM_DEVICE_SCALE_FACTOR = 2;
+const DIAGRAM_MIN_WIDTH = 480;
+const DIAGRAM_MAX_WIDTH = 2000;
+const DIAGRAM_PAGE_HTML = "<!doctype html><html><head><style>body { margin: 0; background: #ffffff; font-family: Arial, 'Noto Sans CJK SC', sans-serif; } #output { display: inline-block; padding: 16px; background: #ffffff; }</style></head><body><div id='output'></div></body></html>";
 const HTML_VIEWPORT = { width: 1280, height: 800 };
 const HTML_MAX_HEIGHT = 3200;
 const HTML_LOAD_TIMEOUT_MS = 2000;
@@ -97,6 +101,27 @@ function clampHtmlHeight(measured) {
   return Math.max(1, Math.min(HTML_MAX_HEIGHT, Math.ceil(numeric)));
 }
 
+function computeNormalizedSvgSize(rawWidth, rawHeight) {
+  const width = Number(rawWidth);
+  const height = Number(rawHeight);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  let targetWidth = width;
+  let targetHeight = height;
+  if (targetWidth < DIAGRAM_MIN_WIDTH) {
+    targetHeight = (height * DIAGRAM_MIN_WIDTH) / width;
+    targetWidth = DIAGRAM_MIN_WIDTH;
+  } else if (targetWidth > DIAGRAM_MAX_WIDTH) {
+    targetHeight = (height * DIAGRAM_MAX_WIDTH) / width;
+    targetWidth = DIAGRAM_MAX_WIDTH;
+  }
+  return {
+    width: Math.max(DIAGRAM_MIN_WIDTH, Math.min(DIAGRAM_MAX_WIDTH, Math.ceil(targetWidth))),
+    height: Math.max(1, Math.ceil(targetHeight)),
+  };
+}
+
 function formatError(error, stage) {
   // Only fixed categories cross the boundary. Raw browser messages may contain user source.
   const message = String(error?.message || '');
@@ -115,24 +140,27 @@ async function renderDiagram(browser, input, setStage) {
     serviceWorkers: 'block',
     acceptDownloads: false,
     viewport: { ...DIAGRAM_VIEWPORT },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: DIAGRAM_DEVICE_SCALE_FACTOR,
   });
   let external = false;
   await context.route('**/*', route => { external = true; return route.abort(); });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
-  await page.setContent("<!doctype html><html><head><style>body{margin:0;font-family:Arial,'Noto Sans CJK SC',sans-serif}#output{display:inline-block;padding:8px}</style></head><body><div id='output'></div></body></html>");
+  await page.setContent(DIAGRAM_PAGE_HTML);
   const load = file => page.addScriptTag({ path: path.join(ROOT, 'vendor', file) });
   const pages = [];
   async function capture(name) {
     setStage('capture');
     const output = page.locator('#output');
     const box = await output.boundingBox();
-    if (!box || box.width < 1 || box.height < 1 || box.width > 4096 || box.height > 4096 || box.width * box.height > 16000000) throw Error('bounds');
+    if (!box || box.width < 1 || box.height < 1) throw Error('bounds');
+    const width = Math.round(box.width * DIAGRAM_DEVICE_SCALE_FACTOR);
+    const height = Math.round(box.height * DIAGRAM_DEVICE_SCALE_FACTOR);
+    if (width < 1 || height < 1 || width > 4096 || height > 4096 || width * height > 16000000) throw Error('bounds');
     const png = await output.screenshot({ type: 'png', timeout: 10000 });
     const buf = Buffer.isBuffer(png) ? png : Buffer.from(png);
-    if (buf.length > MAX_PNG_BYTES) throw Error('size');
-    pages.push({ name, png: buf.toString('base64') });
+    if (buf.length === 0 || buf.length > MAX_PNG_BYTES) throw Error('size');
+    pages.push({ name, png: buf.toString('base64'), width, height });
   }
   if (input.kind === 'mermaid') {
     setStage('mermaid_load');
@@ -159,11 +187,43 @@ async function renderDiagram(browser, input, setStage) {
       }
     }, input.source);
     if (!parsed.ok) return { error: 'MERMAID_PARSE_FAILED', line: parsed.line, column: parsed.column };
-    await page.evaluate(async source => {
+    const rawSize = await page.evaluate(async source => {
       const result = await mermaid.render('dontskb_fixed_diagram', source);
-      document.querySelector('#output').innerHTML = result.svg;
-      await document.fonts.ready;
+      const output = document.querySelector('#output');
+      output.innerHTML = result.svg;
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+      const svg = (typeof output.querySelector === 'function' ? output.querySelector('svg') : null)
+        || document.querySelector('#output svg');
+      if (!svg) return null;
+      const vb = svg.viewBox && svg.viewBox.baseVal;
+      if (vb && vb.width > 0 && vb.height > 0) {
+        return { width: vb.width, height: vb.height };
+      }
+      if (typeof svg.getBBox === 'function') {
+        const bbox = svg.getBBox();
+        if (bbox && bbox.width > 0 && bbox.height > 0) {
+          return { width: bbox.width, height: bbox.height };
+        }
+      }
+      return null;
     }, input.source);
+    const normalizedSize = rawSize ? computeNormalizedSvgSize(rawSize.width, rawSize.height) : null;
+    if (normalizedSize) {
+      await page.evaluate(({ width, height }) => {
+        const svg = document.querySelector('#output svg');
+        if (!svg) return;
+        svg.setAttribute('width', String(width));
+        svg.setAttribute('height', String(height));
+        if (svg.style) {
+          svg.style.maxWidth = '';
+          if (typeof svg.style.removeProperty === 'function') {
+            svg.style.removeProperty('max-width');
+          }
+        }
+      }, normalizedSize);
+    }
     await capture('Mermaid');
   } else {
     setStage('drawio_load');
@@ -300,7 +360,12 @@ async function renderHtml(browser, input, setStage, options = {}) {
   const buf = Buffer.isBuffer(png) ? png : Buffer.from(png);
   if (buf.length === 0 || buf.length > MAX_PNG_BYTES) throw Error('size');
   const result = {
-    pages: [{ name: normalizeHtmlPageName(input.name), png: buf.toString('base64') }],
+    pages: [{
+      name: normalizeHtmlPageName(input.name),
+      png: buf.toString('base64'),
+      width: HTML_VIEWPORT.width,
+      height: targetHeight,
+    }],
     externalBlocked,
     errors,
   };
@@ -354,6 +419,11 @@ if (require.main === module) {
 }
 
 module.exports = {
+  DIAGRAM_VIEWPORT,
+  DIAGRAM_DEVICE_SCALE_FACTOR,
+  DIAGRAM_MIN_WIDTH,
+  DIAGRAM_MAX_WIDTH,
+  DIAGRAM_PAGE_HTML,
   HTML_VIEWPORT,
   HTML_MAX_HEIGHT,
   HTML_MAX_ERRORS,
@@ -365,6 +435,7 @@ module.exports = {
   sanitizeDiagnostic,
   normalizeHtmlPageName,
   clampHtmlHeight,
+  computeNormalizedSvgSize,
   formatError,
   renderInput,
 };

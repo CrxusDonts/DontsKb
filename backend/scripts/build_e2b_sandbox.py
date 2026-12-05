@@ -40,6 +40,7 @@ DEPENDENCY_SPECS = (
     'duckdb==2.0.0',
     'seaborn==0.13.2',
     'pyyaml==6.0.3',
+    'playwright==1.62.0',
 )
 DEPENDENCIES = ' '.join(DEPENDENCY_SPECS)
 
@@ -66,7 +67,11 @@ def build_environment(context: Path):
             .copy('render.cjs','/opt/dontskb-render/render.cjs',user='root')
             .run_cmd('chmod -R a+rX /opt/dontskb-render && chmod -R a-w /opt/dontskb-render',user='root')
             .run_cmd('install -d -o root -g root -m 0755 /home/user && install -d -o root -g root -m 1777 /home/user/workspace /home/user/workspace/outputs && install -d -o root -g root -m 0555 /home/user/workspace/inputs /home/user/workspace/skills && chown root:root /home/user && chmod 0755 /home/user && if [ -e /usr/bin/sudo ]; then chmod 0700 /usr/bin/sudo; fi; if [ -e /usr/bin/su ]; then chmod 0700 /usr/bin/su; fi', user='root')
-            .set_workdir('/home/user/workspace'))
+            .set_workdir('/home/user/workspace')
+            .set_envs({
+                'PLAYWRIGHT_BROWSERS_PATH': '/ms-playwright',
+                'NODE_PATH': '/opt/dontskb-render/node_modules',
+            }))
 
 
 def build_report(result, context: Path) -> dict:
