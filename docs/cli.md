@@ -4,7 +4,7 @@
 
 逐项命令与工具设计取舍见[CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md)。
 
-`dontskb`（当前版本 `0.6.0`）是面向外部 Agent 与脚本的命令行客户端，直接调用 Java 后端公开 API。它覆盖设备授权、检索与原生内容读取、局部编辑、收集卡片整理、导入导出和附件传输，并随包附带 5 项内置 Agent Skills 与自更新命令；它本身不嵌入大模型，也不封装内置 Agent 会话。
+`dontskb`（当前版本 `0.6.1`）是面向外部 Agent 与脚本的命令行客户端，直接调用 Java 后端公开 API。它覆盖设备授权、检索与原生内容读取、局部编辑、收集卡片整理、导入导出和附件传输，并随包附带 5 项内置 Agent Skills 与自更新命令；它本身不嵌入大模型，也不封装内置 Agent 会话。
 
 用 `dontskb --help` 查看命令组，`dontskb captures --help` 浏览卡片操作，`dontskb captures patch --help` 查看这一个操作的参数。帮助中的 `…` 表示该选项可重复传入。
 
@@ -51,7 +51,7 @@ Java 协议配置与会话保存于独立 `java-v1` 目录。默认配置根为 
 
 ## 在外部 Agent 中启用 Skills
 
-CLI `0.6.0` 随包内置 5 项标准 Agent Skills（源码位于 `apps/cli/skills/`），指导外部 Agent 按用户意图调用对应命令。安装后按使用的 Agent 运行一次：
+CLI 随包内置 5 项标准 Agent Skills（源码位于 `apps/cli/skills/`），指导外部 Agent 按用户意图调用对应命令。安装后按使用的 Agent 运行一次：
 
 ```bash
 dontskb skills install --agent codex
@@ -64,7 +64,7 @@ Claude Code 使用 `--agent claude`，Pi 使用 `--agent pi`。Codex 和 Pi 共�
 | “把这个链接和我的备注收一下” | `dontskb-capture` 保存原始输入，按回执区分收藏与抓取状态。 |
 | “上次我关于同步协议的结论是什么？” | `dontskb-research` 在笔记和收藏中检索，读到原文后给出依据。 |
 | “把这些收藏打上标签，把选中的那条转成文章” | `dontskb-inbox` 核对已有卡片，按指定范围整理或转正。 |
-| “改一下文章第三段，其他内容保留” | `dontskb-documents` 定位原生块，预览局部修改并提交。也支持新建与版本恢复。 |
+| “改一下文章第三段，其他内容保留” | `dontskb-documents` 定位原生块，预览局部修改并提交；也覆盖新建、受控可视化块（思维导图、图表等）、HTML 作品嵌入与版本恢复。 |
 | “导出这个页面和它的子页面” | `dontskb-transfer` 按范围导出；导入时先预览，再按摘要确认。 |
 
 `dontskb skills list` 返回各 Skill 的名称、用途和路径。`dontskb skills show dontskb-documents` 可查看完整说明。查看和启用都可离线进行，实际读写知识库时使用已授权的 CLI 账号。

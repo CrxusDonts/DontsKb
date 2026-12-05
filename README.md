@@ -97,7 +97,7 @@ Web、macOS、Android 客户端、浏览器扩展与内嵌编辑器统一使用 
 | Flutter macOS | 原生 macOS 桌面端，内嵌编辑器宿主、钥匙串安全会话与 Sparkle 自动更新 | Flutter 3.50、Pigeon、`@dontskb/editor-host` | [Flutter 客户端](apps/flutter_client/README.md) · [编辑器宿主](apps/editor-host/README.md) |
 | Flutter Android | 手机与折叠屏适配、系统分享收件箱、本地草稿与 Keystore 隔离会话 | Flutter 3.50、Android SDK 36、Hybrid Composition WebView | [Android 客户端](docs/android.md) · [Flutter 客户端](apps/flutter_client/README.md) |
 | Chromium 扩展 | MV3 扩展（`v0.1.4`），一键保存当前页渲染快照与选区摘录，带设备授权和本地队列 | Manifest V3、Chrome >=120、`@dontskb/sdk` | [浏览器扩展](apps/browser-extension/README.md) |
-| CLI 与 TypeScript SDK | `dontskb`（`v0.6.0`，自带 5 项外部 Agent 技能与自更新）及 `@dontskb/sdk` | Node.js >=22.22、TypeScript 5.9、OpenAPI 生成类型 | [CLI](apps/cli/README.md) · [CLI 指南](docs/cli.md) · [SDK](packages/sdk/README.md) |
+| CLI 与 TypeScript SDK | `dontskb`（`v0.6.1`，自带 5 项外部 Agent 技能与自更新）及 `@dontskb/sdk` | Node.js >=22.22、TypeScript 5.9、OpenAPI 生成类型 | [CLI](apps/cli/README.md) · [CLI 指南](docs/cli.md) · [SDK](packages/sdk/README.md) |
 | 独立公开博客 | 只读个人博客站点与发布预览，静态资源随 Java 后端同版本打包 | Java 服务端模板、Vite 静态资源（`@dontskb/blog`） | [个人博客](docs/personal-blog.md) · [博客资源包](backend/blog/frontend/README.md) |
 
 <a id="系统架构"></a>
@@ -170,7 +170,7 @@ apps/
   flutter_client/     Flutter macOS 与 Android 统一原生客户端
   editor-host/        供原生壳 WebView 复用的独立块编辑器宿主
   browser-extension/  Chromium MV3 收集扩展（v0.1.4）
-  cli/                dontskb CLI（v0.6.0，内置 5 项 Skills 与自更新）
+  cli/                dontskb CLI（v0.6.1，内置 5 项 Skills 与自更新）
 backend/              Java 25 八模块单体（common / identity / asset / knowledge / capture / blog / agent / backend-app）
 packages/
   ui/                 Native 液态玻璃公共组件库与明暗 Token（@dontskb/ui）
