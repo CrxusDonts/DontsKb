@@ -23,7 +23,7 @@ export function BlogSiteOverview({ read, revision }: { read: ReadOverview; revis
   }, [read, revision, retry]);
   return (
     <div className="flex items-center gap-2">
-      <dl aria-label="站点数据概览" className="m-0 flex flex-wrap items-center gap-4 text-[12px] text-kb-fg-muted">
+      <dl aria-label="站点数据概览" className="m-0 flex flex-wrap items-center gap-4 text-[12px] text-kb-ink-2">
         {(
           [
             ['已发布', counts?.published],
@@ -32,8 +32,8 @@ export function BlogSiteOverview({ read, revision }: { read: ReadOverview; revis
           ] as const
         ).map(([label, value]) => (
           <div key={label} className="flex items-baseline gap-1.5">
-            <dt className="text-kb-fg-faint">{label}</dt>
-            <dd className="m-0 font-semibold text-kb-fg tabular-nums">{value ?? '—'}</dd>
+            <dt className="text-kb-ink-3">{label}</dt>
+            <dd className="kb-tabular m-0 font-semibold text-kb-ink">{value ?? '—'}</dd>
           </div>
         ))}
       </dl>

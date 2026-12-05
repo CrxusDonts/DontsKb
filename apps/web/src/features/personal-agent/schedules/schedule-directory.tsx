@@ -1,6 +1,6 @@
-import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../../app/query-keys';
+import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import type { AgentSearch } from '../conversation/conversation-location';
 import { Button } from '../cuelark/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../cuelark/tabs';
@@ -45,7 +45,7 @@ export function ScheduleDirectory({
   const openPage = (next: number) => open({ ...search, page: next });
   return (
     <>
-      <h1 className="m-0 text-3xl font-semibold tracking-tight">定时任务</h1>
+      <h1 className="m-0 font-kb-ui text-[28px] font-bold tracking-[-0.015em] text-kb-ink sm:text-[34px]">定时任务</h1>
       <Tabs
         className="mt-5 mb-4"
         value={runs ? 'runs' : 'schedules'}
@@ -111,15 +111,15 @@ export function ScheduleDirectory({
               <article
                 key={run.taskId}
                 aria-label={run.instruction}
-                className="mb-2 rounded-xl border border-border bg-card p-4"
+                className="kb-glass-panel mb-3 rounded-kb-panel p-5"
               >
                 <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="m-0 text-[15px] font-semibold">{run.instruction}</h2>
-                  <span className="shrink-0 rounded-kb-menu-item bg-kb-subtle px-2 py-1 text-xs">
+                  <h2 className="m-0 text-[15px] font-semibold text-kb-ink">{run.instruction}</h2>
+                  <span className="shrink-0 rounded-full bg-kb-well px-2.5 py-0.5 text-xs font-medium text-kb-ink-2">
                     {scheduleRunStatus[run.status]}
                   </span>
                 </div>
-                <time dateTime={run.scheduledFor} className="mt-1 block text-xs text-kb-fg-muted">
+                <time dateTime={run.scheduledFor} className="kb-tabular mt-1 block text-xs text-kb-ink-3">
                   {formatLocalScheduleDate(run.scheduledFor)}
                 </time>
                 {run.resultSummary && (
@@ -149,7 +149,7 @@ export function ScheduleDirectory({
               <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => openPage(page - 1)}>
                 上一页
               </Button>
-              <span>
+              <span className="kb-tabular">
                 {page} / {pages}
               </span>
               <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => openPage(page + 1)}>

@@ -6,6 +6,7 @@ import { Button } from '../cuelark/button';
 import { Card } from '../cuelark/card';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
 import { Input } from '../cuelark/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../cuelark/select';
 import { Textarea } from '../cuelark/textarea';
 import { dateTimeInput, formatLocalScheduleDate, recurrenceLabel, scheduleInstant } from './schedule-time';
 import type { Schedule, ScheduleChange } from './use-conversation-schedules';
@@ -38,16 +39,17 @@ export function ScheduleReceipt({
   const next = schedule.status === 'active' ? schedule.nextRunAt : null;
   const when = next ?? (schedule.type === 'once' ? schedule.runAt : null);
   return (
-    <Card role="region" aria-label="定时任务" className="my-3 w-full gap-0 px-4 py-3">
-      <div className="flex items-start gap-2.5">
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-kb-control bg-kb-tint text-kb-tint-fg">
-          <Clock3 aria-hidden className="size-3.5" />
-        </span>
+    <Card role="region" aria-label="定时任务" className="my-3 w-full gap-0 px-[18px] py-4">
+      <div className="flex items-start gap-3">
+        <Clock3 aria-hidden className="mt-0.5 size-[18px] shrink-0 text-kb-amber" />
         <div className="min-w-0 flex-1">
-          <p title={schedule.instruction} className="m-0 line-clamp-2 break-words text-[13.5px] font-medium text-kb-fg">
+          <p
+            title={schedule.instruction}
+            className="m-0 line-clamp-2 break-words text-[14px] font-semibold text-kb-ink"
+          >
             {schedule.instruction}
           </p>
-          <p className="mt-0.5 text-xs text-kb-fg-muted">
+          <p className="mt-0.5 text-xs text-kb-ink-2">
             {statuses[schedule.status]} · {period}
             {schedule.type === 'cron' && ` · 计划时区 ${zone}`}
           </p>
@@ -81,11 +83,11 @@ export function ScheduleReceipt({
           )}
         </Dialog>
       </div>
-      <p className="mt-2.5 border-t border-kb-line/70 pt-2 text-xs leading-relaxed text-kb-fg-muted">
+      <p className="mt-3 border-t-[0.5px] border-kb-hairline pt-2.5 text-xs leading-relaxed text-kb-ink-2">
         {when && (
           <>
             {next ? '下次执行' : '原定时间'}{' '}
-            <time dateTime={when} className="tabular-nums text-kb-fg">
+            <time dateTime={when} className="kb-tabular font-medium text-kb-ink">
               {formatLocalScheduleDate(when)}
             </time>
           </>
@@ -184,23 +186,24 @@ function ScheduleEditor({
           onChange={event => setInstruction(event.target.value)}
         />
       </label>
-      <label className={fieldClass}>
-        执行方式
-        <select
-          className="h-9 rounded-kb-control border border-kb-line bg-kb-surface px-2 text-kb-fg"
-          value={type}
-          disabled={busy}
-          onChange={event => setType(event.target.value === 'once' ? 'once' : 'cron')}
-        >
-          <option value="once">仅一次</option>
-          <option value="cron">重复执行</option>
-        </select>
-      </label>
+      <div className={fieldClass}>
+        <label htmlFor={`schedule-type-${base.id}`}>执行方式</label>
+        <Select value={type} disabled={busy} onValueChange={value => setType(value === 'once' ? 'once' : 'cron')}>
+          <SelectTrigger id={`schedule-type-${base.id}`} aria-label="执行方式" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="once">仅一次</SelectItem>
+            <SelectItem value="cron">重复执行</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       {type === 'once' ? (
         <label className={fieldClass}>
           执行时间
           <Input
             type="datetime-local"
+            className="kb-tabular"
             required
             value={wall}
             disabled={busy}
@@ -245,7 +248,7 @@ function ScheduleEditor({
           </p>
         )
       )}
-      <div className="flex flex-wrap items-center gap-1 border-t border-kb-line pt-3">
+      <div className="flex flex-wrap items-center gap-1 border-t-[0.5px] border-kb-hairline pt-3">
         {confirmCancel ? (
           <>
             <Button

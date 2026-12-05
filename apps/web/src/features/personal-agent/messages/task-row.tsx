@@ -1,4 +1,3 @@
-import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -9,15 +8,16 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { AgentInternalLink } from '../navigation';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { isArticleProposal } from '../proposals/document-receipt';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
 import { ScheduleReceipt } from '../schedules/schedule-receipt';
 import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
+import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { DelegatedTaskList } from './delegated-task-list';
 import type { AgentDelegatedTask } from './delegated-task-meta';
 import { MaterialViewer } from './material-viewer';
-import { isArticleProposal } from '../proposals/document-receipt';
 import { TaskMessage } from './task-message';
 
 const sandboxStatusLabels: Record<string, string> = {
@@ -209,7 +209,7 @@ export const TaskRow = memo(function TaskRow({
       data-row-key={task.id}
       tabIndex={-1}
       aria-label={`任务：${task.goal.slice(0, 120)}`}
-      className="mb-8 min-w-0 scroll-mt-4 rounded-kb-control outline-none focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2 data-[location-focus=true]:focus:ring-kb-primary"
+      className="mb-8 min-w-0 scroll-mt-4 rounded-kb-tile outline-none focus-visible:ring-2 focus-visible:ring-kb-amber data-[location-focus=true]:focus:ring-2 data-[location-focus=true]:focus:ring-kb-amber"
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.locationFocus;
       }}
@@ -307,7 +307,7 @@ export const TaskRow = memo(function TaskRow({
         schedules?.map(schedule => (
           <ScheduleReceipt key={schedule.id} schedule={schedule} change={changeSchedule}>
             <AgentInternalLink
-              className="mt-2 inline-block text-xs text-kb-accent hover:underline"
+              className="mt-2 inline-block text-xs text-kb-amber hover:underline"
               href={'/agent?view=runs&schedule=' + encodeURIComponent(schedule.id)}
             >
               查看运行记录
@@ -386,15 +386,15 @@ export const TaskRow = memo(function TaskRow({
                     ['模型请求', `${task.executionUsage?.modelAttempts ?? task.modelRequests} 次`],
                     ['工具调用', `${task.executionUsage?.toolAttempts ?? task.toolCalls} 次`],
                   ].map(([label, value]) => (
-                    <div key={label} className="rounded-kb-control bg-kb-subtle px-3 py-2">
-                      <dt className="text-xs text-kb-fg-muted">{label}</dt>
-                      <dd className="m-0 mt-0.5 text-base font-medium tabular-nums">{value}</dd>
+                    <div key={label} className="rounded-kb-tile bg-kb-well px-3.5 py-2.5">
+                      <dt className="text-xs text-kb-ink-2">{label}</dt>
+                      <dd className="kb-tabular m-0 mt-0.5 text-base font-semibold text-kb-ink">{value}</dd>
                     </div>
                   ))}
                 </dl>
                 {task.executionUsage && typeof task.executionUsage.outputTokensReserved === 'number' && (
                   <div role="group" aria-label="输出用量" className="mt-3">
-                    <dl className="m-0 divide-y divide-kb-line text-xs">
+                    <dl className="m-0 divide-y-[0.5px] divide-kb-hairline text-xs">
                       {[
                         ['保留额度', `${task.executionUsage.outputTokensReserved.toLocaleString('zh-CN')} tokens`],
                         task.executionUsage.outputUsageUnknownAttempts > 0
@@ -402,18 +402,18 @@ export const TaskRow = memo(function TaskRow({
                           : ['已核对输出', `${task.executionUsage.outputTokensUsed.toLocaleString('zh-CN')} tokens`],
                       ].map(([label, value]) => (
                         <div key={label} className="flex justify-between gap-4 py-2">
-                          <dt className="text-kb-fg-muted">{label}</dt>
-                          <dd className="m-0 tabular-nums">{value}</dd>
+                          <dt className="text-kb-ink-2">{label}</dt>
+                          <dd className="kb-tabular m-0">{value}</dd>
                         </div>
                       ))}
                     </dl>
                   </div>
                 )}
-                <p className="mt-2 text-xs text-kb-fg-muted">任务累计用时 {Math.ceil(task.activeMillis / 1000)} 秒</p>
+                <p className="mt-2 text-xs text-kb-ink-2">任务累计用时 {Math.ceil(task.activeMillis / 1000)} 秒</p>
                 {task.executionPolicy && (
                   <div className="mt-4">
                     <h3>执行上限</h3>
-                    <dl className="m-0 divide-y divide-kb-line text-xs">
+                    <dl className="m-0 divide-y-[0.5px] divide-kb-hairline text-xs">
                       {[
                         ['模型请求', `${task.executionPolicy.limits.modelRequests} 次`],
                         ['工具调用', `${task.executionPolicy.limits.toolCalls} 次`],
@@ -421,8 +421,8 @@ export const TaskRow = memo(function TaskRow({
                         ['输出 tokens', task.executionPolicy.limits.outputTokens.toLocaleString('zh-CN')],
                       ].map(([label, value]) => (
                         <div key={label} className="flex justify-between gap-4 py-2">
-                          <dt className="text-kb-fg-muted">{label}</dt>
-                          <dd className="m-0 tabular-nums">{value}</dd>
+                          <dt className="text-kb-ink-2">{label}</dt>
+                          <dd className="kb-tabular m-0">{value}</dd>
                         </div>
                       ))}
                     </dl>
@@ -440,7 +440,7 @@ export const TaskRow = memo(function TaskRow({
               )}
               <section>
                 <h3>任务</h3>
-                <dl className="m-0 divide-y divide-kb-line rounded-kb-control border border-kb-line">
+                <dl className="m-0 divide-y-[0.5px] divide-kb-hairline rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/50">
                   {[
                     ['目标版本', `第 ${task.goalRevision} 版`],
                     ...(task.sourceRef
@@ -464,9 +464,9 @@ export const TaskRow = memo(function TaskRow({
                       `${task.historyTurns} 轮${task.historyOmitted ? `，省略了 ${task.historyOmitted} 轮较早内容` : ''}`,
                     ],
                   ].map(([label, value]) => (
-                    <div key={label} className="flex items-baseline justify-between gap-4 px-3 py-2">
-                      <dt className="text-kb-fg-muted">{label}</dt>
-                      <dd className="m-0 text-right">{value}</dd>
+                    <div key={label} className="flex items-baseline justify-between gap-4 px-3.5 py-2.5">
+                      <dt className="text-kb-ink-2">{label}</dt>
+                      <dd className="kb-tabular m-0 text-right">{value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -479,7 +479,7 @@ export const TaskRow = memo(function TaskRow({
                       <li key={item.id}>
                         <button
                           type="button"
-                          className="flex w-full cursor-pointer items-center gap-2 rounded-kb-control border-0 bg-transparent px-2 py-1.5 text-left text-kb-fg hover:bg-kb-subtle"
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 py-1.5 text-left text-kb-ink hover:bg-kb-well"
                           onClick={() => {
                             setDetailsOpen(false);
                             setSelected(item.id);

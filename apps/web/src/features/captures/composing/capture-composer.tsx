@@ -1,8 +1,9 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { backendData } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useRouter } from '@tanstack/react-router';
 import {
@@ -19,7 +20,6 @@ import { useBackendClient } from '../../../app/providers';
 import { registerDesktopDeparture } from '../../../platform/desktop-lifecycle';
 import { platformStorageName } from '../../../platform/storage-scope';
 import { prefersReducedMotion, usePrefersReducedMotion } from '../../../ui/use-media-query';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type AssetApi, createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
@@ -111,7 +111,7 @@ export function CaptureComposer(props: CaptureComposerProps) {
             if (target?.isConnected) target.focus({ preventScroll: true });
           });
         }}
-        className="w-[calc(100%-2rem)] max-w-[680px] rounded-[20px] border-0 bg-kb-surface shadow-kb-composer [&>button:last-child]:hidden"
+        className="kb-reading-sheet w-[calc(100%-2rem)] max-w-[680px] rounded-kb-hero-panel border-0 p-6 [&>button:last-child]:hidden"
         onEscapeKeyDown={event => {
           event.preventDefault();
           close();
@@ -121,12 +121,12 @@ export function CaptureComposer(props: CaptureComposerProps) {
           close();
         }}
       >
-        <header className="flex items-center justify-between gap-4 border-b border-kb-line/70 pb-3">
-          <div className="flex items-center gap-2 text-kb-fg">
-            <LightningIcon size={17} className="text-kb-accent" aria-hidden="true" />
-            <DialogTitle className="font-kb-serif text-[19px]">收集</DialogTitle>
+        <header className="flex items-center justify-between gap-4 border-b-[0.5px] border-kb-hairline pb-3.5">
+          <div className="flex items-center gap-2 text-kb-ink">
+            <LightningIcon size={17} className="text-kb-amber" aria-hidden="true" />
+            <DialogTitle className="font-kb-ui text-[19px] font-semibold tracking-[-0.02em]">收集</DialogTitle>
           </div>
-          <IconButton size="sm" label="关闭收集" icon={<XIcon aria-hidden="true" />} onClick={close} />
+          <IconButton variant="glass" size="sm" label="关闭收集" icon={<XIcon aria-hidden="true" />} onClick={close} />
         </header>
         {props.store ? (
           <OwnedCaptureComposer {...props} store={props.store} dialog={dialog} requestClose={requestClose} />
@@ -451,7 +451,7 @@ function OwnedCaptureComposer({
           if (!next) resolveLeave(false);
         }}
       >
-        <DialogContent size="sm">
+        <DialogContent size="sm" className="kb-reading-sheet rounded-kb-hero-panel">
           <DialogTitle>有修改尚未保存</DialogTitle>
           <DialogDescription>{leaveConfirmation?.message}</DialogDescription>
           <DialogFooter>
@@ -482,8 +482,8 @@ function OwnedCaptureComposer({
             <span>草稿保存在本机</span>
           </div>
           {pendingText ? (
-            <aside className="mb-3 rounded-[14px] border-0 bg-kb-subtle/75 p-3.5">
-              <p className="m-0 mb-2 max-h-24 overflow-auto whitespace-pre-wrap text-sm text-kb-fg-muted">
+            <aside className="mb-3 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/70 p-4">
+              <p className="m-0 mb-2 max-h-24 overflow-auto whitespace-pre-wrap text-sm text-kb-ink-2">
                 {pendingText.text}
               </p>
               <Button
@@ -506,7 +506,7 @@ function OwnedCaptureComposer({
               收集内容
             </label>
             <Textarea
-              className="min-h-40 resize-y rounded-[14px] border-0 bg-kb-paper/80 px-4 py-3 text-[15px] max-md:text-base leading-7 shadow-none focus-visible:bg-kb-surface focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+              className="min-h-40 resize-y rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 px-4 py-3 text-[15px] max-md:text-base leading-7 text-kb-ink shadow-none focus-visible:bg-kb-reading-surface-solid focus-visible:ring-2 focus-visible:ring-kb-ring"
               id="capture-input"
               ref={input}
               readOnly={locked}
@@ -517,8 +517,8 @@ function OwnedCaptureComposer({
               rows={5}
             />
             {urlPreview ? (
-              <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-kb-card border-0 bg-kb-subtle/80 px-3 py-2.5 text-sm leading-6 text-kb-fg-muted [overflow-wrap:anywhere]">
-                <LinkIcon size={16} className="shrink-0 text-kb-accent" aria-hidden="true" />
+              <div className="capture-composer-preview mt-3 flex items-center gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/80 px-3.5 py-2.5 text-sm leading-6 text-kb-ink-2 [overflow-wrap:anywhere]">
+                <LinkIcon size={16} className="shrink-0 text-kb-amber" aria-hidden="true" />
                 <span>{urlPreview} · 将保存原始网址与材料，并自动提取网页正文快照</span>
               </div>
             ) : null}
@@ -535,7 +535,7 @@ function OwnedCaptureComposer({
               <CaretDownIcon size={14} className={more ? 'rotate-180' : ''} aria-hidden="true" />
             </Button>
             {more ? (
-              <div className="capture-composer-more mt-3.5 grid gap-4 border-0 border-t border-solid border-kb-line pt-4 [&>label]:grid [&>label]:gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg-muted">
+              <div className="capture-composer-more mt-3.5 grid gap-4 border-0 border-t-[0.5px] border-solid border-kb-hairline pt-4 [&>label]:grid [&>label]:gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-ink-2">
                 <label>
                   自定义标题
                   <Input
@@ -548,21 +548,21 @@ function OwnedCaptureComposer({
                 <label>
                   首条追记
                   <Textarea
-                    className="resize-y text-sm max-md:text-base leading-6"
+                    className="resize-y rounded-kb-tile text-sm max-md:text-base leading-6"
                     readOnly={locked}
                     rows={2}
                     value={draft.entry}
                     onChange={event => edit({ entry: event.target.value })}
                   />
                 </label>
-                <div className="grid gap-2 text-[13px] text-kb-fg-muted">
+                <div className="grid gap-2 text-[13px] text-kb-ink-2">
                   <span>标签</span>
                   {effectiveTags.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {effectiveTags.map(tag => (
                         <span
                           key={tag}
-                          className="inline-flex h-6 items-center gap-1 rounded-full border-0 bg-kb-subtle px-2.5 text-xs text-kb-fg-muted"
+                          className="inline-flex h-7 items-center gap-1 rounded-full border-0 bg-kb-well px-2.5 text-xs text-kb-ink-2"
                         >
                           <span>#{tag}</span>
                           {!locked && (
@@ -570,7 +570,7 @@ function OwnedCaptureComposer({
                               type="button"
                               aria-label={`移除标签：${tag}`}
                               onClick={() => removeTag(tag, false)}
-                              className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg"
+                              className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-ink-3 hover:bg-kb-hover hover:text-kb-ink"
                             >
                               <XIcon size={11} aria-hidden="true" />
                             </button>
@@ -601,7 +601,7 @@ function OwnedCaptureComposer({
                     />
                   </div>
                   {filteredSuggestions.length > 0 && (
-                    <div className="flex flex-wrap gap-1" aria-label="已有标签建议">
+                    <div className="flex flex-wrap gap-1.5" aria-label="已有标签建议">
                       {filteredSuggestions.map(tag => (
                         <Button
                           key={tag}
@@ -609,7 +609,7 @@ function OwnedCaptureComposer({
                           size="sm"
                           variant="ghost"
                           disabled={locked}
-                          className="h-6 rounded-full border-0 bg-kb-subtle px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-tint hover:text-kb-fg"
+                          className="h-7 rounded-full border-0 bg-kb-well px-2.5 text-[12px] font-normal text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink"
                           onClick={() => {
                             if (addManualTag(tag, false)) setTagInput('');
                           }}
@@ -620,15 +620,15 @@ function OwnedCaptureComposer({
                     </div>
                   )}
                 </div>
-                <label className="capture-file grid gap-2 rounded-[14px] border border-dashed border-kb-line-strong/80 bg-kb-subtle/50 p-3.5 text-sm text-kb-fg-muted">
-                  <span className="flex items-center gap-2 text-[13px] font-medium text-kb-fg">
+                <label className="capture-file grid gap-2 rounded-kb-tile border border-dashed border-kb-hairline-strong bg-kb-well/50 p-4 text-sm text-kb-ink-2">
+                  <span className="flex items-center gap-2 text-[13px] font-medium text-kb-ink">
                     <PlusIcon size={15} aria-hidden="true" />
                     添加图片
                   </span>
                   <input
                     aria-label="添加图片"
                     disabled={locked}
-                    className="w-full min-w-0 text-[13px] file:mr-3 file:cursor-pointer file:rounded-kb-control file:border-0 file:bg-kb-surface file:px-3 file:py-1.5 file:text-[12.5px] file:font-medium file:text-kb-fg file:shadow-kb-card hover:file:bg-kb-subtle"
+                    className="w-full min-w-0 text-[13px] file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-kb-reading-surface-solid file:px-3.5 file:py-1.5 file:text-[12.5px] file:font-medium file:text-kb-ink file:shadow-kb-glass hover:file:bg-kb-well"
                     type="file"
                     accept="image/*"
                     multiple
@@ -644,14 +644,14 @@ function OwnedCaptureComposer({
           </fieldset>
           {draft.assetIds.length ? (
             <div className="mt-4 grid gap-2">
-              <p className="m-0 text-sm text-kb-fg-muted">已上传 {draft.assetIds.length} 张图片</p>
+              <p className="m-0 text-sm text-kb-ink-2">已上传 {draft.assetIds.length} 张图片</p>
               <div className="flex flex-wrap gap-2" aria-label="已上传图片列表">
                 {draft.assetIds.map(assetId => {
                   const localFile = completedByAssetId.get(assetId);
                   return (
                     <div
                       key={assetId}
-                      className="group relative size-14 overflow-hidden rounded-kb-control border-0 bg-kb-subtle shadow-kb-card"
+                      className="group relative size-14 overflow-hidden rounded-kb-ribbon border-[0.5px] border-kb-hairline bg-kb-well"
                     >
                       {localFile ? (
                         <LocalFileThumb file={localFile} />
@@ -663,7 +663,7 @@ function OwnedCaptureComposer({
                           type="button"
                           aria-label="移除图片"
                           onClick={() => removeUploadedAsset(assetId, false)}
-                          className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer appearance-none place-items-center rounded-kb-menu-item border-0 bg-kb-float-bg/85 p-0 text-kb-float-fg opacity-85 transition-opacity hover:opacity-100"
+                          className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-kb-float-bg/85 p-0 text-kb-float-fg opacity-85 transition-opacity hover:opacity-100"
                         >
                           <XIcon size={11} aria-hidden="true" />
                         </button>
@@ -675,14 +675,14 @@ function OwnedCaptureComposer({
             </div>
           ) : null}
           {draft.uploads.length ? (
-            <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2 [&>li]:rounded-[14px] [&>li]:border-0 [&>li]:bg-kb-subtle/60 [&>li]:p-3 [&>li]:text-sm [&>li>span:first-of-type]:flex-1 [&>li>span:first-of-type]:min-w-0 [&>li>span:first-of-type]:[overflow-wrap:anywhere]">
+            <ul className="capture-upload-list my-4 grid list-none gap-2 p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:items-center [&>li]:gap-2.5 [&>li]:rounded-kb-tile [&>li]:border-[0.5px] [&>li]:border-kb-hairline [&>li]:bg-kb-well/65 [&>li]:p-3 [&>li]:text-sm [&>li>span:first-of-type]:flex-1 [&>li>span:first-of-type]:min-w-0 [&>li>span:first-of-type]:[overflow-wrap:anywhere]">
               {draft.uploads.map(item => (
                 <li key={item.id}>
-                  <div className="size-10 shrink-0 overflow-hidden rounded-kb-menu-item border-0 bg-kb-surface shadow-kb-card">
+                  <div className="size-10 shrink-0 overflow-hidden rounded-kb-ribbon border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid">
                     <LocalFileThumb file={item.file} />
                   </div>
                   <span>{item.file.name}</span>
-                  <span className="text-kb-fg-muted">
+                  <span className="text-kb-ink-2">
                     {item.status === 'uploading' && <Spinner className="me-1.5 align-middle" />}
                     {item.status === 'uploading' ? '上传中…' : '上传失败'}
                   </span>
@@ -710,11 +710,11 @@ function OwnedCaptureComposer({
             </ul>
           ) : null}
           {draft.uploads.some(item => item.status === 'uploading') ? (
-            <p role="status" className="mb-0 mt-4 text-sm leading-6 text-kb-fg-muted">
+            <p role="status" className="mb-0 mt-4 text-sm leading-6 text-kb-ink-2">
               {draft.rawText.trim() ? '图片上传完成后即可保存，也可以仅保存文字和链接。' : '图片上传完成后即可保存。'}
             </p>
           ) : null}
-          <footer className="mt-5 flex flex-wrap justify-end gap-2.5 border-t border-kb-line/70 pt-4">
+          <footer className="mt-5 flex flex-wrap justify-end gap-2.5 border-t-[0.5px] border-kb-hairline pt-4">
             {draft.uploads.length || draft.assetRecoveryRequired ? (
               <Button
                 type="button"
@@ -743,9 +743,9 @@ function OwnedCaptureComposer({
           </footer>
         </form>
       ) : status === 'saved' ? (
-        <div className="capture-composer-success flex flex-wrap items-center gap-3 py-8 [&>p]:w-full [&>p]:text-lg [&>p]:font-medium">
-          <CheckCircleIcon size={36} aria-hidden="true" className="text-kb-primary" />
-          <p className="my-2 font-kb-serif">内容已放进收集箱</p>
+        <div className="capture-composer-success flex flex-wrap items-center gap-3 py-8 [&>p]:w-full [&>p]:text-lg [&>p]:font-semibold">
+          <CheckCircleIcon size={36} aria-hidden="true" className="text-kb-amber" />
+          <p className="my-2 font-kb-ui text-kb-ink">内容已放进收集箱</p>
           <Button
             type="button"
             variant="secondary"
@@ -761,7 +761,7 @@ function OwnedCaptureComposer({
           </Button>
         </div>
       ) : !error ? (
-        <p className="text-sm text-kb-fg-muted" role="status">
+        <p className="text-sm text-kb-ink-2" role="status">
           <Spinner className="me-1.5 align-middle" />
           正在恢复本机草稿…
         </p>
@@ -769,7 +769,7 @@ function OwnedCaptureComposer({
       {error ? (
         <p
           id="capture-composer-error"
-          className="capture-composer-error mb-0 mt-4 rounded-kb-card border border-solid border-kb-danger/30 bg-kb-danger-tint px-3 py-2.5 text-sm leading-6 text-kb-danger"
+          className="capture-composer-error mb-0 mt-4 rounded-kb-tile border-[0.5px] border-solid border-kb-danger/30 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 text-kb-danger"
           role="alert"
         >
           {error}

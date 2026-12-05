@@ -1,8 +1,8 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Check, Monitor, Moon, Sun, Type } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { useAccountPreferences } from '../../app/preference-context';
@@ -18,8 +18,8 @@ const THEME_OPTIONS: ReadonlyArray<{
   caption: string;
   icon: typeof Sun;
 }> = [
-  { value: 'light', label: '浅色', caption: '温润纸面', icon: Sun },
-  { value: 'dark', label: '暗色', caption: '柔和夜读', icon: Moon },
+  { value: 'light', label: '浅色', caption: '清透暖白', icon: Sun },
+  { value: 'dark', label: '暗色', caption: '静谧深空', icon: Moon },
   { value: 'system', label: '跟随系统', caption: '自动切换', icon: Monitor },
 ];
 
@@ -28,18 +28,22 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-12 w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#EBE8E1] bg-[#FCFAF6] p-1 sm:h-[74px] sm:p-1.5"
+        className="relative grid h-12 w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-ribbon border-[0.5px] border-solid border-black/10 p-1 sm:h-[74px] sm:p-1.5"
+        style={{
+          background:
+            'radial-gradient(90% 70% at 88% 0%, rgba(242, 201, 122, 0.38) 0%, transparent 65%), linear-gradient(180deg, #dce5eb 0%, #f6f6f4 48%)',
+        }}
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#F5F3EE] p-1 sm:p-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-[#C4573A]/40" />
-          <div className="h-1 w-3/5 rounded-full bg-[#DDD8CE]" />
-          <div className="h-1 w-4/5 rounded-full bg-[#EBE8E1]" />
+        <div className="flex flex-col gap-1 rounded-[5px] border-[0.5px] border-white/80 bg-white/75 p-1 sm:p-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-[#B4791F]/55" />
+          <div className="h-1 w-3/5 rounded-full bg-[#D8D7D2]" />
+          <div className="h-1 w-4/5 rounded-full bg-[#ECECE9]" />
         </div>
         <div className="flex flex-col gap-1 px-1.5 py-1 sm:gap-1.5 sm:px-2 sm:py-1.5">
-          <div className="h-2 w-1/2 rounded-full bg-[#1A1918]/85" />
-          <div className="h-1 w-full rounded-full bg-[#DDD8CE]" />
-          <div className="h-1 w-5/6 rounded-full bg-[#EBE8E1]" />
-          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#C4573A]" />
+          <div className="h-2 w-1/2 rounded-full bg-[#111113]/85" />
+          <div className="h-1 w-full rounded-full bg-[#D8D7D2]" />
+          <div className="h-1 w-5/6 rounded-full bg-[#ECECE9]" />
+          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#F2C97A]" />
         </div>
       </div>
     );
@@ -48,18 +52,22 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-12 w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#262421] bg-[#141312] p-1 sm:h-[74px] sm:p-1.5"
+        className="relative grid h-12 w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-ribbon border-[0.5px] border-solid border-white/12 p-1 sm:h-[74px] sm:p-1.5"
+        style={{
+          background:
+            'radial-gradient(90% 70% at 88% 0%, rgba(243, 203, 132, 0.22) 0%, transparent 65%), linear-gradient(180deg, #141a20 0%, #0b0b0d 50%)',
+        }}
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#100F0E] p-1 sm:p-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-[#DF7358]/45" />
-          <div className="h-1 w-3/5 rounded-full bg-[#36332E]" />
-          <div className="h-1 w-4/5 rounded-full bg-[#262421]" />
+        <div className="flex flex-col gap-1 rounded-[5px] border-[0.5px] border-white/12 bg-[#2C2C30]/75 p-1 sm:p-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-[#E9B45C]/65" />
+          <div className="h-1 w-3/5 rounded-full bg-[#3A3A40]" />
+          <div className="h-1 w-4/5 rounded-full bg-[#2A2A2E]" />
         </div>
         <div className="flex flex-col gap-1 px-1.5 py-1 sm:gap-1.5 sm:px-2 sm:py-1.5">
-          <div className="h-2 w-1/2 rounded-full bg-[#F2EFEA]/85" />
-          <div className="h-1 w-full rounded-full bg-[#36332E]" />
-          <div className="h-1 w-5/6 rounded-full bg-[#262421]" />
-          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#DF7358]" />
+          <div className="h-2 w-1/2 rounded-full bg-[#F5F5F7]/85" />
+          <div className="h-1 w-full rounded-full bg-[#3A3A40]" />
+          <div className="h-1 w-5/6 rounded-full bg-[#2A2A2E]" />
+          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#F3CB84]" />
         </div>
       </div>
     );
@@ -67,17 +75,23 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
   return (
     <div
       aria-hidden="true"
-      className="relative grid h-12 w-full grid-cols-2 overflow-hidden rounded-kb-control border border-solid border-kb-line sm:h-[74px]"
+      className="relative grid h-12 w-full grid-cols-2 overflow-hidden rounded-kb-ribbon border-[0.5px] border-solid border-kb-hairline sm:h-[74px]"
     >
-      <div className="flex flex-col gap-1 bg-[#FCFAF6] p-1.5 sm:gap-1.5 sm:p-2.5">
-        <div className="h-2 w-3/4 rounded-full bg-[#1A1918]/85" />
-        <div className="h-1 w-full rounded-full bg-[#DDD8CE]" />
-        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#C4573A]" />
+      <div
+        className="flex flex-col gap-1 p-1.5 sm:gap-1.5 sm:p-2.5"
+        style={{ background: 'linear-gradient(180deg, #dce5eb 0%, #f6f6f4 55%)' }}
+      >
+        <div className="h-2 w-3/4 rounded-full bg-[#111113]/85" />
+        <div className="h-1 w-full rounded-full bg-[#D8D7D2]" />
+        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#F2C97A]" />
       </div>
-      <div className="flex flex-col gap-1 border-0 border-l border-solid border-[#36332E]/60 bg-[#141312] p-1.5 sm:gap-1.5 sm:p-2.5">
-        <div className="h-2 w-3/4 rounded-full bg-[#F2EFEA]/85" />
-        <div className="h-1 w-full rounded-full bg-[#36332E]" />
-        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#DF7358]" />
+      <div
+        className="flex flex-col gap-1 border-0 border-l-[0.5px] border-solid border-white/12 p-1.5 sm:gap-1.5 sm:p-2.5"
+        style={{ background: 'linear-gradient(180deg, #141a20 0%, #0b0b0d 55%)' }}
+      >
+        <div className="h-2 w-3/4 rounded-full bg-[#F5F5F7]/85" />
+        <div className="h-1 w-full rounded-full bg-[#3A3A40]" />
+        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#F3CB84]" />
       </div>
     </div>
   );
@@ -139,11 +153,9 @@ export function SettingsPreferences() {
                   onClick={() => setTheme(option.value)}
                   onKeyDown={event => handleThemeKeyDown(index, event)}
                   className={cn(
-                    'group flex min-h-11 min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border-0 p-2 text-left transition-all outline-none sm:gap-2.5 sm:rounded-[14px] sm:p-2.5',
+                    'group flex min-h-11 min-w-0 cursor-pointer flex-col gap-1.5 rounded-kb-tile border-0 p-2 text-left transition-all outline-none sm:gap-2.5 sm:p-2.5',
                     'focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed',
-                    selected
-                      ? 'bg-kb-surface shadow-kb-surface ring-2 ring-kb-primary'
-                      : 'bg-kb-subtle/55 hover:bg-kb-subtle',
+                    selected ? 'bg-kb-well ring-2 ring-kb-amber' : 'bg-kb-well/40 hover:bg-kb-well/70',
                   )}
                 >
                   <ThemeThumbnail mode={option.value} />
@@ -152,17 +164,17 @@ export function SettingsPreferences() {
                       <Icon
                         size={13}
                         aria-hidden="true"
-                        className={cn('shrink-0', selected ? 'text-kb-primary' : 'text-kb-fg-muted')}
+                        className={cn('shrink-0', selected ? 'text-kb-amber' : 'text-kb-ink-2')}
                       />
                       <span
                         className={cn(
                           'truncate text-[12px] sm:text-[13px]',
-                          selected ? 'font-semibold text-kb-fg' : 'font-medium text-kb-fg',
+                          selected ? 'font-semibold text-kb-ink' : 'font-medium text-kb-ink',
                         )}
                       >
                         {option.label}
                       </span>
-                      <span className="hidden text-[11px] text-kb-fg-faint sm:inline" aria-hidden="true">
+                      <span className="hidden text-[11px] text-kb-ink-3 sm:inline" aria-hidden="true">
                         · {option.caption}
                       </span>
                     </div>
@@ -170,9 +182,7 @@ export function SettingsPreferences() {
                       aria-hidden="true"
                       className={cn(
                         'inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border border-solid transition-colors sm:size-4',
-                        selected
-                          ? 'border-kb-primary bg-kb-primary text-kb-on-primary'
-                          : 'border-kb-control bg-transparent',
+                        selected ? 'border-kb-amber bg-kb-amber text-kb-on-solid' : 'border-kb-hairline bg-transparent',
                       )}
                     >
                       {selected && <Check size={10} strokeWidth={2.75} />}
@@ -221,14 +231,14 @@ export function SettingsPreferences() {
               />
             }
           />
-          <div className="border-0 bg-kb-subtle/40 px-4.5 py-4" aria-label="排版效果预览">
+          <div className="border-0 bg-kb-well/35 px-[18px] py-4" aria-label="排版效果预览">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11.5px] font-medium text-kb-fg-muted">实时阅读预览</span>
+              <span className="text-[12px] font-medium text-kb-ink-2">实时阅读预览</span>
               <Badge tone="neutral">
                 {font === 'serif' ? '衬线' : '无衬线'} · {width === 'wide' ? '宽栏阅读' : '标准宽度'}
               </Badge>
             </div>
-            <div className="rounded-[12px] border-0 bg-kb-paper p-4 shadow-kb-card">
+            <div className="kb-reading-sheet rounded-kb-tile p-4">
               <div
                 className={cn(
                   'mx-auto transition-[max-width] duration-150',
@@ -236,8 +246,8 @@ export function SettingsPreferences() {
                   font === 'serif' ? 'font-kb-serif' : 'font-kb-ui',
                 )}
               >
-                <p className="m-0 text-[15px] font-semibold leading-6 text-kb-fg">安静地思考，清晰地记录</p>
-                <p className="mt-1.5 mb-0 text-[13.5px] leading-7 text-kb-fg-muted text-pretty">
+                <p className="m-0 text-[15px] font-semibold leading-6 text-kb-ink">安静地思考，清晰地记录</p>
+                <p className="mt-1.5 mb-0 text-[13.5px] leading-7 text-kb-ink-2 text-pretty">
                   好的写作空间应当让注意力自然落在文字本身。切换上方的字体与栏宽，可以即时观察段落行距、字形对比度与视线扫读节奏的变化。
                 </p>
               </div>
@@ -257,7 +267,7 @@ export function SettingsPreferences() {
         </div>
       ) : account?.error ? (
         <div
-          className="mb-4 flex flex-wrap items-center gap-2 rounded-[12px] border-0 bg-kb-danger-tint px-4 py-2.5 text-[12px] leading-relaxed text-kb-danger shadow-kb-card"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-kb-tile border-[0.5px] border-solid border-kb-danger/25 bg-kb-danger-tint px-4 py-2.5 text-[12px] leading-relaxed text-kb-danger"
           role="alert"
           aria-label="账号偏好保存状态"
         >

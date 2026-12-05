@@ -11,7 +11,7 @@ export function Command({ className, ...props }: React.ComponentProps<typeof Com
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        'flex h-full w-full flex-col overflow-hidden rounded-kb-control bg-kb-surface font-kb-ui text-[13px] text-kb-fg',
+        'flex h-full w-full flex-col overflow-hidden rounded-kb-hero-panel bg-transparent font-kb-ui text-[13px] text-kb-ink',
         className,
       )}
       {...props}
@@ -56,7 +56,7 @@ export function CommandDialog({
             returnFocus.current.focus();
           }
         }}
-        className="top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden border-kb-line/60 bg-kb-surface p-0 dark:border-kb-line-strong/70 [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] max-sm:inset-x-0 max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:[&>[data-slot=dialog-close]]:top-[calc(7px+env(safe-area-inset-top))]"
+        className="top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:right-2.5 [&>[data-slot=dialog-close]]:top-2 max-sm:inset-x-0 max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:[&>[data-slot=dialog-close]]:top-[calc(8px+env(safe-area-inset-top))]"
       >
         <DialogTitle className="sr-only p-0">{title}</DialogTitle>
         <Command label={title} className="min-h-0 rounded-none bg-transparent" {...commandProps}>
@@ -65,7 +65,7 @@ export function CommandDialog({
         {footer != null ? (
           <div
             data-slot="command-footer"
-            className="hidden h-9 shrink-0 items-center gap-3 border-t border-kb-line bg-kb-sidebar px-4 text-[12px] text-kb-fg-muted sm:flex pointer-coarse:hidden"
+            className="hidden h-9 shrink-0 items-center gap-3 border-t border-kb-hairline/80 bg-kb-well/55 px-4 text-[12px] text-kb-ink-2 sm:flex pointer-coarse:hidden"
           >
             {footer}
           </div>
@@ -79,13 +79,13 @@ export function CommandInput({ className, ...props }: React.ComponentProps<typeo
   return (
     <div
       data-slot="command-input-wrapper"
-      className="flex h-[46px] shrink-0 items-center gap-2 border-b border-kb-line px-4 pr-12"
+      className="flex h-12 shrink-0 items-center gap-2.5 border-b border-kb-hairline/80 px-4 pr-12"
     >
-      <Search aria-hidden="true" className="size-4 shrink-0 text-kb-fg-muted" />
+      <Search aria-hidden="true" className="size-4 shrink-0 text-kb-ink-2" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          'h-full w-full min-w-0 border-0 bg-transparent p-0 text-[13px] max-md:text-base text-kb-fg outline-none placeholder:text-kb-fg-muted disabled:cursor-not-allowed disabled:opacity-50',
+          'h-full w-full min-w-0 border-0 bg-transparent p-0 text-[14px] max-md:text-base text-kb-ink caret-kb-amber outline-none placeholder:text-kb-ink-3 disabled:cursor-not-allowed disabled:opacity-50',
           className,
         )}
         {...props}
@@ -116,7 +116,7 @@ export function CommandEmpty({ className, ...props }: React.ComponentProps<typeo
   return (
     <CommandPrimitive.Empty
       data-slot="command-empty"
-      className={cn('py-6 text-center text-[13px] text-kb-fg-muted', className)}
+      className={cn('py-6 text-center text-[13px] text-kb-ink-2', className)}
       {...props}
     />
   );
@@ -127,7 +127,7 @@ export function CommandGroup({ className, ...props }: React.ComponentProps<typeo
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        'overflow-hidden p-1.5 text-kb-fg [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-kb-fg-muted',
+        'overflow-hidden p-1.5 text-kb-ink [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-kb-ink-2',
         className,
       )}
       {...props}
@@ -146,17 +146,16 @@ export function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        'relative flex min-h-8 cursor-default select-none items-center gap-2 rounded-kb-menu-item px-3 py-1.5 text-[13px] outline-none pointer-coarse:min-h-11',
-        'data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-kb-tint data-[selected=true]:text-kb-tint-fg',
-        'before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-kb-primary before:opacity-0 data-[selected=true]:before:opacity-100',
+        'relative flex min-h-9 cursor-default select-none items-center gap-2 rounded-kb-ribbon px-3 py-1.5 text-[13px] outline-none pointer-coarse:min-h-11',
+        'data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-kb-well data-[selected=true]:font-medium data-[selected=true]:text-kb-ink data-[selected=true]:[&_svg]:text-kb-amber',
         'forced-colors:data-[selected=true]:outline-solid forced-colors:data-[selected=true]:outline-2 forced-colors:data-[selected=true]:outline-current',
-        '[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+        '[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-kb-ink-2',
         className,
       )}
       {...props}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {hint ? <span className="text-[11.5px] text-kb-fg-faint">{hint}</span> : null}
+        {hint ? <span className="text-[11.5px] font-normal text-kb-ink-2">{hint}</span> : null}
         <span className="flex items-center gap-2">{children}</span>
       </span>
       {shortcut ? <Kbd className="ml-auto hidden shrink-0 sm:inline-flex">{shortcut}</Kbd> : null}
@@ -166,6 +165,10 @@ export function CommandItem({
 
 export function CommandSeparator({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Separator>) {
   return (
-    <CommandPrimitive.Separator data-slot="command-separator" className={cn('h-px bg-kb-line', className)} {...props} />
+    <CommandPrimitive.Separator
+      data-slot="command-separator"
+      className={cn('h-[0.5px] bg-kb-hairline', className)}
+      {...props}
+    />
   );
 }

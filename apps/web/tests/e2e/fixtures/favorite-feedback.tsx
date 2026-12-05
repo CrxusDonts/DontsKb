@@ -31,7 +31,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 function Fixture() {
   const [showExport, setShowExport] = useState(false);
   return (
-    <main className="min-h-dvh bg-kb-paper p-10 font-kb-ui text-kb-fg">
+    <main className="min-h-dvh bg-kb-canvas p-10 font-kb-ui text-kb-fg">
       <div className="flex items-center gap-3">
         <h1 className="text-xl">收藏页</h1>
         <FavoriteButton documentId="page" workspaceId="fixture" api={navigationApi} />

@@ -1,9 +1,8 @@
 'use client';
 
 import { Spinner } from '@dontskb/ui/kit/spinner';
-
-import * as React from 'react';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
+import * as React from 'react';
 
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from './command';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
@@ -24,20 +23,14 @@ type ModelSelectorProps = {
   className?: string;
 };
 
-const tint = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-
 function ProviderMark({ provider, compact = false }: { provider: string; compact?: boolean }) {
-  const h = tint(provider);
   return (
     <span
       aria-hidden
       className={cn(
-        'grid shrink-0 place-items-center font-semibold ring-1 ring-inset ring-black/5 dark:ring-white/10',
-        'bg-[oklch(0.92_0.05_var(--pm-h))] text-[oklch(0.38_0.1_var(--pm-h))]',
-        'dark:bg-[oklch(0.28_0.05_var(--pm-h))] dark:text-[oklch(0.84_0.08_var(--pm-h))]',
-        compact ? 'size-4 rounded-full text-[0.5625rem]' : 'size-5 rounded-md text-[0.625rem]',
+        'grid shrink-0 place-items-center rounded-full bg-kb-well font-semibold text-kb-ink-2 ring-[0.5px] ring-inset ring-kb-hairline',
+        compact ? 'size-4 text-[0.5625rem]' : 'size-5 text-[0.625rem]',
       )}
-      style={{ '--pm-h': String(h) } as React.CSSProperties}
     >
       {provider[0]}
     </span>
@@ -131,7 +124,7 @@ function ModelSelector({
                         <span className="font-medium">{m.name}</span>
                         {m.detail && <span className="font-mono text-xs text-muted-foreground">{m.detail}</span>}
                       </span>
-                      {m.id === value && <CheckIcon aria-hidden className="size-4 !text-foreground" />}
+                      {m.id === value && <CheckIcon aria-hidden className="size-4 !text-kb-amber" />}
                     </CommandItem>
                   ))}
                 </CommandGroup>
@@ -144,5 +137,5 @@ function ModelSelector({
   );
 }
 
-export { ModelSelector };
 export type { ModelGroup, ModelSelectorProps };
+export { ModelSelector };

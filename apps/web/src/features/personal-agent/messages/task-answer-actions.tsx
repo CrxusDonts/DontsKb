@@ -186,10 +186,10 @@ export function AnswerReflowActions({
               aria-label="替换选区"
               disabled={actionsDisabled}
               busy={pendingAction === 'replace'}
-              className="text-kb-tint-fg hover:bg-kb-tint hover:text-kb-tint-fg"
+              className="text-kb-accent-fg hover:bg-kb-accent-soft hover:text-kb-accent-fg"
               onClick={() => runAction('replace', () => onInsertToDocument(markdown, 'replace'))}
             >
-              {feedback === 'replace' ? <Check aria-hidden className="text-kb-primary" /> : <Replace aria-hidden />}
+              {feedback === 'replace' ? <Check aria-hidden className="text-kb-success" /> : <Replace aria-hidden />}
               替换选区
             </Button>
           )}

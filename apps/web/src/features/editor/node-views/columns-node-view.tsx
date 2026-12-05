@@ -1,11 +1,11 @@
 import { COLUMN_RATIO_PRESETS, Columns, validColumnRatios } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { closeHistory } from '@tiptap/pm/history';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Columns2, Rows2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useEditorEditable } from '../editability-context';
 import '../editor-content.css';
 
@@ -61,7 +61,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
                 key={value.join(':')}
                 type="button"
                 aria-label={`分栏 ${value.join(' : ')}`}
-                className="rounded-kb-menu-item border border-transparent aria-pressed:bg-kb-surface aria-pressed:text-kb-fg aria-pressed:shadow-kb-card"
+                className="rounded-full border border-transparent aria-pressed:bg-kb-well aria-pressed:font-semibold aria-pressed:text-kb-amber"
                 aria-pressed={value.join(':') === ratios.join(':')}
                 onClick={() => commit([...value])}
               >
@@ -136,7 +136,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
           displayed.slice(0, -1).map((_, index) => (
             <div
               key={index}
-              className="column-divider group/divider absolute inset-y-1 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center rounded-sm text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-primary/10 focus-visible:bg-kb-primary/12 focus-visible:outline-1 focus-visible:outline-kb-primary max-[700px]:hidden after:block after:h-7 after:w-[3px] after:rounded-full after:bg-kb-control/80 after:opacity-0 after:transition-[opacity,height,background-color] after:duration-150 group-hover:after:opacity-100 group-focus-within:after:opacity-100 hover:after:h-11 hover:after:bg-kb-primary focus-visible:after:h-11 focus-visible:after:bg-kb-primary focus-visible:after:opacity-100"
+              className="column-divider group/divider absolute inset-y-1 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center rounded-full text-kb-amber transition-colors duration-(--kb-dur-fast) hover:bg-kb-amber/12 focus-visible:bg-kb-amber/15 focus-visible:outline-1 focus-visible:outline-kb-amber max-[700px]:hidden after:block after:h-7 after:w-[3px] after:rounded-full after:bg-kb-control/80 after:opacity-0 after:transition-[opacity,height,background-color] after:duration-150 group-hover:after:opacity-100 group-focus-within:after:opacity-100 hover:after:h-11 hover:after:bg-kb-amber focus-visible:after:h-11 focus-visible:after:bg-kb-amber focus-visible:after:opacity-100"
               contentEditable={false}
               role="separator"
               tabIndex={0}
@@ -195,7 +195,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
               }}
             >
               {preview && drag.current?.index === index ? (
-                <output className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-kb-menu-item border border-kb-line-strong/40 bg-kb-float-bg px-2 py-0.5 font-kb-mono text-[11px] font-medium tabular-nums text-kb-float-fg shadow-kb-overlay">
+                <output className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full kb-glass-chrome px-2.5 py-0.5 font-kb-mono text-[11px] font-medium tabular-nums text-kb-ink">
                   {preview.map(value => Math.round(value)).join(' : ')}
                 </output>
               ) : null}

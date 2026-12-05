@@ -1,9 +1,9 @@
-import { Button } from '../../cuelark/button';
-import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
-import { Tooltip, TooltipTrigger, TooltipContent } from '../../cuelark/tooltip';
 import { Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ZoomableImage } from '../../../media/image-viewer';
+import { Button } from '../../cuelark/button';
+import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../cuelark/tooltip';
 import type { ArtifactViewMode } from '../workspace-types';
 import { CodeTextPreview } from './code-text-preview';
 import { decodeUtf8Text, detectImageMimeFromBytes } from './file-loader';
@@ -11,7 +11,7 @@ import { decodeUtf8Text, detectImageMimeFromBytes } from './file-loader';
 type Backdrop = 'surface' | 'light' | 'dark';
 
 const backdropClass: Record<Backdrop, string> = {
-  surface: 'bg-kb-surface text-kb-fg',
+  surface: 'kb-reading-sheet text-kb-ink',
   light: 'bg-white text-neutral-900',
   dark: 'bg-kb-code-bg text-kb-code-fg',
 };
@@ -73,10 +73,7 @@ export function ImageArtifactPreview({
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
         {headerMeta && <div className="flex min-w-0 items-center gap-2 text-xs text-kb-fg-muted">{headerMeta}</div>}
-        <div
-          role="alert"
-          className="rounded-kb-surface border border-kb-line bg-kb-surface p-4 text-xs text-kb-fg-muted shadow-kb-surface"
-        >
+        <div role="alert" className="kb-reading-sheet rounded-kb-hero-panel p-5 text-xs text-kb-ink-2">
           图片格式无法安全预览，请点击「下载」查看原文件。
         </div>
       </div>
@@ -120,7 +117,7 @@ export function ImageArtifactPreview({
                 <div
                   role="group"
                   aria-label="画布缩放"
-                  className="inline-flex h-7 items-center gap-0.5 rounded-kb-control bg-kb-surface px-1 shadow-kb-card"
+                  className="kb-glass-chrome inline-flex h-7 items-center gap-0.5 rounded-full px-1.5"
                 >
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -128,7 +125,7 @@ export function ImageArtifactPreview({
                         size="icon-sm"
                         variant="ghost"
                         aria-label="缩小"
-                        className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
+                        className="size-6 rounded-full [&_svg]:size-3.5"
                         disabled={fitMode === 'custom' && zoom <= MIN_INLINE_ZOOM}
                         onClick={() => stepZoom(-ZOOM_STEP)}
                       >
@@ -139,7 +136,7 @@ export function ImageArtifactPreview({
                   </Tooltip>
                   <span
                     data-image-zoom-label
-                    className="min-w-10 px-1 text-center text-[11.5px] tabular-nums text-kb-fg-muted"
+                    className="kb-tabular min-w-10 px-1 text-center text-[11.5px] text-kb-ink-2"
                   >
                     {fitMode === 'fit' ? '适应' : `${Math.round(zoom * 100)}%`}
                   </span>
@@ -149,7 +146,7 @@ export function ImageArtifactPreview({
                         size="icon-sm"
                         variant="ghost"
                         aria-label="放大"
-                        className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
+                        className="size-6 rounded-full [&_svg]:size-3.5"
                         disabled={fitMode === 'custom' && zoom >= MAX_INLINE_ZOOM}
                         onClick={() => stepZoom(ZOOM_STEP)}
                       >
@@ -164,7 +161,7 @@ export function ImageArtifactPreview({
                         size="icon-sm"
                         variant="ghost"
                         aria-label={fitMode === 'fit' ? '实际尺寸' : '适应画布'}
-                        className="size-6 rounded-kb-menu-item [&_svg]:size-3.5"
+                        className="size-6 rounded-full [&_svg]:size-3.5"
                         onClick={() => {
                           if (fitMode === 'fit') {
                             setFitMode('custom');
@@ -209,7 +206,7 @@ export function ImageArtifactPreview({
           <div
             data-image-backdrop={backdrop}
             data-image-fit={fitMode}
-            className={`flex min-h-[280px] min-w-0 flex-1 overflow-auto rounded-kb-surface p-5 shadow-kb-card transition-colors ${backdropClass[backdrop]}`}
+            className={`flex min-h-[280px] min-w-0 flex-1 overflow-auto rounded-kb-hero-panel p-5 transition-colors ${backdropClass[backdrop]}`}
           >
             <div
               className="m-auto flex min-w-0 max-w-full items-center justify-center transition-transform duration-(--kb-dur-fast) motion-reduce:transition-none"

@@ -18,7 +18,6 @@ import { Conversation, ConversationContent } from '../cuelark/conversation';
 import { Message, MessageContent } from '../cuelark/message';
 import { Suggestion, Suggestions } from '../cuelark/suggestions';
 import { TooltipProvider } from '../cuelark/tooltip';
-import { AgentInternalLink, useAgentNavigate } from '../navigation';
 import { CompactionSummaryDivider } from '../messages/compaction-summary-divider';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { type AgentDelegatedTask, buildRetryDelegatedPrompt } from '../messages/delegated-task-meta';
@@ -26,6 +25,7 @@ import { MaterialViewer } from '../messages/material-viewer';
 import { SentReferences } from '../messages/sent-references';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
+import { AgentInternalLink, useAgentNavigate } from '../navigation';
 import type { PersonalTask, WorkRef } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
@@ -104,7 +104,6 @@ export function AgentConversation(props: AgentConversationProps) {
 }
 
 function AgentConversationContent({
-  layout = 'panel',
   draftEntry,
   recentConversations,
   agent,
@@ -716,15 +715,14 @@ function AgentConversationContent({
   return (
     <div
       className={cn(
-        'cuelark-agent @container relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[var(--mobile-keyboard-overlap,0px)] [html[data-platform=mobile][data-keyboard=open]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
-        layout === 'page' ? 'bg-kb-paper' : 'bg-kb-panel',
+        'cuelark-agent @container relative flex min-h-0 min-w-0 flex-1 flex-col bg-transparent text-kb-ink [html[data-platform=mobile]_&]:pb-[var(--mobile-keyboard-overlap,0px)] [html[data-platform=mobile][data-keyboard=open]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
         landing && 'overflow-y-auto pb-8 pt-[clamp(1rem,10vh,6rem)]',
       )}
     >
       {locationNotice && (
         <div
           role="status"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-3 py-2 text-xs text-kb-fg-muted sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-tile bg-kb-well/85 px-4 py-2.5 text-xs text-kb-ink-2 sm:mx-4"
         >
           <span className="flex-1">{locationNotice}</span>
           {onClearFocus && (
@@ -737,7 +735,7 @@ function AgentConversationContent({
       {agent.error && (
         <div
           role="alert"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-danger-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-tile bg-kb-danger-tint px-4 py-2.5 text-xs text-kb-ink sm:mx-4"
         >
           <span className="flex-1">{agent.error}</span>
           <Button size="sm" variant="secondary" onClick={agent.retry}>
@@ -746,7 +744,7 @@ function AgentConversationContent({
         </div>
       )}
       {agent.scheduleQuery?.isError && (
-        <div role="status" className="mx-3 mt-2 flex items-center gap-2 px-3 py-1 text-xs text-kb-fg-muted">
+        <div role="status" className="mx-3 mt-2 flex items-center gap-2 px-4 py-1.5 text-xs text-kb-ink-2 sm:mx-4">
           未能读取本对话的定时任务。
           <Button size="sm" variant="ghost" onClick={() => void agent.scheduleQuery.refetch()}>
             重试
@@ -756,7 +754,7 @@ function AgentConversationContent({
       {activeWithdrawal && activeWithdrawal.status !== 'pending' && (
         <div
           role="status"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-warning-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-tile bg-kb-warning-tint px-4 py-2.5 text-xs text-kb-ink sm:mx-4"
         >
           <span className="mr-auto">
             {activeWithdrawal.status === 'unknown' ? '撤销尚未确认，请重试核实。' : '任务已变化，未能撤销排队。'}
@@ -771,7 +769,7 @@ function AgentConversationContent({
       {!available && !agent.catalog?.isPending && (
         <div
           role="status"
-          className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded-kb-control bg-kb-warning-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
+          className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded-kb-tile bg-kb-warning-tint px-4 py-2.5 text-xs text-kb-ink sm:mx-4"
         >
           <span className="mr-auto">模型尚未就绪，输入会保留在本机。</span>
           <Button size="sm" variant="ghost" asChild>
@@ -788,7 +786,7 @@ function AgentConversationContent({
             role="status"
             aria-label="正在连接对话"
             title="正在重新连接对话…"
-            className="pointer-events-none absolute top-2 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface/90 px-2.5 py-1 text-[11px] text-kb-fg-muted shadow-kb-card backdrop-blur-sm"
+            className="kb-glass-chrome pointer-events-none absolute top-2 right-3 z-10 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] text-kb-ink-2"
           >
             <Spinner />
             <span className="sr-only">正在连接…</span>
@@ -844,7 +842,7 @@ function AgentConversationContent({
                             <span className="sr-only">排队等待发送</span>
                           </span>
                         ) : entryIndex === timelineEntries.length - 1 ? (
-                          <Spinner label="Agent 正在响应" className="mt-1 self-start text-kb-accent" />
+                          <Spinner label="Agent 正在响应" className="mt-1 self-start text-kb-amber" />
                         ) : null}
                       </>
                     ) : (
@@ -941,9 +939,8 @@ function AgentConversationContent({
               >
                 <h2
                   className={cn(
-                    draftEntry === 'home'
-                      ? 'font-kb-serif text-[26px] font-semibold tracking-tight text-kb-fg sm:text-[28px]'
-                      : 'font-kb-serif text-2xl font-semibold tracking-tight text-kb-fg',
+                    'font-kb-ui font-bold tracking-[-0.015em] text-kb-ink',
+                    draftEntry === 'home' ? 'text-[28px] sm:text-[34px]' : 'text-[22px] sm:text-[26px]',
                   )}
                 >
                   {draftEntry === 'home' ? '有什么可以帮你？' : '新对话'}
@@ -978,7 +975,7 @@ function AgentConversationContent({
       {(agent.catalog?.isError || agent.conversationModel?.isError) && (
         <p
           role="alert"
-          className="mx-3 mb-1.5 flex items-center gap-2 rounded-kb-control bg-kb-warning-tint/85 px-3 py-1.5 text-xs text-kb-warning sm:mx-4"
+          className="mx-3 mb-1.5 flex items-center gap-2 rounded-kb-tile bg-kb-warning-tint/85 px-4 py-2 text-xs text-kb-warning sm:mx-4"
         >
           <span className="flex-1">无法读取会话模型。</span>
           <Button

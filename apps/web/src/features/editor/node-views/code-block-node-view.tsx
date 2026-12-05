@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { DropdownMenuItem as MenuItem } from '@dontskb/ui/kit/dropdown-menu';
 import { Segmented } from '@dontskb/ui/kit/segmented';
@@ -16,7 +17,6 @@ import {
   Workflow as GraphIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { ImagePresentationFrame } from '../../assets/image-controls';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../../rich-blocks';
 import { useEditorEditable } from '../editability-context';
@@ -170,16 +170,16 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         }}
       >
         <div
-          className={`code-block overflow-hidden rounded-kb-card border border-solid ${isVisualBlock ? 'mermaid-block border-kb-line bg-kb-surface text-kb-fg' : 'border-kb-line-strong bg-kb-code-bg text-kb-code-fg'}`}
+          className={`code-block overflow-hidden rounded-kb-tile border-[0.5px] border-solid ${isVisualBlock ? 'mermaid-block border-kb-hairline bg-kb-reading-surface-solid text-kb-ink' : 'border-kb-line-strong/70 bg-kb-code-bg text-kb-code-fg'}`}
           data-view-interacted={viewInteracted || undefined}
           data-collapsed={isCollapsed}
           data-wrap={wrap}
           data-language={language || undefined}
         >
           <div
-            className={`code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b px-2.5 py-1.5 font-kb-ui text-[12px] [&_button]:h-7 [&_button]:rounded-kb-menu-item [&_button]:text-[12px] ${
+            className={`code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b-[0.5px] px-3 py-1.5 font-kb-ui text-[12px] [&_button]:h-7 [&_button]:rounded-full [&_button]:text-[12px] ${
               isVisualBlock
-                ? 'border-kb-line bg-kb-sidebar text-kb-fg-muted'
+                ? 'border-kb-hairline bg-kb-well/60 text-kb-ink-2'
                 : 'border-kb-line-strong/40 bg-kb-code-head text-kb-code-muted'
             }`}
             contentEditable={false}
@@ -210,7 +210,9 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                     }}
                     aria-label="代码语言"
                     className={`ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px] font-kb-mono ${
-                      isVisualBlock ? 'text-kb-fg hover:bg-kb-hover' : 'text-kb-code-fg hover:bg-kb-float-fg/10'
+                      isVisualBlock
+                        ? 'text-kb-fg hover:bg-kb-hover'
+                        : 'text-kb-code-fg hover:bg-kb-float-fg/10 focus-visible:bg-kb-float-fg/15 [&_svg]:text-kb-code-muted'
                     }`}
                   >
                     <SelectValue />
@@ -341,8 +343,8 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 type="button"
                 className={`code-block-wrap ${
                   isVisualBlock
-                    ? 'text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg'
-                    : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-primary aria-pressed:text-kb-on-primary'
+                    ? 'text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink aria-pressed:bg-kb-well aria-pressed:text-kb-amber'
+                    : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-glow/20 aria-pressed:text-kb-glow'
                 }`}
                 aria-label="自动换行"
                 aria-pressed={wrap}
@@ -383,7 +385,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           </div>
           {copyStatus === 'failed' ? (
             <p
-              className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
+              className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-kb-tile border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
               contentEditable={false}
               role="alert"
             >
@@ -446,7 +448,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           </pre>
           {!isVisualBlock ? (
             <div
-              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t border-kb-line-strong/40 bg-kb-code-head/70 px-3 py-1 font-kb-ui text-[11px] text-kb-code-muted [&_button]:text-kb-code-fg [&_button:hover]:bg-kb-float-fg/12 [&_button:hover]:text-kb-code-fg"
+              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t-[0.5px] border-kb-line-strong/40 bg-kb-code-head/70 px-3 py-1 font-kb-ui text-[11px] text-kb-code-muted [&_button]:text-kb-code-fg [&_button:hover]:bg-kb-float-fg/12 [&_button:hover]:text-kb-code-fg"
               contentEditable={false}
             >
               <span className="tabular-nums">

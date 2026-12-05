@@ -26,7 +26,7 @@ function report(message: string | null) {
     status = document.createElement('div');
     status.id = 'desktop-status';
     status.className =
-      'desktop-status fixed right-6 bottom-6 z-1000 max-w-[min(440px,calc(100vw-48px))] rounded-xl border border-solid border-kb-line bg-kb-surface px-4 py-3 text-sm text-kb-fg shadow-kb-overlay';
+      'desktop-status kb-glass-chrome kb-tabular [--kb-elevation:var(--kb-shadow-overlay)] fixed right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))] max-md:bottom-[calc(94px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] z-1000 max-w-[min(440px,calc(100vw-32px))] rounded-full px-4 py-2 font-kb-ui text-[13px] text-kb-ink motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]';
     status.setAttribute('role', 'status');
     document.body.append(status);
   }

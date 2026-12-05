@@ -7,22 +7,48 @@ const theme = readFileSync(
   'utf8',
 );
 
-const tokens = [
-  'shell-from',
-  'shell-to',
+const nativeTokens = [
+  'canvas',
+  'well',
+  'hairline',
+  'ink',
+  'ink-2',
+  'ink-3',
+  'amber',
+  'glow',
+  'glow-hover',
+  'on-glow',
+  'mist',
+  'dusk',
+  'glass',
+  'glass-chrome',
+  'glass-fallback',
+  'glass-solid',
+  'glass-clear',
+  'glass-clear-solid',
+  'rim-top',
+  'rim-bottom',
+  'rim-flat',
+  'reading-surface',
+  'reading-surface-solid',
+  'danger-solid',
+  'on-danger',
+  'on-solid',
+  'field-bg',
+  'field-border',
+];
+
+const legacyTokens = [
   'surface',
   'subtle',
   'fg',
   'fg-muted',
   'fg-faint',
   'primary',
-  'primary-hover',
   'on-primary',
   'accent',
   'accent-soft',
   'accent-fg',
-  'tint',
-  'tint-fg',
   'line',
   'control',
   'ring',
@@ -33,12 +59,6 @@ const tokens = [
   'warning-tint',
   'success',
   'success-tint',
-];
-
-const semanticTokens = [
-  'paper',
-  'sidebar',
-  'panel',
   'line-strong',
   'float-bg',
   'float-fg',
@@ -48,7 +68,7 @@ const semanticTokens = [
   'code-muted',
 ];
 
-const allTokens = [...tokens, ...semanticTokens];
+const allTokens = [...nativeTokens, ...legacyTokens];
 
 function block(css: string, selector: string) {
   const start = css.indexOf(`${selector} {`);
@@ -57,61 +77,97 @@ function block(css: string, selector: string) {
 }
 
 describe('kit theme', () => {
-  it('defines every token for light and dark', () => {
+  it('defines every Native and compatible token for light and dark', () => {
     for (const selector of [':root', '[data-theme="dark"]']) {
       const body = block(theme, selector);
       for (const name of allTokens) expect(body, `${selector} --kb-${name}`).toContain(`--kb-${name}:`);
     }
   });
 
-  it('uses the confirmed Scheme 2 Light Editorial Paper palette and radii', () => {
+  it('implements the Stringers Native palette, glow contrast guardrail, and radius scale', () => {
     const light = block(theme, ':root');
-    expect(light).toContain('--kb-primary: #1a1918');
-    expect(light).toContain('--kb-accent: #c4573a');
-    expect(light).toContain('--kb-accent-soft: #f9ede9');
-    expect(light).toContain('--kb-accent-fg: #9e3e26');
-    expect(light).toContain('--kb-paper: #fcfaf6');
-    expect(light).toContain('--kb-sidebar: #f5f3ee');
-    expect(light).toContain('--kb-panel: #f9f7f3');
-    expect(light).toContain('--kb-shell-from: #f5f3ee');
-    expect(light).toContain('--kb-shell-to: #fcfaf6');
-    expect(light).toContain('--kb-line-strong: #ddd8ce');
-    expect(light).toContain('--kb-float-bg: #1a1918');
-    expect(light).toContain('--kb-code-bg: #1b1a18');
-    expect(light).toContain('--kb-radius-menu-item: 8px');
-    expect(light).toContain('--kb-radius-control: 10px');
-    expect(light).toContain('--kb-radius-card: 14px');
-    expect(light).toContain('--kb-radius-surface: 16px');
-    expect(light).toContain('--kb-radius-dialog: 18px');
-    expect(light).toContain('--kb-shadow-composer:');
+    expect(light).toContain('--kb-canvas: #f6f6f4');
+    expect(light).toContain('--kb-well: #ecece9');
+    expect(light).toContain('--kb-hairline: #dcdcd8');
+    expect(light).toContain('--kb-ink: #111113');
+    expect(light).toContain('--kb-ink-2: #6e6e73');
+    expect(light).toContain('--kb-ink-3: #b4b4b9');
+    expect(light).toContain('--kb-amber: #b4791f');
+    expect(light).toContain('--kb-glow: #f2c97a');
+    expect(light).toContain('--kb-on-glow: #111113');
+    expect(light).toContain('--kb-mist: #dce5eb');
+    expect(light).toContain('--kb-surface: var(--kb-glass-solid)');
+    expect(light).toContain('--kb-primary: var(--kb-ink)');
+    expect(light).toContain('--kb-accent: var(--kb-amber)');
+    expect(light).toContain('--kb-danger-solid: #c2452d');
+    expect(light).toContain('--kb-on-danger: #ffffff');
+    expect(light).toContain('--kb-code-keyword: #c8a4ed');
+    expect(light).toContain('--kb-code-string: #7cc4a0');
+    expect(light).toContain('--kb-code-number: #f3cb84');
+    expect(light).toContain('--kb-code-function: #91bcf5');
+    expect(light).toContain('--kb-code-type: #d6c5f5');
+    expect(light).toContain('--kb-code-property: #f28b82');
+    expect(light).toContain('--kb-radius-track: 4px');
+    expect(light).toContain('--kb-radius-ribbon: 8px');
+    expect(light).toContain('--kb-radius-tile: 24px');
+    expect(light).toContain('--kb-radius-panel: 26px');
+    expect(light).toContain('--kb-radius-hero-panel: 28px');
+    expect(light).toContain('--kb-radius-full: 9999px');
+    expect(light).toContain('--kb-shadow-glass: 0 10px 30px rgb(17 17 19 / 0.07)');
 
     const dark = block(theme, '[data-theme="dark"]');
-    expect(dark).toContain('--kb-primary: #f2efea');
-    expect(dark).toContain('--kb-accent: #df7358');
-    expect(dark).toContain('--kb-accent-soft: #2a1e1b');
-    expect(dark).toContain('--kb-accent-fg: #eea08c');
-    expect(dark).toContain('--kb-paper: #141312');
-    expect(dark).toContain('--kb-sidebar: #100f0e');
-    expect(dark).toContain('--kb-panel: #121110');
-    expect(dark).toContain('--kb-line-strong: #36332e');
-    expect(dark).toContain('--kb-float-bg: #24221f');
-    expect(dark).toContain('--kb-code-bg: #100f0e');
-    expect(dark).toContain('--kb-shadow-composer:');
+    expect(dark).toContain('--kb-canvas: #0b0b0d');
+    expect(dark).toContain('--kb-well: #2a2a2e');
+    expect(dark).toContain('--kb-hairline: #303034');
+    expect(dark).toContain('--kb-ink: #f5f5f7');
+    expect(dark).toContain('--kb-ink-2: #98989f');
+    expect(dark).toContain('--kb-ink-3: #4a4a50');
+    expect(dark).toContain('--kb-amber: #e9b45c');
+    expect(dark).toContain('--kb-glow: #f3cb84');
+    expect(dark).toContain('--kb-on-glow: #111113');
+    expect(dark).toContain('--kb-mist: #141a20');
+    expect(dark).toContain('--kb-glass-solid: #1e1e22');
+    expect(dark).toContain('--kb-surface: var(--kb-glass-solid)');
+    expect(dark).toContain('--kb-primary: var(--kb-ink)');
+    expect(dark).toContain('--kb-accent: var(--kb-amber)');
+    expect(dark).toContain('--kb-danger-solid: #b83b24');
+    expect(dark).toContain('--kb-on-danger: #ffffff');
+    expect(dark).toContain('--kb-shadow-glass: none');
   });
 
-  it('maps every token into the kb- Tailwind namespace and preserves text-xs scale', () => {
+  it('exports Native utilities and maps every token into the kb- Tailwind namespace', () => {
     for (const name of allTokens) expect(theme).toContain(`--color-kb-${name}: var(--kb-${name})`);
-    expect(theme).toContain('--radius-kb-dialog: var(--kb-radius-dialog)');
-    expect(theme).toContain('--radius-kb-menu-item: var(--kb-radius-menu-item)');
-    expect(theme).toContain('--shadow-kb-composer: var(--kb-shadow-composer)');
+    for (const radius of ['track', 'ribbon', 'tile', 'panel', 'hero-panel', 'full']) {
+      expect(theme).toContain(`--radius-kb-${radius}: var(--kb-radius-${radius})`);
+    }
+    for (const shadow of ['glass', 'segment', 'overlay']) {
+      expect(theme).toContain(`--shadow-kb-${shadow}: var(--kb-shadow-${shadow})`);
+    }
+    for (const utility of [
+      'kb-atmosphere-quiet',
+      'kb-atmosphere-scenic',
+      'kb-glass-panel',
+      'kb-glass-clear',
+      'kb-glass-chrome',
+      'kb-reading-sheet',
+      'kb-glass-circle',
+      'kb-figure',
+      'kb-tabular',
+    ]) {
+      expect(theme).toContain(`@utility ${utility}`);
+    }
     expect(theme).toContain('--text-xs: 0.8125rem;');
     expect(theme).toContain('--text-xs--line-height: 1.5;');
   });
 
-  it('merges conflicting Tailwind classes', () => {
+  it('merges conflicting Tailwind classes including new kb- radii and shadows', () => {
     expect(cn('px-2 text-kb-fg', false && 'hidden', 'px-4')).toBe('text-kb-fg px-4');
-    expect(cn('bg-kb-paper rounded-kb-control', 'bg-kb-sidebar rounded-kb-dialog')).toBe(
-      'bg-kb-sidebar rounded-kb-dialog',
+    expect(cn('bg-kb-canvas rounded-kb-ribbon', 'bg-kb-glass rounded-kb-hero-panel')).toBe(
+      'bg-kb-glass rounded-kb-hero-panel',
     );
+    expect(cn('rounded-kb-tile shadow-kb-glass', 'rounded-kb-hero-panel shadow-kb-overlay')).toBe(
+      'rounded-kb-hero-panel shadow-kb-overlay',
+    );
+    expect(cn('bg-kb-glow text-kb-on-glow', 'bg-kb-glass text-kb-amber')).toBe('bg-kb-glass text-kb-amber');
   });
 });

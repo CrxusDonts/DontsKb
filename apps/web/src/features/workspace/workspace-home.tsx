@@ -1,10 +1,26 @@
-import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
+import { Figure } from '@dontskb/ui/kit/figure';
+import { GlassPanel } from '@dontskb/ui/kit/glass-panel';
+import { ListPanel } from '@dontskb/ui/kit/list-row';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { ArrowRight, FileText, Inbox, PenLine, Plus, Upload } from 'lucide-react';
+import {
+  ChevronRight,
+  FilePlus2,
+  FileText,
+  Image as ImageIcon,
+  Inbox,
+  Lightbulb,
+  Link2,
+  PenLine,
+  Plus,
+  Quote,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
 import { type MouseEvent, type RefObject, useMemo } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { useAccountId, useAccountUsername } from '../auth/account-scope';
@@ -41,6 +57,20 @@ function capturePreviewText(card: CaptureCard) {
   const body = card.rawText?.trim();
   if (title && body && title !== body) return `${title} — ${body}`;
   return title || body || card.sourceUrl || '未命名收集';
+}
+
+function CaptureKindGlyph({ kind }: { kind: CaptureCard['kind'] }) {
+  const Icon =
+    kind === 'link'
+      ? Link2
+      : kind === 'quote'
+        ? Quote
+        : kind === 'image'
+          ? ImageIcon
+          : kind === 'note'
+            ? Lightbulb
+            : Inbox;
+  return <Icon size={18} aria-hidden="true" className="shrink-0" />;
 }
 
 export function WorkspaceHome({
@@ -126,56 +156,51 @@ export function WorkspaceHome({
     }
   };
 
-  const renderCreateButton = (className?: string) => (
-    <Button
-      aria-label={creating ? '正在创建…' : undefined}
-      variant="primary"
-      className={className}
-      disabled={creating}
-      aria-busy={creating}
-      onClick={onCreate}
-    >
-      <Plus size={15} aria-hidden="true" />
-      新建页面
-    </Button>
-  );
+  const heroStatement = pending
+    ? '正在整理你的知识库…'
+    : error
+      ? '工作区页面暂时无法加载'
+      : items.length === 0
+        ? '准备好写下第一篇笔记'
+        : recent.length > 0
+          ? `近期更新 ${recent.length} 篇，随时继续落笔`
+          : `知识库已收录 ${items.length} 篇文档`;
+
+  const heroNote =
+    typeof captureTotal === 'number' && captureTotal > 0
+      ? `收集箱有 ${captureTotal} 条待整理`
+      : recent.length > 0
+        ? `上次编辑：${displayTitle(recent[0]!.documentId, recent[0]!.title, recent[0]!.previewText ?? '', workspaceId)}`
+        : '安静写作、随时收集，让想法自然沉淀';
+
+  const quickTileClass =
+    'kb-glass-panel flex min-h-[76px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-kb-tile px-3 py-3.5 text-center font-kb-ui text-[13px] font-medium text-kb-ink no-underline outline-none transition-[transform,opacity,background-color] duration-(--kb-dur-fast) ease-(--kb-ease-out) hover:bg-kb-surface/85 active:scale-[0.97] active:opacity-70 motion-reduce:active:scale-100 motion-reduce:active:opacity-100 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50';
 
   return (
     <TooltipProvider>
-      <div className="mx-auto box-border grid w-full max-w-[1024px] gap-5 px-4 pt-5 pb-14 font-kb-ui text-kb-fg sm:px-6 lg:gap-6 lg:pt-8">
-        <header className="flex min-w-0 flex-wrap items-center justify-between gap-3 lg:gap-4">
-          <div className="flex min-w-0 basis-full items-baseline justify-between gap-2 lg:flex-1 lg:justify-start lg:gap-3">
+      <div className="mx-auto box-border grid w-full max-w-[1024px] gap-6 px-5 pt-4 pb-16 font-kb-ui text-kb-ink sm:px-6 lg:gap-7 lg:pt-7">
+        <header className="grid min-w-0 gap-1">
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
             <h1
-              className="m-0 truncate font-kb-serif text-[23px] leading-tight font-semibold tracking-[-0.02em] text-kb-fg lg:text-[27px]"
+              className="m-0 truncate text-[16px] leading-snug font-semibold text-kb-ink-2 sm:text-[17px]"
               title={username}
             >
               {greeting}
               {username ? `，${username}` : ''}
             </h1>
-            <p className="m-0 shrink-0 text-[11px] text-kb-fg-muted sm:text-[13px]">{date}</p>
+            <p className="m-0 shrink-0 text-[13px] font-normal text-kb-ink-2 sm:text-[15px]">{date}</p>
           </div>
-          <div className="flex w-full items-center gap-2 lg:w-auto">
-            {renderCreateButton('h-9 flex-1 lg:h-8 lg:flex-none')}
-            <Button
-              variant="secondary"
-              className="h-9 flex-1 border-kb-line bg-kb-subtle text-kb-fg lg:h-8 lg:flex-none"
-              onClick={handleQuickCapture}
-            >
-              <PenLine size={14} aria-hidden="true" />
-              随手记
-            </Button>
-            <Tooltip content="导入 Markdown">
-              <IconButton
-                ref={importTrigger}
-                label="导入 Markdown"
-                variant="secondary"
-                className="size-9 border-kb-line bg-kb-subtle text-kb-fg-muted hover:text-kb-fg lg:size-8"
-                icon={<Upload size={15} aria-hidden="true" />}
-                onClick={onImport}
-              />
-            </Tooltip>
-          </div>
+          {pending ? (
+            <Skeleton aria-hidden="true" className="my-1.5 h-[72px] w-32 rounded-kb-tile sm:h-[84px]" />
+          ) : !error ? (
+            <Figure size="hero" value={items.length} unit="篇" className="mt-0.5" />
+          ) : null}
+          <p className="m-0 mt-1.5 text-[18px] leading-snug font-semibold text-kb-ink sm:text-[20px]">
+            {heroStatement}
+          </p>
+          <p className="m-0 mt-0.5 truncate text-[14px] text-kb-ink-2 sm:text-[15px]">{heroNote}</p>
         </header>
+
         {createError && (
           <p role="alert" className="m-0 text-[13px] text-kb-danger">
             {createError}
@@ -184,148 +209,210 @@ export function WorkspaceHome({
 
         {accountId && <WorkspaceActivity accountId={accountId} clock={activityClock} key={accountId} />}
 
-        <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-3.5" role="group" aria-label="快捷操作">
+          <button
+            type="button"
+            aria-label={creating ? '正在创建…' : undefined}
+            disabled={creating}
+            aria-busy={creating}
+            onClick={onCreate}
+            className={quickTileClass}
+          >
+            <FilePlus2 size={22} aria-hidden="true" className="text-kb-amber" />
+            <span>新建页面</span>
+          </button>
+          <button type="button" onClick={handleQuickCapture} className={quickTileClass}>
+            <PenLine size={22} aria-hidden="true" className="text-kb-ink-2" />
+            <span>随手记</span>
+          </button>
+          <button ref={importTrigger} type="button" onClick={onImport} className={quickTileClass}>
+            <Upload size={22} aria-hidden="true" className="text-kb-ink-2" />
+            <span>导入 Markdown</span>
+          </button>
+          <a href="/agent" onClick={event => navigateWithLink(event, '/agent')} className={quickTileClass}>
+            <Sparkles size={22} aria-hidden="true" className="text-kb-ink-2" />
+            <span>问 Agent</span>
+          </a>
+        </div>
+
+        <div className="grid min-w-0 gap-6 lg:grid-cols-2 lg:gap-6">
           <section className="min-w-0" aria-labelledby="workspace-recent-heading">
-            <div className="flex items-center justify-between gap-2">
-              <h2
-                id="workspace-recent-heading"
-                className="m-0 font-kb-serif text-[17px] font-semibold tracking-[-0.01em] text-kb-fg"
-              >
+            <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+              <h2 id="workspace-recent-heading" className="m-0 text-[15px] font-semibold text-kb-ink-2">
                 继续写作
               </h2>
               <a
                 href="/all-docs"
                 onClick={event => navigateWithLink(event, '/all-docs')}
-                className="inline-flex items-center gap-1 rounded-kb-menu-item px-1.5 py-0.5 text-[12.5px] text-kb-fg-muted no-underline transition-colors hover:text-kb-accent focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[13px] font-medium text-kb-ink-2 no-underline transition-colors hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
               >
                 全部页面
-                <ArrowRight size={13} aria-hidden="true" />
+                <ChevronRight size={14} aria-hidden="true" className="text-kb-ink-3" />
               </a>
             </div>
             {pending || navigation.isLoading ? (
-              <div role="status" aria-label="正在加载继续写作" aria-busy="true" className="mt-3 grid gap-2">
+              <ListPanel role="status" aria-label="正在加载继续写作" aria-busy="true">
                 {[0, 1, 2].map(row => (
                   <div
                     key={row}
-                    className="flex min-h-14 items-center gap-3 rounded-kb-card bg-kb-surface px-4 py-3 shadow-kb-card"
+                    className="relative flex min-h-[66px] items-center gap-3 px-[18px] py-2.5 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
                   >
-                    <Skeleton className="size-[18px] shrink-0 rounded bg-kb-subtle" />
+                    <Skeleton className="size-5 shrink-0 rounded-full bg-kb-well" />
                     <div className="min-w-0 flex-1 space-y-2">
                       <Skeleton className={cn('h-3.5 rounded-full', row % 2 === 0 ? 'w-3/5' : 'w-2/5')} />
-                      <Skeleton className="h-2.5 w-1/4 rounded-full bg-kb-subtle" />
+                      <Skeleton className="h-2.5 w-1/4 rounded-full bg-kb-well" />
                     </div>
-                    <Skeleton className="h-3 w-12 shrink-0 rounded-full bg-kb-subtle" />
+                    <Skeleton className="h-3 w-12 shrink-0 rounded-full bg-kb-well" />
                   </div>
                 ))}
-              </div>
+              </ListPanel>
             ) : error ? (
-              <div role="alert" className="mt-3 rounded-kb-card bg-kb-surface p-5 shadow-kb-card">
-                <p className="mt-0 mb-3 text-[13px] text-kb-danger">工作区页面暂时无法加载。</p>
-                <Button onClick={retry}>重试加载页面</Button>
-              </div>
+              <GlassPanel role="alert" radius="panel" className="p-5">
+                <p className="mt-0 mb-3 text-[14px] text-kb-danger">工作区页面暂时无法加载。</p>
+                <Button variant="secondary" onClick={retry}>
+                  重试加载页面
+                </Button>
+              </GlassPanel>
             ) : navigation.error ? (
-              <div role="alert" className="mt-3 rounded-kb-card bg-kb-surface p-5 shadow-kb-card">
-                <p className="mt-0 mb-3 text-[13px] text-kb-danger">最近访问暂时无法加载。</p>
-                <Button onClick={navigation.retry}>重试最近访问</Button>
-              </div>
+              <GlassPanel role="alert" radius="panel" className="p-5">
+                <p className="mt-0 mb-3 text-[14px] text-kb-danger">最近访问暂时无法加载。</p>
+                <Button variant="secondary" onClick={navigation.retry}>
+                  重试最近访问
+                </Button>
+              </GlassPanel>
             ) : recent.length === 0 ? (
-              <div className="mt-3 rounded-kb-card bg-kb-surface p-4 shadow-kb-card">
+              <GlassPanel radius="panel" className="p-5">
                 {items.length > 0 ? (
-                  <p className="m-0 text-[13px] text-kb-fg-muted">还没有最近访问的页面</p>
+                  <p className="m-0 text-[14px] text-kb-ink-2">还没有最近访问的页面</p>
                 ) : (
                   <>
-                    <h3 className="mt-0 text-[14px] font-medium">还没有页面</h3>
-                    {!creating && renderCreateButton()}
+                    <h3 className="mt-0 mb-3 text-[15px] font-semibold text-kb-ink">还没有页面</h3>
+                    {!creating && (
+                      <Button variant="primary" disabled={creating} aria-busy={creating} onClick={onCreate}>
+                        <Plus size={15} aria-hidden="true" />
+                        新建页面
+                      </Button>
+                    )}
                   </>
                 )}
-              </div>
+              </GlassPanel>
             ) : (
-              <ul aria-label="继续写作" className="m-0 mt-3 grid list-none grid-cols-1 gap-2 p-0">
-                {recent.map(item => (
-                  <li key={item.documentId}>
-                    <button
-                      type="button"
-                      onMouseEnter={() => onPrefetchDocument?.(item.documentId)}
-                      onPointerDown={() => onPrefetchDocument?.(item.documentId)}
-                      onFocus={() => onPrefetchDocument?.(item.documentId)}
-                      onClick={() => void onOpenDocument(item.documentId)}
-                      className="group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-kb-card border-0 bg-kb-surface px-4 py-3 text-left text-kb-fg shadow-kb-card transition-shadow duration-(--kb-dur-fast) hover:shadow-kb-surface focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
-                    >
-                      <FileText
-                        size={16}
-                        className="hidden shrink-0 text-kb-fg-muted sm:block transition-colors duration-(--kb-dur-fast) group-hover:text-kb-accent"
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] font-medium">
-                          {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
-                        </span>
-                        <span className="block truncate text-[12px] text-kb-fg-muted">
-                          {formatDocumentAncestorPath(
-                            itemsById,
-                            item.documentId,
-                            parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', workspaceId),
-                            '个人空间',
-                          )}
-                        </span>
-                      </span>
-                      <time
-                        dateTime={item.updatedAt}
-                        className="shrink-0 font-kb-mono text-[11.5px] tabular-nums text-kb-fg-faint"
+              <ListPanel>
+                <ul aria-label="继续写作" className="m-0 grid list-none grid-cols-1 p-0">
+                  {recent.map((item, index) => {
+                    const isLatest = index === 0;
+                    return (
+                      <li
+                        key={item.documentId}
+                        className="relative after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
                       >
-                        {formatRelativeDocumentDate(item.updatedAt, now)}
-                      </time>
-                      <ArrowRight
-                        size={14}
-                        aria-hidden="true"
-                        className="shrink-0 text-kb-fg-faint transition-[opacity,transform] duration-150 ease-(--kb-ease-out) group-hover:translate-x-0.5 group-hover:text-kb-fg-muted motion-reduce:transition-none"
-                      />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                        <button
+                          type="button"
+                          onMouseEnter={() => onPrefetchDocument?.(item.documentId)}
+                          onPointerDown={() => onPrefetchDocument?.(item.documentId)}
+                          onFocus={() => onPrefetchDocument?.(item.documentId)}
+                          onClick={() => void onOpenDocument(item.documentId)}
+                          className="group flex min-h-[66px] w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-[18px] py-2.5 text-left text-kb-ink transition-[background-color,opacity] duration-(--kb-dur-fast) hover:bg-kb-hover active:opacity-70 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-kb-ring"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              'flex w-[30px] shrink-0 items-center justify-center',
+                              isLatest ? 'text-kb-amber' : 'text-kb-ink-2',
+                            )}
+                          >
+                            <FileText size={18} aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={cn(
+                                'block truncate text-[15px] leading-snug text-kb-ink sm:text-[16px]',
+                                isLatest ? 'font-semibold' : 'font-normal',
+                              )}
+                            >
+                              {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
+                            </span>
+                            <span
+                              className={cn(
+                                'mt-0.5 block truncate text-[13px] leading-snug sm:text-[14px]',
+                                isLatest ? 'text-kb-amber' : 'text-kb-ink-2',
+                              )}
+                            >
+                              {formatDocumentAncestorPath(
+                                itemsById,
+                                item.documentId,
+                                parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', workspaceId),
+                                '个人空间',
+                              )}
+                            </span>
+                          </span>
+                          <time
+                            dateTime={item.updatedAt}
+                            className={cn(
+                              'kb-tabular shrink-0 text-[13px] sm:text-[14px]',
+                              isLatest ? 'font-semibold text-kb-ink' : 'font-normal text-kb-ink-2',
+                            )}
+                          >
+                            {formatRelativeDocumentDate(item.updatedAt, now)}
+                          </time>
+                          <ChevronRight
+                            size={14}
+                            strokeWidth={2.25}
+                            aria-hidden="true"
+                            className="shrink-0 text-kb-ink-3"
+                          />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </ListPanel>
             )}
           </section>
+
           <section className="min-w-0" aria-labelledby="workspace-captures-heading">
-            <div className="flex items-center justify-between gap-2">
+            <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
               <div className="flex items-baseline gap-2">
-                <h2
-                  id="workspace-captures-heading"
-                  className="m-0 font-kb-serif text-[17px] font-semibold tracking-[-0.01em] text-kb-fg"
-                >
+                <h2 id="workspace-captures-heading" className="m-0 text-[15px] font-semibold text-kb-ink-2">
                   待整理收集
                 </h2>
                 {typeof captureTotal === 'number' && captureTotal > 0 ? (
-                  <span className="rounded-full bg-kb-subtle px-2 py-0.5 font-kb-mono text-[11px] font-medium tabular-nums text-kb-fg-muted">
-                    {captureTotal} 条
-                  </span>
+                  <span className="kb-tabular text-[13px] font-medium text-kb-ink-2">{captureTotal} 条</span>
                 ) : null}
               </div>
               <a
                 href="/captures"
                 onClick={event => navigateWithLink(event, '/captures', onOpenCaptures)}
-                className="inline-flex items-center gap-1 rounded-kb-menu-item px-1.5 py-0.5 text-[12.5px] text-kb-fg-muted no-underline transition-colors hover:text-kb-accent focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[13px] font-medium text-kb-ink-2 no-underline transition-colors hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
               >
                 进入收集箱
-                <ArrowRight size={13} aria-hidden="true" />
+                <ChevronRight size={14} aria-hidden="true" className="text-kb-ink-3" />
               </a>
             </div>
             {recentCapturesQuery.isPending && (capturesEnabled || pending) ? (
-              <div role="status" aria-label="正在加载待整理收集" aria-busy="true" className="mt-3 grid gap-2">
+              <ListPanel role="status" aria-label="正在加载待整理收集" aria-busy="true">
                 {[0, 1, 2].map(row => (
-                  <div key={row} className="grid min-h-14 gap-2 rounded-kb-card bg-kb-surface px-4 py-3 shadow-kb-card">
-                    <Skeleton className="h-3 w-1/3 rounded-full bg-kb-subtle" />
-                    <Skeleton className="h-3.5 w-4/5 rounded-full" />
+                  <div
+                    key={row}
+                    className="relative flex min-h-[66px] items-center gap-3 px-[18px] py-2.5 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
+                  >
+                    <Skeleton className="size-5 shrink-0 rounded-full bg-kb-well" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-3.5 w-4/5 rounded-full" />
+                      <Skeleton className="h-2.5 w-1/3 rounded-full bg-kb-well" />
+                    </div>
                   </div>
                 ))}
-              </div>
+              </ListPanel>
             ) : recentCapturesQuery.isError && recentCapturesQuery.data === undefined ? (
-              <div role="alert" className="mt-3.5 rounded-kb-card bg-kb-surface p-4 shadow-kb-card">
-                <p className="mt-0 mb-3 text-[13px] text-kb-danger">待整理收集暂时无法加载。</p>
-                <Button onClick={() => void recentCapturesQuery.refetch()}>重试加载收集</Button>
-              </div>
+              <GlassPanel role="alert" radius="panel" className="p-5">
+                <p className="mt-0 mb-3 text-[14px] text-kb-danger">待整理收集暂时无法加载。</p>
+                <Button variant="secondary" onClick={() => void recentCapturesQuery.refetch()}>
+                  重试加载收集
+                </Button>
+              </GlassPanel>
             ) : recentCaptures.length > 0 ? (
-              <div className="mt-3 grid gap-2">
+              <ListPanel>
                 {recentCaptures.map(card => (
                   <a
                     key={card.id}
@@ -338,51 +425,49 @@ export function WorkspaceHome({
                         onOpenCapture ? () => onOpenCapture(card.id) : undefined,
                       )
                     }
-                    className="group flex min-h-14 min-w-0 items-center gap-2 rounded-kb-card border-0 bg-kb-surface px-4 py-3 text-left text-kb-fg no-underline shadow-kb-card transition-shadow duration-(--kb-dur-fast) hover:shadow-kb-surface focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                    className="group relative flex min-h-[66px] min-w-0 items-center gap-3 bg-transparent px-[18px] py-2.5 text-left text-kb-ink no-underline transition-[background-color,opacity] duration-(--kb-dur-fast) hover:bg-kb-hover active:opacity-70 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-kb-ring after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
                   >
+                    <span
+                      aria-hidden="true"
+                      className="flex w-[30px] shrink-0 items-center justify-center text-kb-ink-2"
+                    >
+                      <CaptureKindGlyph kind={card.kind} />
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <p
-                        className={cn(
-                          'm-0 truncate text-[13.5px] font-medium',
-                          card.kind === 'quote' && 'font-kb-serif',
-                        )}
-                      >
+                      <p className="m-0 truncate text-[15px] leading-snug font-normal text-kb-ink sm:text-[16px]">
                         {capturePreviewText(card)}
                       </p>
-                      <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-kb-fg-muted">
-                        <time dateTime={card.createdAt} className="shrink-0 tabular-nums">
-                          {formatRelativeDocumentDate(card.createdAt, now)}
-                        </time>
+                      <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-kb-ink-2">
                         <span
                           aria-hidden="true"
                           className={cn(
                             'size-1.5 shrink-0 rounded-full',
-                            card.kind === 'quote' ? 'bg-kb-accent' : 'bg-kb-fg-faint/60',
+                            card.kind === 'quote' ? 'bg-kb-accent' : 'bg-kb-ink-3',
                           )}
                         />
                         <span className="truncate">{card.sourceHostname?.trim() || captureKindNames[card.kind]}</span>
                         {card.tags.slice(0, 2).map(tag => (
-                          <span key={tag.name} className="truncate rounded bg-kb-subtle px-1 text-[10px]">
+                          <span key={tag.name} className="truncate rounded-full bg-kb-well px-2 py-0.5 text-[11px]">
                             #{tag.name}
                           </span>
                         ))}
                       </div>
                     </div>
-                    <ArrowRight
-                      aria-hidden="true"
-                      size={14}
-                      className="shrink-0 text-kb-fg-faint group-hover:text-kb-fg-muted"
-                    />
+                    <time
+                      dateTime={card.createdAt}
+                      className="kb-tabular shrink-0 text-[13px] text-kb-ink-2 sm:text-[14px]"
+                    >
+                      {formatRelativeDocumentDate(card.createdAt, now)}
+                    </time>
+                    <ChevronRight aria-hidden="true" size={14} strokeWidth={2.25} className="shrink-0 text-kb-ink-3" />
                   </a>
                 ))}
-              </div>
+              </ListPanel>
             ) : (
-              <div className="mt-3.5 flex items-center justify-between gap-3 rounded-kb-card border-0 bg-kb-surface px-4 py-3.5 text-[13px] text-kb-fg-muted shadow-kb-card">
-                <span className="inline-flex items-center gap-2">
-                  <Inbox size={15} className="text-kb-fg-faint" aria-hidden="true" />
-                  暂无收集卡片，可随时记录随手记或摘录。
-                </span>
-              </div>
+              <GlassPanel radius="panel" className="flex items-center gap-3 px-[18px] py-4 text-[14px] text-kb-ink-2">
+                <Inbox size={18} className="shrink-0 text-kb-ink-3" aria-hidden="true" />
+                <span>暂无收集卡片，可随时记录随手记或摘录。</span>
+              </GlassPanel>
             )}
           </section>
         </div>

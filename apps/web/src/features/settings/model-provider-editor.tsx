@@ -1,11 +1,12 @@
 import { BackendApiError } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Switch } from '@dontskb/ui/kit/switch';
 import { useState } from 'react';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
-import { SettingsGroup, SettingsRow } from './settings-layout';
 import type { AgentModelProvider, AgentModelProviderMutation, ModelProfilesApi } from './model-profiles-api';
+import { SettingsGroup, SettingsRow } from './settings-layout';
 
 export type ProviderIntent = {
   provider: AgentModelProvider | null;
@@ -118,7 +119,7 @@ export function ModelProviderEditor({
         <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
           返回
         </Button>
-        <h2 className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg">
+        <h2 className="m-0 font-kb-ui text-[18px] font-semibold text-kb-ink">
           {provider ? '编辑服务商' : '添加服务商'}
         </h2>
       </div>
@@ -134,21 +135,24 @@ export function ModelProviderEditor({
           />
         </SettingsRow>
         <SettingsRow label="响应协议" htmlFor="provider-style">
-          <select
-            id="provider-style"
+          <Select
             value={apiStyle}
             disabled={busy || !!pending}
-            className="h-[34px] w-full rounded-kb-control border border-kb-line/85 bg-kb-surface px-3 text-[13px] text-kb-fg outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:opacity-50"
-            onChange={e => {
-              const style = e.target.value as 'responses' | 'gemini';
+            onValueChange={value => {
+              const style = value as 'responses' | 'gemini';
               setApiStyle(style);
               if (style === 'responses') setUseProxy(false);
               if (!baseUrl || baseUrl === GEMINI_URL) setBaseUrl(style === 'gemini' ? GEMINI_URL : '');
             }}
           >
-            <option value="responses">Responses</option>
-            <option value="gemini">Gemini</option>
-          </select>
+            <SelectTrigger id="provider-style" aria-label="响应协议" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="responses">Responses</SelectItem>
+              <SelectItem value="gemini">Gemini</SelectItem>
+            </SelectContent>
+          </Select>
         </SettingsRow>
         <SettingsRow
           label="API 基础地址"

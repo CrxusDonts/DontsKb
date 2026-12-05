@@ -33,7 +33,6 @@ function CommandDialog({
       <DialogContent
         className={cn('top-[12vh] mt-0 gap-0 p-0 data-[state=closed]:animate-none', className)}
         showClose={false}
-        marks={false}
         instant
       >
         <DialogHeader className="sr-only">
@@ -97,11 +96,11 @@ function CommandShortcut({ className, ...props }: React.ComponentProps<'kbd'>) {
 export {
   Command,
   CommandDialog,
-  CommandInput,
-  CommandList,
   CommandEmpty,
   CommandGroup,
+  CommandInput,
   CommandItem,
-  CommandShortcut,
+  CommandList,
   CommandSeparator,
+  CommandShortcut,
 };

@@ -1,5 +1,5 @@
-import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { Button } from '@dontskb/ui/kit/button';
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { ArrowUpRight as ArrowSquareOutIcon, ChevronDown as CaretDownIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReferencePage } from './document-references';
@@ -10,27 +10,30 @@ function ReferenceCard({ page, onOpenDocument }: { page: ReferencePage; onOpenDo
   const [expanded, setExpanded] = useState(false);
   const id = useId();
   const locationRow = (location: ReferencePage['locations'][number], index: number) => (
-    <div key={`${location.blockId}:${location.targetBlockId ?? ''}`} className="border-l-2 border-kb-line pl-3">
-      <p className="m-0 line-clamp-2 break-words text-xs leading-6 text-kb-fg-muted">{location.excerpt}</p>
+    <div
+      key={`${location.blockId}:${location.targetBlockId ?? ''}`}
+      className="border-l-[1.5px] border-kb-hairline pl-3"
+    >
+      <p className="m-0 line-clamp-2 break-words text-xs leading-6 text-kb-ink-2">{location.excerpt}</p>
       <Button
         variant="ghost"
         type="button"
         aria-label={`定位引用 ${index + 1}`}
         onClick={() => onOpenDocument?.(location.documentId, location.blockId)}
-        className="min-h-8 px-0 text-xs text-kb-accent"
+        className="min-h-8 px-0 text-xs text-kb-accent-fg"
       >
         定位原文
       </Button>
     </div>
   );
   return (
-    <li className="min-w-0 rounded-[9px] border-b border-kb-line/50 py-2 last:border-b-0 hover:bg-kb-subtle/60">
+    <li className="min-w-0 rounded-kb-ribbon border-b-[0.5px] border-kb-hairline py-2 last:border-b-0 hover:bg-kb-well/60">
       <Button
         variant="ghost"
         type="button"
         aria-label={page.title}
         onClick={() => onOpenDocument?.(page.documentId)}
-        className="h-auto min-h-8 w-full justify-between gap-3 rounded-[9px] px-2 py-1 text-left text-[13px] font-medium hover:bg-kb-subtle"
+        className="h-auto min-h-8 w-full justify-between gap-3 rounded-kb-ribbon px-2.5 py-1 text-left text-[13px] font-medium hover:bg-kb-well"
       >
         <span className="min-w-0 truncate" title={page.title}>
           {page.title}

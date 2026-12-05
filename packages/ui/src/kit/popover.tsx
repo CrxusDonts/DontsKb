@@ -24,7 +24,9 @@ export function PopoverTrigger({
 export function PopoverContent({
   className,
   align = 'center',
-  sideOffset = 4,
+  sideOffset = 6,
+  onKeyDownCapture,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -33,8 +35,19 @@ export function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            return;
+          }
+          onKeyDownCapture?.(event);
+        }}
+        onEscapeKeyDown={event => {
+          if (event.isComposing) event.preventDefault();
+          onEscapeKeyDown?.(event);
+        }}
         className={cn(
-          'z-50 w-72 max-w-[calc(100vw-2rem)] max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-kb-surface border border-kb-line/60 bg-kb-surface p-1.5 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong/70',
+          'kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] z-50 w-72 max-w-[calc(100vw-2rem)] max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-kb-panel p-2 font-kb-ui text-[13px] text-kb-ink outline-none',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           className,
         )}

@@ -1,3 +1,5 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { AtmosphereBackdrop, type AtmosphereVariant } from '@dontskb/ui/kit/atmosphere';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { usePrefersReducedMotion } from '@dontskb/ui/kit/motion';
@@ -14,7 +16,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { useContentArrival } from '../../ui/use-content-arrival';
 import { useMediaQuery } from '../../ui/use-media-query';
@@ -41,6 +42,7 @@ export function useShellDrawerClose(): (() => void) | null {
 }
 
 export interface AppShellProps {
+  atmosphere?: AtmosphereVariant | undefined;
   sidebar: ReactNode;
   sidebarHandlesDrawerClose?: boolean | undefined;
   topBar?: ReactNode;
@@ -68,8 +70,9 @@ function useShellBreakpoints() {
 }
 
 const widthTransition =
-  'transition-[width,margin] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none';
+  'transition-[width,margin,opacity] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none';
 export function AppShell({
+  atmosphere = 'quiet',
   sidebar,
   sidebarHandlesDrawerClose = false,
   topBar,
@@ -202,7 +205,10 @@ export function AppShell({
     <Tooltip content="打开侧栏">
       <IconButton
         label="打开侧栏"
-        icon={<Menu aria-hidden="true" />}
+        variant="glass"
+        size="lg"
+        className="size-11"
+        icon={<Menu size={20} aria-hidden="true" />}
         disabled={navigationDisabled}
         onClick={() => dispatch({ type: 'setDrawer', open: true })}
       />
@@ -211,7 +217,10 @@ export function AppShell({
     <Tooltip content="展开侧栏" shortcut="⌘\\">
       <IconButton
         label="展开侧栏"
-        icon={<PanelLeft aria-hidden="true" />}
+        variant="glass"
+        size="lg"
+        className="size-9 sm:size-10"
+        icon={<PanelLeft size={18} aria-hidden="true" />}
         onClick={() => dispatch({ type: 'toggleSidebar' })}
       />
     </Tooltip>
@@ -219,29 +228,25 @@ export function AppShell({
 
   return (
     <TooltipProvider>
-      <style>{`
-        @layer base {
-          @media (prefers-reduced-motion: reduce) {
-            [data-shell-layout-transition] { transition-duration: 0s !important; }
-          }
-        }
-      `}</style>
       <div
         data-app-shell=""
         data-focus-mode={focusMode ? 'true' : undefined}
         className={cn(
-          'bg-kb-paper flex h-dvh box-border overflow-hidden font-kb-ui text-[13px] text-kb-fg [html[data-platform=mobile]_&]:h-[calc(100dvh-var(--mobile-safe-top,0px))]',
+          'relative isolate flex h-dvh box-border overflow-hidden bg-transparent font-kb-ui text-[13px] text-kb-ink [html[data-platform=mobile]_&]:h-[calc(100dvh-var(--mobile-safe-top,0px))]',
           resizingPanel && 'select-none cursor-col-resize',
         )}
         inert={drawerOpen || panelModal}
       >
+        <AtmosphereBackdrop variant={atmosphere} fixed={false} />
         {desktop && (
           <div
             data-shell-layout-transition
             className={cn(
-              'flex shrink-0 justify-end overflow-hidden bg-kb-sidebar',
+              'my-3 flex shrink-0 justify-end overflow-hidden rounded-kb-panel',
               widthTransition,
-              sidebarCollapsed ? 'w-0' : 'w-[244px]',
+              sidebarCollapsed
+                ? 'ml-0 w-0 border-0 bg-transparent opacity-0 shadow-none'
+                : 'kb-glass-panel ml-3 w-[244px] opacity-100',
             )}
             inert={sidebarCollapsed || navigationDisabled}
             aria-hidden={sidebarCollapsed || undefined}
@@ -251,30 +256,28 @@ export function AppShell({
         )}
         <div
           className={cn(
-            'workspace-main bg-kb-paper relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none',
-            !desktop &&
-              mobileNav != null &&
-              !focusMode &&
-              'pb-[calc(56px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] [html[data-keyboard=open]_&]:pb-0',
+            'workspace-main relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none bg-transparent',
           )}
         >
           {((!inlineSidebarButton && sidebarButton) || topBar != null) && (
             <div
               data-shell-header-row=""
-              className={cn(
-                'flex min-w-0 shrink-0 items-center bg-kb-paper transition-[background-color,border-color] duration-200 ease-(--kb-ease-out)',
-                'border-b border-kb-line/55 has-[[data-seamless-top=true][data-scrolled=false]]:border-transparent has-[[data-header-border=transparent]]:border-transparent',
-                '[&_[data-shell-top-bar]]:border-b-0 [&_[data-agent-header]]:border-b-0',
-              )}
+              className="flex min-w-0 shrink-0 items-center border-0 bg-transparent [&_[data-shell-top-bar]]:border-b-0 [&_[data-agent-header]]:border-b-0"
             >
-              {!inlineSidebarButton && sidebarButton && <div className="shrink-0 pl-2 sm:pl-2.5">{sidebarButton}</div>}
+              {!inlineSidebarButton && sidebarButton && <div className="shrink-0 pl-3 sm:pl-4">{sidebarButton}</div>}
               <div className="min-w-0 flex-1">{topBar}</div>
             </div>
           )}
           <ShellSidebarButtonContext.Provider value={inlineSidebarButton ? sidebarButton : null}>
             <main
               ref={main}
-              className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
+              className={cn(
+                'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-transparent',
+                !desktop &&
+                  mobileNav != null &&
+                  !focusMode &&
+                  'pb-[calc(100px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] [html[data-keyboard=open]_&]:pb-0',
+              )}
               onScroll={onMainScroll ? event => onMainScroll(event.currentTarget.scrollTop) : undefined}
             >
               {children}
@@ -287,6 +290,7 @@ export function AppShell({
             width={readingPanel ? 'clamp(420px, 40vw, 640px)' : rightPanelWidth}
             resizing={resizingPanel}
             label={rightPanelLabel}
+            className={cn(panelOpen ? 'my-3 mr-3 ml-1 rounded-kb-panel' : 'my-3 mr-0 ml-0')}
           >
             {panelOpen && !readingPanel && (
               <div
@@ -319,8 +323,8 @@ export function AppShell({
                   className={cn(
                     'h-full w-[2px] transition-colors duration-150',
                     resizingPanel
-                      ? 'bg-kb-primary'
-                      : 'bg-transparent group-hover:bg-kb-primary/45 group-focus-visible:bg-kb-primary',
+                      ? 'bg-kb-amber'
+                      : 'bg-transparent group-hover:bg-kb-amber/45 group-focus-visible:bg-kb-amber',
                   )}
                 />
               </div>
@@ -329,13 +333,19 @@ export function AppShell({
           </InlineSidePanel>
         )}
         {!desktop && mobileNav != null && !focusMode && (
-          <div
-            data-slot="mobile-nav"
-            inert={navigationDisabled}
-            className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(56px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] items-center border-t border-kb-line/65 bg-kb-surface pb-[max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px))] [html[data-keyboard=open]_&]:hidden"
-          >
-            {mobileNav}
-          </div>
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-x-0 bottom-0 z-10 h-[112px] bg-gradient-to-t from-kb-canvas/85 via-kb-canvas/35 to-transparent [html[data-keyboard=open]_&]:hidden"
+            />
+            <div
+              data-slot="mobile-nav"
+              inert={navigationDisabled}
+              className="pointer-events-none fixed inset-x-0 bottom-0 z-20 box-border px-5 pb-[calc(18px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] [html[data-keyboard=open]_&]:hidden"
+            >
+              {mobileNav}
+            </div>
+          </>
         )}
       </div>
       {!drawerOpen && !panelModal && overlays}
@@ -347,7 +357,7 @@ export function AppShell({
               showCloseButton={!sidebarHandlesDrawerClose}
               onKeyDownCapture={event => dismissSheet(event, () => dispatch({ type: 'setDrawer', open: false }))}
               aria-describedby={undefined}
-              className="bg-kb-sidebar gap-0 p-0"
+              className="gap-0 p-0"
               onOpenAutoFocus={event => {
                 rememberFocus(drawerTrigger);
                 event.preventDefault();
@@ -389,7 +399,7 @@ export function AppShell({
               onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
               aria-describedby={undefined}
               className={cn(
-                'bg-kb-panel gap-0 p-0 [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
+                'gap-0 p-0 [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
                 readingPanel ? 'w-[min(calc(100vw-32px),640px)]' : 'w-[min(92vw,340px)]',
               )}
               onOpenAutoFocus={() => rememberFocus(panelTrigger)}

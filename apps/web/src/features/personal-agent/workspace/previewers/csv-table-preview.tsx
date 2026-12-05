@@ -1,5 +1,5 @@
-import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
 import { type ReactNode, useMemo, useState } from 'react';
+import { ToggleGroup, ToggleGroupItem } from '../../cuelark/toggle-group';
 import type { ArtifactViewMode } from '../workspace-types';
 import { truncatePreviewText } from './file-loader';
 
@@ -157,18 +157,18 @@ export function CsvTablePreview({
 
       {mode === 'table' ? (
         parsed.headers.length === 0 ? (
-          <p className="rounded-kb-surface bg-kb-surface p-4 text-xs text-kb-fg-muted shadow-kb-card">表格内容为空。</p>
+          <p className="kb-reading-sheet rounded-kb-hero-panel p-5 text-xs text-kb-ink-2">表格内容为空。</p>
         ) : (
-          <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface bg-kb-surface shadow-kb-card">
+          <div className="kb-reading-sheet min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-hero-panel">
             <table
               aria-label={`表格预览 ${fileName}`}
               className="w-full border-collapse text-left text-xs tabular-nums"
             >
-              <thead className="sticky top-0 z-1 bg-kb-sidebar text-kb-fg-muted">
+              <thead className="sticky top-0 z-1 bg-kb-well/80 text-kb-ink-2">
                 <tr>
                   <th
                     scope="col"
-                    className="w-10 border-b border-r border-kb-line px-2.5 py-2 text-right font-medium text-kb-fg-faint"
+                    className="w-10 border-b-[0.5px] border-r-[0.5px] border-kb-hairline px-2.5 py-2 text-right font-medium text-kb-ink-3"
                   >
                     #
                   </th>
@@ -176,7 +176,7 @@ export function CsvTablePreview({
                     <th
                       key={`${idx}:${header}`}
                       scope="col"
-                      className="max-w-[260px] truncate border-b border-r border-kb-line px-3 py-2 font-medium last:border-r-0"
+                      className="max-w-[260px] truncate border-b-[0.5px] border-r-[0.5px] border-kb-hairline px-3 py-2 font-semibold text-kb-ink last:border-r-0"
                       title={header}
                     >
                       {header}
@@ -184,19 +184,19 @@ export function CsvTablePreview({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-kb-line">
+              <tbody className="divide-y-[0.5px] divide-kb-hairline">
                 {parsed.rows.map((cells, rowIdx) => (
-                  <tr key={rowIdx} className="hover:bg-kb-hover/60">
+                  <tr key={rowIdx} className="hover:bg-kb-well/45">
                     <th
                       scope="row"
-                      className="border-r border-kb-line bg-kb-sidebar/70 px-2.5 py-1.5 text-right font-normal text-kb-fg-faint"
+                      className="border-r-[0.5px] border-kb-hairline bg-kb-well/45 px-2.5 py-1.5 text-right font-normal text-kb-ink-3"
                     >
                       {rowIdx + 1}
                     </th>
                     {cells.map((cell, colIdx) => (
                       <td
                         key={colIdx}
-                        className="max-w-[280px] truncate border-r border-kb-line px-3 py-1.5 text-kb-fg last:border-r-0"
+                        className="max-w-[280px] truncate border-r-[0.5px] border-kb-hairline px-3 py-1.5 text-kb-ink last:border-r-0"
                         title={cell}
                       >
                         {cell}
@@ -212,7 +212,7 @@ export function CsvTablePreview({
         <pre
           aria-label="表格源码"
           tabIndex={0}
-          className="m-0 min-h-40 flex-1 overflow-auto rounded-kb-surface bg-kb-surface p-4 font-mono text-xs leading-relaxed text-kb-fg shadow-kb-card"
+          className="kb-reading-sheet m-0 min-h-40 flex-1 overflow-auto rounded-kb-hero-panel p-5 font-mono text-xs leading-relaxed text-kb-ink"
         >
           <code>{sourceView.slice}</code>
         </pre>

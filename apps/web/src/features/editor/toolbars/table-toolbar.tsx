@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -14,7 +15,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export function TableToolbar({ editor, isComposing }: { editor: Editor; isComposing: () => boolean }) {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -89,7 +89,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
       type="button"
       aria-label={label}
       disabled={!editor.can()[command]()}
-      className={`h-7 justify-start rounded-kb-menu-item px-2 text-[12.5px] ${command.startsWith('delete') ? 'text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger' : 'hover:bg-kb-hover hover:text-kb-fg'}`}
+      className={`h-7 justify-start rounded-full px-2.5 text-[12.5px] ${command.startsWith('delete') ? 'text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger' : 'text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink'}`}
       title={label}
       onPointerDown={event => event.preventDefault()}
       onClick={() => {
@@ -111,7 +111,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     <BubbleMenu
       editor={editor}
       pluginKey="tableControls"
-      className="table-toolbar flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-kb-card border-0 bg-kb-surface p-1 font-kb-ui text-kb-fg shadow-kb-overlay kb-content-enter transition-none"
+      className="table-toolbar flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-1 font-kb-ui text-kb-ink kb-content-enter transition-none"
       updateDelay={0}
       aria-label="表格操作"
       role="group"
@@ -141,17 +141,17 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
       >
         <summary
           aria-label="更多表格操作"
-          className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-kb-menu-item px-2 text-[12.5px] hover:bg-kb-hover pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
+          className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-full px-2.5 text-[12.5px] text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
         >
           <Ellipsis size={16} aria-hidden />
           更多
         </summary>
         <div
           ref={morePanel}
-          className="table-more-actions invisible fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-card border-0 bg-kb-surface p-1.5 font-kb-ui shadow-kb-overlay transition-none data-[positioned]:visible data-[positioned]:kb-content-enter"
+          className="table-more-actions invisible fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-1.5 font-kb-ui text-kb-ink transition-none data-[positioned]:visible data-[positioned]:kb-content-enter [&>button]:rounded-kb-ribbon"
         >
           {actions.slice(2, 8).map(button)}
-          <div role="separator" className="my-1 h-px bg-kb-line/55" />
+          <div role="separator" className="my-1 h-[0.5px] bg-kb-hairline" />
           {actions.slice(8).map(button)}
         </div>
       </details>

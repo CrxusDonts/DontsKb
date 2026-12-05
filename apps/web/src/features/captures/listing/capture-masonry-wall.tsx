@@ -106,15 +106,16 @@ export function CaptureMasonryWall({
       <div ref={containerRef} data-capture-layout="list" className="grid gap-5">
         {timeGroups.map(group => (
           <section key={group.label} aria-label={group.label} className="grid gap-2">
-            <div className="flex items-center gap-1.5 px-0.5 py-1 text-[11.5px] font-medium tracking-wide text-kb-fg-faint">
-              <h2 className="m-0 text-[11.5px] font-medium">{group.label}</h2>
-              <span className="font-kb-mono font-normal">· {group.cards.length} 条</span>
+            <div className="flex items-center gap-1.5 px-1 py-0.5 text-[13px] font-semibold text-kb-ink-2">
+              <h2 className="m-0 text-[13px] font-semibold">{group.label}</h2>
+              <span className="kb-tabular text-[12px] font-normal text-kb-ink-3">· {group.cards.length} 条</span>
             </div>
-            <div className="grid gap-2.5">
+            <div className="kb-glass-panel overflow-hidden rounded-kb-panel">
               {group.cards.map(capture => (
                 <CaptureCardView
                   key={capture.id}
                   capture={capture}
+                  variant="grouped-row"
                   active={capture.id === activeId}
                   actions={actions}
                   onOpen={onOpen}
@@ -132,11 +133,11 @@ export function CaptureMasonryWall({
       ref={containerRef}
       data-capture-layout="masonry"
       data-masonry-columns={columns}
-      className="grid items-start gap-3.5"
+      className="grid items-start gap-4"
       style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}
     >
       {distributedColumns.map((columnItems, columnIndex) => (
-        <div key={columnIndex} className="flex min-w-0 flex-col gap-3.5">
+        <div key={columnIndex} className="flex min-w-0 flex-col gap-4">
           {columnItems.map(capture => (
             <CaptureCardView
               key={capture.id}

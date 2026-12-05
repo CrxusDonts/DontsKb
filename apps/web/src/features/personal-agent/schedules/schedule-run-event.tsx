@@ -27,11 +27,16 @@ export function ScheduleRunEvent({
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
   return (
-    <section aria-label="定时任务已触发" className="my-2 rounded-lg border-s-2 border-border bg-muted/45 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <Clock3 aria-hidden className="size-3.5" />
-        <span className="font-medium text-foreground">定时任务已触发</span>
-        <time dateTime={trigger.scheduledFor}>原定 {formatLocalScheduleDate(trigger.scheduledFor)}</time>
+    <section
+      aria-label="定时任务已触发"
+      className="my-2 rounded-kb-tile border-s-2 border-kb-amber bg-kb-well/55 px-3.5 py-2.5"
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-kb-ink-2">
+        <Clock3 aria-hidden className="size-3.5 text-kb-amber" />
+        <span className="font-semibold text-kb-ink">定时任务已触发</span>
+        <time dateTime={trigger.scheduledFor} className="kb-tabular">
+          原定 {formatLocalScheduleDate(trigger.scheduledFor)}
+        </time>
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
         <p className="m-0 min-w-0 break-words text-sm">{trigger.instruction}</p>
@@ -66,7 +71,7 @@ export function ScheduleRunEvent({
             </dl>
             <div className="flex flex-wrap gap-4 text-sm">
               <AgentInternalLink
-                className="text-kb-accent hover:underline"
+                className="text-kb-amber hover:underline"
                 href={'/agent?' + new URLSearchParams({ c: task.conversationId, task: trigger.createdByTaskId })}
                 onClick={() => {
                   navigating.current = true;
@@ -76,7 +81,7 @@ export function ScheduleRunEvent({
                 查看原会话计划
               </AgentInternalLink>
               <AgentInternalLink
-                className="text-kb-accent hover:underline"
+                className="text-kb-amber hover:underline"
                 href={'/agent?' + new URLSearchParams({ view: 'runs', schedule: trigger.scheduleId })}
                 onClick={() => {
                   navigating.current = true;

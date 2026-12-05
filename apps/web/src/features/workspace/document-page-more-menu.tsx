@@ -1,6 +1,6 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Kbd } from '@dontskb/ui/kit/kbd';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -177,7 +177,7 @@ export function DocumentPageMoreMenu({
         <Link aria-hidden="true" />
         复制页面链接
       </Button>
-      <div role="separator" className="my-1 h-px bg-kb-line" />
+      <div role="separator" className="my-1 h-[0.5px] bg-kb-hairline" />
       <Button
         variant="ghost"
         className={documentPageMenuItemClass}
@@ -219,14 +219,14 @@ export function DocumentPageMoreMenu({
       )}
       {desktop && (
         <>
-          <div role="separator" className="my-1 h-px bg-kb-line" />
+          <div role="separator" className="my-1 h-[0.5px] bg-kb-hairline" />
           <Button variant="ghost" className={documentPageMenuItemClass} onClick={() => run(onShortcuts, true)}>
             <Keyboard aria-hidden="true" />
             键盘快捷键
           </Button>
         </>
       )}
-      <div role="separator" className="my-1 h-px bg-kb-line" />
+      <div role="separator" className="my-1 h-[0.5px] bg-kb-hairline" />
       <div ref={trashContainer} className="grid gap-0.5" />
     </div>
   );

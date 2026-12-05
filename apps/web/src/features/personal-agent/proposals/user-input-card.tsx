@@ -26,12 +26,12 @@ const STATUS_LABELS: Record<Proposal['status'], string> = {
 const STATUS_TONES: Record<Proposal['status'], string> = {
   pending: 'bg-kb-warning-tint text-kb-warning',
   applied: 'bg-kb-success-tint text-kb-success',
-  rejected: 'bg-kb-subtle text-kb-fg-muted',
-  expired: 'bg-kb-subtle text-kb-fg-muted',
+  rejected: 'bg-kb-well text-kb-ink-2',
+  expired: 'bg-kb-well text-kb-ink-2',
   conflicted: 'bg-kb-warning-tint text-kb-warning',
-  executing: 'bg-kb-tint text-kb-tint-fg',
+  executing: 'bg-kb-accent-soft text-kb-accent-fg',
   unknown: 'bg-kb-danger-tint text-kb-danger',
-  cancelled: 'bg-kb-subtle text-kb-fg-muted',
+  cancelled: 'bg-kb-well text-kb-ink-2',
 };
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -216,7 +216,11 @@ export function UserInputCard({
 
   if (response) {
     return (
-      <div tabIndex={-1} data-slot="ask-card" className="max-w-[580px] px-5 py-3.5 text-xs outline-none">
+      <div
+        tabIndex={-1}
+        data-slot="ask-card"
+        className="kb-glass-panel max-w-[580px] rounded-kb-panel px-5 py-3.5 text-xs outline-none"
+      >
         <div className="flex flex-wrap items-center gap-2">
           <Check aria-hidden className="size-3.5 shrink-0 text-kb-success" />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-kb-fg">{headerTitle}</span>
@@ -266,8 +270,8 @@ export function UserInputCard({
         <div className="flex flex-wrap items-center justify-end gap-2">
           {' '}
           {status === 'pending' ? (
-            <span role="status" className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-kb-accent">
-              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-kb-accent" />
+            <span role="status" className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-kb-amber">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-kb-amber" />
               需要你的确认
             </span>
           ) : (
@@ -283,7 +287,7 @@ export function UserInputCard({
               {isStepMode && (
                 <span
                   data-slot="ask-step-indicator"
-                  className="rounded-full bg-kb-subtle px-2 py-0.5 text-[11px] font-medium tabular-nums text-kb-fg-muted"
+                  className="kb-tabular rounded-full bg-kb-well px-2.5 py-0.5 text-[11px] font-medium text-kb-ink-2"
                 >
                   第 {safeStep + 1} / {questions.length} 题
                 </span>
@@ -295,7 +299,7 @@ export function UserInputCard({
                   setValidationError(null);
                   setShowAll(value => !value);
                 }}
-                className="cursor-pointer rounded-kb-menu-item border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-9"
+                className="cursor-pointer rounded-full border-0 bg-transparent px-2.5 py-0.5 text-[11px] font-medium text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-9"
               >
                 {showAll ? '逐题作答' : '展开全部'}
               </button>
@@ -307,9 +311,9 @@ export function UserInputCard({
       <div className="space-y-3 text-sm leading-relaxed">
         {!detail && (
           <div role="status" aria-label="正在读取确认问题" className="space-y-2 py-1">
-            <Skeleton className="h-9 w-full rounded-[10px]" />
-            <Skeleton className="h-9 w-full rounded-[10px]" />
-            <Skeleton className="h-9 w-3/4 rounded-[10px]" />
+            <Skeleton className="h-9 w-full rounded-full bg-kb-well" />
+            <Skeleton className="h-9 w-full rounded-full bg-kb-well" />
+            <Skeleton className="h-9 w-3/4 rounded-full bg-kb-well" />
             <span className="sr-only">正在读取确认问题…</span>
           </div>
         )}
@@ -338,10 +342,10 @@ export function UserInputCard({
                       className={cn(
                         'h-1.5 cursor-pointer rounded-full border-0 p-0 transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-6',
                         current
-                          ? 'w-6 bg-kb-primary'
+                          ? 'w-6 bg-kb-amber'
                           : answered
                             ? 'w-3 bg-kb-success/75 hover:bg-kb-success'
-                            : 'w-3 bg-kb-line-strong hover:bg-kb-fg-faint',
+                            : 'w-3 bg-kb-hairline hover:bg-kb-ink-3',
                       )}
                     />
                   );
@@ -349,7 +353,7 @@ export function UserInputCard({
               </nav>
             )}
 
-            <div className={cn('space-y-3', showAll && isMultiQuestion && 'divide-y divide-kb-line/70')}>
+            <div className={cn('space-y-3', showAll && isMultiQuestion && 'divide-y-[0.5px] divide-kb-hairline')}>
               {displayedQuestions.map(({ question, index: qIndex }) => {
                 const selected = selections[question.id] ?? [];
                 const isMulti = question.selectionMode === 'multiple';
@@ -378,7 +382,7 @@ export function UserInputCard({
                     <div
                       role={question.options.length > 0 && !isMulti ? 'radiogroup' : undefined}
                       aria-label={question.options.length > 0 && !isMulti ? question.prompt : undefined}
-                      className="divide-y divide-kb-line/70 overflow-hidden rounded-[12px]"
+                      className="divide-y-[0.5px] divide-kb-hairline overflow-hidden rounded-kb-tile bg-kb-well/40"
                     >
                       {question.options.map((option, optIndex) => {
                         const checked = selected.includes(option.id);
@@ -392,18 +396,18 @@ export function UserInputCard({
                             disabled={busy}
                             onClick={() => toggleOption(question, option.id)}
                             className={cn(
-                              'flex w-full cursor-pointer items-start gap-2.5 border-0 px-2.5 py-2.5 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11',
-                              checked ? 'bg-kb-subtle/80 text-kb-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
+                              'flex w-full cursor-pointer items-start gap-2.5 border-0 px-3.5 py-2.5 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11',
+                              checked ? 'bg-kb-well text-kb-ink' : 'bg-transparent text-kb-ink hover:bg-kb-well/55',
                             )}
                           >
                             <span
                               aria-hidden
                               className={cn(
                                 'mt-0.5 flex size-4 shrink-0 items-center justify-center border transition-colors',
-                                isMulti ? 'rounded-[4px]' : 'rounded-full',
+                                isMulti ? 'rounded-kb-track' : 'rounded-full',
                                 checked
-                                  ? 'border-kb-primary bg-kb-primary text-kb-on-primary'
-                                  : 'border-kb-line-strong bg-transparent',
+                                  ? 'border-kb-ink bg-kb-ink text-kb-on-primary'
+                                  : 'border-kb-ink-3/50 bg-transparent',
                               )}
                             >
                               {checked && <Check className="size-3 stroke-[2.5]" />}
@@ -412,21 +416,21 @@ export function UserInputCard({
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <span className="text-[13px] font-medium">{option.label}</span>
                                 {option.recommended && (
-                                  <span className="rounded-full bg-kb-subtle px-1.5 py-0.5 text-[10px] font-medium text-kb-fg-muted">
+                                  <span className="rounded-full bg-kb-accent-soft px-2 py-0.5 text-[10px] font-medium text-kb-accent-fg">
                                     推荐
                                   </span>
                                 )}
                               </span>
                               {option.description && (
-                                <span className="block text-xs text-kb-fg-muted">{option.description}</span>
+                                <span className="block text-xs text-kb-ink-2">{option.description}</span>
                               )}
                             </span>
                             {showShortcutHints && optIndex < 9 && (
                               <kbd
                                 aria-hidden
                                 className={cn(
-                                  'mt-0.5 hidden shrink-0 rounded-[5px] border-0 px-1.5 py-0.5 font-mono text-[10.5px] leading-none sm:inline-flex',
-                                  checked ? 'bg-kb-surface text-kb-fg shadow-kb-card' : 'bg-kb-subtle text-kb-fg-faint',
+                                  'mt-0.5 hidden shrink-0 rounded-kb-ribbon border-0 px-1.5 py-0.5 font-mono text-[10.5px] leading-none sm:inline-flex',
+                                  checked ? 'kb-glass-chrome text-kb-ink' : 'bg-kb-well text-kb-ink-3',
                                 )}
                               >
                                 {optIndex + 1}
@@ -441,18 +445,18 @@ export function UserInputCard({
                           data-slot="ask-custom-input-row"
                           className={cn(
                             'transition-colors duration-(--kb-dur-fast)',
-                            customFocused || hasCustomValue ? 'bg-kb-subtle/50' : 'bg-transparent',
+                            customFocused || hasCustomValue ? 'bg-kb-well/75' : 'bg-transparent',
                           )}
                         >
                           {customExpanded ? (
-                            <div className="flex min-h-9 items-start gap-2.5 px-2.5 py-2">
+                            <div className="flex min-h-9 items-start gap-2.5 px-3.5 py-2.5">
                               <span
                                 aria-hidden
                                 className={cn(
                                   'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
                                   hasCustomValue
-                                    ? 'border-kb-primary bg-kb-primary text-kb-on-primary'
-                                    : 'border-transparent text-kb-fg-faint',
+                                    ? 'border-kb-ink bg-kb-ink text-kb-on-primary'
+                                    : 'border-transparent text-kb-ink-3',
                                 )}
                               >
                                 {hasCustomValue ? (
@@ -518,7 +522,7 @@ export function UserInputCard({
         )}
 
         {status === 'unknown' && (
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-kb-line/60 pt-2.5">
+          <footer className="flex flex-wrap items-center justify-end gap-2 border-t-[0.5px] border-kb-hairline pt-2.5">
             <Button size="sm" variant="primary" disabled={busy} onClick={onVerify}>
               核实结果
             </Button>
@@ -527,7 +531,7 @@ export function UserInputCard({
       </div>
 
       {interactive && (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-kb-line/60 px-5 py-3">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline px-5 py-3">
           <div className="flex flex-wrap items-center gap-1">
             <Button
               size="sm"

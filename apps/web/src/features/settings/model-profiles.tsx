@@ -1,4 +1,5 @@
 import { BackendApiError } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -7,7 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { confirmAction } from '../../ui/confirm-action';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { readAllModelCatalog } from './model-catalog-snapshot';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
@@ -232,7 +233,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
       return (
         <div
           role="alert"
-          className="flex items-center gap-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint/60 px-4 py-3 text-sm text-kb-fg"
+          className="flex items-center gap-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint/70 px-4 py-3 text-sm text-kb-ink"
         >
           <span>{error}</span>
           <Button size="sm" onClick={() => void load()}>
@@ -242,7 +243,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
       );
     }
     return (
-      <div className="rounded-[16px] border-0 bg-kb-surface shadow-kb-card">
+      <div className="kb-glass-panel rounded-kb-panel">
         <SettingsListSkeleton label="正在读取模型目录…" rows={3} />
       </div>
     );
@@ -259,7 +260,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
           <div
             key={item.body.operationId}
             role="status"
-            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-kb-card border border-solid border-kb-warning/30 bg-kb-warning-tint px-4 py-3 text-[13px] text-kb-fg"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-kb-tile border-[0.5px] border-solid border-kb-warning/30 bg-kb-warning-tint px-4 py-3 text-[13px] text-kb-ink"
           >
             <span>有未确认的模型保存：{item.body.name}。</span>
             <Button
@@ -305,10 +306,10 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
             control={defaultProfile ? <Badge tone="primary">默认</Badge> : undefined}
           />
         </SettingsGroup>
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-4 flex items-center justify-between gap-2 px-[18px]">
           <div>
-            <h2 className="m-0 font-kb-serif text-[16px] font-semibold text-kb-fg">服务商</h2>
-            <p className="mt-1 mb-0 text-xs text-kb-fg-muted">每个服务商共用连接信息，可添加多个模型。</p>
+            <h2 className="m-0 font-kb-ui text-[17px] font-semibold text-kb-ink">服务商</h2>
+            <p className="mt-1 mb-0 text-[12.5px] text-kb-ink-2">每个服务商共用连接信息，可添加多个模型。</p>
           </div>
           <Button size="sm" variant="primary" onClick={() => setProviderEditor('new')}>
             添加服务商
@@ -349,16 +350,22 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                       icon={<Trash2 aria-hidden="true" />}
                       disabled={busy || !!pending}
                       onClick={() => {
-                        if (!window.confirm(`归档服务商“${provider.name}”？请先移除其所有模型。`)) return;
-                        void execute({
-                          kind: 'provider-archive',
-                          id: provider.id,
-                          body: {
-                            operationId: crypto.randomUUID(),
-                            baseRevision: provider.revision,
-                            catalogRevision: catalog.revision,
-                            replacement: null,
-                          },
+                        void confirmAction(`请先移除服务商“${provider.name}”下的所有模型，确认后将归档该服务商。`, {
+                          title: `归档服务商“${provider.name}”？`,
+                          confirmLabel: '归档服务商',
+                          cancelLabel: '取消',
+                        }).then(confirmed => {
+                          if (!confirmed || !mounted.current) return;
+                          void execute({
+                            kind: 'provider-archive',
+                            id: provider.id,
+                            body: {
+                              operationId: crypto.randomUUID(),
+                              baseRevision: provider.revision,
+                              catalogRevision: catalog.revision,
+                              replacement: null,
+                            },
+                          });
                         });
                       }}
                     />
@@ -483,18 +490,20 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         {archive && (
           <section
             aria-label="移除模型"
-            className="my-4 grid gap-3 rounded-kb-surface border border-solid border-kb-danger/30 bg-kb-danger-tint/70 p-4"
+            className="kb-glass-panel my-4 grid gap-3 rounded-kb-panel border-[0.5px] border-solid border-kb-danger/30 bg-kb-danger-tint/70 p-4.5"
           >
-            <p className="m-0 text-[13px] font-medium text-kb-fg">归档“{archive.name}”？已保存的历史任务不会改变。</p>
+            <p className="m-0 text-[13.5px] font-medium text-kb-ink">
+              归档“{archive.name}”？已保存的历史任务不会改变。
+            </p>
             {catalog.defaultSource === 'personal' && catalog.defaultProfileId === archive.id && (
               <div className="grid max-w-[360px] gap-1.5">
-                <label htmlFor="model-replacement" className="text-[12px] font-medium text-kb-fg">
+                <label htmlFor="model-replacement" className="text-[12px] font-medium text-kb-ink">
                   选择替代默认模型
                 </label>
                 <Select value={replacement} onValueChange={setReplacement}>
                   <SelectTrigger
                     id="model-replacement"
-                    className="w-full bg-kb-surface"
+                    className="w-full rounded-full border-[0.5px] border-kb-hairline bg-kb-well/70"
                     onCompositionStart={() => {
                       composing.current = true;
                     }}
@@ -565,7 +574,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         {error && (
           <div
             role="alert"
-            className="my-4 flex flex-wrap items-center justify-between gap-2 rounded-kb-card border border-solid border-kb-warning/30 bg-kb-warning-tint px-4 py-3 text-[13px] text-kb-fg"
+            className="my-4 flex flex-wrap items-center justify-between gap-2 rounded-kb-tile border-[0.5px] border-solid border-kb-warning/30 bg-kb-warning-tint px-4 py-3 text-[13px] text-kb-ink"
           >
             <span>{error}</span>
             {pending ? (

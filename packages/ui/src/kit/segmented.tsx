@@ -8,6 +8,8 @@ export type SegmentedProps<T extends string> = {
   options: ReadonlyArray<{ value: T; label: string; disabled?: boolean }>;
   'aria-label': string;
   size?: 'sm' | 'md';
+  fullWidth?: boolean;
+  className?: string;
 };
 
 export function Segmented<T extends string>({
@@ -16,6 +18,8 @@ export function Segmented<T extends string>({
   options,
   'aria-label': label,
   size = 'md',
+  fullWidth = false,
+  className,
 }: SegmentedProps<T>) {
   return (
     <ToggleGroup.Root
@@ -27,7 +31,11 @@ export function Segmented<T extends string>({
         const option = options.find(option => option.value === next);
         if (option) onValueChange(option.value);
       }}
-      className="relative isolate inline-flex w-fit items-center rounded-kb-control border border-kb-line/60 bg-kb-sidebar p-[3px]"
+      className={cn(
+        'relative isolate inline-flex w-fit items-center rounded-full border-0 bg-kb-well p-0.5',
+        fullWidth && 'w-full',
+        className,
+      )}
     >
       <SelectionIndicator />
       {options.map(option => (
@@ -59,9 +67,10 @@ export function Segmented<T extends string>({
           }}
           data-slot="segmented-item"
           className={cn(
-            'relative inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-kb-menu-item border-0 bg-transparent px-2.5 font-medium text-kb-fg-muted outline-none focus-visible:outline-hidden',
-            "transition-[color,background-color,box-shadow] duration-(--kb-dur-fast) hover:text-kb-fg focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
-            'data-[state=on]:bg-kb-surface data-[state=on]:font-semibold data-[state=on]:text-kb-fg data-[state=on]:shadow-kb-card forced-colors:data-[state=on]:border forced-colors:data-[state=on]:border-current',
+            'relative inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border-0 bg-transparent px-3 font-medium text-kb-ink-2 outline-none focus-visible:outline-hidden',
+            "transition-[color,background-color,box-shadow] duration-(--kb-dur-fast) hover:text-kb-ink focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+            'data-[state=on]:bg-(--kb-segment-thumb) data-[state=on]:font-semibold data-[state=on]:text-kb-ink data-[state=on]:shadow-kb-segment forced-colors:data-[state=on]:border forced-colors:data-[state=on]:border-current',
+            fullWidth && 'flex-1',
             size === 'sm' ? 'h-6 text-[12px] pointer-coarse:h-8' : 'h-7 text-[13px] pointer-coarse:h-8',
           )}
         >

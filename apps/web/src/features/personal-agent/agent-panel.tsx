@@ -167,15 +167,15 @@ export function AgentPanel({
       <section
         aria-label="Agent 面板"
         data-agent-panel
-        className="cuelark-agent flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
+        className="cuelark-agent flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-transparent text-kb-ink"
       >
         {showingSubagent && activeSubagent && selectedSubagent ? (
-          <header className="flex h-[44px] shrink-0 items-center gap-1 border-b border-kb-line/70 bg-kb-panel px-2">
+          <header className="flex h-[46px] shrink-0 items-center gap-1 border-b-[0.5px] border-kb-hairline bg-transparent px-2.5">
             <Button
               size="sm"
               variant="ghost"
               aria-label="返回对话"
-              className="h-8 gap-1 px-2 text-xs text-kb-fg"
+              className="h-8 gap-1 px-2 text-xs text-kb-ink"
               onClick={() => setActiveSubagent(null)}
             >
               <ArrowLeft aria-hidden className="size-3.5" />
@@ -183,7 +183,7 @@ export function AgentPanel({
             </Button>
 
             <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 px-1">
-              <span className="truncate text-[13px] font-medium text-kb-fg">
+              <span className="truncate text-[13px] font-semibold text-kb-ink">
                 {delegatedRoleLabel(selectedSubagent)}
               </span>
               {selectedSubagent.status === 'succeeded' && (
@@ -195,7 +195,7 @@ export function AgentPanel({
                 </span>
               )}
               {selectedSubagent.status === 'running' && (
-                <span aria-label="运行中" className="relative inline-flex size-2 shrink-0 text-kb-accent">
+                <span aria-label="运行中" className="relative inline-flex size-2 shrink-0 text-kb-amber">
                   <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
                   <span className="relative size-2 rounded-full bg-current" />
                 </span>
@@ -238,12 +238,7 @@ export function AgentPanel({
               )}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="在完整页打开"
-                    onClick={() => openFullPage()}
-                  >
+                  <Button size="icon-sm" variant="ghost" aria-label="在完整页打开" onClick={() => openFullPage()}>
                     <ExternalLink aria-hidden />
                   </Button>
                 </TooltipTrigger>
@@ -252,7 +247,7 @@ export function AgentPanel({
             </div>
           </header>
         ) : (
-          <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line/70 bg-kb-panel px-2.5">
+          <header className="flex h-[46px] shrink-0 items-center gap-0.5 border-b-[0.5px] border-kb-hairline bg-transparent px-2.5">
             <div className="flex min-w-0 flex-1 items-center">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -261,10 +256,10 @@ export function AgentPanel({
                     aria-label={`${title}，会话菜单`}
                     variant="ghost"
                     size="sm"
-                    className="h-7 min-w-0 max-w-full shrink justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover"
+                    className="h-8 min-w-0 max-w-full shrink justify-start gap-1 rounded-full px-2.5 text-[14px] font-semibold text-kb-ink hover:bg-kb-well/70"
                   >
                     <span className="truncate">{title}</span>
-                    <ChevronDown className="size-3.5 shrink-0 text-kb-fg-muted" aria-hidden />
+                    <ChevronDown className="size-3.5 shrink-0 text-kb-ink-2" aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
@@ -379,9 +374,7 @@ export function AgentPanel({
                 });
                 setActiveSubagent(null);
               }}
-              onOpenMaterial={material =>
-                setOpenedMaterial({ taskId: activeSubagent.taskId, materialId: material.id })
-              }
+              onOpenMaterial={material => setOpenedMaterial({ taskId: activeSubagent.taskId, materialId: material.id })}
             />
           </div>
         )}

@@ -1,13 +1,13 @@
-import { cn } from '@dontskb/ui/kit/cn';
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '../cuelark/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
+import { Button } from '../cuelark/button';
 import type { PersonalTask } from '../runtime/task-stream';
-import type { ExecutionApi } from './execution-item';
 import { ConversationForkMenu } from './conversation-fork-menu';
+import type { ExecutionApi } from './execution-item';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 
@@ -21,7 +21,7 @@ type Page = BackendComponents['schemas']['AgentStreamMessagePage'];
 type Message = BackendComponents['schemas']['AgentStreamMessage'];
 
 export const INTERIM_PROSE_CLASSNAME =
-  'min-w-0 max-w-[70ch] break-words text-[13px] leading-[1.7] text-kb-fg-muted [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_h1]:mb-2 [&_h1]:text-sm [&_h1]:font-semibold [&_h1]:text-kb-fg [&_h2]:mt-3 [&_h2]:text-[13.5px] [&_h2]:font-semibold [&_h2]:text-kb-fg [&_h3]:mt-2.5 [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3]:text-kb-fg [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.86em] [&_a]:text-kb-accent';
+  'min-w-0 max-w-[70ch] break-words text-[13px] leading-[1.7] text-kb-ink-2 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_h1]:mb-2 [&_h1]:text-sm [&_h1]:font-semibold [&_h1]:text-kb-ink [&_h2]:mt-3 [&_h2]:text-[13.5px] [&_h2]:font-semibold [&_h2]:text-kb-ink [&_h3]:mt-2.5 [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3]:text-kb-ink [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-kb-track [&_:not(pre)>code]:bg-kb-well [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.86em] [&_a]:text-kb-amber';
 
 export function InterimMarkdown({ text, className }: { text: string; className?: string | undefined }) {
   const rendered = useMemo(

@@ -84,7 +84,7 @@ it('lists independent models and editing B does not silently change default A', 
   expect(within(saved).getByText('模型A')).toBeVisible();
   expect(screen.getByText('模型B')).toBeVisible();
   expect(screen.queryByRole('switch', { name: '启用个人模型' })).not.toBeInTheDocument();
-  const row = screen.getByText('模型B').closest('div.border-b')!;
+  const row = screen.getByText('模型B').closest('[data-settings-row]')!;
   fireEvent.click(within(row as HTMLElement).getByRole('button', { name: '编辑' }));
   expect(screen.getByRole('form', { name: '编辑模型' })).toBeVisible();
   fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'updated-b' } });
@@ -116,7 +116,9 @@ it('retains editor input on revision conflict and does not claim connection succ
   setup({ update: vi.fn().mockRejectedValue(conflict) });
   await screen.findByText('模型B');
   fireEvent.click(
-    within(screen.getByText('模型B').closest('div.border-b') as HTMLElement).getByRole('button', { name: '编辑' }),
+    within(screen.getByText('模型B').closest('[data-settings-row]') as HTMLElement).getByRole('button', {
+      name: '编辑',
+    }),
   );
   fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: '保留输入' } });
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
@@ -128,7 +130,7 @@ it('requires a replacement when archiving the default and submits it atomically'
   const { api } = setup();
   const saved = await screen.findByRole('group', { name: '服务商 · https://a.test/v1' });
   fireEvent.click(
-    within(within(saved).getByText('模型A').closest('div.border-b') as HTMLElement).getByRole('button', {
+    within(within(saved).getByText('模型A').closest('[data-settings-row]') as HTMLElement).getByRole('button', {
       name: '移除',
     }),
   );
@@ -181,7 +183,7 @@ it('ignores a late directory from an unmounted owner', async () => {
 it('pauses one profile without changing another profile or the default', async () => {
   const { api } = setup();
   await screen.findByText('模型B');
-  const row = screen.getByText('模型B').closest('div.border-b') as HTMLElement;
+  const row = screen.getByText('模型B').closest('[data-settings-row]') as HTMLElement;
   fireEvent.click(within(row).getByRole('button', { name: '暂停新任务' }));
   await waitFor(() =>
     expect(api.update).toHaveBeenCalledWith(
@@ -216,7 +218,9 @@ it('reuses an unknown default-selection operation after leaving and reopening th
   const first = setup({ selectDefault });
   await screen.findByText('模型B');
   fireEvent.click(
-    within(screen.getByText('模型B').closest('div.border-b') as HTMLElement).getByRole('button', { name: '设为默认' }),
+    within(screen.getByText('模型B').closest('[data-settings-row]') as HTMLElement).getByRole('button', {
+      name: '设为默认',
+    }),
   );
   await screen.findByText(/操作结果尚未确认/);
   const original = selectDefault.mock.calls[0]![0];
@@ -499,7 +503,7 @@ it('reloads a conflicting profile only after an explicit successful read', async
     .mockResolvedValue(latest);
   setup({ list, update });
   fireEvent.click(
-    within((await screen.findByText('模型B')).closest('div.border-b') as HTMLElement).getByRole('button', {
+    within((await screen.findByText('模型B')).closest('[data-settings-row]') as HTMLElement).getByRole('button', {
       name: '编辑',
     }),
   );
@@ -571,7 +575,8 @@ it('creates a Gemini provider using its native endpoint and explicit proxy choic
   setup({ createProvider });
   fireEvent.click(await screen.findByRole('button', { name: '添加服务商' }));
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Google' } });
-  fireEvent.change(screen.getByLabelText('响应协议'), { target: { value: 'gemini' } });
+  fireEvent.click(screen.getByRole('combobox', { name: '响应协议' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Gemini' }));
   expect(screen.getByLabelText('API 基础地址')).toHaveValue('https://generativelanguage.googleapis.com');
   expect(screen.getByText(/模型密钥和对话内容会发送给自托管代理/)).toBeVisible();
   fireEvent.click(screen.getByRole('switch', { name: '使用出站代理' }));
@@ -656,7 +661,48 @@ it('groups every model under its provider, including empty providers', async () 
   expect(within(second).getByText('模型B')).toBeVisible();
   expect(within(third).getByText('还没有保存的模型')).toBeVisible();
   fireEvent.click(within(second).getByRole('button', { name: '添加模型' }));
-  expect(screen.getByLabelText('服务商')).toHaveValue('q');
+  expect(screen.getByRole('combobox', { name: '服务商' })).toHaveTextContent('第二服务商 · https://b.test/v1');
+});
+
+it('archives a provider through the Native confirm dialog instead of window.confirm', async () => {
+  const archiveProvider = vi.fn().mockResolvedValue(undefined);
+  const windowConfirm = vi.spyOn(window, 'confirm');
+  const prevShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+  const prevClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value() {
+      this.setAttribute('open', '');
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value() {
+      this.removeAttribute('open');
+    },
+  });
+  try {
+    setup({
+      archiveProvider,
+      list: vi.fn().mockResolvedValue({ ...catalog, items: [] }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '移除服务商 服务商' }));
+    expect(windowConfirm).not.toHaveBeenCalled();
+    const confirmButton = await screen.findByRole('button', { name: '归档服务商' });
+    fireEvent.click(confirmButton);
+    await waitFor(() =>
+      expect(archiveProvider).toHaveBeenCalledWith(
+        'p',
+        expect.objectContaining({ baseRevision: 1, catalogRevision: 5, replacement: null }),
+      ),
+    );
+  } finally {
+    windowConfirm.mockRestore();
+    if (prevShowModal) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', prevShowModal);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    if (prevClose) Object.defineProperty(HTMLDialogElement.prototype, 'close', prevClose);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  }
 });
 
 it('validates, saves, displays, preserves on toggle, and recovers contextWindowTokens', async () => {
@@ -739,7 +785,7 @@ it('validates, saves, displays, preserves on toggle, and recovers contextWindowT
 
   // Badge displayed and pausing preserves contextWindowTokens
   expect(await screen.findByText('上下文 200k')).toBeVisible();
-  const row = screen.getByText('模型B').closest('div.border-b') as HTMLElement;
+  const row = screen.getByText('模型B').closest('[data-settings-row]') as HTMLElement;
   fireEvent.click(within(row).getByRole('button', { name: '暂停新任务' }));
   await waitFor(() =>
     expect(update).toHaveBeenCalledWith('b', expect.objectContaining({ enabled: false, contextWindowTokens: 200000 })),

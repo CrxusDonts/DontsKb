@@ -4,7 +4,7 @@ import { DialogContent, DialogHeader, DialogTitle } from '@dontskb/ui/kit/dialog
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
@@ -92,13 +92,13 @@ export function WorkspaceActivityDay({
               <li key={`${item.kind}:${item.id}`}>
                 <Link
                   {...itemTarget(item)}
-                  className="flex items-center gap-2.5 rounded-kb-menu-item px-2.5 py-2 text-kb-fg no-underline hover:bg-kb-subtle focus-visible:outline-2 focus-visible:outline-kb-primary"
+                  className="flex items-center gap-2.5 rounded-kb-ribbon px-2.5 py-2.5 text-kb-ink no-underline transition-colors hover:bg-kb-well focus-visible:outline-2 focus-visible:outline-kb-amber"
                 >
-                  <span className="shrink-0 rounded bg-kb-subtle px-1.5 py-0.5 text-[11px] text-kb-fg-muted">
+                  <span className="shrink-0 rounded-full bg-kb-well px-2 py-0.5 text-[11px] font-medium text-kb-ink-2">
                     {itemLabels[item.kind]}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                  <ArrowRight aria-hidden="true" size={13} className="shrink-0 text-kb-fg-muted" />
+                  <span className="min-w-0 flex-1 truncate text-[14px]">{item.title}</span>
+                  <ChevronRight aria-hidden="true" size={14} strokeWidth={2.25} className="shrink-0 text-kb-ink-3" />
                 </Link>
               </li>
             ))}
@@ -107,8 +107,8 @@ export function WorkspaceActivityDay({
           <p className="m-0 py-4 text-kb-fg-muted">当天没有活动。</p>
         ))}
       {(totalPages > 1 || page > 1) && (
-        <div className="flex items-center justify-between gap-2 border-t border-kb-line pt-3">
-          <p role="status" className="m-0 text-[12px] text-kb-fg-muted">
+        <div className="flex items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline pt-3">
+          <p role="status" className="kb-tabular m-0 text-[12px] text-kb-ink-2">
             第 {page} 页，共 {totalPages} 页
           </p>
           <div className="flex gap-2">

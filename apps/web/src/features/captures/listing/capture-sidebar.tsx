@@ -82,9 +82,9 @@ export function CaptureSidebar({
   }
 
   return (
-    <div className="flex flex-col gap-4 px-2 py-1.5" aria-label="收集箱导航">
-      <section className="grid gap-0.5">
-        <div className="px-2 py-1 text-[11.5px] font-medium text-kb-fg-faint">视图筛选</div>
+    <div className="flex flex-col gap-5 px-2 py-1.5" aria-label="收集箱导航">
+      <section className="grid gap-1">
+        <div className="px-2.5 py-0.5 text-[12px] font-medium text-kb-ink-3">视图筛选</div>
         <nav aria-label="视图切换" className="grid gap-0.5">
           {VIEW_ITEMS.map(item => {
             const Icon = item.icon;
@@ -97,16 +97,20 @@ export function CaptureSidebar({
                 aria-current={selectedView ? 'page' : undefined}
                 disabled={controller?.frozen}
                 onClick={() => applyFilter({ view: item.view, ...(filters.q ? { q: filters.q } : {}) })}
-                className={`relative flex min-h-[32px] w-full cursor-pointer appearance-none items-center gap-2 rounded-kb-control border-0 px-2.5 py-1 text-left text-[13px] transition-all ${
+                className={`relative flex min-h-[34px] w-full cursor-pointer appearance-none items-center gap-2.5 rounded-full border-0 px-3 py-1.5 text-left text-[13.5px] transition-colors ${
                   selectedView
-                    ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
-                    : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
+                    ? 'bg-kb-well font-semibold text-kb-ink'
+                    : 'bg-transparent text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink'
                 }`}
               >
-                <Icon size={14} className={`shrink-0 ${selectedView ? 'text-kb-fg' : 'opacity-75'}`} aria-hidden />
+                <Icon
+                  size={15}
+                  className={`shrink-0 ${selectedView ? 'text-kb-amber' : 'text-kb-ink-2'}`}
+                  aria-hidden
+                />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {count !== undefined && count > 0 && (
-                  <span className="shrink-0 font-kb-mono text-[11px] font-normal tabular-nums text-kb-fg-faint">
+                  <span className="kb-tabular shrink-0 text-[12px] font-normal text-kb-ink-3">
                     {count > 999 ? '999+' : count}
                   </span>
                 )}
@@ -116,9 +120,9 @@ export function CaptureSidebar({
         </nav>
       </section>
 
-      <section aria-label="按类型筛选" className="grid gap-1">
-        <div className="px-2 py-0.5 text-[11.5px] font-medium text-kb-fg-faint">类型</div>
-        <div className="grid grid-cols-2 gap-1">
+      <section aria-label="按类型筛选" className="grid gap-1.5">
+        <div className="px-2.5 py-0.5 text-[12px] font-medium text-kb-ink-3">类型</div>
+        <div className="grid grid-cols-2 gap-1.5 px-0.5">
           {KIND_ITEMS.map(item => {
             const Icon = item.icon;
             const active = filters.kind === item.kind;
@@ -132,13 +136,13 @@ export function CaptureSidebar({
                   const { kind: _dropped, ...rest } = filters;
                   applyFilter(active ? rest : { ...filters, kind: item.kind });
                 }}
-                className={`flex h-7 cursor-pointer appearance-none items-center gap-1.5 rounded-full border-0 px-2.5 text-[12px] transition-colors ${
+                className={`flex h-7 cursor-pointer appearance-none items-center gap-1.5 rounded-full border-0 px-2.5 text-[12px] transition-all ${
                   active
-                    ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
-                    : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
+                    ? 'bg-(--kb-segment-thumb) font-semibold text-kb-ink shadow-kb-segment'
+                    : 'bg-kb-well text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink'
                 }`}
               >
-                <Icon size={13} className={`shrink-0 ${active ? 'text-kb-on-primary' : 'opacity-80'}`} aria-hidden />
+                <Icon size={13} className={`shrink-0 ${active ? 'text-kb-amber' : 'text-kb-ink-2'}`} aria-hidden />
                 <span className="truncate">{item.label}</span>
               </button>
             );
@@ -146,8 +150,8 @@ export function CaptureSidebar({
         </div>
       </section>
 
-      <section aria-label="标签筛选" className="grid gap-0.5">
-        <div className="flex items-center justify-between px-2 py-1 text-[11.5px] font-medium text-kb-fg-faint">
+      <section aria-label="标签筛选" className="grid gap-1.5">
+        <div className="flex items-center justify-between px-2.5 py-0.5 text-[12px] font-medium text-kb-ink-3">
           <span>标签</span>
           {filters.tag && (
             <button
@@ -156,18 +160,18 @@ export function CaptureSidebar({
                 const { tag: _dropped, ...rest } = filters;
                 applyFilter(rest);
               }}
-              className="cursor-pointer appearance-none rounded-xs border-0 bg-transparent px-1 py-0.5 text-[11.5px] font-normal text-kb-primary hover:bg-kb-tint"
+              className="cursor-pointer appearance-none rounded-full border-0 bg-transparent px-2 py-0.5 text-[11.5px] font-medium text-kb-amber hover:bg-kb-accent-soft"
             >
               清除
             </button>
           )}
         </div>
         {tags.length > 0 ? (
-          <ul className="m-0 grid list-none gap-0.5 p-0">
+          <ul className="m-0 flex list-none flex-wrap gap-1.5 px-0.5 p-0">
             {tags.map(tag => {
               const active = filters.tag === tag.name;
               return (
-                <li key={tag.name}>
+                <li key={tag.name} className="max-w-full">
                   <button
                     type="button"
                     aria-pressed={active}
@@ -176,22 +180,16 @@ export function CaptureSidebar({
                       const { tag: _dropped, ...rest } = filters;
                       applyFilter(active ? rest : { ...filters, tag: tag.name });
                     }}
-                    className={`flex min-h-[30px] w-full cursor-pointer appearance-none items-center gap-1.5 rounded-kb-control border-0 px-2.5 py-1 text-left text-[13px] transition-colors ${
+                    className={`inline-flex h-7 max-w-full cursor-pointer appearance-none items-center gap-1 rounded-full border-0 px-2.5 text-[12px] transition-all ${
                       active
-                        ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
-                        : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
+                        ? 'bg-kb-accent-soft font-semibold text-kb-accent-fg'
+                        : 'bg-kb-well text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink'
                     }`}
                   >
-                    <Hash
-                      size={12}
-                      className={`shrink-0 ${active ? 'text-kb-on-primary' : 'opacity-70'}`}
-                      aria-hidden
-                    />
-                    <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                    <Hash size={11} className={`shrink-0 ${active ? 'text-kb-amber' : 'text-kb-ink-3'}`} aria-hidden />
+                    <span className="min-w-0 truncate">{tag.name}</span>
                     <span
-                      className={`shrink-0 font-kb-mono text-[11px] tabular-nums ${
-                        active ? 'text-kb-on-primary/80' : 'text-kb-fg-faint'
-                      }`}
+                      className={`kb-tabular shrink-0 text-[11px] ${active ? 'text-kb-accent-fg/80' : 'text-kb-ink-3'}`}
                     >
                       {tag.count}
                     </span>
@@ -201,7 +199,7 @@ export function CaptureSidebar({
             })}
           </ul>
         ) : (
-          <p className="m-0 px-2 text-[12px] leading-relaxed text-kb-fg-faint">给卡片打上 #标签，就会出现在这里</p>
+          <p className="m-0 px-2.5 text-[12px] leading-relaxed text-kb-ink-3">给卡片打上 #标签，就会出现在这里</p>
         )}
       </section>
     </div>

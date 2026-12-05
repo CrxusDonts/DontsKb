@@ -153,7 +153,7 @@ function DiagnosticsBlock({ entries }: { entries: DiagnosticEntry[] }) {
   return (
     <div
       data-slot="execution-diagnostics"
-      className="space-y-1 rounded-kb-control bg-kb-warning-tint/70 px-2.5 py-2 text-xs"
+      className="space-y-1 rounded-kb-tile bg-kb-warning-tint/75 px-3.5 py-2.5 text-xs"
     >
       {entries.map((entry, idx) => (
         <div key={`${entry.path ?? ''}:${idx}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
@@ -211,18 +211,18 @@ function SemanticDetailBody({
     const hasCode = parsed.code !== undefined;
     return (
       <div className="space-y-2">
-        <div data-detail-view="file" className="overflow-hidden rounded-kb-control bg-kb-surface shadow-kb-card">
-          <div className="flex items-center justify-between gap-2 border-b border-kb-line/70 bg-kb-subtle/50 px-2.5 py-1.5 text-[11.5px]">
+        <div data-detail-view="file" className="kb-reading-sheet overflow-hidden rounded-kb-tile">
+          <div className="flex items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/50 px-3.5 py-2 text-[11.5px]">
             <span className="flex min-w-0 items-center gap-1.5">
-              <FileCode2 aria-hidden className="size-3! shrink-0 text-kb-fg-muted" />
-              <code className="min-w-0 truncate font-mono text-kb-fg">{parsed.filePath || '工作区文件'}</code>
-              {parsed.rangeLabel && <span className="shrink-0 text-kb-fg-faint">{parsed.rangeLabel}</span>}
+              <FileCode2 aria-hidden className="size-3! shrink-0 text-kb-ink-2" />
+              <code className="min-w-0 truncate font-mono text-kb-ink">{parsed.filePath || '工作区文件'}</code>
+              {parsed.rangeLabel && <span className="kb-tabular shrink-0 text-kb-ink-3">{parsed.rangeLabel}</span>}
             </span>
             {onOpenWorkspaceFile && parsed.filePath && (
               <button
                 type="button"
                 onClick={() => onOpenWorkspaceFile(parsed.filePath)}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1.5 py-0.5 text-[11px] text-kb-primary transition-colors hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-kb-amber transition-colors hover:bg-kb-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
               >
                 <span>查看文件</span>
                 <ArrowUpRight aria-hidden className="size-3!" />
@@ -230,35 +230,37 @@ function SemanticDetailBody({
             )}
           </div>
           {hasEditDiff ? (
-            <div className="divide-y divide-kb-line font-mono text-[11.5px] leading-5">
+            <div className="divide-y-[0.5px] divide-kb-hairline font-mono text-[11.5px] leading-5">
               {parsed.oldCode !== undefined && (
-                <div className="bg-kb-danger-tint/40 px-3 py-2">
+                <div className="bg-kb-danger-tint/40 px-3.5 py-2.5">
                   <p className="m-0 mb-1 font-kb-ui text-[11px] font-medium text-kb-danger">替换前</p>
-                  <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words text-kb-fg">
+                  <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words text-kb-ink">
                     {parsed.oldCode || '(空)'}
                   </pre>
                 </div>
               )}
               {parsed.newCode !== undefined && (
-                <div className="bg-kb-success-tint/40 px-3 py-2">
+                <div className="bg-kb-success-tint/40 px-3.5 py-2.5">
                   <p className="m-0 mb-1 font-kb-ui text-[11px] font-medium text-kb-success">替换后</p>
-                  <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words text-kb-fg">
+                  <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words text-kb-ink">
                     {parsed.newCode || '(空)'}
                   </pre>
                 </div>
               )}
             </div>
           ) : hasCode ? (
-            <pre className="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11.5px] leading-5 text-kb-fg">
+            <pre className="m-0 max-h-60 overflow-auto whitespace-pre-wrap break-words px-3.5 py-2.5 font-mono text-[11.5px] leading-5 text-kb-ink">
               {parsed.code || '(空文件)'}
             </pre>
           ) : (
-            <p className="m-0 px-3 py-2 text-xs text-kb-fg-muted">
+            <p className="m-0 px-3.5 py-2.5 text-xs text-kb-ink-2">
               {parsed.note || (item.status === 'running' ? '正在处理文件内容…' : '已记录文件操作。')}
             </p>
           )}
           {parsed.note && (hasEditDiff || hasCode) && (
-            <p className="m-0 border-t border-kb-line px-3 py-1.5 text-[11.5px] text-kb-fg-muted">{parsed.note}</p>
+            <p className="m-0 border-t-[0.5px] border-kb-hairline px-3.5 py-2 text-[11.5px] text-kb-ink-2">
+              {parsed.note}
+            </p>
           )}
         </div>
         <DiagnosticsBlock entries={parsed.diagnostics} />
@@ -269,12 +271,12 @@ function SemanticDetailBody({
   if (parsed.kind === 'search') {
     return (
       <div className="space-y-2">
-        <div data-detail-view="search" className="space-y-2 rounded-kb-control bg-kb-subtle/60 p-2.5 text-xs">
+        <div data-detail-view="search" className="space-y-2 rounded-kb-tile bg-kb-well/55 p-3 text-xs">
           {(parsed.query || parsed.urls.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-kb-line/70 pb-2">
+            <div className="flex flex-wrap items-center gap-1.5 border-b-[0.5px] border-kb-hairline pb-2">
               {parsed.query && (
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-surface px-2 py-0.5 text-kb-fg shadow-kb-card">
-                  <Search aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
+                <span className="kb-glass-chrome inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-kb-ink">
+                  <Search aria-hidden className="size-3! shrink-0 text-kb-ink-3" />
                   <span className="min-w-0 truncate">{parsed.query}</span>
                 </span>
               )}
@@ -287,7 +289,7 @@ function SemanticDetailBody({
                     target="_blank"
                     rel="noopener noreferrer"
                     referrerPolicy="no-referrer"
-                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-accent shadow-kb-card hover:underline"
+                    className="kb-glass-chrome inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] text-kb-amber hover:underline"
                   >
                     <Globe aria-hidden className="size-3! shrink-0" />
                     <span className="min-w-0 truncate">{rawUrl}</span>
@@ -295,7 +297,7 @@ function SemanticDetailBody({
                 ) : (
                   <span
                     key={rawUrl}
-                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-fg-muted shadow-kb-card"
+                    className="kb-glass-chrome inline-flex max-w-full items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] text-kb-ink-2"
                   >
                     <Globe aria-hidden className="size-3! shrink-0" />
                     <span className="min-w-0 truncate">{rawUrl}</span>
@@ -309,7 +311,7 @@ function SemanticDetailBody({
               {parsed.items.map((entry, idx) => (
                 <li
                   key={`${entry.url ?? entry.title}:${idx}`}
-                  className="rounded-kb-menu-item bg-kb-surface px-2.5 py-1.5 shadow-kb-card"
+                  className="rounded-kb-tile bg-kb-reading-surface px-3.5 py-2.5"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     {entry.url ? (
@@ -318,18 +320,16 @@ function SemanticDetailBody({
                         target="_blank"
                         rel="noopener noreferrer"
                         referrerPolicy="no-referrer"
-                        className="min-w-0 truncate font-medium text-kb-primary hover:underline"
+                        className="min-w-0 truncate font-medium text-kb-ink hover:text-kb-amber hover:underline"
                       >
                         {entry.title}
                       </a>
                     ) : (
-                      <span className="min-w-0 truncate font-medium text-kb-fg">{entry.title}</span>
+                      <span className="min-w-0 truncate font-medium text-kb-ink">{entry.title}</span>
                     )}
-                    {entry.domain && <span className="shrink-0 text-[11px] text-kb-fg-faint">{entry.domain}</span>}
+                    {entry.domain && <span className="shrink-0 text-[11px] text-kb-ink-3">{entry.domain}</span>}
                   </div>
-                  {entry.snippet && (
-                    <p className="m-0 mt-0.5 line-clamp-2 leading-5 text-kb-fg-muted">{entry.snippet}</p>
-                  )}
+                  {entry.snippet && <p className="m-0 mt-0.5 line-clamp-2 leading-5 text-kb-ink-2">{entry.snippet}</p>}
                 </li>
               ))}
             </ul>
@@ -368,7 +368,7 @@ function RawPayloadSections({
       {input !== undefined && (
         <section className="grid gap-1">
           <h4 className="cue-label m-0">参数</h4>
-          <pre className="m-0 max-h-48 overflow-auto rounded-lg bg-muted/50 p-2.5 font-mono text-[11.5px] leading-5 text-foreground">
+          <pre className="m-0 max-h-48 overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground">
             {input}
           </pre>
         </section>
@@ -378,8 +378,8 @@ function RawPayloadSections({
           <h4 className={cn('cue-label m-0', failed && 'text-destructive')}>{failed ? '错误' : '结果'}</h4>
           <pre
             className={cn(
-              'm-0 max-h-48 overflow-auto rounded-lg bg-muted/50 p-2.5 font-mono text-[11.5px] leading-5 text-foreground',
-              failed && 'bg-kb-danger-tint/40 text-destructive',
+              'm-0 max-h-48 overflow-auto rounded-kb-tile bg-kb-well/65 p-3 font-mono text-[11.5px] leading-5 text-foreground',
+              failed && 'bg-kb-danger-tint/45 text-destructive',
             )}
           >
             {output}
@@ -420,20 +420,14 @@ export function ExecutionItemView({
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
   const outerQueryClient = useContext(QueryClientContext);
-  const [fallbackQueryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-  );
+  const [fallbackQueryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const queryClient = outerQueryClient ?? fallbackQueryClient;
 
   const failed = item.kind === 'tool' && isExecutionFailure(item.status);
   const failureRevision = failed ? item.revision : 0;
   const [choice, setChoice] = useState<{ failureRevision: number; open: boolean }>();
   const open =
-    controlledOpen !== undefined
-      ? controlledOpen
-      : choice?.failureRevision === failureRevision
-        ? choice.open
-        : failed;
+    controlledOpen !== undefined ? controlledOpen : choice?.failureRevision === failureRevision ? choice.open : failed;
   function setOpen(value: boolean) {
     if (onControlledOpenChange) {
       onControlledOpenChange(value);
@@ -443,7 +437,16 @@ export function ExecutionItemView({
   }
 
   const queryKey = useMemo(
-    () => ['personal-agent', 'execution-item', scope ?? '', executionApiKey(api), item.taskId, item.id, item.revision] as const,
+    () =>
+      [
+        'personal-agent',
+        'execution-item',
+        scope ?? '',
+        executionApiKey(api),
+        item.taskId,
+        item.id,
+        item.revision,
+      ] as const,
     [scope, api, item.taskId, item.id, item.revision],
   );
   const queryEnabled = open && visible && Boolean(api?.executionItem);
@@ -486,7 +489,10 @@ export function ExecutionItemView({
   if (item.kind === 'message') {
     const body = open && detail ? detail.output : item.preview;
     return (
-      <div data-slot="execution-note" className="space-y-1 border-s border-border ps-3 text-muted-foreground">
+      <div
+        data-slot="execution-note"
+        className="space-y-1 border-s-[0.5px] border-kb-hairline ps-3 text-muted-foreground"
+      >
         <InterimMarkdown text={body} />
         {item.preview.length >= 500 && (
           <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setOpen(!open)}>
@@ -518,14 +524,14 @@ export function ExecutionItemView({
         <CollapsibleTrigger
           type="button"
           data-slot="execution-compaction-trigger"
-          className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-2 py-0.5 text-left text-[13px] text-muted-foreground outline-none transition-colors hover:bg-kb-well/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           {isRunning && !inTimelineRail ? (
-            <Spinner size="sm" className="shrink-0" label="正在压缩上下文" />
+            <Spinner size="sm" className="shrink-0 text-kb-amber" label="正在压缩上下文" />
           ) : (
             <Minimize2
               aria-hidden
-              className={cn('size-3.5! shrink-0', isRunning ? 'text-kb-accent' : 'text-muted-foreground/80')}
+              className={cn('size-3.5! shrink-0', isRunning ? 'text-kb-amber' : 'text-muted-foreground/80')}
             />
           )}
           <span className="shrink-0 font-medium text-foreground/85">
@@ -538,7 +544,7 @@ export function ExecutionItemView({
           />
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="mt-1 ms-1 space-y-2 border-s border-dashed border-border ps-3 py-1.5">
+          <div className="mt-1 ms-1 space-y-2 border-s-[0.5px] border-dashed border-kb-hairline ps-3 py-1.5">
             {error ? (
               <div role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
                 摘要暂时无法加载。
@@ -565,7 +571,9 @@ export function ExecutionItemView({
             ) : (
               <p className="m-0 text-xs text-muted-foreground">未记录压缩摘要。</p>
             )}
-            {detail?.outputTruncated && <p className="m-0 text-[11px] text-muted-foreground">摘要较长，显示部分内容。</p>}
+            {detail?.outputTruncated && (
+              <p className="m-0 text-[11px] text-muted-foreground">摘要较长，显示部分内容。</p>
+            )}
             {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
               <time dateTime={item.startedAt} className="block text-[11px] text-muted-foreground">
                 {startedAt.toLocaleString('zh-CN', { hour12: false })}
@@ -603,9 +611,7 @@ export function ExecutionItemView({
   const durationText = !isRunning ? formatExecutionDuration(item.durationMillis) : null;
   const formattedInput = detail?.input ? formatRawJson(detail.input) : undefined;
   const formattedOutput = detail?.output ? formatRawJson(detail.output) : undefined;
-  const primaryText = compactBatchChild
-    ? inlinePreview || `${resolvedLabel} #${(batchIndex ?? 0) + 1}`
-    : resolvedLabel;
+  const primaryText = compactBatchChild ? inlinePreview || `${resolvedLabel} #${(batchIndex ?? 0) + 1}` : resolvedLabel;
 
   return (
     <Collapsible
@@ -621,19 +627,21 @@ export function ExecutionItemView({
         data-slot="execution-step-trigger"
         aria-description={description}
         className={cn(
-          'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60',
-          compactBatchChild ? 'min-h-6 py-0.5 text-xs text-muted-foreground hover:text-foreground' : 'min-h-7 py-0.5 text-[13px] text-foreground',
+          'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-2 text-left outline-none transition-colors hover:bg-kb-well/70 focus-visible:ring-2 focus-visible:ring-ring/60',
+          compactBatchChild
+            ? 'min-h-6 py-0.5 text-xs text-muted-foreground hover:text-foreground'
+            : 'min-h-7 py-0.5 text-[13px] text-foreground',
         )}
       >
         {!compactBatchChild && (
           <span
             className={cn(
               'inline-flex shrink-0 items-center [&_svg]:size-3.5',
-              isRunning ? 'text-kb-accent' : 'text-muted-foreground',
+              isRunning ? 'text-kb-amber' : 'text-muted-foreground',
             )}
           >
             {isRunning && !inTimelineRail ? (
-              <Spinner size="sm" className="text-foreground" label="执行中" />
+              <Spinner size="sm" className="text-kb-amber" label="执行中" />
             ) : (
               <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
             )}
@@ -669,11 +677,11 @@ export function ExecutionItemView({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="mt-1 ms-1 space-y-2.5 border-s border-border/75 ps-3 py-1.5 text-xs">
+        <div className="mt-1 ms-1 space-y-2.5 border-s-[0.5px] border-kb-hairline ps-3 py-1.5 text-xs">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
             <code
               data-slot="tool-raw-name"
-              className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+              className="rounded-full bg-kb-well px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
             >
               {item.name}
             </code>
@@ -681,14 +689,16 @@ export function ExecutionItemView({
               <code
                 data-slot="command-exit-badge"
                 className={cn(
-                  'rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]',
-                  exitCode !== 0 && 'bg-kb-danger-tint/60 text-destructive',
+                  'kb-tabular rounded-full bg-kb-well px-2 py-0.5 font-mono text-[11px]',
+                  exitCode !== 0 && 'bg-kb-danger-tint text-kb-danger',
                 )}
               >
                 exit {exitCode}
               </code>
             )}
-            {item.errorCode && <code className="break-all font-mono text-[11px] text-destructive">{item.errorCode}</code>}
+            {item.errorCode && (
+              <code className="break-all font-mono text-[11px] text-destructive">{item.errorCode}</code>
+            )}
             {item.retryOf && <span>再次执行 · 前次调用 {item.retryOf}</span>}
             {showHistoryMetadata && Number.isFinite(startedAt.getTime()) && (
               <time dateTime={item.startedAt}>{startedAt.toLocaleString('zh-CN', { hour12: false })}</time>
@@ -708,9 +718,7 @@ export function ExecutionItemView({
           {(previewFallback || resultPreview) && (
             <div className="grid gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {previewFallback && <p className="m-0">调用摘要 · {previewFallback}</p>}
-              {resultPreview && (
-                <p className={cn('m-0', failed && 'text-destructive')}>返回摘要 · {resultPreview}</p>
-              )}
+              {resultPreview && <p className={cn('m-0', failed && 'text-destructive')}>返回摘要 · {resultPreview}</p>}
             </div>
           )}
 
@@ -736,16 +744,13 @@ export function ExecutionItemView({
               )}
             </div>
           ) : !detail.input && !detail.output ? (
-            <p className="m-0 text-xs text-muted-foreground">{isRunning ? '尚未返回结果…' : '未记录参数或文本返回。'}</p>
+            <p className="m-0 text-xs text-muted-foreground">
+              {isRunning ? '尚未返回结果…' : '未记录参数或文本返回。'}
+            </p>
           ) : null}
 
           {parsed && (parsed.kind !== 'generic' || parsed.diagnostics.length > 0) && (
-            <SemanticDetailBody
-              parsed={parsed}
-              item={item}
-              failed={failed}
-              onOpenWorkspaceFile={onOpenWorkspaceFile}
-            />
+            <SemanticDetailBody parsed={parsed} item={item} failed={failed} onOpenWorkspaceFile={onOpenWorkspaceFile} />
           )}
 
           {(formattedInput !== undefined || formattedOutput !== undefined) &&
@@ -814,7 +819,7 @@ export function ExecutionBatchView({
       <CollapsibleTrigger
         type="button"
         data-slot="execution-batch-trigger"
-        className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-2 py-0.5 text-left text-[13px] text-foreground outline-none transition-colors hover:bg-kb-well/70 focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         <span className="inline-flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">
           <SemanticIcon aria-hidden data-tool-icon={iconCategory} />
@@ -831,7 +836,7 @@ export function ExecutionBatchView({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <ul className="m-0 mt-1 ms-1 list-none space-y-0.5 border-s border-border/75 ps-2.5 p-0">
+        <ul className="m-0 mt-1 ms-1 list-none space-y-0.5 border-s-[0.5px] border-kb-hairline ps-2.5 p-0">
           {items.map((child, idx) => (
             <li key={child.id} data-execution-record={child.id} data-execution-kind={child.kind}>
               <ExecutionItemView

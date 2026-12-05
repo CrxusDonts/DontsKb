@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import {
@@ -12,7 +13,6 @@ import { Switch } from '@dontskb/ui/kit/switch';
 import { QueryClientContext } from '@tanstack/react-query';
 import { Plus, Upload } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { getErrorMessage } from '../../../ui/error-message';
 import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsGroup, SettingsRow } from '../../settings/settings-layout';
@@ -126,9 +126,9 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
   return (
     <section aria-label="技能" className="min-w-0">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="min-w-[min(220px,100%)] flex-1">
-          <h2 className="m-0 text-[12px] font-medium text-kb-fg-muted">技能</h2>
-          <p className="mt-1 mb-0 text-[12px] leading-relaxed text-kb-fg-muted">
+        <div className="min-w-[min(220px,100%)] flex-1 px-[18px]">
+          <h2 className="m-0 text-[15px] font-semibold text-kb-ink-2">技能</h2>
+          <p className="mt-1 mb-0 text-[12px] leading-relaxed text-kb-ink-2">
             基于标准 SKILL.md 编写或导入技能，启用后在普通对话与沙箱任务中自动可用，也可在发送消息时指定使用。
           </p>
         </div>
@@ -147,7 +147,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
       {actionError && (
         <div
           role="alert"
-          className="mb-3 rounded-kb-control border border-solid border-kb-danger/25 bg-kb-danger-tint px-4 py-2.5 text-xs text-kb-danger"
+          className="mb-3 rounded-kb-tile border-[0.5px] border-solid border-kb-danger/25 bg-kb-danger-tint px-4 py-2.5 text-xs text-kb-danger"
         >
           {actionError}
         </div>
@@ -304,7 +304,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
               </DialogDescription>
             </DialogHeader>
             {deleteError && (
-              <p role="alert" className="m-0 rounded-kb-control bg-kb-danger-tint px-3 py-2 text-xs text-kb-danger">
+              <p role="alert" className="m-0 rounded-kb-tile bg-kb-danger-tint px-3.5 py-2.5 text-xs text-kb-danger">
                 {deleteError}
               </p>
             )}

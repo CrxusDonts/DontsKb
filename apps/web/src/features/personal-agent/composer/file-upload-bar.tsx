@@ -1,8 +1,8 @@
 import { Spinner } from '@dontskb/ui/kit/spinner';
-import { Button } from '../cuelark/button';
 import { AlertCircle, File, FileSpreadsheet, FileText, Image as ImageIcon, RotateCw, Upload, X } from 'lucide-react';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import type { AssetUploadSnapshot } from '../../assets/asset-upload-controller';
+import { Button } from '../cuelark/button';
 
 export interface ComposerInputAsset {
   id: string;
@@ -36,17 +36,17 @@ export function ComposerDropOverlay({
       aria-live="polite"
       data-composer-drop-overlay
       data-drop-mode={mode}
-      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-[22px] border-2 border-dashed border-kb-accent/55 bg-kb-surface/95 px-4 text-center"
+      className="kb-glass-chrome pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-kb-hero-panel border-2 border-dashed border-kb-amber/55 px-4 text-center"
     >
       {isDocument ? (
-        <FileText aria-hidden className="size-5 text-kb-accent" />
+        <FileText aria-hidden className="size-5 text-kb-amber" />
       ) : (
-        <Upload aria-hidden className="size-5 text-kb-accent" />
+        <Upload aria-hidden className="size-5 text-kb-amber" />
       )}
-      <p className="m-0 text-xs font-medium text-kb-fg">
+      <p className="m-0 text-xs font-semibold text-kb-ink">
         {isDocument ? '松开以挂载页面为上下文' : '松开上传文件到本次任务'}
       </p>
-      <p className="m-0 text-[11px] text-kb-fg-muted">
+      <p className="m-0 text-[11px] text-kb-ink-2">
         {isDocument
           ? '页面内容将作为本次对话的参考上下文'
           : '支持 CSV / Excel / PDF / 图片 / 文本与代码（单文件最大 6 MB）'}
@@ -79,18 +79,18 @@ export function ComposerFileChips({
           <span
             key={`file:${item.id}`}
             data-uploaded-file-chip={item.id}
-            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg"
+            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-kb-well pl-2.5 pr-1 text-xs text-kb-ink"
           >
-            <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+            <Icon aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
             <span className="min-w-0 max-w-40 truncate" title={item.fileName}>
               {item.fileName}
             </span>
-            <span className="shrink-0 tabular-nums text-[11px] text-kb-fg-faint">{formatAssetSize(item.size)}</span>
+            <span className="kb-tabular shrink-0 text-[11px] text-kb-ink-3">{formatAssetSize(item.size)}</span>
             <Button
               title="移除文件"
               variant="ghost"
               size="icon-sm"
-              className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+              className="size-5 rounded-full text-kb-ink-2 hover:text-kb-ink [&_svg]:size-3"
               aria-label={`移除文件 ${item.fileName}`}
               disabled={disabled}
               onClick={() => onRemoveUploaded(item.id)}
@@ -105,8 +105,8 @@ export function ComposerFileChips({
           key={`pending:${upload.id}`}
           role="status"
           data-upload-status={upload.status}
-          className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item pl-2 pr-1 text-xs ${
-            upload.status === 'failed' ? 'bg-kb-danger-tint text-kb-danger' : 'bg-kb-subtle text-kb-fg-muted'
+          className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-full pl-2.5 pr-1 text-xs ${
+            upload.status === 'failed' ? 'bg-kb-danger-tint text-kb-danger' : 'bg-kb-well text-kb-ink-2'
           }`}
         >
           {upload.status === 'uploading' ? <Spinner /> : <AlertCircle aria-hidden className="size-3.5 shrink-0" />}
@@ -133,7 +133,7 @@ export function ComposerFileChips({
             title="取消上传"
             variant="ghost"
             size="icon-sm"
-            className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+            className="size-5 rounded-full text-kb-ink-2 hover:text-kb-ink [&_svg]:size-3"
             aria-label={`取消上传 ${upload.file.name}`}
             onClick={() => onRemovePending(upload.id)}
           >

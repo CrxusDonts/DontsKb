@@ -19,9 +19,7 @@ export function FavoritePages({
   if (!navigation.error && navigation.favorites.length === 0) return null;
   return (
     <section className="favorite-pages min-h-0 shrink py-0.5 text-kb-fg" aria-label="收藏页面">
-      <h2 className="m-0 flex h-7 items-center px-2.5 text-[11px] font-medium tracking-[0.02em] text-kb-fg-faint">
-        星标置顶
-      </h2>
+      <h2 className="m-0 flex h-7 items-center px-2.5 text-[12px] font-semibold text-kb-ink-2">星标置顶</h2>
       {navigation.error ? (
         <p className="my-1 text-xs leading-relaxed text-kb-fg-muted" role="alert">
           收藏暂时无法加载 ·
@@ -44,7 +42,7 @@ export function FavoritePages({
               <Button
                 variant="ghost"
                 size="sm"
-                className="relative h-8 w-full justify-start gap-2 rounded-kb-menu-item bg-transparent px-2.5 text-left text-[13px] font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-[current=page]:bg-kb-subtle aria-[current=page]:font-medium aria-[current=page]:text-kb-fg"
+                className="relative h-8 w-full justify-start gap-2 rounded-full bg-transparent px-3 text-left text-[13px] font-normal text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink aria-[current=page]:bg-kb-well aria-[current=page]:font-semibold aria-[current=page]:text-kb-ink"
                 type="button"
                 aria-current={isCurrent ? 'page' : undefined}
                 onMouseEnter={() => {
@@ -60,8 +58,8 @@ export function FavoritePages({
                 title={displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
               >
                 <Star
-                  size={14}
-                  className={isCurrent ? 'shrink-0 text-kb-fg' : 'shrink-0 text-kb-fg-muted'}
+                  size={15}
+                  className={isCurrent ? 'shrink-0 text-kb-amber' : 'shrink-0 text-kb-ink-2'}
                   aria-hidden="true"
                 />
                 <span className="truncate">
@@ -91,7 +89,9 @@ export function FavoriteButton({
   return (
     <div className="favorite-action relative flex shrink-0">
       <IconButton
-        className="icon-button size-8 p-0 aria-pressed:text-kb-accent max-[600px]:size-11 pointer-coarse:size-11"
+        variant="glass"
+        size="lg"
+        className="icon-button size-9 max-md:size-11 p-0 aria-pressed:text-kb-amber pointer-coarse:size-11"
         type="button"
         label={favorite ? '取消收藏页面' : '收藏页面'}
         icon={
@@ -113,7 +113,7 @@ export function FavoriteButton({
       />
       {navigation.favoriteError && navigation.favoriteErrorDocumentId === documentId ? (
         <span
-          className="absolute top-full right-0 z-2 w-max max-w-60 rounded-kb-card border-0 bg-kb-surface p-2.5 text-xs shadow-kb-overlay"
+          className="kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] absolute top-full right-0 z-2 mt-1.5 w-max max-w-60 rounded-kb-panel border-kb-danger/40 p-3 font-kb-ui text-xs text-kb-danger motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
           role="alert"
         >
           收藏未能更新。

@@ -1,8 +1,15 @@
+import type { ChartBlockData, ChartBlockMultiData, ChartBlockSingleData } from '@dontskb/editor/rich-blocks';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { useId, useMemo, useState } from 'react';
-import type { ChartBlockData, ChartBlockMultiData, ChartBlockSingleData } from '@dontskb/editor/rich-blocks';
 
-const CHART_PALETTE = ['#c4573a', '#3b6ea5', '#2c6e49', '#b35c0e', '#7945a0', '#66635c'] as const;
+const CHART_PALETTE = [
+  'var(--kb-amber)',
+  'var(--kb-ink)',
+  'var(--kb-ink-2)',
+  'var(--kb-glow)',
+  'var(--kb-ink-3)',
+  'var(--kb-accent-fg)',
+] as const;
 
 function paletteColor(index: number): string {
   return CHART_PALETTE[index % CHART_PALETTE.length] ?? CHART_PALETTE[0];
@@ -131,9 +138,9 @@ function BarAndLineSvg({
               y1={y}
               x2={width - pad.right}
               y2={y}
-              stroke={isZero ? 'var(--kb-line-strong)' : 'var(--kb-line)'}
-              strokeDasharray={isZero ? undefined : '3 3'}
-              strokeWidth={1}
+              stroke={isZero ? 'var(--kb-hairline)' : 'color-mix(in srgb, var(--kb-hairline) 70%, transparent)'}
+              strokeDasharray={isZero ? undefined : '2 4'}
+              strokeWidth={isZero ? 1 : 0.75}
             />
             <text
               x={pad.left - 8}
@@ -185,7 +192,7 @@ function BarAndLineSvg({
                     y={rectY}
                     width={barW}
                     height={rectH}
-                    rx={Math.min(4, barW / 2)}
+                    rx={Math.min(6, barW / 2)}
                     fill={color}
                     opacity={dimmed ? 0.42 : 1}
                     tabIndex={0}
@@ -222,12 +229,14 @@ function BarAndLineSvg({
 
           return (
             <g key={`${series.name}-${sIdx}`}>
-              {areaPath && <path d={areaPath} fill={color} opacity={0.09} />}
+              {areaPath && (
+                <path d={areaPath} fill={sIdx === 0 ? 'var(--kb-glow)' : color} opacity={sIdx === 0 ? 0.24 : 0.08} />
+              )}
               <path
                 d={linePath}
                 fill="none"
                 stroke={color}
-                strokeWidth={2.25}
+                strokeWidth={2.5}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -243,13 +252,16 @@ function BarAndLineSvg({
                 };
                 return (
                   <g key={key}>
+                    {isActive && sIdx === 0 ? (
+                      <circle cx={pt.x} cy={pt.y} r={12} fill="var(--kb-glow)" opacity={0.42} />
+                    ) : null}
                     <circle
                       cx={pt.x}
                       cy={pt.y}
                       r={isActive ? 5.5 : 3.75}
-                      fill={isActive ? color : 'var(--kb-surface)'}
-                      stroke={color}
-                      strokeWidth={2}
+                      fill={isActive ? color : 'var(--kb-reading-surface-solid)'}
+                      stroke={isActive ? 'var(--kb-reading-surface-solid)' : color}
+                      strokeWidth={isActive ? 2.5 : 2}
                       className="transition-all duration-150"
                     />
                     <circle
@@ -535,7 +547,7 @@ function PieSvg({
                 onMouseLeave={() => onSelect(null, null)}
                 onFocus={() => onSelect(key, readout)}
                 onBlur={() => onSelect(null, null)}
-                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-kb-menu-item border-0 px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-kb-ribbon border-0 px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
                   isActive ? 'bg-kb-subtle text-kb-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover'
                 }`}
               >
@@ -558,10 +570,10 @@ function PieSvg({
 function ChartDataTable({ data }: { data: ChartBlockData }) {
   if (isMultiSeries(data)) {
     return (
-      <div className="overflow-x-auto rounded-kb-control border border-kb-line">
+      <div className="overflow-x-auto rounded-kb-tile border-[0.5px] border-kb-hairline">
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
-            <tr className="border-b border-kb-line bg-kb-sidebar text-xs font-medium text-kb-fg-muted">
+            <tr className="border-b-[0.5px] border-kb-hairline bg-kb-well/60 text-xs font-semibold text-kb-ink-2">
               <th className="px-3 py-2">分类</th>
               {data.series.map((s, idx) => (
                 <th key={`${s.name}-${idx}`} className="px-3 py-2 text-right">
@@ -593,10 +605,10 @@ function ChartDataTable({ data }: { data: ChartBlockData }) {
   const total = isPie ? data.data.reduce((sum, item) => sum + item.value, 0) : 0;
 
   return (
-    <div className="overflow-x-auto rounded-kb-control border border-kb-line">
+    <div className="overflow-x-auto rounded-kb-tile border-[0.5px] border-kb-hairline">
       <table className="w-full border-collapse text-left text-[13px]">
         <thead>
-          <tr className="border-b border-kb-line bg-kb-sidebar text-xs font-medium text-kb-fg-muted">
+          <tr className="border-b-[0.5px] border-kb-hairline bg-kb-well/60 text-xs font-semibold text-kb-ink-2">
             <th className="px-3 py-2">项目</th>
             <th className="px-3 py-2 text-right">数值{data.unit ? ` (${data.unit})` : ''}</th>
             {isPie && <th className="px-3 py-2 text-right">占比</th>}
@@ -686,7 +698,7 @@ export function ChartBlock({ data }: { data: ChartBlockData }) {
           <div
             role="status"
             aria-live="polite"
-            className="flex min-h-7 flex-wrap items-center justify-between gap-2 rounded-kb-menu-item bg-kb-subtle/70 px-3 py-1.5 text-xs"
+            className="flex min-h-8 flex-wrap items-center justify-between gap-2 rounded-full bg-kb-well/80 px-3.5 py-1.5 text-xs"
           >
             {readout ? (
               <>

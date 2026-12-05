@@ -1376,7 +1376,7 @@ it('renders inline Mermaid diagrams in chat with diagram/source toggle, zoom tri
   const answer = screen.getByLabelText('Agent 回答');
   const card = answer.querySelector('[data-block-variant="mermaid"]') as HTMLElement;
   expect(card).toBeInTheDocument();
-  expect(card).toHaveClass('bg-kb-surface');
+  expect(card).toHaveClass('kb-reading-sheet');
   expect(within(card).getByRole('radio', { name: '图表' })).toHaveAttribute('aria-checked', 'true');
   expect(within(card).getByRole('status')).toHaveTextContent('正在生成 Mermaid 图表');
   expect(within(card).queryByRole('alert')).not.toBeInTheDocument();
@@ -1456,7 +1456,7 @@ it('renders GitHub Alert callout blockquotes cleanly and falls back for normal b
   expect(normalQuote).toHaveTextContent('普通引用文本');
 });
 
-it('renders GFM tables in Warm Editorial cards with Markdown copy, TSV copy, and wide dialog view', async () => {
+it('renders GFM tables in Native cards with Markdown copy, TSV copy, and wide dialog view', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   render(
@@ -1477,7 +1477,7 @@ it('renders GFM tables in Warm Editorial cards with Markdown copy, TSV copy, and
   const answer = screen.getByLabelText('Agent 回答');
   const tableCard = answer.querySelector('[data-slot="markdown-table-card"]') as HTMLElement;
   expect(tableCard).toBeInTheDocument();
-  expect(tableCard).toHaveClass('bg-kb-surface', 'border-kb-line');
+  expect(tableCard).toHaveClass('kb-reading-sheet', 'rounded-kb-tile');
   expect(within(tableCard).getByText('2 行 × 3 列')).toBeVisible();
 
   fireEvent.click(within(tableCard).getByRole('button', { name: '复制表格' }));
@@ -1587,7 +1587,7 @@ it('renders all four dontskb-* rich blocks in TaskMessage with view/source toggl
   ] as const) {
     const card = answer.querySelector(`[data-block-variant="${variant}"]`) as HTMLElement;
     expect(card).toBeInTheDocument();
-    expect(card).toHaveClass('bg-kb-surface');
+    expect(card).toHaveClass('kb-reading-sheet');
     expect(within(card).getByText(badge, { selector: 'span' })).toBeVisible();
     expect(within(card).getByRole('radio', { name: '视图' })).toHaveAttribute('aria-checked', 'true');
     expect(card).toHaveTextContent(expectedText);

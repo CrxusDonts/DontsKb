@@ -1,4 +1,3 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { extractPlainText } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
@@ -11,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@dontskb/ui/kit/dialog';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useBlocker } from '@tanstack/react-router';
@@ -381,11 +381,11 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
           </Dialog>
 
           <header
-            className="mb-5 flex flex-col gap-4 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card @2xl:flex-row @2xl:items-center @2xl:justify-between"
+            className="kb-glass-panel mb-5 flex flex-col gap-4 rounded-kb-panel p-5 @2xl:flex-row @2xl:items-center @2xl:justify-between"
             aria-label="站点状态"
           >
             <div className="flex min-w-0 items-start gap-4">
-              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-0 bg-kb-subtle text-kb-fg-faint shadow-kb-card">
+              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-0 bg-kb-well text-kb-ink-3">
                 {loaded && draft.avatarAssetId ? (
                   <BlogAvatar assetId={draft.avatarAssetId} iconSize={28} />
                 ) : (
@@ -394,16 +394,16 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg">
+                  <p className="m-0 font-kb-ui text-[19px] font-semibold tracking-[-0.015em] text-kb-ink">
                     {loaded ? draft.name || '个人博客' : '个人博客'}
                   </p>
                   {loaded && draft.role.trim() && <Badge tone="neutral">{draft.role.trim()}</Badge>}
                 </div>
                 {loaded && draft.tagline.trim() && (
-                  <p className="mt-1 mb-0 break-words text-[12.5px] text-kb-fg-muted">{draft.tagline.trim()}</p>
+                  <p className="mt-1 mb-0 break-words text-[13px] text-kb-ink-2">{draft.tagline.trim()}</p>
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="break-all rounded-full border-0 bg-kb-subtle px-2.5 py-0.5 font-kb-mono text-[11.5px] text-kb-accent-fg">
+                  <span className="break-all rounded-full border-0 bg-kb-well px-2.5 py-0.5 font-kb-mono text-[11.5px] text-kb-amber">
                     {!loaded ? '读取站点配置后显示访问地址' : publicBlogUrl || origin || '博客地址尚未配置'}
                   </span>
                   {publicBlogUrl && (
@@ -421,7 +421,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                         />
                       </Tooltip>
                       <Tooltip content="在新标签页打开公开博客">
-                        <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-[11.5px] text-kb-fg-muted">
+                        <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-[11.5px] text-kb-ink-2">
                           <a href={publicBlogUrl} target="_blank" rel="noopener noreferrer">
                             访问博客
                             <ExternalLink size={12} aria-hidden="true" />
@@ -433,8 +433,8 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                 </div>
               </div>
             </div>
-            <div className="flex shrink-0 flex-col items-start gap-2.5 border-0 border-t border-solid border-kb-line/70 pt-3 @2xl:items-end @2xl:border-t-0 @2xl:pt-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full border-0 bg-kb-subtle px-3 py-1 text-[12px] text-kb-fg-muted">
+            <div className="flex shrink-0 flex-col items-start gap-2.5 border-0 border-t-[0.5px] border-solid border-kb-hairline pt-3 @2xl:items-end @2xl:border-t-0 @2xl:pt-0">
+              <div className="inline-flex items-center gap-1.5 rounded-full border-0 bg-kb-well px-3 py-1 text-[12px] text-kb-ink-2">
                 {loading ? (
                   <Spinner />
                 ) : (
@@ -448,7 +448,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                           ? 'bg-kb-warning'
                           : revision > 0
                             ? 'bg-kb-success'
-                            : 'bg-kb-fg-faint',
+                            : 'bg-kb-ink-3',
                     )}
                   />
                 )}
@@ -489,10 +489,10 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                           className={cn(
                             'h-8.5 gap-1.5 rounded-full border-0 px-3 text-[12.5px] transition-all sm:gap-2 sm:px-3.5',
                             isActive
-                              ? 'bg-kb-surface font-semibold text-kb-fg shadow-kb-card hover:bg-kb-surface'
+                              ? 'kb-glass-chrome font-semibold text-kb-ink'
                               : isDone
-                                ? 'bg-kb-subtle/70 font-medium text-kb-fg hover:bg-kb-subtle'
-                                : 'bg-transparent font-normal text-kb-fg-faint',
+                                ? 'bg-kb-well/70 font-medium text-kb-ink hover:bg-kb-well'
+                                : 'bg-transparent font-normal text-kb-ink-3',
                           )}
                           aria-current={isActive ? 'step' : undefined}
                           disabled={
@@ -508,10 +508,10 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                             className={cn(
                               'inline-flex size-5 items-center justify-center rounded-full text-[11px] font-semibold',
                               isActive
-                                ? 'bg-kb-primary text-kb-on-primary'
+                                ? 'bg-kb-amber text-kb-on-solid'
                                 : isDone
-                                  ? 'bg-kb-subtle text-kb-fg'
-                                  : 'bg-kb-subtle text-kb-fg-faint',
+                                  ? 'bg-kb-well text-kb-ink'
+                                  : 'bg-kb-well text-kb-ink-3',
                             )}
                             aria-hidden="true"
                           >
@@ -520,7 +520,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                           {item.label}
                         </Button>
                         {index < siteSteps.length - 1 && (
-                          <span className="hidden h-px w-6 bg-kb-line sm:inline-block" aria-hidden="true" />
+                          <span className="hidden h-[0.5px] w-6 bg-kb-hairline sm:inline-block" aria-hidden="true" />
                         )}
                       </div>
                     );
@@ -530,7 +530,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               {loading ? (
                 <LoadingPlaceholder list label="正在读取博客设置…" />
               ) : !loaded && step !== 'complete' ? (
-                <div className="rounded-[16px] border-0 bg-kb-surface p-6 shadow-kb-card">
+                <div className="kb-glass-panel rounded-kb-panel p-6">
                   <Button onClick={reload} disabled={busy || unknown}>
                     重新读取
                   </Button>
@@ -538,14 +538,16 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               ) : null}
               {step === 'complete' ? (
                 <section
-                  className="my-4 grid justify-items-start gap-3 rounded-[16px] border-0 bg-kb-surface p-7 shadow-kb-card"
+                  className="kb-glass-panel my-4 grid justify-items-start gap-3 rounded-kb-panel p-7"
                   aria-label="站点发布结果"
                 >
-                  <span className="inline-flex size-10 items-center justify-center rounded-full bg-kb-accent-soft text-kb-accent-fg">
+                  <span className="inline-flex size-10 items-center justify-center rounded-full bg-kb-accent-soft text-kb-amber">
                     <CheckCircle2 size={22} aria-hidden="true" />
                   </span>
-                  <h3 className="m-0 font-kb-serif text-[22px] font-semibold text-kb-fg">站点公开版本已确认</h3>
-                  <p className="m-0 text-sm text-kb-fg-muted">公开页面已更新，新的站点资料与简介已向读者生效。</p>
+                  <h3 className="m-0 font-kb-ui text-[22px] font-bold tracking-[-0.015em] text-kb-ink">
+                    站点公开版本已确认
+                  </h3>
+                  <p className="m-0 text-sm text-kb-ink-2">公开页面已更新，新的站点资料与简介已向读者生效。</p>
                   {resultUrl && (
                     <Button asChild variant="primary" className="mt-1">
                       <a href={resultUrl} target="_blank" rel="noopener noreferrer">
@@ -605,25 +607,25 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                     <h3
                       ref={stepHeading}
                       tabIndex={-1}
-                      className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg outline-none"
+                      className="m-0 font-kb-ui text-[18px] font-semibold text-kb-ink outline-none"
                     >
                       预览发布
                     </h3>
-                    <p className="mt-1 mb-0 text-sm leading-relaxed text-kb-fg-muted">
+                    <p className="mt-1 mb-0 text-sm leading-relaxed text-kb-ink-2">
                       核对实际页面。预览加载完成后，确认才会更新公开站点。
                     </p>
                   </div>
                   {preview.warnings.map((warning, index) => (
                     <InlineNotice key={`${preview.id}-${index}`}>{warning.message}</InlineNotice>
                   ))}
-                  <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card [&_iframe]:block [&_iframe]:rounded-none [&_iframe]:border-0">
-                    <div className="flex items-center gap-2 border-0 border-b border-solid border-kb-line/70 bg-kb-subtle/60 px-4 py-2">
+                  <div className="kb-reading-sheet overflow-hidden rounded-kb-hero-panel [&_iframe]:block [&_iframe]:rounded-none [&_iframe]:border-0">
+                    <div className="flex items-center gap-2 border-0 border-b-[0.5px] border-solid border-kb-hairline bg-kb-well/50 px-4 py-2">
                       <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-                        <span className="size-2 rounded-full bg-kb-control" />
-                        <span className="size-2 rounded-full bg-kb-control" />
-                        <span className="size-2 rounded-full bg-kb-control" />
+                        <span className="size-2 rounded-full bg-kb-ink-3/40" />
+                        <span className="size-2 rounded-full bg-kb-ink-3/40" />
+                        <span className="size-2 rounded-full bg-kb-ink-3/40" />
                       </span>
-                      <span className="truncate font-kb-mono text-[11.5px] text-kb-fg-muted">
+                      <span className="truncate font-kb-mono text-[11.5px] text-kb-ink-2">
                         {publicBlogUrl ?? `${origin}/blog/${draft.siteKey}`}
                       </span>
                     </div>
@@ -657,7 +659,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
         </div>
 
         <div
-          className="sticky bottom-0 z-20 mt-auto border-0 border-t border-solid border-kb-line/70 bg-kb-surface/95 px-4 py-2.5 backdrop-blur-xs sm:px-6 sm:py-3"
+          className="kb-glass-chrome sticky bottom-0 z-20 mt-auto rounded-none border-0 border-t-[0.5px] border-solid border-kb-hairline px-4 py-2.5 sm:px-6 sm:py-3"
           data-blog-settings-actions
         >
           <div className="mx-auto w-full max-w-[980px] min-w-0">
@@ -755,7 +757,12 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                       )}
                     </div>
                     {step === 'basic' ? (
-                      <Button variant="primary" className="shrink-0" disabled={!loaded || busy || unknown} onClick={next}>
+                      <Button
+                        variant="primary"
+                        className="shrink-0"
+                        disabled={!loaded || busy || unknown}
+                        onClick={next}
+                      >
                         下一步
                       </Button>
                     ) : step === 'about' ? (

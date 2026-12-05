@@ -2,14 +2,18 @@ import {
   type ChartBlockData,
   type ChartBlockMultiData,
   type MetricsBlockData,
-  type TabsBlockData,
-  type TimelineBlockData,
   parseRichBlock,
   richBlockKindLabel,
+  type TabsBlockData,
+  type TimelineBlockData,
 } from '../rich-blocks';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const CHART_PALETTE = ['#c4573a', '#3b6ea5', '#2c6e49', '#b35c0e', '#7945a0', '#66635c'];
+const CHART_PALETTE: readonly string[] = ['#c4573a', '#3b6ea5', '#2c6e49', '#b35c0e', '#7945a0', '#66635c'];
+
+export interface RenderRichBlockOptions {
+  chartPalette?: readonly string[];
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -64,7 +68,7 @@ function isMultiChart(data: ChartBlockData): data is ChartBlockMultiData {
   return 'categories' in data && 'series' in data;
 }
 
-function renderChartSvg(data: ChartBlockData, readout: HTMLElement): SVGSVGElement {
+function renderChartSvg(data: ChartBlockData, readout: HTMLElement, palette: readonly string[]): SVGSVGElement {
   const unit = data.unit;
   if (data.type === 'pie' && !isMultiChart(data)) {
     const svg = svgEl('svg', {
@@ -83,7 +87,7 @@ function renderChartSvg(data: ChartBlockData, readout: HTMLElement): SVGSVGEleme
     data.data.forEach((item, index) => {
       const share = total > 0 ? item.value / total : 0;
       const sweep = share * Math.PI * 2;
-      const color = CHART_PALETTE[index % CHART_PALETTE.length]!;
+      const color = palette[index % palette.length]!;
       const labelText = `${item.label}：${formatWithUnit(item.value, unit)} (${(share * 100).toFixed(1)}%)`;
 
       if (share >= 0.9999) {
@@ -174,7 +178,7 @@ function renderChartSvg(data: ChartBlockData, readout: HTMLElement): SVGSVGEleme
           width: 10,
           height: 10,
           rx: 3,
-          fill: CHART_PALETTE[index % CHART_PALETTE.length]!,
+          fill: palette[index % palette.length]!,
         }),
       );
       svg.append(
@@ -236,7 +240,7 @@ function renderChartSvg(data: ChartBlockData, readout: HTMLElement): SVGSVGEleme
         width: barW.toFixed(2),
         height: 18,
         rx: 5,
-        fill: CHART_PALETTE[index % CHART_PALETTE.length]!,
+        fill: palette[index % palette.length]!,
         class: 'rich-chart-bar',
         tabindex: 0,
       });
@@ -334,7 +338,7 @@ function renderChartSvg(data: ChartBlockData, readout: HTMLElement): SVGSVGEleme
 
   if (data.type === 'line') {
     series.forEach((entry, sIdx) => {
-      const color = CHART_PALETTE[sIdx % CHART_PALETTE.length]!;
+      const color = palette[sIdx % palette.length]!;
       const points = entry.values.map((val, cIdx) => {
         const x = padL + slotW * cIdx + slotW / 2;
         const y = yFor(val);
@@ -376,7 +380,7 @@ function renderChartSvg(data: ChartBlockData, readout: HTMLElement): SVGSVGEleme
     const groupW = Math.min(slotW * 0.72, series.length * 36);
     const barW = Math.max(6, groupW / Math.max(1, series.length) - 3);
     series.forEach((entry, sIdx) => {
-      const color = CHART_PALETTE[sIdx % CHART_PALETTE.length]!;
+      const color = palette[sIdx % palette.length]!;
       entry.values.forEach((val, cIdx) => {
         const groupStart = padL + slotW * cIdx + (slotW - groupW) / 2;
         const x = groupStart + sIdx * (barW + 3);
@@ -451,7 +455,7 @@ function renderChartTable(data: ChartBlockData): HTMLElement {
   return wrap;
 }
 
-function renderChartBlock(data: ChartBlockData): HTMLElement {
+function renderChartBlock(data: ChartBlockData, palette: readonly string[]): HTMLElement {
   const body = el('div', 'rich-block-body rich-chart-block');
   const header = buildHeader(richBlockKindLabel('dontskb-chart'), data.title, data.subtitle);
 
@@ -471,7 +475,7 @@ function renderChartBlock(data: ChartBlockData): HTMLElement {
     data.series.forEach((entry, idx) => {
       const item = el('span', 'rich-legend-item');
       const dot = el('span', 'rich-legend-dot');
-      dot.style.backgroundColor = CHART_PALETTE[idx % CHART_PALETTE.length]!;
+      dot.style.backgroundColor = palette[idx % palette.length]!;
       item.append(dot, el('span', undefined, entry.name));
       legend.append(item);
     });
@@ -480,7 +484,7 @@ function renderChartBlock(data: ChartBlockData): HTMLElement {
 
   const stage = el('div', 'rich-chart-stage');
   const readout = el('p', 'rich-chart-readout', '悬停或聚焦图表元素查看数值');
-  const svg = renderChartSvg(data, readout);
+  const svg = renderChartSvg(data, readout, palette);
   const tableView = renderChartTable(data);
   tableView.hidden = true;
   stage.append(svg, readout, tableView);
@@ -635,6 +639,7 @@ function renderTabsBlock(data: TabsBlockData): HTMLElement {
 export function renderRichBlockElement(
   language: string,
   source: string,
+  options?: RenderRichBlockOptions,
 ): {
   ok: boolean;
   element: HTMLElement;
@@ -646,9 +651,10 @@ export function renderRichBlockElement(
     status.setAttribute('role', 'alert');
     return { ok: false, element: status, error: parsed.error };
   }
+  const palette = options?.chartPalette?.length ? options.chartPalette : CHART_PALETTE;
   switch (parsed.language) {
     case 'dontskb-chart':
-      return { ok: true, element: renderChartBlock(parsed.data) };
+      return { ok: true, element: renderChartBlock(parsed.data, palette) };
     case 'dontskb-metrics':
       return { ok: true, element: renderMetricsBlock(parsed.data) };
     case 'dontskb-timeline':

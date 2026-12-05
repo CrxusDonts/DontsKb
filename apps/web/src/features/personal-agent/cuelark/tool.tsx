@@ -1,11 +1,10 @@
 'use client';
 
-import * as React from 'react';
-import { AlertTriangleIcon, CheckIcon, ChevronDownIcon, CircleDashedIcon, WrenchIcon } from 'lucide-react';
-
-import { flash, pop } from './motion';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
 import { Spinner } from '@dontskb/ui/kit/spinner';
+import { AlertTriangleIcon, CheckIcon, ChevronDownIcon, CircleDashedIcon, WrenchIcon } from 'lucide-react';
+import * as React from 'react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
+import { flash, pop } from './motion';
 import { cn } from './utils';
 
 type ToolStatus = 'pending' | 'running' | 'success' | 'error';
@@ -61,7 +60,7 @@ function Tool({
       data-status={status}
       defaultOpen={defaultOpen ?? status === 'error'}
       className={cn(
-        'group/tool overflow-hidden rounded-xl border border-border bg-card text-sm text-card-foreground data-[status=error]:border-destructive/40',
+        'group/tool kb-glass-panel overflow-hidden rounded-kb-tile text-sm text-kb-ink data-[status=error]:border-kb-danger/40',
         className,
       )}
       {...props}
@@ -71,15 +70,15 @@ function Tool({
         aria-label={name}
         aria-description={description}
         title={description ? name + ' · ' + description : name}
-        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-card-foreground outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-kb-ink outline-none hover:bg-kb-hover focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:ring-inset"
       >
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-3.5">
+        <span className="grid size-6 shrink-0 place-items-center text-kb-ink-2 [&_svg]:size-4">
           {icon ?? <WrenchIcon />}
         </span>
         <span className="truncate font-mono text-[0.8125rem]">{name}</span>
-        <span className="ms-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+        <span className="ms-auto flex shrink-0 items-center gap-2 text-xs text-kb-ink-2">
           {duration != null && status !== 'running' && (
-            <span className="font-mono tabular-nums">
+            <span className="font-mono kb-tabular">
               {duration < 0.1 ? Math.round(duration * 1000) + 'ms' : duration.toFixed(1) + 's'}
             </span>
           )}
@@ -90,26 +89,26 @@ function Tool({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="grid gap-3 border-t border-border bg-muted/30 p-3">
+        <div className="grid gap-3 border-t-[0.5px] border-kb-hairline bg-kb-well/35 p-3.5">
           {(input !== undefined || output !== undefined) && (
             <div data-slot="execution-raw-detail" className="grid gap-3">
               {input !== undefined && (
                 <section className="grid gap-1.5">
                   <h4 className="cue-label m-0">参数</h4>
-                  <pre className="m-0 max-h-48 overflow-auto rounded-lg bg-background p-3 font-mono text-[0.75rem] leading-[1.625] text-foreground ring-1 ring-border">
+                  <pre className="m-0 max-h-48 overflow-auto rounded-kb-ribbon bg-kb-surface/85 p-3 font-mono text-[0.75rem] leading-[1.625] text-kb-ink">
                     {print(input)}
                   </pre>
                 </section>
               )}
               {output !== undefined && (
                 <section className="grid gap-1.5">
-                  <h4 className={cn('cue-label m-0', status === 'error' && 'text-destructive')}>
+                  <h4 className={cn('cue-label m-0', status === 'error' && 'text-kb-danger')}>
                     {status === 'error' ? '错误' : '结果'}
                   </h4>
                   <pre
                     className={cn(
-                      'm-0 max-h-48 overflow-auto rounded-lg bg-background p-3 font-mono text-[0.75rem] leading-[1.625] text-foreground ring-1 ring-border',
-                      status === 'error' && 'text-destructive ring-destructive/30',
+                      'm-0 max-h-48 overflow-auto rounded-kb-ribbon bg-kb-surface/85 p-3 font-mono text-[0.75rem] leading-[1.625] text-kb-ink',
+                      status === 'error' && 'bg-kb-danger-tint/60 text-kb-danger',
                     )}
                   >
                     {print(output)}
@@ -136,5 +135,5 @@ function StatusMark({ status }: { status: ToolStatus }) {
   );
 }
 
-export { Tool };
 export type { ToolProps, ToolStatus };
+export { Tool };

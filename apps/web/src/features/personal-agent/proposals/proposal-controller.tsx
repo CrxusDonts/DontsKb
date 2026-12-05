@@ -504,25 +504,23 @@ function ProposalViewerInstance({
           delete event.currentTarget.dataset.locationFocus;
         }}
         className={cn(
-          'my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[16px] bg-kb-surface text-sm text-kb-fg outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
-          open ? 'shadow-kb-surface ring-1 ring-kb-primary/30' : 'shadow-kb-card hover:shadow-kb-surface',
+          'kb-glass-panel my-3 min-w-0 max-w-[580px] overflow-hidden rounded-kb-panel text-sm text-kb-ink outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
+          open && 'ring-1 ring-kb-amber/40',
         )}
       >
         {articleReceipt(current) && current.receipt ? (
-          <div className="flex items-center gap-2 p-3.5">
+          <div className="flex items-center gap-2 px-4 py-3.5">
             <AgentInternalLink
               href={`/documents/${encodeURIComponent(current.receipt.targetId)}`}
               aria-label={detail?.afterTitle || current.summary}
-              className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+              className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-tile text-kb-ink no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
             >
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
-                <FileText aria-hidden className="size-4" />
-              </span>
+              <FileText aria-hidden className="size-[18px] shrink-0 text-kb-ink-2" />
               <div className="min-w-0">
-                <h3 className="m-0 truncate text-sm font-medium group-hover:text-kb-accent">
+                <h3 className="m-0 truncate text-sm font-semibold group-hover:text-kb-amber">
                   {detail?.afterTitle || current.summary}
                 </h3>
-                <p className="m-0 mt-0.5 text-xs text-kb-fg-muted">
+                <p className="m-0 mt-0.5 text-xs text-kb-ink-2">
                   {current.kind === 'document_create' ? '已创建文章' : '已保存修改'}
                 </p>
               </div>
@@ -559,9 +557,9 @@ function ProposalViewerInstance({
           </div>
         ) : (
           <div>
-            <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/60 px-4 py-3 text-[13px]">
-              <FilePenLine aria-hidden className="size-4 shrink-0 text-kb-accent" />
-              <h3 className="m-0 min-w-0 flex-1 break-words text-[13.5px] font-semibold text-kb-fg">
+            <header className="flex flex-wrap items-center gap-2 border-b-[0.5px] border-kb-hairline px-4 py-3 text-[13px]">
+              <FilePenLine aria-hidden className="size-4 shrink-0 text-kb-amber" />
+              <h3 className="m-0 min-w-0 flex-1 break-words text-[14px] font-semibold text-kb-ink">
                 {detail
                   ? `${current.kind === 'document_create' ? '新建' : '修改'}《${current.kind === 'document_create' ? detail.afterTitle : detail.beforeTitle}》`
                   : current.summary}
@@ -575,9 +573,9 @@ function ProposalViewerInstance({
             </header>
             <div className="space-y-2.5 px-4 py-3 text-[13px]">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="m-0 min-w-0 flex-1 text-kb-fg-muted">{current.summary}</p>
+                <p className="m-0 min-w-0 flex-1 text-kb-ink-2">{current.summary}</p>
                 {current.kind === 'document_edit' && (
-                  <span className="shrink-0 text-[11px] tabular-nums text-kb-fg-faint">
+                  <span className="kb-tabular shrink-0 text-[11px] text-kb-ink-3">
                     基于第 {current.baseRevision} 版
                   </span>
                 )}
@@ -610,7 +608,10 @@ function ProposalViewerInstance({
                     open ? 'secondary' : status === 'pending' && requiresSplitVerification ? 'primary' : 'secondary'
                   }
                   aria-pressed={open}
-                  className={cn(open && 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint')}
+                  className={cn(
+                    open &&
+                      'border-[0.5px] border-kb-amber/35 bg-kb-accent-soft text-kb-accent-fg hover:bg-kb-accent-soft',
+                  )}
                   onClick={event =>
                     reviewHost ? reviewHost.open(proposal.id, event.currentTarget) : setLocalReview(true)
                   }
@@ -619,7 +620,7 @@ function ProposalViewerInstance({
                     <>
                       <span
                         aria-hidden
-                        className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
+                        className="inline-block size-1.5 rounded-full bg-kb-amber motion-safe:animate-pulse"
                       />
                       正在右侧审阅
                     </>
@@ -720,7 +721,7 @@ function ProposalViewerInstance({
       aria-label={label}
       role="region"
       data-state={status}
-      className="@container/proposal my-3 min-w-0 max-w-[580px] rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="@container/proposal my-3 min-w-0 max-w-[580px] rounded-kb-panel outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {content}
     </section>

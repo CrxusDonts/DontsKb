@@ -1,14 +1,14 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, buttonVariants } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { ExternalLink, FileText, Link, Search, ShieldCheck } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { type BlogPostRecord, createBlogApi } from './blog-api';
@@ -94,12 +94,12 @@ export function BlogSettingsPosts({
       </p>
       <search
         aria-label="筛选博客文章"
-        className="mb-4 grid items-end gap-3 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card min-[640px]:grid-cols-[minmax(0,1fr)_168px_auto]"
+        className="kb-glass-panel mb-4 grid items-end gap-3 rounded-kb-panel p-4 min-[640px]:grid-cols-[minmax(0,1fr)_168px_auto]"
       >
-        <Field label="搜索博客文章" className="[&>label]:text-[12px] [&>label]:font-medium [&>label]:text-kb-fg">
+        <Field label="搜索博客文章" className="[&>label]:text-[12.5px] [&>label]:font-medium [&>label]:text-kb-ink">
           {props => (
             <div className="relative flex items-center">
-              <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 text-kb-fg-faint" />
+              <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 text-kb-ink-3" />
               <Input
                 {...props}
                 type="search"
@@ -156,7 +156,7 @@ export function BlogSettingsPosts({
             </SelectContent>
           </Select>
         </div>
-        <p className="m-0 flex h-[34px] items-center rounded-full border-0 bg-kb-subtle px-3 text-[12px] text-kb-fg-muted">
+        <p className="kb-tabular m-0 flex h-[36px] items-center rounded-full border-0 bg-kb-well px-3 text-[12px] text-kb-ink-2">
           {!loading && !error && `共 ${page.total} 篇 · `}第 {cursors.length} 页
           {loading && currentPage && <Spinner label="正在读取博客文章" className="ms-1.5" />}
         </p>
@@ -172,12 +172,12 @@ export function BlogSettingsPosts({
       {!currentPage && !error ? (
         <LoadingPlaceholder list compact label="正在读取博客文章…" />
       ) : !currentPage ? null : visible.length ? (
-        <div className="mb-4 overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card">
+        <div className="kb-glass-panel mb-4 overflow-hidden rounded-kb-panel">
           <ul className="m-0 list-none p-0" aria-label="博客文章">
             {visible.map(post => (
               <li
                 key={post.id}
-                className="flex flex-col gap-3 border-0 border-b border-solid border-kb-line/70 px-4.5 py-4 transition-colors hover:bg-kb-hover last:border-b-0 @2xl:flex-row @2xl:items-center @2xl:justify-between"
+                className="relative flex flex-col gap-3 px-[18px] py-4 transition-colors hover:bg-kb-well/45 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[18px] after:h-[0.5px] after:bg-kb-hairline last:after:hidden @2xl:flex-row @2xl:items-center @2xl:justify-between"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +260,7 @@ export function BlogSettingsPosts({
           </ul>
         </div>
       ) : (
-        <div className="mb-4 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card">
+        <div className="kb-glass-panel mb-4 rounded-kb-panel p-4">
           <EmptyState icon={<FileText size={24} />}>
             {query.trim() || status !== 'all'
               ? '没有符合筛选条件的文章。'
@@ -268,10 +268,10 @@ export function BlogSettingsPosts({
           </EmptyState>
         </div>
       )}
-      <aside className="flex items-start gap-2.5 rounded-[16px] border-0 bg-kb-subtle/60 p-4 text-[12px] text-kb-fg-muted [&_p]:mt-1 [&_p]:mb-0">
-        <ShieldCheck size={18} className="mt-0.5 shrink-0 text-kb-accent" aria-hidden="true" />
+      <aside className="flex items-start gap-2.5 rounded-kb-tile border-0 bg-kb-well/55 p-4 text-[12.5px] text-kb-ink-2 [&_p]:mt-1 [&_p]:mb-0">
+        <ShieldCheck size={18} className="mt-0.5 shrink-0 text-kb-amber" aria-hidden="true" />
         <div>
-          <strong className="font-semibold text-kb-fg">公开版本与知识库分开保存</strong>
+          <strong className="font-semibold text-kb-ink">公开版本与知识库分开保存</strong>
           <p className="leading-relaxed">
             撤回会停止公开文章与媒体访问。知识库中的来源文档会保留，继续编辑后可再次预览发布。
           </p>

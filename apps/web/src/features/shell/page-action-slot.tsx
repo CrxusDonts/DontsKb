@@ -2,7 +2,7 @@ import { createContext, type ReactNode, useContext } from 'react';
 import { createPortal } from 'react-dom';
 
 export const documentPageMenuItemClass =
-  'h-8 w-full justify-start gap-2 rounded-kb-menu-item px-2 text-left text-[13px] font-normal text-kb-fg hover:bg-kb-hover';
+  'h-8 w-full justify-start gap-2 rounded-kb-ribbon px-2 text-left text-[13px] font-normal text-kb-fg hover:bg-kb-hover';
 
 export const PageActionSlotContext = createContext<{
   container: HTMLElement | null;

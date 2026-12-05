@@ -40,7 +40,7 @@ function MessageAvatar({ className, children, ...props }: React.ComponentProps<'
     <div
       data-slot="message-avatar"
       className={cn(
-        'grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-xs font-medium ring-1 ring-border [&_img]:size-full [&_img]:object-cover [&_svg]:size-3.5',
+        'grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-kb-well text-xs font-medium text-kb-ink-2 [&_img]:size-full [&_img]:object-cover [&_svg]:size-3.5',
         className,
       )}
       {...props}
@@ -56,9 +56,9 @@ function MessageContent({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="message-content"
       className={cn(
-        'grid min-w-0 gap-3 text-sm leading-relaxed',
+        'grid min-w-0 gap-3 text-[15px] leading-[1.72] text-kb-ink',
         from === 'user'
-          ? 'max-w-[80%] rounded-2xl rounded-se-md bg-secondary px-4 py-2.5 text-secondary-foreground'
+          ? 'max-w-[80%] rounded-[24px] bg-kb-well px-4 py-2.5 text-[14.5px] leading-relaxed text-kb-ink'
           : 'flex-1 pt-0.5',
         className,
       )}
@@ -89,7 +89,7 @@ function MessageAction({ label, className, children, ...props }: React.Component
           type="button"
           aria-label={label}
           className={cn(
-            'grid size-7 place-items-center rounded-md text-muted-foreground outline-none transition-[background-color,color,scale] duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-90 [&_svg]:size-3.5',
+            'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,transform] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring active:scale-95 [&_svg]:size-3.5',
             className,
           )}
           {...props}

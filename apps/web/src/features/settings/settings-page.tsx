@@ -18,6 +18,7 @@ import { SettingsNavigation, type SettingsSection } from './settings-navigation'
 import { SettingsPreferences } from './settings-preferences';
 import type { AgentSettingsTab } from './settings-search';
 import { ShortcutsSettings } from './shortcuts-settings';
+
 function SettingsContent({
   category,
   section,
@@ -40,15 +41,15 @@ function SettingsContent({
     if (content.current) content.current.scrollTop = 0;
   }, [section]);
   return (
-    <section aria-label="设置" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper font-kb-ui text-kb-fg">
-      <header className="box-border flex h-[46px] shrink-0 items-center justify-between gap-2 border-0 border-b border-solid border-kb-line/70 bg-kb-paper px-5 max-md:px-2.5">
+    <section aria-label="设置" className="flex min-h-0 min-w-0 flex-1 flex-col bg-transparent font-kb-ui text-kb-ink">
+      <header className="box-border flex h-[52px] shrink-0 items-center justify-between gap-2 bg-transparent px-5 max-md:px-3">
         <div className="flex min-w-0 items-center gap-2">
           {sidebarButton && <div className="shrink-0">{sidebarButton}</div>}
-          <span className="text-[13.5px] font-semibold text-kb-fg">设置</span>
-          <span className="text-kb-fg-faint max-md:hidden" aria-hidden="true">
+          <span className="text-[13.5px] font-semibold text-kb-ink">设置</span>
+          <span className="text-kb-ink-3 max-md:hidden" aria-hidden="true">
             /
           </span>
-          <span className="truncate text-[12.5px] font-normal text-kb-fg-muted max-md:hidden" aria-hidden="true">
+          <span className="truncate text-[12.5px] font-normal text-kb-ink-2 max-md:hidden" aria-hidden="true">
             {category.label}
           </span>
         </div>
@@ -56,9 +57,9 @@ function SettingsContent({
           <Tooltip content="返回">
             <Button
               asChild
-              variant="ghost"
+              variant="glass"
               size="sm"
-              className="size-8 px-0 text-kb-fg-muted hover:text-kb-fg"
+              className="size-9 rounded-full px-0 text-kb-ink-2 hover:text-kb-ink"
             >
               <a
                 href={returnTo}
@@ -80,7 +81,7 @@ function SettingsContent({
         <SettingsNavigation value={section} onChange={onSelectSection} />
         <section
           ref={content}
-          className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-kb-paper px-8 py-6 max-md:px-4 max-md:py-4"
+          className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-transparent px-8 pt-2 pb-10 max-md:px-4 max-md:pt-2 max-md:pb-24"
         >
           <div className="@container mx-auto w-full max-w-[720px]">
             <SettingsSectionHeader title={category.label} description={category.description} />

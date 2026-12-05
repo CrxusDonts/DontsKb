@@ -1,11 +1,11 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { type ReactNode, useState } from 'react';
-import { cn } from '@dontskb/ui/kit/cn';
-import { useContentArrival } from '../../../ui/use-content-arrival';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../../ui/inline-notice';
+import { useContentArrival } from '../../../ui/use-content-arrival';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { CaptureDetailHeader } from './capture-detail-header';
 import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
@@ -145,7 +145,7 @@ export function CaptureDetailDialog({
               event.preventDefault();
             }
           }}
-          className={`flex h-[min(88vh,840px)] flex-col overflow-hidden border-0 bg-kb-paper p-0 shadow-kb-overlay max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] ${
+          className={`kb-reading-sheet flex h-[min(88vh,840px)] flex-col overflow-hidden rounded-kb-hero-panel border-0 p-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] ${
             showAgentPane ? 'w-[min(96vw,1380px)] max-w-[1380px]' : 'w-[min(94vw,1120px)] max-w-[1120px]'
           }`}
         >
@@ -178,13 +178,13 @@ export function CaptureDetailDialog({
           />
 
           {actionError && (
-            <div className="shrink-0 border-b border-kb-line px-4 py-2">
+            <div className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-2">
               <InlineNotice tone="error">{actionError}</InlineNotice>
             </div>
           )}
 
           {showAgentPane && (
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-kb-line bg-kb-panel px-3 py-1.5 lg:hidden">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-transparent px-3 py-1.5 lg:hidden">
               <Segmented
                 aria-label="详情视图切换"
                 size="sm"
@@ -305,7 +305,7 @@ export function CaptureDetailDialog({
               {showAgentPane && (
                 <aside
                   aria-label="收集卡片 Agent"
-                  className={`flex min-h-0 flex-col overflow-hidden border-kb-line bg-kb-surface lg:border-l ${
+                  className={`flex min-h-0 flex-col overflow-hidden border-kb-hairline bg-transparent lg:border-l-[0.5px] ${
                     narrowAgentTab === 'agent' ? 'flex-1' : 'max-lg:hidden'
                   }`}
                 >

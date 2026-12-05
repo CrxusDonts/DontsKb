@@ -8,13 +8,13 @@ import { motionScale, useAttributeCue, useMergedRef, waapiAnimate } from './moti
 import { cn } from './utils';
 
 const fieldVariants = cva(
-  'w-full min-w-0 rounded-kb-control border border-kb-line/85 bg-kb-surface text-sm text-kb-fg shadow-[0_1px_2px_rgb(24_22_18/0.025)] transition-[border-color,box-shadow] duration-150 ease-cue',
+  'kb-glass-panel w-full min-w-0 rounded-full text-sm text-kb-ink transition-[border-color,box-shadow] duration-150 ease-cue',
   {
     variants: {
       size: {
-        sm: 'h-ctl-sm px-2.5 text-[0.8125rem]',
-        md: 'h-ctl-md px-3',
-        lg: 'h-ctl-lg px-3.5 text-[0.9375rem]',
+        sm: 'h-ctl-sm px-3 text-[0.8125rem]',
+        md: 'h-ctl-md px-3.5',
+        lg: 'h-ctl-lg px-4 text-[0.9375rem]',
       },
     },
     defaultVariants: { size: 'md' },
@@ -110,5 +110,5 @@ function InputAddon({ className, ...props }: React.ComponentProps<'span'>) {
   );
 }
 
-export { Input, InputAddon, fieldVariants };
 export type { InputProps };
+export { fieldVariants, Input, InputAddon };

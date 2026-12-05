@@ -1,5 +1,6 @@
-import { loginAsOwner } from '../support/auth';
 import { expect, type Page, test } from '@playwright/test';
+import { loginAsOwner } from '../support/auth';
+
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the isolated Java backend.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -89,15 +90,19 @@ test('home at 1280px has a 244px sidebar and light/dark surfaces', async ({ page
   const account = page.getByRole('button', { name: '账户与设置', exact: true });
   await expect(account).toContainText('owner');
   await expect(account.locator('span').first()).toHaveText('O');
+  const backdrop = page.locator('[data-slot="atmosphere-backdrop"]');
+  await expect(backdrop).toHaveAttribute('data-variant', 'scenic');
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await expect(create).toHaveCSS('background-color', 'rgb(184, 74, 57)');
+  await expect(backdrop).toHaveCSS('background-color', 'rgb(246, 246, 244)');
+  await expect(create).toHaveCSS('color', 'rgb(17, 17, 19)');
   await page.screenshot({ path: `${shots}/shell-home-light.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await expect(create).toHaveCSS('background-color', 'rgb(212, 106, 85)');
+  await expect(backdrop).toHaveCSS('background-color', 'rgb(11, 11, 13)');
+  await expect(create).toHaveCSS('color', 'rgb(245, 245, 247)');
   await page.screenshot({ path: `${shots}/shell-home-dark.png` });
 });
 test('document details share the right slot with Agent and Escape keeps the docked panel', async ({ page }) => {

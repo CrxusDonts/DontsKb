@@ -169,8 +169,8 @@ export function CurrentDocumentTrashAction({
                 {error}
               </p>
             )}
-            <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-4">
-              <Button type="button" variant="ghost" disabled={busy} onClick={close}>
+            <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-kb-hairline pt-4">
+              <Button type="button" variant="secondary" disabled={busy} onClick={close}>
                 取消
               </Button>
               <Button

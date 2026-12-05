@@ -1,3 +1,4 @@
+import { AtmosphereBackdrop } from '@dontskb/ui/kit/atmosphere';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   createBrowserHistory,
@@ -113,19 +114,20 @@ function SessionRoot() {
 function SessionError({ error }: { error: Error }) {
   const appRouter = useRouter();
   return (
-    <main className="login-page grid min-h-dvh place-items-center bg-kb-paper px-5 py-12 font-kb-ui text-kb-fg">
-      <section className="login-panel w-full max-w-md">
-        <p className="m-0 mb-8 text-sm font-semibold tracking-wide text-kb-primary">DontsKb</p>
-        <h1 className="m-0 text-[26px] font-semibold tracking-tight sm:text-[30px]">暂时无法打开工作区</h1>
+    <main className="login-page relative isolate grid min-h-dvh place-items-center bg-transparent px-5 py-12 font-kb-ui text-kb-ink">
+      <AtmosphereBackdrop variant="quiet" fixed={false} />
+      <section className="login-panel kb-glass-panel w-full max-w-md rounded-kb-hero-panel p-8 max-sm:p-6">
+        <p className="m-0 mb-6 text-sm font-semibold text-kb-amber">DontsKb</p>
+        <h1 className="m-0 text-[26px] font-bold tracking-tight text-kb-ink sm:text-[30px]">暂时无法打开工作区</h1>
         <p className="my-5 break-words text-sm leading-7 text-kb-danger" role="alert">
           {error.message}
         </p>
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <Button variant="primary" type="button" onClick={() => void appRouter.invalidate()}>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Button variant="primary" size="lg" type="button" onClick={() => void appRouter.invalidate()}>
             重试
           </Button>
           <a
-            className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-kb-fg-muted no-underline hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary"
+            className="inline-flex min-h-10 items-center rounded-full px-4 text-sm text-kb-ink-2 no-underline hover:bg-kb-hover hover:text-kb-ink focus-visible:outline-2 focus-visible:outline-kb-amber"
             href="/login"
           >
             返回登录

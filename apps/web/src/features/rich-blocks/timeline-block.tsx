@@ -1,14 +1,14 @@
-import { useId } from 'react';
 import type { TimelineBlockData, TimelineStatus } from '@dontskb/editor/rich-blocks';
+import { useId } from 'react';
 
 function statusDotClass(status: TimelineStatus | undefined): string {
   switch (status) {
     case 'active':
-      return 'border-2 border-kb-surface bg-kb-accent ring-3 ring-kb-accent-soft';
+      return 'border-2 border-kb-reading-surface-solid bg-kb-amber ring-4 ring-kb-glow/40';
     case 'done':
-      return 'border-2 border-kb-surface bg-kb-success ring-3 ring-kb-success-tint';
+      return 'border-2 border-kb-reading-surface-solid bg-kb-success ring-3 ring-kb-success-tint';
     default:
-      return 'border-2 border-kb-line-strong bg-kb-surface';
+      return 'border-2 border-kb-ink-3 bg-kb-reading-surface-solid';
   }
 }
 
@@ -44,7 +44,7 @@ export function TimelineBlock({ data }: { data: TimelineBlockData }) {
                   aria-hidden="true"
                   className={`relative z-10 mt-1.5 size-3 shrink-0 rounded-full ${statusDotClass(status)}`}
                 />
-                {!isLast && <span aria-hidden="true" className="mt-1 w-px flex-1 bg-kb-line-strong" />}
+                {!isLast && <span aria-hidden="true" className="mt-1 w-[0.5px] flex-1 bg-kb-hairline" />}
               </div>
 
               <div className="min-w-0 pt-0.5">
@@ -55,12 +55,12 @@ export function TimelineBlock({ data }: { data: TimelineBlockData }) {
                     )}
                     {item.tag && (
                       <span
-                        className={`inline-flex items-center rounded-kb-menu-item px-1.5 py-0.5 text-[11px] font-medium ${
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                           status === 'active'
                             ? 'bg-kb-accent-soft text-kb-accent-fg'
                             : status === 'done'
                               ? 'bg-kb-success-tint text-kb-success'
-                              : 'bg-kb-subtle text-kb-fg-muted'
+                              : 'bg-kb-well text-kb-ink-2'
                         }`}
                       >
                         {item.tag}

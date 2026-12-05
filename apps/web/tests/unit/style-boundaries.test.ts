@@ -108,7 +108,7 @@ describe('Web 样式归属', () => {
         expect(decl.prop).toMatch(/^--(?:color-|spacing-|shadow-|ease-cue$)/);
         if (decl.prop.startsWith('--color-')) {
           const role = decl.prop.slice('--color-'.length);
-          expect(decl.value).toBe(`var(--${role === 'mark' ? 'cl-mark' : role})`);
+          expect(decl.value).toBe(`var(--${role})`);
         }
       } else {
         expect(parent?.type === 'rule' || (parent?.type === 'atrule' && parent.name === 'utility')).toBe(true);

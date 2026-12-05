@@ -19,14 +19,14 @@ function Path({ ancestors, onOpen }: Pick<Props, 'onOpen'> & { ancestors: readon
   const visibleAncestors = collapsed ? ancestors.slice(-1) : ancestors;
   return (
     <nav
-      className="min-w-0 max-w-[45%] shrink-0 text-kb-fg-muted sm:max-w-[60%] [&_li]:inline-flex [&_li]:min-w-0 [&_li]:items-center [&_ol]:m-0 [&_ol]:flex [&_ol]:list-none [&_ol]:items-center [&_ol]:p-0 [&_button]:px-1 [&_button]:font-normal [&_button]:text-kb-fg-muted"
+      className="min-w-0 max-w-[45%] shrink-0 text-kb-ink-2 sm:max-w-[60%] [&_li]:inline-flex [&_li]:min-w-0 [&_li]:items-center [&_ol]:m-0 [&_ol]:flex [&_ol]:list-none [&_ol]:items-center [&_ol]:p-0 [&_button]:px-1.5 [&_button]:font-normal [&_button]:text-kb-ink-2"
       aria-label="当前位置"
     >
       <ol>
         {collapsed && (
           <li className="shrink-0">
             <details
-              className="breadcrumb-ancestors relative [&_summary]:cursor-pointer [&_summary]:list-none [&_summary]:rounded [&_summary]:px-1.5 [&_summary]:py-1 [&_summary::-webkit-details-marker]:hidden [&_ol]:absolute [&_ol]:top-full [&_ol]:left-0 [&_ol]:block! [&_ol]:w-[min(18rem,65vw)] [&_ol]:max-h-[50vh] [&_ol]:overflow-auto [&_ol]:rounded-kb-card [&_ol]:border-0 [&_ol]:bg-kb-surface [&_ol]:p-2! [&_ol]:shadow-kb-overlay [&_li]:block! [&_button]:w-full [&_button]:max-w-full [&_button]:justify-start"
+              className="breadcrumb-ancestors relative [&_summary]:cursor-pointer [&_summary]:list-none [&_summary]:rounded-full [&_summary]:px-1.5 [&_summary]:py-1 [&_summary::-webkit-details-marker]:hidden"
               onKeyDown={event => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
                   event.preventDefault();
@@ -38,7 +38,7 @@ function Path({ ancestors, onOpen }: Pick<Props, 'onOpen'> & { ancestors: readon
               <summary aria-label="查看上级页面路径" title="查看上级页面路径">
                 …
               </summary>
-              <ol>
+              <ol className="kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] absolute top-full left-0 z-40 mt-1.5 block! max-h-[50vh] w-[min(18rem,65vw)] overflow-auto rounded-kb-panel p-1.5! font-kb-ui text-kb-ink motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] [&_li]:block! [&_button]:w-full [&_button]:max-w-full [&_button]:justify-start [&_button]:rounded-kb-ribbon [&_button:hover]:bg-kb-well [&_button:hover]:text-kb-ink">
                 {ancestors.slice(0, -1).map(item => (
                   <li key={item.id}>
                     <Button
@@ -74,7 +74,7 @@ function Path({ ancestors, onOpen }: Pick<Props, 'onOpen'> & { ancestors: readon
             >
               <span className="truncate">{item.displayTitle ?? item.title}</span>
             </Button>
-            <span aria-hidden="true" className="shrink-0 px-0.5 sm:px-1">
+            <span aria-hidden="true" className="shrink-0 px-0.5 text-kb-ink-3 sm:px-1">
               /
             </span>
           </li>

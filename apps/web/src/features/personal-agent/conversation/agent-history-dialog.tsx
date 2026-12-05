@@ -1,8 +1,8 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { Button } from '../cuelark/button';
-import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
 import { X } from 'lucide-react';
 import { type ComponentProps, type ReactElement, type RefObject, useRef, useState } from 'react';
+import { Button } from '../cuelark/button';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '../cuelark/dialog';
 import { AgentHistory } from './agent-history';
 
 export function AgentHistoryDialog({
@@ -52,9 +52,9 @@ export function AgentHistoryDialog({
         onEscapeKeyDown={event => {
           if (isImeComposing(event)) event.preventDefault();
         }}
-        className="flex h-[min(720px,calc(100dvh-2rem))] flex-col gap-2 overflow-hidden bg-kb-paper p-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:border-0"
+        className="flex h-[min(720px,calc(100dvh-2rem))] flex-col gap-2 overflow-hidden p-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:border-0"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-kb-line/70 px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <header className="flex shrink-0 items-center justify-between border-b-[0.5px] border-kb-hairline px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
           <DialogTitle>会话历史</DialogTitle>
           <DialogClose asChild>
             <Button size="icon" variant="ghost" aria-label="关闭会话历史">

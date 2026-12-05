@@ -13,7 +13,7 @@ export function DiffStatPills({ stats }: { stats: ProposalDiffStats | null | und
       {stats.added > 0 && (
         <span
           aria-label={`新增 ${stats.added} 行`}
-          className="rounded-kb-menu-item bg-kb-success-tint px-1.5 py-0.5 leading-none text-kb-success"
+          className="rounded-full bg-kb-success-tint px-2 py-0.5 leading-none text-kb-success"
         >
           +{stats.added}
         </span>
@@ -21,7 +21,7 @@ export function DiffStatPills({ stats }: { stats: ProposalDiffStats | null | und
       {stats.removed > 0 && (
         <span
           aria-label={`删除 ${stats.removed} 行`}
-          className="rounded-kb-menu-item bg-kb-danger-tint px-1.5 py-0.5 leading-none text-kb-danger"
+          className="rounded-full bg-kb-danger-tint px-2 py-0.5 leading-none text-kb-danger"
         >
           -{stats.removed}
         </span>
@@ -59,14 +59,14 @@ export function ProposalDiffView({ before, after }: { before: string; after: str
   return (
     <section
       aria-label="提案文字差异"
-      className="overflow-hidden rounded-kb-control bg-kb-subtle/40 font-mono text-xs leading-6 shadow-kb-card"
+      className="kb-reading-sheet overflow-hidden rounded-kb-tile font-mono text-xs leading-6"
     >
       <FileDiff filename="文字差异" lines={lines} maxLines={expanded ? undefined : 12} />
       {lines.length > 12 && (
         <Button
           variant="ghost"
           size="sm"
-          className="w-full rounded-none border-t border-kb-line bg-kb-sidebar"
+          className="w-full rounded-none border-t-[0.5px] border-kb-hairline bg-kb-well/50"
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? '收起差异' : '展开差异'}

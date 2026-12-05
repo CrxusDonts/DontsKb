@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -7,7 +8,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { History, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { detachNotificationRetry, type NotificationInput, notify } from '../../../ui/notifications';
 import { DocumentEditor } from '../../editor/document-editor';
@@ -208,7 +208,7 @@ export function VersionHistory({
 
   const historyContent = (
     <>
-      <div className="history-list-column min-w-0 overflow-auto p-4 md:border-r md:border-kb-line/55">
+      <div className="history-list-column min-w-0 overflow-auto p-4 md:border-r-[0.5px] md:border-kb-hairline">
         <Button
           busy={action === 'checkpoint'}
           aria-label={action === 'checkpoint' ? '正在创建…' : undefined}
@@ -224,7 +224,7 @@ export function VersionHistory({
         {history.list.isPending ? <LoadingPlaceholder compact label="正在加载版本…" /> : null}
         {history.list.isError ? (
           <div
-            className="version-history-error my-3 rounded-lg border border-kb-line bg-kb-subtle p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
+            className="version-history-error my-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
             role="alert"
           >
             <p>无法加载版本历史。</p>
@@ -267,29 +267,40 @@ export function VersionHistory({
               className={`version-list m-0 grid list-none gap-1 p-0 ${reviewOpen ? 'max-md:hidden' : ''}`}
               aria-label="版本记录"
             >
-              {history.items.map(version => (
-                <li key={documentVersionKey(version)}>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="version-item h-auto w-full min-w-0 justify-start rounded-kb-menu-item px-3 py-3 text-left font-normal aria-pressed:bg-kb-subtle aria-pressed:font-medium aria-pressed:text-kb-fg"
-                    aria-label={`${version.summary || version.title || '无标题'} · 修订 ${version.revision}`}
-                    aria-pressed={history.selectedId === documentVersionKey(version)}
-                    disabled={confirmRestore !== null || action !== null}
-                    onClick={() => history.select(documentVersionKey(version))}
-                  >
-                    <span className="grid min-w-0 gap-1.5">
-                      <time className="text-[13px]" dateTime={version.savedAt}>
-                        {formatShortDateTime(version.savedAt) ?? ''}
-                      </time>
-                      <span className="flex flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
-                        <Badge>{version.checkpointedAt ? '手动版本' : '自动保存'}</Badge>
-                        <span>修订 {version.revision}</span>
+              {history.items.map(version => {
+                const selected = history.selectedId === documentVersionKey(version);
+                return (
+                  <li key={documentVersionKey(version)}>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="version-item h-auto w-full min-w-0 justify-start rounded-kb-tile px-3.5 py-2.5 text-left font-normal aria-pressed:bg-kb-well aria-pressed:font-semibold aria-pressed:text-kb-ink"
+                      aria-label={`${version.summary || version.title || '无标题'} · 修订 ${version.revision}`}
+                      aria-pressed={selected}
+                      disabled={confirmRestore !== null || action !== null}
+                      onClick={() => history.select(documentVersionKey(version))}
+                    >
+                      <span className="grid min-w-0 flex-1 gap-1.5">
+                        <span className="flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={`size-1.5 shrink-0 rounded-full ${selected ? 'bg-kb-amber' : 'bg-kb-ink-3'}`}
+                          />
+                          <time className="text-[13px] tabular-nums" dateTime={version.savedAt}>
+                            {formatShortDateTime(version.savedAt) ?? ''}
+                          </time>
+                        </span>
+                        <span className="flex flex-wrap items-center gap-2 pl-3.5 text-xs font-normal text-kb-ink-2">
+                          <Badge tone={version.checkpointedAt ? 'accent' : 'neutral'}>
+                            {version.checkpointedAt ? '手动版本' : '自动保存'}
+                          </Badge>
+                          <span className="tabular-nums">修订 {version.revision}</span>
+                        </span>
                       </span>
-                    </span>
-                  </Button>
-                </li>
-              ))}
+                    </Button>
+                  </li>
+                );
+              })}
             </ol>
           </>
         )}
@@ -315,7 +326,7 @@ export function VersionHistory({
         ) : null}
         {history.selected.isError && history.selectedId !== undefined ? (
           <div
-            className="version-history-error my-3 rounded-lg border border-kb-line bg-kb-subtle p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
+            className="version-history-error my-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
             role="alert"
           >
             <p>无法加载此版本预览。</p>
@@ -325,8 +336,11 @@ export function VersionHistory({
           </div>
         ) : null}
         {history.selected.data === undefined ? null : (
-          <section className="version-preview mt-5 min-w-0 border-t border-kb-line/55 pt-4" aria-label="版本预览">
-            <div className="version-preview-heading flex flex-wrap items-baseline justify-between gap-2 [&>strong]:break-words [&>strong]:text-sm [&>span]:text-xs [&>span]:text-kb-fg-faint">
+          <section
+            className="version-preview mt-5 min-w-0 border-t-[0.5px] border-kb-hairline pt-4"
+            aria-label="版本预览"
+          >
+            <div className="version-preview-heading mb-3 flex flex-wrap items-baseline justify-between gap-2 [&>strong]:break-words [&>strong]:text-sm [&>span]:text-xs [&>span]:tabular-nums [&>span]:text-kb-ink-2">
               <strong>{history.selected.data.title}</strong>
               <span>修订 {history.selected.data.revision}</span>
             </div>
@@ -346,7 +360,7 @@ export function VersionHistory({
             ) : null}
             {!reviewOpen || reviewView === 'full' ? (
               <div
-                className={`version-preview-content my-4 rounded-kb-card border-0 bg-kb-surface p-3 shadow-kb-card ${reviewOpen ? '' : 'max-h-80 overflow-auto'}`}
+                className={`version-preview-content my-4 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid p-4 ${reviewOpen ? '' : 'max-h-80 overflow-auto'}`}
               >
                 <DocumentEditor
                   content={history.selected.data.content}
@@ -370,7 +384,7 @@ export function VersionHistory({
 
         {actionError === null ? null : (
           <p
-            className="version-history-error my-3 rounded-lg border border-kb-line bg-kb-subtle p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
+            className="version-history-error my-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint p-3 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-2 [&>button]:text-xs"
             role="alert"
           >
             {actionError}
@@ -426,7 +440,7 @@ export function VersionHistory({
           <p>
             将恢复「{confirmRestore?.title || '无标题'}」· 修订 {confirmRestore?.revision}。
           </p>
-          <div className="mt-2 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-4">
+          <div className="mt-2 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-kb-hairline pt-4">
             <Button variant="primary" disabled={action !== null} onClick={() => void restore()}>
               确认恢复
             </Button>
@@ -470,10 +484,10 @@ export function VersionHistory({
             }
           }}
         >
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-kb-line/55 px-5 py-4">
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b-[0.5px] border-kb-hairline px-5 py-4">
             <div className="min-w-0">
-              <DialogTitle className="font-kb-serif">历史版本审阅</DialogTitle>
-              <p className="my-1 break-words text-xs text-kb-fg-muted">{currentSnapshot.title || '未命名文章'}</p>
+              <DialogTitle className="text-lg font-semibold text-kb-ink">历史版本审阅</DialogTitle>
+              <p className="my-1 break-words text-xs text-kb-ink-2">{currentSnapshot.title || '未命名文章'}</p>
             </div>
             {restoreControl}
           </header>
@@ -483,7 +497,7 @@ export function VersionHistory({
           >
             {historyContent}
           </section>
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line/55 px-5 py-3">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t-[0.5px] border-kb-hairline px-5 py-3">
             <p className="m-0 text-xs text-kb-fg-muted">确认后生成新的修订；先前版本仍保留在历史记录中。</p>
             <Button disabled={action !== null || confirmRestore !== null} onClick={() => setReviewOpen(false)}>
               返回当前正文

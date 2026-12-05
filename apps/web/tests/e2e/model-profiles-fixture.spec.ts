@@ -47,7 +47,8 @@ test('configures a Gemini provider and associates a model with it', async ({ pag
   await page.goto('/tests/e2e/fixtures/model-profiles.html');
   await page.getByRole('button', { name: '添加服务商' }).click();
   await page.getByLabel('名称').fill('Google');
-  await page.getByLabel('响应协议').selectOption('gemini');
+  await page.getByRole('combobox', { name: '响应协议' }).click();
+  await page.getByRole('option', { name: 'Gemini' }).click();
   await expect(page.getByLabel('API 基础地址')).toHaveValue('https://generativelanguage.googleapis.com');
   await page.getByLabel('API 基础地址').fill('https://generativelanguage.googleapis.com/v1beta');
   await page.getByLabel('API Key').fill('fixture-key');
@@ -62,7 +63,9 @@ test('configures a Gemini provider and associates a model with it', async ({ pag
     .getByRole('group', { name: 'Google · https://generativelanguage.googleapis.com' })
     .getByRole('button', { name: '添加模型' })
     .click();
-  await expect(page.getByLabel('服务商')).toHaveValue('q');
+  await expect(page.getByRole('combobox', { name: '服务商' })).toContainText(
+    'Google · https://generativelanguage.googleapis.com',
+  );
   await page.getByLabel('模型标识').fill('invalid..model');
   expect(await page.getByLabel('模型标识').evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
   await page.getByLabel('模型标识').fill('gemini-2.5-pro');

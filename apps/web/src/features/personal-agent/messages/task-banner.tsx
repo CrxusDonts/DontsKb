@@ -200,7 +200,7 @@ export function TaskBanner({
     <div
       role="status"
       data-slot="task-banner"
-      className={`my-2 rounded-[14px] px-3.5 text-xs ${compact ? 'py-2' : 'py-2.5'} ${warning ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-subtle text-kb-fg-muted'}`}
+      className={`my-2 rounded-kb-tile px-4 text-xs ${compact ? 'py-2.5' : 'py-3'} ${warning ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-well text-kb-ink-2'}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />
@@ -209,13 +209,7 @@ export function TaskBanner({
           {saved && <span className="mt-1 block leading-relaxed">{saved}</span>}
         </span>
         {blocked && !requiresVerification && resume && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="bg-kb-surface text-kb-fg shadow-kb-card hover:bg-kb-surface/80"
-            disabled={busy}
-            onClick={resume}
-          >
+          <Button size="sm" variant="outline" disabled={busy} onClick={resume}>
             {resumeLabel}
           </Button>
         )}
@@ -223,7 +217,10 @@ export function TaskBanner({
       </div>
 
       {unfulfilled.length > 0 && (
-        <ul aria-label="未完成交付项" className="m-0 mt-2 list-none space-y-1 border-t border-current/15 pt-2 pl-6">
+        <ul
+          aria-label="未完成交付项"
+          className="m-0 mt-2 list-none space-y-1 border-t-[0.5px] border-current/15 pt-2 pl-6"
+        >
           {unfulfilled.map(item => {
             const itemReason =
               item.kind === 'answer' && item.reason === 'model_output_incomplete'
@@ -231,11 +228,11 @@ export function TaskBanner({
                 : formatDeliveryReason(item.reason ?? undefined);
             return (
               <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
-                <span className="font-medium text-kb-fg">{item.label}</span>
-                <span className="rounded bg-kb-surface/90 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-fg-muted">
+                <span className="font-medium text-kb-ink">{item.label}</span>
+                <span className="kb-glass-chrome rounded-full px-2 py-0.5 text-[10.5px] font-medium text-kb-ink-2">
                   {deliveryStatusLabels[item.status] ?? '待处理'}
                 </span>
-                {itemReason && itemReason !== headline && <span className="text-kb-fg-muted">{itemReason}</span>}
+                {itemReason && itemReason !== headline && <span className="text-kb-ink-2">{itemReason}</span>}
               </li>
             );
           })}
@@ -290,7 +287,7 @@ export function QueuedTaskEditor({
     }
   }
   const content = (
-    <div className="w-full space-y-2 rounded-[16px] bg-kb-surface p-3 shadow-kb-card">
+    <div className="kb-glass-panel w-full space-y-2.5 rounded-kb-panel p-4">
       <Textarea
         ref={input}
         aria-label="新的排队目标"

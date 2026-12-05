@@ -1,5 +1,5 @@
-import { useId, type ReactNode } from 'react';
 import { cn as twMerge } from '@dontskb/ui/kit/cn';
+import { type ReactNode, useId } from 'react';
 
 export type FieldControlProps = { id: string; 'aria-invalid': boolean; 'aria-describedby': string | undefined };
 export function Field({
@@ -24,20 +24,20 @@ export function Field({
       className={twMerge(
         'grid min-w-0 gap-2',
         layout === 'row' &&
-          'border-b border-kb-line py-5 last:border-b-0 sm:grid-cols-[minmax(8rem,0.65fr)_minmax(0,1fr)] sm:gap-x-6',
+          'border-b border-kb-hairline py-5 last:border-b-0 sm:grid-cols-[minmax(8rem,0.65fr)_minmax(0,1fr)] sm:gap-x-6',
         className,
       )}
     >
       <label
         htmlFor={id}
-        className={twMerge('text-[13px] font-medium leading-6 text-kb-fg', layout === 'row' && 'sm:pt-2')}
+        className={twMerge('text-[13px] font-medium leading-6 text-kb-ink', layout === 'row' && 'sm:pt-2')}
       >
         {label}
       </label>
       <div className="min-w-0">
         {children({ id, 'aria-invalid': Boolean(error), 'aria-describedby': descriptions || undefined })}
         {description && (
-          <p id={`${id}-description`} className="mt-2 mb-0 text-xs leading-5 text-kb-fg-muted">
+          <p id={`${id}-description`} className="mt-2 mb-0 text-xs leading-5 text-kb-ink-2">
             {description}
           </p>
         )}

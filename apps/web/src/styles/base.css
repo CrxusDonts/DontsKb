@@ -10,16 +10,17 @@
     margin: 0;
   }
   body {
-    background: var(--kb-paper);
-    color: var(--kb-fg);
+    background: var(--kb-canvas);
+    color: var(--kb-ink);
     font-family: var(--kb-font-ui);
     font-optical-sizing: auto;
+    caret-color: var(--kb-amber);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: var(--kb-tint);
+    background: var(--kb-accent-soft);
   }
   @supports (scrollbar-width: thin) {
     * {
@@ -31,7 +32,7 @@
     .document-editor-content,
     .document-title-input
   ):focus-visible {
-    outline: 2px solid var(--kb-primary);
+    outline: 2px solid var(--kb-amber);
     outline-offset: 2px;
   }
   /* Native bridge geometry is supplied at runtime; it is not a theme token. */
@@ -43,15 +44,6 @@
   /* AppShell owns its own bottom safe-area and keyboard insets; avoid stacking twice. */
   html[data-platform="mobile"] body:has([data-app-shell]) {
     padding-bottom: 0px;
-  }
-  html[data-platform="mobile"]::before {
-    content: "";
-    position: fixed;
-    inset: 0 0 auto;
-    height: var(--mobile-safe-top, 0px);
-    background: var(--kb-paper);
-    z-index: 20;
-    pointer-events: none;
   }
 
   /* Native confirmations must remain interactive above Radix's modal body lock. */

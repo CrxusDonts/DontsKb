@@ -193,7 +193,7 @@ export function ConversationCompactionPopover({
     compactionDisabled = !contextUsage.canCompact;
     disabledReason = contextUsage.canCompact
       ? null
-      : (contextUsage.compactDisabledReason || fallbackState.reason || '当前暂无可压缩的对话历史');
+      : contextUsage.compactDisabledReason || fallbackState.reason || '当前暂无可压缩的对话历史';
   } else {
     compactionDisabled = fallbackState.disabled;
     disabledReason = fallbackState.reason;
@@ -251,7 +251,7 @@ export function ConversationCompactionPopover({
           <p
             role="status"
             data-slot="context-omitted-warning"
-            className="m-0 rounded-md bg-kb-warning-tint/80 px-2.5 py-1.5 text-[11.5px] leading-4.5 text-kb-warning"
+            className="m-0 rounded-kb-ribbon bg-kb-warning-tint/85 px-2.5 py-1.5 text-[11.5px] leading-4.5 text-kb-warning"
           >
             已有 {contextUsage.historyOmitted} 轮较早对话超出原文窗口，建议压缩保留要点
           </p>
@@ -268,7 +268,7 @@ export function ConversationCompactionPopover({
   const footer = (
     <div
       data-slot="session-usage-footer"
-      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border pt-2.5 text-[11px] tabular-nums text-muted-foreground"
+      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t-[0.5px] border-kb-hairline pt-2.5 text-[11px] tabular-nums text-muted-foreground"
     >
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <span>模型请求 {sessionUsage.models} 次</span>
@@ -322,7 +322,7 @@ export function ConversationCompactionPopover({
         },
       }}
     >
-      <div className="border-t border-border pt-3">
+      <div className="border-t-[0.5px] border-kb-hairline pt-3">
         {showCompactionForm ? (
           <form
             className="grid gap-2.5"
@@ -390,13 +390,7 @@ export function ConversationCompactionPopover({
             <p role="status" className="m-0 min-w-0 flex-1 text-[11.5px] leading-4.5 text-muted-foreground">
               {disabledReason ?? '当前暂无可压缩的对话历史'}
             </p>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled
-              aria-description={disabledReason ?? undefined}
-            >
+            <Button type="button" size="sm" variant="secondary" disabled aria-description={disabledReason ?? undefined}>
               压缩上下文
             </Button>
           </div>

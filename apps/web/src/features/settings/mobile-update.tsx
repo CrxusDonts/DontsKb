@@ -1,7 +1,7 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
-import { Button } from '@dontskb/ui/kit/button';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
 interface UpdateStatus {
@@ -77,7 +77,7 @@ export function MobileUpdate() {
         </p>
         {available && (
           <>
-            <p className="my-3 text-sm text-kb-fg-muted">安装包 {(available.size / 1048576).toFixed(1)} MB</p>
+            <p className="kb-tabular my-3 text-sm text-kb-ink-2">安装包 {(available.size / 1048576).toFixed(1)} MB</p>
             <p className="my-3 whitespace-pre-wrap break-words text-sm leading-relaxed">
               {available.notes || '此版本未提供更新说明。'}
             </p>
@@ -88,12 +88,14 @@ export function MobileUpdate() {
             {status.total > 0 ? (
               <>
                 <progress
-                  className="w-full accent-kb-primary"
+                  className="w-full accent-kb-amber"
                   aria-label="更新下载进度"
                   value={status.received}
                   max={status.total}
                 />
-                <p>正在下载… {Math.min(100, Math.floor((status.received / status.total) * 100))}%</p>
+                <p className="kb-tabular">
+                  正在下载… {Math.min(100, Math.floor((status.received / status.total) * 100))}%
+                </p>
               </>
             ) : (
               <p role="status" className="flex items-center gap-2">

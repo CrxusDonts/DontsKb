@@ -1,21 +1,8 @@
-import {
-  matchesWorkspaceOutput,
-  selectWorkspaceOutput,
-  type WorkspaceOutputSelection,
-} from './workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { cn } from '@dontskb/ui/kit/cn';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  CalendarClock,
-  FilePenLine,
-  FolderOpen,
-  GitFork,
-  History,
-  Layers,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { CalendarClock, FilePenLine, FolderOpen, GitFork, History, Layers, SlidersHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { InlineNotice } from '../../ui/inline-notice';
@@ -47,6 +34,11 @@ import {
   taskHasWorkspaceContent,
 } from './workspace/workspace-state';
 import type { WorkspaceOutputItem, WorkspaceSelection, WorkspaceTab } from './workspace/workspace-types';
+import {
+  matchesWorkspaceOutput,
+  selectWorkspaceOutput,
+  type WorkspaceOutputSelection,
+} from './workspace/workspace-types';
 
 const AgentConversation = lazy(() =>
   import('./conversation/agent-conversation').then(module => ({ default: module.AgentConversation })),
@@ -553,8 +545,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
   const recent = home
     ? [...history.conversations]
         .sort(
-          (a, b) =>
-            attentionRank(a.attention) - attentionRank(b.attention) || b.updatedAt.localeCompare(a.updatedAt),
+          (a, b) => attentionRank(a.attention) - attentionRank(b.attention) || b.updatedAt.localeCompare(a.updatedAt),
         )
         .slice(0, desktopViewport ? 2 : 3)
     : [];
@@ -592,15 +583,15 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
             data-agent-header=""
             data-header-border={isEmptyConversation ? 'transparent' : 'visible'}
             className={cn(
-              'cuelark-agent flex h-[46px] shrink-0 items-center gap-1.5 border-b bg-kb-paper px-2.5 transition-colors duration-(--kb-dur-fast) sm:gap-2 sm:px-4',
-              isEmptyConversation ? 'border-transparent' : 'border-kb-line/70',
+              'cuelark-agent flex h-[48px] shrink-0 items-center gap-1.5 border-b-[0.5px] bg-transparent px-2.5 transition-colors duration-(--kb-dur-fast) sm:gap-2 sm:px-4',
+              isEmptyConversation ? 'border-transparent' : 'border-kb-hairline',
             )}
           >
             <div className="flex min-w-0 flex-1 items-center gap-1">
               <h1
                 className={cn(
-                  'min-w-0 truncate text-[13.5px]',
-                  isEmptyConversation ? 'font-normal text-kb-fg-muted' : 'font-medium text-kb-fg',
+                  'min-w-0 truncate text-[15px]',
+                  isEmptyConversation ? 'font-medium text-kb-ink-2' : 'font-semibold text-kb-ink',
                 )}
               >
                 {home ? '新对话' : (conversation?.title ?? (c ? 'Agent' : '新对话'))}
@@ -644,22 +635,22 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                           }
                         }}
                         className={cn(
-                          "relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+                          "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
                           workspaceOpen
-                            ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
-                            : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle/70 hover:text-kb-fg',
+                            ? 'kb-glass-chrome font-semibold text-kb-ink ring-1 ring-kb-amber/30'
+                            : 'kb-glass-chrome text-kb-ink-2 hover:text-kb-ink',
                         )}
                       >
                         <ToggleIcon
                           aria-hidden
-                          className={cn('size-3.5 shrink-0', workspaceOpen && 'text-kb-accent')}
+                          className={cn('size-3.5 shrink-0', workspaceOpen ? 'text-kb-amber' : 'text-kb-ink-2')}
                         />
-                        <span className="tabular-nums">
+                        <span className="kb-tabular">
                           {topbarToggleSummary.label}
                           {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
                         </span>
                         {topbarToggleSummary.kind === 'subagents' && topbarToggleSummary.runningSubagents && (
-                          <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-accent">
+                          <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
                             <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
                             <span className="relative size-1.5 rounded-full bg-current" />
                           </span>
@@ -672,7 +663,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
               })()}
             {home && (
               <>
-                <Button size="sm" variant="ghost" onClick={history.onSchedules}>
+                <Button size="sm" variant="outline" onClick={history.onSchedules}>
                   <CalendarClock aria-hidden />
                   定时任务
                 </Button>
@@ -680,9 +671,9 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                   <TooltipTrigger asChild>
                     <Button
                       size="icon"
-                      variant="ghost"
+                      variant="outline"
                       aria-label="Agent 设置"
-                      className="text-kb-fg-muted hover:text-kb-fg"
+                      className="text-kb-ink-2 hover:text-kb-ink"
                       onClick={() =>
                         void navigate({
                           to: '/settings',
@@ -732,64 +723,56 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                     draftEntry={!c ? (home ? 'home' : 'new') : undefined}
                     recentConversations={
                       home && recent.length > 0 ? (
-                        <section
-                          aria-label="继续最近对话"
-                          className="mx-4 mt-4 grid gap-0.5 sm:mx-6"
-                        >
+                        <section aria-label="继续最近对话" className="mx-4 mt-5 sm:mx-6">
                           {!desktopViewport && (
-                            <div className="mb-1 flex items-center justify-between px-2 text-xs text-kb-fg-faint">
+                            <div className="mb-2 flex items-center justify-between px-[18px] text-[13px] font-semibold text-kb-ink-2">
                               <span>继续最近对话</span>
                             </div>
                           )}
-                          {recent.map(item => {
-                            const hasApproval = item.attention?.some(entry => entry.kind === 'approval') ?? false;
-                            const hasActiveTask = item.attention?.some(entry => entry.kind === 'task') ?? false;
-                            return (
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => history.onSelect(item.id)}
-                                className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 rounded-kb-control px-2.5 py-1.5 text-left text-[13px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-11"
-                              >
-                                {desktopViewport ? (
-                                  <History
-                                    aria-hidden
-                                    className={cn(
-                                      'size-3.5 shrink-0',
-                                      hasApproval ? 'text-kb-accent' : 'text-kb-fg-faint',
-                                    )}
-                                  />
-                                ) : (
-                                  <span
-                                    aria-hidden
-                                    className={cn(
-                                      'size-1.5 shrink-0 rounded-full',
-                                      hasApproval
-                                        ? 'bg-kb-accent'
-                                        : hasActiveTask
-                                          ? 'bg-kb-primary'
-                                          : 'bg-kb-fg-faint/60',
-                                    )}
-                                  />
-                                )}
-                                <span className="min-w-0 flex-1 truncate">
-                                  {desktopViewport && <span className="text-kb-fg-faint">继续：</span>}
-                                  {item.title}
-                                </span>
-                                {hasApproval && (
-                                  <span className="shrink-0 rounded-full bg-kb-accent/12 px-2 py-0.5 text-[11px] font-medium text-kb-accent">
-                                    待确认
-                                  </span>
-                                )}
-                                <time
-                                  dateTime={item.updatedAt}
-                                  className="shrink-0 text-[11.5px] tabular-nums text-kb-fg-faint"
+                          <div className="kb-glass-panel overflow-hidden rounded-kb-panel divide-y-[0.5px] divide-kb-hairline">
+                            {recent.map(item => {
+                              const hasApproval = item.attention?.some(entry => entry.kind === 'approval') ?? false;
+                              const hasActiveTask = item.attention?.some(entry => entry.kind === 'task') ?? false;
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => history.onSelect(item.id)}
+                                  className="flex min-h-[48px] w-full min-w-0 cursor-pointer items-center gap-3 px-[18px] py-2.5 text-left text-[14px] text-kb-ink transition-colors hover:bg-kb-well/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring pointer-coarse:min-h-[54px]"
                                 >
-                                  {new Date(item.updatedAt).toLocaleDateString('zh-CN')}
-                                </time>
-                              </button>
-                            );
-                          })}
+                                  {desktopViewport ? (
+                                    <History
+                                      aria-hidden
+                                      className={cn('size-4 shrink-0', hasApproval ? 'text-kb-amber' : 'text-kb-ink-2')}
+                                    />
+                                  ) : (
+                                    <span
+                                      aria-hidden
+                                      className={cn(
+                                        'size-1.5 shrink-0 rounded-full',
+                                        hasApproval ? 'bg-kb-amber' : hasActiveTask ? 'bg-kb-ink' : 'bg-kb-ink-3/60',
+                                      )}
+                                    />
+                                  )}
+                                  <span className="min-w-0 flex-1 truncate font-medium">
+                                    {desktopViewport && <span className="font-normal text-kb-ink-2">继续：</span>}
+                                    {item.title}
+                                  </span>
+                                  {hasApproval && (
+                                    <span className="shrink-0 rounded-full bg-kb-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-kb-accent-fg">
+                                      待确认
+                                    </span>
+                                  )}
+                                  <time
+                                    dateTime={item.updatedAt}
+                                    className="kb-tabular shrink-0 text-[12px] text-kb-ink-3"
+                                  >
+                                    {new Date(item.updatedAt).toLocaleDateString('zh-CN')}
+                                  </time>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </section>
                       ) : null
                     }
@@ -833,7 +816,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                 open={workspaceOpen}
                 width={resize.width}
                 resizing={resize.resizing}
-                className="bg-kb-paper"
+                className="bg-transparent p-2 pl-0"
               >
                 {paneElement}
               </InlineSidePanel>

@@ -1,5 +1,5 @@
-import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { cn } from '@dontskb/ui/kit/cn';
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Hash } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
@@ -69,7 +69,7 @@ function SidebarTagsSection({
           if (!expanded) preloadAllDocsRoute();
           setExpanded(current => !current);
         }}
-        className="flex h-7 w-full cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 bg-transparent px-2 text-left text-[11px] font-medium text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+        className="flex h-7 w-full cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2.5 text-left text-[12px] font-semibold text-kb-ink-2 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
       >
         <ChevronRight
           size={12}
@@ -81,7 +81,7 @@ function SidebarTagsSection({
         />
         <span>标签</span>
         {items.length > 0 && (
-          <span className="ml-auto text-[11px] font-normal tabular-nums text-kb-fg-faint">{items.length}</span>
+          <span className="kb-tabular ml-auto text-[11px] font-normal text-kb-ink-3">{items.length}</span>
         )}
       </button>
       <DisclosureBody open={expanded}>
@@ -100,14 +100,18 @@ function SidebarTagsSection({
                 <li key={tag.normalizedName} className="min-w-0">
                   <a
                     href={href}
-                    className={cn(sidebarLinkClass, 'h-7 pl-5 text-[12.5px]')}
+                    className={cn(sidebarLinkClass, 'h-8 pl-6 text-[13px]')}
                     aria-current={current ? 'page' : undefined}
                     onMouseEnter={preloadAllDocsRoute}
                     onPointerDown={preloadAllDocsRoute}
                     onFocus={preloadAllDocsRoute}
                     onClick={event => navigateFromLink(event, href, onNavigate)}
                   >
-                    <Hash size={13} aria-hidden="true" className="shrink-0 text-kb-fg-muted" />
+                    <Hash
+                      size={13}
+                      aria-hidden="true"
+                      className={cn('shrink-0', current ? 'text-kb-amber' : 'text-kb-ink-2')}
+                    />
                     <span className="truncate">{tag.name}</span>
                   </a>
                 </li>

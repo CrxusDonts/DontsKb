@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Input } from '@dontskb/ui/kit/input';
@@ -5,7 +6,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Search, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useMediaQuery } from '../../ui/use-media-query';
 import { type SettingsSection, type SettingsSlug, settingsCategories } from './settings-categories';
 
@@ -65,7 +65,7 @@ export function SettingsNavigation({
   };
   if (compact)
     return (
-      <div className="border-b border-kb-line/70 bg-kb-sidebar/40 px-4 py-2.5">
+      <div className="bg-transparent px-4 py-2">
         <Select
           value={value}
           onValueChange={next => {
@@ -75,7 +75,7 @@ export function SettingsNavigation({
         >
           <SelectTrigger
             aria-label="设置分类"
-            className="w-full bg-kb-surface"
+            className="kb-glass-chrome w-full rounded-full border-0"
             onCompositionStart={() => {
               composing.current = true;
             }}
@@ -114,25 +114,29 @@ export function SettingsNavigation({
       variant="ghost"
       aria-current={value === label ? 'page' : undefined}
       className={cn(
-        'relative min-h-8.5 w-full justify-start gap-2.5 rounded-kb-control px-2.5 font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-9',
-        value === label && 'bg-kb-surface font-medium text-kb-fg shadow-kb-card hover:bg-kb-surface',
+        'relative min-h-8.5 w-full justify-start gap-2.5 rounded-full px-2.5 font-normal text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink pointer-coarse:min-h-9',
+        value === label && 'bg-kb-well font-semibold text-kb-ink shadow-none hover:bg-kb-well',
       )}
       onClick={() => onChange(label)}
     >
-      <Icon size={15} aria-hidden="true" />
+      <Icon
+        size={15}
+        aria-hidden="true"
+        className={cn('shrink-0', value === label ? 'text-kb-amber' : 'text-kb-ink-2')}
+      />
       {label}
     </Button>
   );
   return (
     <nav
       aria-label="设置分类"
-      className="box-border flex w-[190px] shrink-0 flex-col gap-3 overflow-y-auto border-0 border-r border-solid border-kb-line/70 bg-kb-sidebar px-2.5 py-3.5"
+      className="kb-glass-panel my-3 ml-4 box-border flex max-h-[calc(100%-1.5rem)] w-[190px] shrink-0 flex-col gap-3 self-start overflow-y-auto rounded-kb-panel px-2.5 py-3.5"
     >
       <search aria-label="筛选设置分类" className="relative">
         <Search
           size={14}
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-kb-fg-faint"
+          className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-kb-ink-3"
         />
         <Input
           type="search"
@@ -142,7 +146,7 @@ export function SettingsNavigation({
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          className="h-8 rounded-kb-control border-0 bg-kb-surface pl-8 pr-7 text-[12.5px] shadow-kb-card"
+          className="h-8 rounded-full border-0 bg-kb-well/80 pl-8 pr-7 text-[12.5px] shadow-none"
           onChange={event => setFilter(event.target.value)}
         />
         {filter && (
@@ -152,7 +156,7 @@ export function SettingsNavigation({
                 type="button"
                 aria-label="清空设置筛选"
                 onClick={() => setFilter('')}
-                className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-faint transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden"
+                className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-kb-ink-3 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden"
               >
                 <X size={13} aria-hidden="true" />
               </button>
@@ -164,8 +168,8 @@ export function SettingsNavigation({
         filteredCategories.length ? (
           <div className="flex flex-col gap-0.5">{filteredCategories.map(renderNavItem)}</div>
         ) : (
-          <div className="rounded-kb-card border border-dashed border-kb-line bg-kb-paper/60 px-3 py-4 text-center">
-            <p className="m-0 text-[12px] text-kb-fg-muted">未找到匹配的设置分类</p>
+          <div className="rounded-kb-tile border-[0.5px] border-dashed border-kb-hairline bg-kb-well/40 px-3 py-4 text-center">
+            <p className="m-0 text-[12px] text-kb-ink-2">未找到匹配的设置分类</p>
             <Button
               type="button"
               variant="ghost"
@@ -185,9 +189,7 @@ export function SettingsNavigation({
               .filter((item): item is NavigationCategory => Boolean(item));
             return (
               <div key={group.title} className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-kb-fg-faint">
-                  {group.title}
-                </div>
+                <div className="px-2.5 pb-1 text-[12px] font-semibold text-kb-ink-2">{group.title}</div>
                 {items.map(renderNavItem)}
               </div>
             );

@@ -19,10 +19,13 @@ test('two offline tabs retain independent IndexedDB drafts across close and reco
   const recovered = await context.newPage();
   await recovered.goto('/tests/e2e/fixtures/departure.html');
   await expect(recovered.getByRole('dialog', { name: '发现本地草稿', exact: true })).toBeVisible();
-  const sessions = recovered.getByLabel('待恢复的编辑会话');
-  await expect(sessions.locator('option')).toHaveCount(2);
-  await expect(sessions).toContainText('会话 A 离线快照');
-  await expect(sessions).toContainText('会话 B 离线快照');
+  const sessions = recovered.getByRole('combobox', { name: '待恢复的编辑会话' });
+  await sessions.click();
+  const options = recovered.getByRole('option');
+  await expect(options).toHaveCount(2);
+  await expect(recovered.getByRole('listbox')).toContainText('会话 A 离线快照');
+  await expect(recovered.getByRole('listbox')).toContainText('会话 B 离线快照');
+  await recovered.keyboard.press('Escape');
   await recovered.getByRole('button', { name: '继续编辑本机草稿', exact: true }).click();
   await expect(recovered.getByLabel('保存状态', { exact: true })).toHaveText('已保存');
   await expect(recovered.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText('A 会话独立正文');

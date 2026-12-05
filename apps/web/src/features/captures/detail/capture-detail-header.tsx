@@ -79,14 +79,14 @@ export function CaptureDetailHeader({
   onClose: () => void;
 }) {
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-kb-line/70 bg-kb-paper px-2.5 sm:gap-3 sm:px-4">
-      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+    <header className="flex h-13 shrink-0 items-center justify-between gap-1.5 border-b-[0.5px] border-kb-hairline bg-transparent px-3 sm:gap-3 sm:px-4">
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <Button
           size="sm"
-          variant="ghost"
+          variant="glass"
           aria-label="返回"
           onClick={onClose}
-          className="h-8 shrink-0 gap-1 px-1.5 text-[13px] text-kb-fg md:hidden"
+          className="h-8 shrink-0 gap-1 px-2.5 text-[13px] text-kb-ink md:hidden"
         >
           <ArrowLeft size={16} aria-hidden />
           <span>返回</span>
@@ -98,22 +98,24 @@ export function CaptureDetailHeader({
         )}
         {items.length > 1 && onSelectId && (
           <>
-            <span className="shrink-0 whitespace-nowrap font-kb-mono text-[11.5px] tabular-nums text-kb-fg-faint md:hidden">
+            <span className="kb-tabular shrink-0 whitespace-nowrap text-[12px] text-kb-ink-3 md:hidden">
               {currentIndex >= 0 ? `${currentIndex + 1}/${items.length}` : ''}
             </span>
-            <div className="hidden shrink-0 items-center gap-0.5 text-kb-fg-muted md:flex">
+            <div className="hidden shrink-0 items-center gap-0.5 text-kb-ink-2 md:flex">
               <IconButton
                 size="sm"
+                variant="glass"
                 label="上一张卡片 (K)"
                 disabled={!prevItem}
                 onClick={() => prevItem && onSelectId(prevItem.id)}
                 icon={<ChevronLeft size={16} aria-hidden />}
               />
-              <span className="shrink-0 whitespace-nowrap px-1 font-kb-mono text-[11.5px] tabular-nums text-kb-fg-faint">
+              <span className="kb-tabular shrink-0 whitespace-nowrap px-1.5 text-[12px] text-kb-ink-3">
                 {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ''}
               </span>
               <IconButton
                 size="sm"
+                variant="glass"
                 label="下一张卡片 (J)"
                 disabled={!nextItem}
                 onClick={() => nextItem && onSelectId(nextItem.id)}
@@ -128,7 +130,7 @@ export function CaptureDetailHeader({
             target="_blank"
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
-            className="hidden min-w-0 items-center gap-1 rounded-kb-menu-item px-2 py-1 text-[12px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-primary md:inline-flex"
+            className="hidden min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-amber md:inline-flex"
           >
             <span className="max-w-[200px] truncate">{hostname || detail.sourceUrl}</span>
             <ExternalLink size={12} className="shrink-0" aria-hidden />
@@ -136,7 +138,7 @@ export function CaptureDetailHeader({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         <TooltipProvider delayDuration={300}>
           {detail && !trashed && (
             <>
@@ -147,7 +149,7 @@ export function CaptureDetailHeader({
                   aria-label={detail.pinned ? '已星标' : '星标'}
                   disabled={actionBusy}
                   onClick={onTogglePin}
-                  className={`shrink-0 whitespace-nowrap max-md:size-7 max-md:px-0 ${detail.pinned ? 'border-kb-primary/30 bg-kb-tint text-kb-primary' : ''}`}
+                  className={`shrink-0 whitespace-nowrap max-md:size-8 max-md:px-0 ${detail.pinned ? 'border-kb-amber/25 bg-kb-accent-soft text-kb-amber hover:bg-kb-accent-soft/80' : ''}`}
                 >
                   <Star size={14} className={detail.pinned ? 'fill-current' : ''} aria-hidden />
                   <span className="hidden md:inline">{detail.pinned ? '已星标' : '星标'}</span>
@@ -176,7 +178,7 @@ export function CaptureDetailHeader({
                     aria-expanded={agentOpen}
                     aria-keyshortcuts="Meta+J Control+J"
                     onClick={onToggleAgent}
-                    className="shrink-0 whitespace-nowrap max-md:px-2"
+                    className="shrink-0 whitespace-nowrap max-md:px-2.5"
                   >
                     <Sparkles size={14} aria-hidden />
                     <span aria-hidden="true" className="hidden md:inline">
@@ -189,7 +191,7 @@ export function CaptureDetailHeader({
                       aria-hidden="true"
                       className={
                         agentOpen
-                          ? 'hidden border-kb-on-primary/20 bg-kb-on-primary/15 text-kb-on-primary md:inline-flex'
+                          ? 'hidden border-kb-on-glow/20 bg-kb-on-glow/12 text-kb-on-glow md:inline-flex'
                           : 'hidden text-[10px] md:inline-flex'
                       }
                     >
@@ -223,7 +225,12 @@ export function CaptureDetailHeader({
           {detail && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <IconButton size="sm" label="更多操作" icon={<MoreHorizontal size={16} aria-hidden />} />
+                <IconButton
+                  variant="glass"
+                  size="sm"
+                  label="更多操作"
+                  icon={<MoreHorizontal size={16} aria-hidden />}
+                />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {items.length > 1 && onSelectId && (
@@ -299,6 +306,7 @@ export function CaptureDetailHeader({
 
           <Tooltip content="关闭 (Esc)">
             <IconButton
+              variant="glass"
               size="sm"
               label="关闭"
               onClick={onClose}

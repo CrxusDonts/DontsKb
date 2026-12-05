@@ -30,21 +30,17 @@ export function Checkpoint({
 }: CheckpointProps) {
   return (
     <div data-slot="checkpoint-wrapper" className={cn('my-2.5 flex flex-col gap-1', className)} {...props}>
-      <div
-        data-slot="checkpoint"
-        role="separator"
-        className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground"
-      >
-        <span aria-hidden="true" className="cue-dash-b h-px flex-1" />
-        <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-full border border-border bg-card py-1 ps-2.5 pe-1.5 shadow-control">
-          <BookmarkIcon aria-hidden="true" className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span className="min-w-0 truncate font-medium text-foreground">{label}</span>
-          {time ? <span className="shrink-0 font-mono text-[11px]">{time}</span> : null}
+      <div data-slot="checkpoint" role="separator" className="flex min-w-0 items-center gap-3 text-xs text-kb-ink-2">
+        <span aria-hidden="true" className="h-[0.5px] flex-1 bg-kb-hairline" />
+        <span className="kb-glass-chrome inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-full py-1 ps-3 pe-2">
+          <BookmarkIcon aria-hidden="true" className="size-3 shrink-0 text-kb-amber" />
+          <span className="min-w-0 truncate font-medium text-kb-ink">{label}</span>
+          {time ? <span className="kb-tabular shrink-0 font-mono text-[11px] text-kb-ink-2">{time}</span> : null}
           {onInspect ? (
             <button
               type="button"
               onClick={onInspect}
-              className="relative ms-1 inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-muted-foreground outline-none transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="relative ms-1 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 font-medium text-kb-ink-2 outline-none transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring"
             >
               <EyeIcon aria-hidden="true" className="size-3" />
               {inspectLabel}
@@ -55,14 +51,14 @@ export function Checkpoint({
               type="button"
               onClick={onRestore}
               disabled={restoring || restored}
-              className="relative ms-0.5 inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium text-foreground outline-none transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="relative ms-0.5 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 font-medium text-kb-ink outline-none transition-colors after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-kb-well focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RotateCcwIcon aria-hidden="true" className={cn('size-3', restoring && 'animate-spin')} />
               {restored ? '已恢复改前' : restoring ? '恢复中…' : restoreLabel}
             </button>
           ) : null}
         </span>
-        <span aria-hidden="true" className="cue-dash-b h-px flex-1" />
+        <span aria-hidden="true" className="h-[0.5px] flex-1 bg-kb-hairline" />
       </div>
       {error ? (
         <p role="alert" className="m-0 text-center text-xs text-destructive">

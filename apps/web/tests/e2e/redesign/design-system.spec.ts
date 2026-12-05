@@ -9,7 +9,17 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('heading', { name: '设计系统' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const primary = page.getByRole('button', { name: '主要按钮' }).first();
-    await expect(primary).toHaveCSS('background-color', theme === 'light' ? 'rgb(184, 74, 57)' : 'rgb(212, 106, 85)');
+    await expect(primary).toHaveCSS(
+      'background-color',
+      theme === 'light' ? 'rgb(242, 201, 122)' : 'rgb(243, 203, 132)',
+    );
+    await expect(primary).toHaveCSS('color', 'rgb(17, 17, 19)');
+    expect(
+      Number.parseFloat(await primary.evaluate(node => getComputedStyle(node).borderRadius)),
+    ).toBeGreaterThanOrEqual(9999);
+    const atmosphere = page.locator('[data-slot="atmosphere-backdrop"]');
+    await expect(atmosphere).toHaveAttribute('data-variant', 'scenic');
+    expect(await atmosphere.evaluate(node => getComputedStyle(node).backgroundImage)).toContain('radial-gradient');
     await page.screenshot({ path: `${shots}/design-system-${theme}.png`, fullPage: true });
   });
 }

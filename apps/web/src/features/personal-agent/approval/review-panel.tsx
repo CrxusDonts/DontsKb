@@ -54,7 +54,8 @@ function humanReceiptSummary(proposal: Proposal): string {
   const receipt = proposal.receipt;
   if (!receipt) return '已应用修改';
   if (receipt.action === 'mcp_action') return '已收到外部服务回执';
-  const prefix = receipt.action === 'document_create' || proposal.kind === 'document_create' ? '已新建文章' : '已写入文章';
+  const prefix =
+    receipt.action === 'document_create' || proposal.kind === 'document_create' ? '已新建文章' : '已写入文章';
   return receipt.revision > 0 ? `${prefix} · 第 ${receipt.revision} 版` : prefix;
 }
 
@@ -140,16 +141,11 @@ export function ReviewPanel({
   const hasArtifacts = Boolean(detail?.artifacts?.length);
   const waitingPreview = native.status === 'valid' && !previewReady;
   const hasBlockingError =
-    attachmentState === 'error' ||
-    native.status === 'invalid' ||
-    (!!diagramBlockId && native.status !== 'valid');
+    attachmentState === 'error' || native.status === 'invalid' || (!!diagramBlockId && native.status !== 'valid');
   const confirmBusy =
     busy ||
     (!hasBlockingError && (attachmentState === 'loading' || waitingPreview || (hasArtifacts && !artifactReady)));
-  const confirmDisabled =
-    confirmBusy ||
-    hasBlockingError ||
-    attachmentState !== 'ready';
+  const confirmDisabled = confirmBusy || hasBlockingError || attachmentState !== 'ready';
   const confirmLabel = busy
     ? '保存中…'
     : !hasBlockingError && attachmentState === 'loading'
@@ -163,14 +159,14 @@ export function ReviewPanel({
 
   const previewLabel = create || mode === 'preview' ? '审阅内容' : undefined;
   const previewNode = detail && (
-    <div role={previewLabel ? 'region' : undefined} aria-label={previewLabel} className="min-w-0">
-      <h3 className="m-0 mb-3 text-lg font-semibold">{detail.afterTitle}</h3>
+    <div
+      role={previewLabel ? 'region' : undefined}
+      aria-label={previewLabel}
+      className="kb-reading-sheet min-w-0 rounded-kb-hero-panel p-5"
+    >
+      <h3 className="m-0 mb-3 text-lg font-semibold text-kb-ink">{detail.afterTitle}</h3>
       {native.status === 'valid' ? (
-        <NativeProposalContent
-          content={native.document}
-          label="候选正文预览"
-          onAvailabilityChange={setPreviewReady}
-        />
+        <NativeProposalContent content={native.document} label="候选正文预览" onAvailabilityChange={setPreviewReady} />
       ) : native.status === 'invalid' ? (
         <p role="alert" className="text-kb-danger">
           完整正文无法显示，请重新生成提案后再确认。
@@ -182,9 +178,9 @@ export function ReviewPanel({
   );
 
   return (
-    <section aria-label="审阅文章" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper text-kb-fg">
+    <section aria-label="审阅文章" className="flex min-h-0 min-w-0 flex-1 flex-col bg-transparent text-kb-ink">
       {!embeddedInWorkspace && (
-        <header className="flex shrink-0 items-center gap-2.5 border-b border-kb-line/70 bg-kb-paper px-4 py-2.5">
+        <header className="flex shrink-0 items-center gap-2.5 border-b-[0.5px] border-kb-hairline bg-transparent px-4 py-2.5">
           <h2 className="m-0 min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</h2>
           <DiffStatPills stats={diffStats} />
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -196,7 +192,7 @@ export function ReviewPanel({
         {status === 'conflicted' && (
           <p role="alert" className="text-kb-warning">
             文章已更新，此次修改尚未保存。{' '}
-            <AgentInternalLink className="text-kb-primary underline" href={`/documents/${proposal.targetId}`}>
+            <AgentInternalLink className="text-kb-amber underline" href={`/documents/${proposal.targetId}`}>
               查看当前文章
             </AgentInternalLink>
           </p>
@@ -293,10 +289,10 @@ export function ReviewPanel({
           </div>
         ) : (
           <div role="status" aria-label="正在读取完整提案" className="space-y-2.5 py-2">
-            <Skeleton className="h-5 w-1/3" />
-            <Skeleton className="h-3.5 w-full" />
-            <Skeleton className="h-3.5 w-5/6" />
-            <Skeleton className="h-28 w-full rounded-[12px]" />
+            <Skeleton className="h-5 w-1/3 rounded-full bg-kb-well" />
+            <Skeleton className="h-3.5 w-full rounded-full bg-kb-well" />
+            <Skeleton className="h-3.5 w-5/6 rounded-full bg-kb-well" />
+            <Skeleton className="h-28 w-full rounded-kb-tile bg-kb-well" />
             <span className="sr-only">正在读取完整提案…</span>
           </div>
         )}
@@ -307,8 +303,8 @@ export function ReviewPanel({
         </p>
       )}
       {status === 'applied' ? (
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-kb-line/70 bg-kb-paper px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-kb-fg-muted">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline bg-transparent px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-kb-ink-2">
             <Badge variant="success" className="shrink-0">
               已应用
             </Badge>
@@ -317,7 +313,7 @@ export function ReviewPanel({
           {receiptTargetId && (
             <AgentInternalLink
               href={`/documents/${encodeURIComponent(receiptTargetId)}`}
-              className="inline-flex h-7 items-center gap-1 rounded-kb-control border border-kb-line-strong bg-kb-surface px-2.5 text-xs font-medium text-kb-fg no-underline transition-colors hover:bg-kb-subtle"
+              className="kb-glass-chrome inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-kb-ink no-underline transition-colors hover:bg-kb-well/70"
             >
               <ExternalLink aria-hidden className="size-3.5" />
               打开文章
@@ -325,7 +321,7 @@ export function ReviewPanel({
           )}
         </footer>
       ) : (
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-kb-line/70 bg-kb-paper px-4 py-2.5">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline bg-transparent px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {onAdjust && (status === 'pending' || status === 'conflicted') && (
               <Button

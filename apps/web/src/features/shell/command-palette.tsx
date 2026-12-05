@@ -1,17 +1,17 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { extractPlainText } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from '@dontskb/ui/kit/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { Check, Eye, FileText, Inbox, ListFilter, Plus, Terminal } from 'lucide-react';
 import { useContext, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { PagePicker } from '../../ui/page-picker';
 import {
   countDocumentCharacters,
@@ -300,7 +300,7 @@ export function CommandPalette({
           setIsComposing(false);
         }}
       />
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-kb-line/55 px-3.5 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline px-3.5 py-2">
         <Segmented
           size="sm"
           aria-label="搜索范围"
@@ -493,7 +493,7 @@ export function CommandPalette({
                       }}
                     >
                       {command.label}
-                      {command.checked && <Check aria-label="当前外观" className="ml-auto" />}
+                      {command.checked && <Check aria-label="当前外观" className="ml-auto text-kb-amber" />}
                     </CommandItem>
                   );
                 })}
@@ -505,7 +505,7 @@ export function CommandPalette({
         <aside
           data-command-preview
           aria-label="结果预览"
-          className="hidden w-[240px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l border-kb-line/55 bg-kb-panel/75 p-4 text-[12.5px] text-kb-fg sm:flex"
+          className="hidden w-[240px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l-[0.5px] border-kb-hairline bg-kb-well/35 p-4 text-[12.5px] text-kb-ink sm:flex"
         >
           {activeCommand ? (
             <div className="flex flex-col gap-2">
@@ -584,12 +584,12 @@ export function CommandPalette({
         </aside>
       </div>
       {showQuickCreate && (
-        <div className="flex shrink-0 items-center border-t border-kb-line/55 bg-kb-surface/90 px-3 py-2">
+        <div className="flex shrink-0 items-center border-t-[0.5px] border-kb-hairline bg-transparent px-3 py-2">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="w-full justify-start gap-2 text-kb-fg hover:bg-kb-subtle hover:text-kb-fg"
+            className="w-full justify-start gap-2 rounded-kb-ribbon text-kb-ink hover:bg-kb-well hover:text-kb-ink"
             onClick={() => {
               if (compositionRef.current) return;
               const titleToCreate = trimmedQuery;

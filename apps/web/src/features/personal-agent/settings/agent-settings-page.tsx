@@ -30,7 +30,7 @@ export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | und
   }, [tab, owner]);
   if (!owner) {
     return (
-      <div className="rounded-kb-card border border-kb-line">
+      <div className="kb-glass-panel rounded-kb-panel">
         <SettingsListSkeleton label="正在读取账号…" rows={3} />
       </div>
     );
@@ -42,7 +42,7 @@ export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | und
           type="button"
           size="sm"
           variant="ghost"
-          className="h-7 rounded-kb-menu-item border border-solid border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg"
+          className="kb-glass-chrome h-8 rounded-full border-0 px-3 text-xs text-kb-ink-2 hover:text-kb-ink"
           onClick={() => memoryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
         >
           <Brain size={13} aria-hidden="true" />
@@ -52,7 +52,7 @@ export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | und
           type="button"
           size="sm"
           variant="ghost"
-          className="h-7 rounded-kb-menu-item border border-solid border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg"
+          className="kb-glass-chrome h-8 rounded-full border-0 px-3 text-xs text-kb-ink-2 hover:text-kb-ink"
           onClick={() => skills.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
         >
           <Sparkles size={13} aria-hidden="true" />
@@ -62,7 +62,7 @@ export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | und
           type="button"
           size="sm"
           variant="ghost"
-          className="h-7 rounded-kb-menu-item border border-solid border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg"
+          className="kb-glass-chrome h-8 rounded-full border-0 px-3 text-xs text-kb-ink-2 hover:text-kb-ink"
           onClick={() => executionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
         >
           <Cpu size={13} aria-hidden="true" />

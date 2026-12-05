@@ -10,7 +10,7 @@ import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import { ScheduleRunEvent } from '../schedules/schedule-run-event';
 
-const queueIconClass = 'size-8 rounded-md pointer-coarse:min-h-10 pointer-coarse:min-w-10';
+const queueIconClass = 'size-8 rounded-full pointer-coarse:min-h-10 pointer-coarse:min-w-10';
 
 type QueueAgent = Pick<
   ReturnType<typeof usePersonalAgent>,
@@ -91,7 +91,7 @@ function PendingTaskRow({
       data-id={task.id}
       data-row-key={task.id}
       aria-label={task.goal}
-      className="m-0 rounded-lg border border-border bg-card p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+      className="m-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/65 px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
     >
       {task.scheduleTrigger && <ScheduleRunEvent task={task} trigger={task.scheduleTrigger} />}
       <div className="flex min-w-0 items-center gap-1.5">

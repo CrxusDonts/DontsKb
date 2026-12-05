@@ -10,14 +10,7 @@ function HoverCard({
   closeDelay = 120,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
-  return (
-    <HoverCardPrimitive.Root
-      data-slot="hover-card"
-      openDelay={openDelay}
-      closeDelay={closeDelay}
-      {...props}
-    />
-  );
+  return <HoverCardPrimitive.Root data-slot="hover-card" openDelay={openDelay} closeDelay={closeDelay} {...props} />;
 }
 
 function HoverCardTrigger(props: React.ComponentProps<typeof HoverCardPrimitive.Trigger>) {
@@ -40,8 +33,8 @@ function HoverCardContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          'cuelark-agent',
-          'z-50 w-72 origin-(--radix-hover-card-content-transform-origin) rounded-xl bg-popover p-3.5 text-popover-foreground shadow-overlay ring-1 ring-foreground/10 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+          'cuelark-agent kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)]',
+          'z-50 w-72 origin-(--radix-hover-card-content-transform-origin) rounded-kb-panel p-4 font-kb-ui text-kb-ink outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
           className,
         )}
         {...props}
@@ -50,4 +43,4 @@ function HoverCardContent({
   );
 }
 
-export { HoverCard, HoverCardTrigger, HoverCardContent };
+export { HoverCard, HoverCardContent, HoverCardTrigger };

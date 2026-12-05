@@ -64,7 +64,8 @@ it('shows a true first-use state without irrelevant search and implementation-li
   render(<AgentCenter />);
   const greeting = await screen.findByRole('heading', { name: '有什么可以帮你？' });
   expect(greeting).toBeVisible();
-  expect(greeting).toHaveClass('font-kb-serif');
+  expect(greeting).toHaveClass('font-kb-ui');
+  expect(greeting).not.toHaveClass('font-kb-serif');
   expect(screen.getByText('还没有会话')).toBeVisible();
   expect(screen.queryByRole('searchbox', { name: '搜索会话' })).not.toBeInTheDocument();
   expect(screen.queryByText('最近会话中没有匹配项')).not.toBeInTheDocument();

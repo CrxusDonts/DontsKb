@@ -8,11 +8,7 @@ export function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>)
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
-export function DialogTrigger({
-  className,
-  asChild,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
+export function DialogTrigger({ className, asChild, ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
   return (
     <DialogPrimitive.Trigger
       data-slot="dialog-trigger"
@@ -60,10 +56,11 @@ export function DialogContent({
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
+      {/* Dialog 容器本身不施加 backdrop-filter（由 DialogOverlay 承载模糊），避免破坏嵌套浮层视口坐标定位。 */}
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-kb-dialog border border-kb-line/60 bg-kb-surface p-6 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong/70',
+          'kb-reading-sheet [--kb-elevation:var(--kb-shadow-overlay)] fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-kb-hero-panel p-6 font-kb-ui text-[13px] text-kb-ink outline-none',
           'data-[state=open]:animate-[kb-dialog-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           sizes[size],
           className,
@@ -73,7 +70,13 @@ export function DialogContent({
         {children}
         {showCloseButton && (
           <DialogClose asChild>
-            <IconButton label="关闭" icon={<X aria-hidden="true" />} className="absolute right-3 top-3" />
+            <IconButton
+              label="关闭"
+              variant="glass"
+              size="md"
+              icon={<X aria-hidden="true" />}
+              className="absolute right-3.5 top-3.5"
+            />
           </DialogClose>
         )}
       </DialogPrimitive.Content>
@@ -89,7 +92,7 @@ export function DialogTitle({ className, ...props }: React.ComponentProps<typeof
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('m-0 pr-10 text-[17px] font-semibold tracking-[-0.01em]', className)}
+      className={cn('m-0 pr-10 text-[17px] font-semibold tracking-[-0.01em] text-kb-ink', className)}
       {...props}
     />
   );
@@ -99,7 +102,7 @@ export function DialogDescription({ className, ...props }: React.ComponentProps<
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('m-0 text-[13px] text-kb-fg-muted', className)}
+      className={cn('m-0 text-[13px] text-kb-ink-2', className)}
       {...props}
     />
   );

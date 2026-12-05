@@ -1,7 +1,7 @@
+import { parseRichBlock, richBlockFormatHint, richBlockKindLabel } from '@dontskb/editor/rich-blocks';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { ChartBlock } from './chart-block';
 import { MetricsBlock } from './metrics-block';
-import { parseRichBlock, richBlockFormatHint, richBlockKindLabel } from '@dontskb/editor/rich-blocks';
 import { TabsBlock } from './tabs-block';
 import { TimelineBlock } from './timeline-block';
 
@@ -21,7 +21,7 @@ export function RichBlockView({ language, source, streaming = false }: RichBlock
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2.5 rounded-kb-card border border-kb-line bg-kb-sidebar/70 px-4 py-3 text-[13px] text-kb-fg-muted"
+          className="flex items-center gap-2.5 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/60 px-4 py-3 text-[13px] text-kb-ink-2"
         >
           <Spinner />
           <span>正在生成{kindLabel}内容…</span>
@@ -30,14 +30,14 @@ export function RichBlockView({ language, source, streaming = false }: RichBlock
     }
 
     return (
-      <div className="grid gap-2.5 rounded-kb-card border border-kb-line-strong/70 bg-kb-sidebar/60 p-3.5">
+      <div className="grid gap-2.5 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/55 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-kb-warning">
+          <span className="font-medium text-kb-accent-fg">
             {kindLabel}格式暂无法渲染：{parsed.error}
           </span>
         </div>
-        <p className="m-0 text-xs leading-relaxed text-kb-fg-muted">{richBlockFormatHint(language)}</p>
-        <pre className="m-0 overflow-x-auto rounded-kb-control border border-kb-line bg-kb-surface p-3 font-kb-mono text-xs leading-relaxed text-kb-fg">
+        <p className="m-0 text-xs leading-relaxed text-kb-ink-2">{richBlockFormatHint(language)}</p>
+        <pre className="m-0 overflow-x-auto rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid p-3.5 font-kb-mono text-xs leading-relaxed text-kb-ink">
           <code>{source}</code>
         </pre>
       </div>
@@ -45,7 +45,7 @@ export function RichBlockView({ language, source, streaming = false }: RichBlock
   }
 
   return (
-    <div className="rounded-kb-card bg-kb-surface p-4 text-kb-fg">
+    <div className="rounded-kb-tile bg-kb-reading-surface-solid p-4 text-kb-ink">
       {parsed.language === 'dontskb-chart' && <ChartBlock data={parsed.data} />}
       {parsed.language === 'dontskb-metrics' && <MetricsBlock data={parsed.data} />}
       {parsed.language === 'dontskb-timeline' && <TimelineBlock data={parsed.data} />}

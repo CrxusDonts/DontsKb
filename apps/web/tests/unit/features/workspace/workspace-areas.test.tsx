@@ -22,7 +22,12 @@ it('unifies desktop sidebar order 首页 → 收集箱 → Agent and mobile bott
       .getAllByRole('link')
       .map(x => x.textContent),
   ).toEqual(areaOrder);
-  expect(Array.from(mobileNav.children).map(x => x.textContent?.trim())).toEqual(['首页', '收集箱', 'Agent', '搜索']);
+  expect(Array.from(mobileNav.querySelectorAll('a, button')).map(x => x.textContent?.trim())).toEqual([
+    '首页',
+    '收集箱',
+    'Agent',
+    '搜索',
+  ]);
   const commands = shellCommands({
     settingsHref: '/settings',
     theme: 'system',

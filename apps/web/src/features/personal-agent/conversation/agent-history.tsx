@@ -1,14 +1,14 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
-import { Button } from '../cuelark/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../cuelark/collapsible';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
-import { Input } from '../cuelark/input';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { CalendarClock, ChevronRight, Plus, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
+import { Button } from '../cuelark/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../cuelark/collapsible';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../cuelark/dropdown-menu';
+import { Input } from '../cuelark/input';
 
 type Conversation = BackendComponents['schemas']['AgentConversation'];
 export function AgentHistory({
@@ -91,17 +91,12 @@ export function AgentHistory({
       )}
     >
       <Button
-        variant="ghost"
+        variant="outline"
         disabled={busy}
-        className="h-8 w-full justify-start gap-2 rounded-kb-control border-0 bg-card px-2.5 text-[13px] font-medium text-foreground ring-1 ring-border hover:bg-accent"
+        className="h-9 w-full justify-start gap-2 rounded-full px-3 text-[13px] font-medium text-kb-ink"
         onClick={onCreate}
       >
-        <span
-          aria-hidden
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-kb-menu-item bg-kb-subtle text-kb-fg-muted"
-        >
-          <Plus className="size-3.5" />
-        </span>
+        <Plus aria-hidden className="size-4 shrink-0 text-kb-amber" />
         新对话
       </Button>
       {onSchedules && (
@@ -109,12 +104,14 @@ export function AgentHistory({
           variant="ghost"
           aria-current={schedulesActive ? 'page' : undefined}
           className={cn(
-            'h-8 justify-start gap-2 rounded-kb-control px-2.5 text-[13px]',
-            schedulesActive && 'bg-kb-subtle',
+            'h-8 justify-start gap-2 rounded-full px-3 text-[13px]',
+            schedulesActive
+              ? 'bg-kb-well font-semibold text-kb-ink'
+              : 'text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink',
           )}
           onClick={onSchedules}
         >
-          <CalendarClock aria-hidden className="mx-0.5 size-4 text-kb-fg-muted" />
+          <CalendarClock aria-hidden className={cn('size-4', schedulesActive ? 'text-kb-amber' : 'text-kb-ink-2')} />
           定时任务
         </Button>
       )}
@@ -122,7 +119,7 @@ export function AgentHistory({
         <div className="relative my-1.5">
           <Search
             aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-kb-fg-faint"
+            className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-kb-ink-3"
           />
           <Input
             type="search"
@@ -133,7 +130,7 @@ export function AgentHistory({
               setQuery(e.target.value);
               setSearchGroups({});
             }}
-            className="h-8 rounded-kb-control border-0 bg-kb-subtle/80 pl-8 pr-7 text-xs shadow-none placeholder:text-kb-fg-faint focus-visible:bg-kb-surface focus-visible:shadow-kb-card"
+            className="h-8 rounded-full border-0 bg-kb-well/80 pl-8.5 pr-7 text-xs shadow-none placeholder:text-kb-ink-3 focus-visible:bg-kb-glass-chrome"
           />
           {query && (
             <button
@@ -143,7 +140,7 @@ export function AgentHistory({
                 setQuery('');
                 setSearchGroups({});
               }}
-              className="absolute right-1.5 top-1/2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
+              className="absolute right-1.5 top-1/2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-kb-ink-3 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
             >
               <X aria-hidden className="size-3" />
             </button>
@@ -161,17 +158,17 @@ export function AgentHistory({
                   variant="ghost"
                   size="sm"
                   aria-label={label}
-                  className="mb-0.5 mt-2 h-6 w-full justify-start gap-1 rounded-kb-menu-item px-1.5 text-[11px] font-medium tracking-wide text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg-muted"
+                  className="mb-0.5 mt-2 h-6 w-full justify-start gap-1 rounded-full px-2 text-[12px] font-semibold text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink"
                 >
                   <ChevronRight
                     aria-hidden
                     className={cn(
-                      'size-3 transition-transform duration-150 motion-reduce:transition-none',
+                      'size-3 text-kb-ink-3 transition-transform duration-150 motion-reduce:transition-none',
                       expanded && 'rotate-90',
                     )}
                   />
                   {label}
-                  <span aria-hidden className="ml-auto pr-1 text-[11px] tabular-nums">
+                  <span aria-hidden className="kb-tabular ml-auto pr-1 text-[11px] font-normal text-kb-ink-3">
                     {entries.length}
                   </span>
                 </Button>
@@ -182,16 +179,16 @@ export function AgentHistory({
                     <div
                       key={c.id}
                       className={cn(
-                        'flex min-w-0 items-center gap-1 rounded-kb-menu-item pr-1 transition-colors duration-(--kb-dur-fast)',
-                        selectedId === c.id ? 'bg-kb-subtle' : 'hover:bg-kb-hover',
+                        'flex min-w-0 items-center gap-1 rounded-full pr-1 transition-colors duration-(--kb-dur-fast)',
+                        selectedId === c.id ? 'bg-kb-well' : 'hover:bg-kb-well/55',
                       )}
                     >
                       <Button
                         variant="ghost"
                         className={cn(
-                          'h-8 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
+                          'h-8 min-w-0 flex-1 justify-start rounded-full px-3 text-[13px] hover:bg-transparent',
                           fullHistory && 'min-h-11',
-                          selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
+                          selectedId === c.id ? 'font-semibold text-kb-ink' : 'font-normal text-kb-ink/90',
                         )}
                         aria-current={selectedId === c.id ? 'page' : undefined}
                         onClick={() => onSelect(c.id)}
@@ -219,10 +216,10 @@ export function AgentHistory({
         <div role="status" aria-busy="true" className="space-y-2 px-1.5 py-2 text-xs text-kb-fg-muted">
           <p className="sr-only m-0">正在读取会话…</p>
           <div aria-hidden className="space-y-1.5">
-            <Skeleton className="h-7 w-full rounded-[9px] bg-kb-surface/65 [[data-theme=dark]_&]:bg-kb-surface/35" />
-            <Skeleton className="h-7 w-4/5 rounded-[9px] bg-kb-surface/55 [[data-theme=dark]_&]:bg-kb-surface/25" />
-            <Skeleton className="h-7 w-11/12 rounded-[9px] bg-kb-surface/45 [[data-theme=dark]_&]:bg-kb-surface/20" />
-            <Skeleton className="h-7 w-3/4 rounded-[9px] bg-kb-surface/40 [[data-theme=dark]_&]:bg-kb-surface/20" />
+            <Skeleton className="h-7 w-full rounded-full bg-kb-well/75" />
+            <Skeleton className="h-7 w-4/5 rounded-full bg-kb-well/65" />
+            <Skeleton className="h-7 w-11/12 rounded-full bg-kb-well/55" />
+            <Skeleton className="h-7 w-3/4 rounded-full bg-kb-well/45" />
           </div>
         </div>
       ) : error ? (
@@ -311,7 +308,7 @@ function AttentionHint({
     kind === 'approval'
       ? 'bg-kb-warning-tint text-kb-warning hover:bg-kb-warning-tint/80'
       : queued
-        ? 'bg-kb-subtle text-kb-fg-muted hover:bg-kb-subtle/80'
+        ? 'bg-kb-well text-kb-ink-2 hover:bg-kb-well/80'
         : 'bg-kb-accent-soft text-kb-accent-fg hover:bg-kb-accent-soft/80',
   );
   const dot =

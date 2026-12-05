@@ -1,4 +1,5 @@
 import { documentLinkTarget, normalizeSafeLink } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import type { Mark } from '@tiptap/pm/model';
@@ -6,7 +7,6 @@ import type { Editor } from '@tiptap/react';
 import { Check, Copy, ExternalLink, Link2, Pencil, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 interface LinkHoverCardProps {
   editor: Editor;
@@ -312,7 +312,7 @@ export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }
       ref={cardRef}
       role="dialog"
       aria-label="链接操作"
-      className="link-hover-card fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-kb-card border-0 bg-kb-surface p-2.5 font-kb-ui text-[12.5px] text-kb-fg shadow-kb-overlay kb-content-enter transition-none"
+      className="link-hover-card fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-3 font-kb-ui text-[12.5px] text-kb-ink kb-content-enter transition-none"
       style={{ left, top }}
     >
       {editing ? (
@@ -360,7 +360,7 @@ export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }
               size="sm"
               type="button"
               variant="ghost"
-              className="h-7 rounded-[7px] px-2 text-[12px]"
+              className="h-7 rounded-full px-2.5 text-[12px]"
               onClick={() => {
                 returnToEditButton.current = true;
                 setEditing(false);
@@ -370,7 +370,7 @@ export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }
             >
               取消
             </Button>
-            <Button size="sm" type="submit" variant="primary" className="h-7 rounded-[7px] px-2.5 text-[12px]">
+            <Button size="sm" type="submit" variant="primary" className="h-7 rounded-full px-3 text-[12px]">
               保存
             </Button>
           </div>
@@ -383,13 +383,13 @@ export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }
               {activeLink.href}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-1 border-t border-kb-line/55 pt-1.5">
+          <div className="flex flex-wrap items-center gap-1 border-t-[0.5px] border-kb-hairline pt-2">
             {safeHref ? (
               <a
                 href={safeHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[12px] font-medium text-kb-accent no-underline transition-colors hover:bg-kb-accent-soft"
+                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-kb-accent-fg no-underline transition-colors hover:bg-kb-accent-soft"
                 onClick={event => {
                   if (target && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
                     event.preventDefault();
@@ -406,7 +406,7 @@ export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 gap-1 rounded-[7px] px-2 text-[12px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
+              className="h-7 gap-1 rounded-full px-2.5 text-[12px] text-kb-ink-2 hover:bg-kb-well hover:text-kb-ink"
               aria-label="复制链接"
               onPointerDown={event => event.preventDefault()}
               onClick={() => void handleCopy()}
@@ -423,7 +423,7 @@ export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }
               type="button"
               size="sm"
               variant="ghost"
-              className="h-7 gap-1 rounded-[7px] px-2 text-[12px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
+              className="h-7 gap-1 rounded-full px-2.5 text-[12px] text-kb-ink-2 hover:bg-kb-well hover:text-kb-ink"
               aria-label="编辑"
               onPointerDown={event => event.preventDefault()}
               onClick={() => {
@@ -439,7 +439,7 @@ export function LinkHoverCard({ editor, isComposing, appOrigin, onOpenDocument }
               type="button"
               size="sm"
               variant="ghost"
-              className="ml-auto h-7 gap-1 rounded-[7px] px-2 text-[12px] text-kb-fg-muted hover:bg-kb-danger-tint hover:text-kb-danger"
+              className="ml-auto h-7 gap-1 rounded-full px-2.5 text-[12px] text-kb-ink-2 hover:bg-kb-danger-tint hover:text-kb-danger"
               aria-label="取消链接"
               onPointerDown={event => event.preventDefault()}
               onClick={handleUnlink}

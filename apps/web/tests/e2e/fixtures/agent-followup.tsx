@@ -84,7 +84,7 @@ function Fixture() {
           onOpenShortcuts={() => {}}
         />
       </aside>
-      <section className="flex min-w-0 flex-1 flex-col overflow-auto rounded-kb-card bg-kb-surface">
+      <section className="flex min-w-0 flex-1 flex-col overflow-auto rounded-kb-tile bg-kb-surface">
         <header className="flex h-[46px] shrink-0 items-center justify-between border-b border-kb-line px-4 text-[13px] font-semibold">
           {settings ? section : 'MySQL 架构简图'}
           <Button variant="ghost" size="sm" onClick={() => showSettings(value => !value)}>

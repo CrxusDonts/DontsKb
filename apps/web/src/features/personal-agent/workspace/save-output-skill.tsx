@@ -1,5 +1,5 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { QueryClientContext } from '@tanstack/react-query';
 import { BookmarkPlus } from 'lucide-react';
 import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
@@ -144,7 +144,7 @@ export function SaveOutputSkill({
             <div className="min-w-0 space-y-2 text-sm">
               <p className="font-medium">{preview.name}</p>
               <p>{preview.description}</p>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle p-3">
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-kb-tile bg-kb-well/65 p-3.5">
                 {preview.text}
               </pre>
             </div>

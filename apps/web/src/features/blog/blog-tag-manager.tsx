@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -15,7 +16,6 @@ import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState }
 import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { BlogApiError, type BlogPostRecord, type BlogTagPage, createBlogApi } from './blog-api';
@@ -258,10 +258,10 @@ export function BlogTagManager({
       <section className="min-w-0" aria-labelledby="blog-tags-heading">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 id="blog-tags-heading" className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg">
+            <h3 id="blog-tags-heading" className="m-0 font-kb-ui text-[18px] font-semibold text-kb-ink">
               文章标签
             </h3>
-            <p className="mt-1 mb-0 text-[13px] leading-relaxed text-pretty text-kb-fg-muted">
+            <p className="mt-1 mb-0 text-[13px] leading-relaxed text-pretty text-kb-ink-2">
               集中整理文章发布草稿中的标签。修改后需要重新发布相关文章。
             </p>
           </div>
@@ -280,16 +280,12 @@ export function BlogTagManager({
           {!action && feedback}
           <search
             aria-label="筛选文章标签"
-            className="grid items-end gap-3 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card min-[540px]:grid-cols-[minmax(0,1fr)_auto]"
+            className="kb-glass-panel grid items-end gap-3 rounded-kb-panel p-4 min-[540px]:grid-cols-[minmax(0,1fr)_auto]"
           >
-            <Field label="搜索标签" className="[&>label]:text-[12px] [&>label]:font-medium [&>label]:text-kb-fg">
+            <Field label="搜索标签" className="[&>label]:text-[12.5px] [&>label]:font-medium [&>label]:text-kb-ink">
               {props => (
                 <div className="relative flex items-center">
-                  <Search
-                    size={14}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3 text-kb-fg-faint"
-                  />
+                  <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 text-kb-ink-3" />
                   <Input
                     {...props}
                     type="search"
@@ -308,7 +304,7 @@ export function BlogTagManager({
                 </div>
               )}
             </Field>
-            <span className="inline-flex h-[34px] items-center rounded-full border-0 bg-kb-subtle px-3 text-[12px] text-kb-fg-muted">
+            <span className="kb-tabular inline-flex h-[36px] items-center rounded-full border-0 bg-kb-well px-3 text-[12px] text-kb-ink-2">
               {readingCatalog || (busy && !action) ? '正在读取' : catalogError ? '读取失败' : `${catalog.total} 个标签`}
             </span>
           </search>
@@ -318,22 +314,17 @@ export function BlogTagManager({
         ) : catalogError ? (
           <InlineNotice tone="error">{catalogError}</InlineNotice>
         ) : filtered.length ? (
-          <ul
-            className="m-0 mb-4 list-none overflow-hidden rounded-[16px] border-0 bg-kb-surface p-0 shadow-kb-card"
-            aria-label="文章标签"
-          >
+          <ul className="kb-glass-panel m-0 mb-4 list-none overflow-hidden rounded-kb-panel p-0" aria-label="文章标签">
             {filtered.map(value => (
               <li
                 key={value.tag.slug}
-                className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-kb-line/70 px-4.5 py-3.5 transition-colors hover:bg-kb-hover last:border-b-0"
+                className="relative flex min-w-0 flex-wrap items-center justify-between gap-3 px-[18px] py-3.5 transition-colors hover:bg-kb-well/45 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[18px] after:h-[0.5px] after:bg-kb-hairline last:after:hidden"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
-                      <Hash size={14} aria-hidden="true" />
-                    </span>
-                    <h4 className="m-0 break-words text-[14px] font-semibold text-kb-fg">{value.tag.name}</h4>
-                    <code className="rounded-kb-menu-item border-0 bg-kb-subtle px-2 py-0.5 font-kb-mono text-[11px] text-kb-fg-muted">
+                    <Hash size={15} aria-hidden="true" className="shrink-0 text-kb-ink-2" />
+                    <h4 className="m-0 break-words text-[14px] font-semibold text-kb-ink">{value.tag.name}</h4>
+                    <code className="rounded-full border-0 bg-kb-well px-2.5 py-0.5 font-kb-mono text-[11px] text-kb-ink-2">
                       {value.tag.slug}
                     </code>
                     {value.names.length > 1 && <Badge tone="warning">存在不同名称，可重命名统一</Badge>}
@@ -343,7 +334,7 @@ export function BlogTagManager({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[12px] hover:bg-kb-subtle"
+                    className="kb-tabular rounded-full border-0 bg-kb-well/80 px-2.5 text-[12px] hover:bg-kb-well"
                     aria-label={`关联文章 ${value.tag.name}`}
                     onClick={() => start('inspect', value.tag.slug)}
                   >
@@ -417,7 +408,7 @@ export function BlogTagManager({
             ))}
           </ul>
         ) : (
-          <div className="mb-4 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card">
+          <div className="kb-glass-panel mb-4 rounded-kb-panel p-4">
             <EmptyState icon={<Tag size={24} />}>
               {query.trim() ? '没有匹配的标签。' : '发布文章时添加标签，会在这里统一管理。'}
             </EmptyState>
@@ -476,7 +467,7 @@ export function BlogTagManager({
               }
             }}
           >
-            <header className="flex shrink-0 items-start justify-between gap-3 border-b border-kb-line px-5 py-4">
+            <header className="flex shrink-0 items-start justify-between gap-3 border-b-[0.5px] border-kb-hairline px-5 py-4">
               <DialogTitle id="tag-action-title" className="m-0 text-lg font-semibold">
                 {action && actionTitles[action.kind]}
                 {selected && ` · ${selected.tag.name}`}
@@ -585,13 +576,13 @@ export function BlogTagManager({
                     ) : !selected.posts.length ? (
                       <p className="text-sm text-kb-fg-muted">暂无关联文章。</p>
                     ) : (
-                      <ul className="m-0 list-none divide-y divide-kb-line p-0">
+                      <ul className="m-0 list-none divide-y divide-kb-hairline p-0">
                         {selected.posts.map(post => (
                           <li key={post.id} className="py-2 text-sm">
                             {post.sourceDocumentId ? (
                               <a
                                 href={`/documents/${post.sourceDocumentId}`}
-                                className="break-words text-kb-primary hover:underline"
+                                className="break-words text-kb-amber hover:underline"
                               >
                                 {post.metadata.title}
                               </a>
@@ -610,7 +601,7 @@ export function BlogTagManager({
                 <p className="text-sm leading-7 text-kb-fg-muted">这个标签已变化，请重新读取后再操作。</p>
               )}
             </div>
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-kb-line px-5 py-4">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline px-5 py-4">
               <Button variant="ghost" disabled={busy} onClick={() => setAction(null)}>
                 取消
               </Button>

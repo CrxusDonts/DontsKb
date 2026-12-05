@@ -1,4 +1,4 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -7,9 +7,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { ChevronsUpDown, Keyboard, LogOut, Settings, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useLogout } from '../auth/session-boundary';
 
 export function AccountMenu({
@@ -37,16 +37,16 @@ export function AccountMenu({
           ref={trigger}
           variant="ghost"
           aria-label="账户与设置"
-          className="h-8 w-full justify-start gap-2 rounded-kb-menu-item px-2 font-normal text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
+          className="h-9 w-full justify-start gap-2 rounded-full px-2 font-normal text-kb-ink hover:bg-kb-hover pointer-coarse:min-h-11"
         >
           <span
             aria-hidden="true"
-            className="grid size-[22px] shrink-0 place-items-center rounded-full bg-kb-accent text-[11px] font-semibold text-white"
+            className="grid size-6 shrink-0 place-items-center rounded-full bg-kb-well text-[11px] font-semibold text-kb-ink"
           >
             {(Array.from(displayName.trim())[0] ?? 'D').toUpperCase()}
           </span>
-          <span className="truncate text-[12.5px] font-medium text-kb-fg">{displayName}</span>
-          <ChevronsUpDown size={14} className="ml-auto shrink-0 text-kb-fg-muted" aria-hidden="true" />
+          <span className="truncate text-[13px] font-medium text-kb-ink">{displayName}</span>
+          <ChevronsUpDown size={14} className="ml-auto shrink-0 text-kb-ink-3" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

@@ -293,31 +293,19 @@ export function ComposerQuickMenu({
         onMouseEnter={() => onHoverIndex(index)}
         onClick={() => onSelect(item)}
         className={cn(
-          'flex w-full cursor-pointer items-center gap-2.5 rounded-kb-menu-item border-0 px-2.5 py-2 text-left text-xs transition-colors duration-(--kb-dur-fast) disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
-          active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
+          'flex w-full cursor-pointer items-center gap-2.5 rounded-kb-ribbon border-0 px-3 py-2 text-left text-xs transition-colors duration-(--kb-dur-fast) disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-11',
+          active ? 'bg-kb-well text-kb-ink' : 'bg-transparent text-kb-ink hover:bg-kb-well/60',
         )}
       >
-        <Icon aria-hidden className={cn('size-3.5 shrink-0', active ? 'text-kb-tint-fg' : 'text-kb-fg-muted')} />
+        <Icon aria-hidden className={cn('size-3.5 shrink-0', active ? 'text-kb-amber' : 'text-kb-ink-2')} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium leading-snug">{item.title}</span>
           {item.snippet ? (
-            <span
-              className={cn(
-                'mt-0.5 block truncate text-[11px] leading-4',
-                active ? 'text-kb-tint-fg/80' : 'text-kb-fg-muted',
-              )}
-            >
-              {item.snippet}
-            </span>
+            <span className="mt-0.5 block truncate text-[11px] leading-4 text-kb-ink-2">{item.snippet}</span>
           ) : null}
         </span>
         {item.attached ? (
-          <span
-            className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px]',
-              active ? 'bg-kb-surface/70 text-kb-tint-fg' : 'bg-kb-sidebar text-kb-fg-muted',
-            )}
-          >
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-kb-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-kb-accent-fg">
             <Check aria-hidden className="size-3" />
             已挂载
           </span>
@@ -332,21 +320,21 @@ export function ComposerQuickMenu({
       role="listbox"
       aria-label={mode === 'mention' ? '引用页面或收集卡片' : '快捷选择技能'}
       data-composer-quick-menu={mode}
-      className="absolute inset-x-2 bottom-full z-30 mb-2 overflow-hidden rounded-kb-dialog bg-kb-surface text-kb-fg shadow-kb-overlay"
+      className="kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] absolute inset-x-2 bottom-full z-30 mb-2 overflow-hidden rounded-kb-panel font-kb-ui text-kb-ink motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
     >
       <div className="max-h-60 overflow-y-auto p-1.5">
         {error ? (
-          <p role="alert" className="m-0 px-2.5 py-2 text-xs text-kb-danger">
+          <p role="alert" className="m-0 px-3 py-2 text-xs text-kb-danger">
             {mode === 'mention' ? '未能读取上下文列表，请稍后重试。' : '未能读取技能列表，请稍后重试。'}
           </p>
         ) : loading && items.length === 0 ? (
-          <div role="status" className="space-y-2 px-2.5 py-2">
-            <Skeleton className="h-3.5 w-3/4" />
-            <Skeleton className="h-3.5 w-1/2" />
+          <div role="status" className="space-y-2 px-3 py-2">
+            <Skeleton className="h-3.5 w-3/4 rounded-full bg-kb-well" />
+            <Skeleton className="h-3.5 w-1/2 rounded-full bg-kb-well" />
             <span className="sr-only">{mode === 'mention' ? '正在搜索页面与卡片…' : '正在读取技能…'}</span>
           </div>
         ) : items.length === 0 ? (
-          <p className="m-0 px-2.5 py-2 text-xs text-kb-fg-muted">
+          <p className="m-0 px-3 py-2 text-xs text-kb-ink-2">
             {mode === 'mention'
               ? query
                 ? `未找到匹配「${query}」的页面或卡片`
@@ -359,15 +347,13 @@ export function ComposerQuickMenu({
           <div className="space-y-1.5">
             {pageItems.length > 0 && (
               <div>
-                <div className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide text-kb-fg-faint">页面</div>
+                <div className="px-3 pb-1 pt-0.5 text-[11px] font-semibold text-kb-ink-2">页面</div>
                 <div className="space-y-0.5">{pageItems.map(({ item, index }) => renderMentionRow(item, index))}</div>
               </div>
             )}
             {captureItems.length > 0 && (
-              <div className={cn(pageItems.length > 0 && 'border-t border-kb-line/60 pt-1.5')}>
-                <div className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide text-kb-fg-faint">
-                  收集卡片
-                </div>
+              <div className={cn(pageItems.length > 0 && 'border-t-[0.5px] border-kb-hairline pt-1.5')}>
+                <div className="px-3 pb-1 pt-0.5 text-[11px] font-semibold text-kb-ink-2">收集卡片</div>
                 <div className="space-y-0.5">
                   {captureItems.map(({ item, index }) => renderMentionRow(item, index))}
                 </div>
@@ -392,41 +378,29 @@ export function ComposerQuickMenu({
                   onMouseEnter={() => onHoverIndex(index)}
                   onClick={() => onSelect(item)}
                   className={cn(
-                    'flex w-full cursor-pointer items-center gap-2.5 rounded-kb-menu-item border-0 px-2.5 py-2 text-left text-xs transition-colors duration-(--kb-dur-fast) disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
-                    active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
+                    'flex w-full cursor-pointer items-center gap-2.5 rounded-kb-ribbon border-0 px-3 py-2 text-left text-xs transition-colors duration-(--kb-dur-fast) disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-11',
+                    active ? 'bg-kb-well text-kb-ink' : 'bg-transparent text-kb-ink hover:bg-kb-well/60',
                   )}
                 >
                   <Sparkles
                     aria-hidden
-                    className={cn('size-3.5 shrink-0', active ? 'text-kb-tint-fg' : 'text-kb-primary')}
+                    className={cn('size-3.5 shrink-0', active ? 'text-kb-amber' : 'text-kb-ink-2')}
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium leading-snug">{item.name}</span>
                     {item.description ? (
-                      <span
-                        className={cn(
-                          'mt-0.5 block truncate text-[11px] leading-4',
-                          active ? 'text-kb-tint-fg/80' : 'text-kb-fg-muted',
-                        )}
-                      >
+                      <span className="mt-0.5 block truncate text-[11px] leading-4 text-kb-ink-2">
                         {item.description}
                       </span>
                     ) : null}
                   </span>
                   {item.attached ? (
-                    <span
-                      className={cn(
-                        'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px]',
-                        active ? 'bg-kb-surface/70 text-kb-tint-fg' : 'bg-kb-sidebar text-kb-fg-muted',
-                      )}
-                    >
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-kb-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-kb-accent-fg">
                       <Check aria-hidden className="size-3" />
                       已挂载
                     </span>
                   ) : !item.enabled ? (
-                    <span className={cn('shrink-0 text-[10.5px]', active ? 'text-kb-tint-fg' : 'text-kb-fg-muted')}>
-                      本次临时启用
-                    </span>
+                    <span className="shrink-0 text-[10.5px] text-kb-ink-2">本次临时启用</span>
                   ) : null}
                 </button>
               );
@@ -436,7 +410,7 @@ export function ComposerQuickMenu({
       </div>
       <div
         className={cn(
-          'flex items-center justify-between gap-2 border-t border-kb-line/55 bg-kb-subtle/50 px-3 py-1.5 text-[11px] text-kb-fg-faint',
+          'flex items-center justify-between gap-2 border-t-[0.5px] border-kb-hairline bg-kb-well/40 px-3.5 py-1.5 text-[11px] text-kb-ink-3',
           mode === 'skill' && !skillLimitReached && 'pointer-coarse:hidden',
         )}
       >

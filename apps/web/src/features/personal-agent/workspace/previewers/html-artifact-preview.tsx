@@ -102,7 +102,7 @@ export function HtmlArtifactPreview({
       <div
         className={
           mode === 'preview'
-            ? 'flex min-h-[380px] min-w-0 flex-1 flex-col overflow-hidden rounded-kb-surface bg-kb-surface shadow-kb-card'
+            ? 'kb-reading-sheet flex min-h-[380px] min-w-0 flex-1 flex-col overflow-hidden rounded-kb-hero-panel'
             : 'hidden'
         }
       >

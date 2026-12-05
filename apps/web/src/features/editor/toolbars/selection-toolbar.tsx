@@ -1,4 +1,5 @@
 import { EDITOR_COLORS } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -12,12 +13,11 @@ import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import { Bold, ChevronDown, Code, Italic, Link, Quote, Sparkles, Strikethrough, Underline } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { AskAgentContext } from '../selection/ask-agent-context';
 import { InlineAiPopover } from './inline-ai-popover';
 import { LinkPopover } from './link-popover';
-import { SelectionToolbarMore } from './selection-toolbar-more';
 import { restoreEditorFocusOnClose } from './restore-editor-focus';
+import { SelectionToolbarMore } from './selection-toolbar-more';
 
 interface SelectionToolbarProps {
   editor: Editor;
@@ -25,8 +25,8 @@ interface SelectionToolbarProps {
   documentId?: string | undefined;
 }
 export const selectionButtonClass =
-  'h-7 min-w-7 shrink-0 rounded-kb-menu-item px-1.5 text-[12.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-float-fg/20 aria-pressed:text-kb-float-fg';
-const toolbarDividerClass = 'mx-0.5 h-3.5 w-px shrink-0 bg-kb-float-fg/18';
+  'h-7 min-w-7 shrink-0 rounded-full px-2 text-[12.5px] text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink aria-pressed:bg-kb-well aria-pressed:text-kb-amber';
+const toolbarDividerClass = 'mx-0.5 h-3.5 w-[0.5px] shrink-0 bg-kb-hairline';
 const paragraphTypes = [
   ['正文', 'paragraph'],
   ['一级标题', 'heading', 1],
@@ -223,7 +223,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         editor={editor}
         pluginKey={selectionToolbarPluginKey}
         {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
-        className="selection-toolbar fixed! z-[26] flex w-max max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] items-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay kb-content-enter transition-none max-sm:max-w-[calc(100vw-1rem)] max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:justify-center"
+        className="selection-toolbar fixed! z-[26] flex w-max max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] items-center gap-0.5 rounded-full kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-1 font-kb-ui text-kb-ink kb-content-enter transition-none max-sm:max-w-[calc(100vw-1rem)] max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:justify-center"
         role="toolbar"
         aria-label={editor.isEditable ? '文字格式' : '引用选区'}
         updateDelay={120}
@@ -270,7 +270,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                 {paragraphTypes.map(([label, type, level]) => (
                   <DropdownMenuItem
                     key={label}
-                    className={state.paragraph === label ? 'bg-kb-tint text-kb-tint-fg' : undefined}
+                    className={state.paragraph === label ? 'bg-kb-well font-medium text-kb-amber' : undefined}
                     onSelect={() =>
                       run(() => {
                         return type === 'codeBlock'
@@ -370,8 +370,8 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                         title="默认文字色"
                         className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold text-kb-fg transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
                           state.textColor === null
-                            ? 'border-kb-primary ring-2 ring-kb-ring'
-                            : 'border-kb-control bg-kb-surface'
+                            ? 'border-kb-amber ring-2 ring-kb-ring'
+                            : 'border-kb-hairline bg-kb-surface'
                         }`}
                         onMouseDown={event => event.preventDefault()}
                         onPointerDown={event => event.preventDefault()}
@@ -389,7 +389,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                             aria-pressed={active}
                             title={`文字色：${color.name}`}
                             className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
-                              active ? 'border-kb-primary ring-2 ring-kb-ring' : 'border-kb-line bg-kb-surface'
+                              active ? 'border-kb-amber ring-2 ring-kb-ring' : 'border-kb-hairline bg-kb-surface'
                             }`}
                             style={{ color: color.text }}
                             onMouseDown={event => event.preventDefault()}
@@ -415,7 +415,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                         type="button"
                         aria-label="高亮"
                         aria-pressed={state.highlight && state.highlightColor === null}
-                        className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-fg aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                        className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink aria-pressed:bg-kb-well aria-pressed:text-kb-amber"
                         onMouseDown={event => event.preventDefault()}
                         onPointerDown={event => event.preventDefault()}
                         onClick={() => run(() => editor.chain().focus().toggleHighlight().run())}
@@ -430,7 +430,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                         aria-pressed={!state.highlight}
                         title="无背景高亮"
                         className={`relative grid size-6 cursor-pointer place-items-center rounded-full border text-[10px] text-kb-fg-muted transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
-                          !state.highlight ? 'border-kb-primary ring-2 ring-kb-ring' : 'border-kb-control bg-kb-surface'
+                          !state.highlight ? 'border-kb-amber ring-2 ring-kb-ring' : 'border-kb-hairline bg-kb-surface'
                         }`}
                         onMouseDown={event => event.preventDefault()}
                         onPointerDown={event => event.preventDefault()}
@@ -448,7 +448,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                             aria-pressed={active}
                             title={`高亮：${color.name}`}
                             className={`size-6 cursor-pointer rounded-full border transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
-                              active ? 'border-kb-primary ring-2 ring-kb-ring' : 'border-black/10 dark:border-white/15'
+                              active ? 'border-kb-amber ring-2 ring-kb-ring' : 'border-black/10 dark:border-white/15'
                             }`}
                             style={{ backgroundColor: color.background }}
                             onMouseDown={event => event.preventDefault()}
@@ -502,7 +502,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                   <Button
                     size="sm"
                     variant="ghost"
-                    className={`${selectionButtonClass} bg-kb-accent/25 text-kb-float-fg hover:bg-kb-accent/40 hover:text-kb-float-fg`}
+                    className={`${selectionButtonClass} bg-kb-accent-soft text-kb-amber hover:bg-kb-glow/40 hover:text-kb-ink`}
                     aria-label="问 Agent"
                     aria-expanded={aiOpen}
                     onPointerDown={event => event.preventDefault()}
@@ -543,7 +543,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
           </Tooltip>
         )}
         {quoteNotice ? (
-          <span role="status" className="max-w-full px-1.5 text-xs text-kb-float-fg/80">
+          <span role="status" className="max-w-full px-2 text-xs text-kb-ink-2">
             {quoteNotice}
           </span>
         ) : null}

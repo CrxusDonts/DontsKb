@@ -72,10 +72,10 @@ it('renders inline pending placeholders without duplicating the sidebar or full 
   }
 
   const { container: docInlineContainer } = render(<DocumentInlinePending />);
-  expect(docInlineContainer.firstElementChild).toHaveClass('max-w-[680px]', 'pt-9');
+  expect(docInlineContainer.firstElementChild).toHaveClass('kb-reading-sheet', 'max-w-[780px]');
 
   const { container: docFullContainer } = render(<DocumentRoutePending />);
-  expect(docFullContainer.querySelector('.max-w-\\[680px\\].pt-9')).not.toBeNull();
+  expect(docFullContainer.querySelector('.kb-reading-sheet.max-w-\\[780px\\]')).not.toBeNull();
 
   render(<ToolRoutePending />);
   expect(screen.getByRole('status', { name: '正在载入扩展工具…' })).toHaveAttribute('aria-busy', 'true');

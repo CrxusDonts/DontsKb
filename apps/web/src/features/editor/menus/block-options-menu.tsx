@@ -15,7 +15,7 @@ export function BlockOptionsMenu({ label, children }: { label: string; children:
           ref={trigger}
           variant="ghost"
           size="sm"
-          className="block-options-trigger size-7 shrink-0 rounded-kb-menu-item p-0 pointer-coarse:size-11"
+          className="block-options-trigger size-7 shrink-0 rounded-full p-0 pointer-coarse:size-11"
           aria-label={label}
           title={label}
           contentEditable={false}

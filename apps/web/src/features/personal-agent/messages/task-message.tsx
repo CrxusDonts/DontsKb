@@ -1,4 +1,3 @@
-import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
@@ -25,22 +24,23 @@ import { Message, MessageActions, MessageAvatar, MessageContent } from '../cuela
 import { type SourceKind, Sources } from '../cuelark/sources';
 import { AgentInternalLink } from '../navigation';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { articleReceipt, hasArticleReceipt, isArticleProposal } from '../proposals/document-receipt';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
 import { ScheduleRunEvent } from '../schedules/schedule-run-event';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
-import { ConversationForkMenu } from './conversation-fork-menu';
+import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { normalizeAgentCitationMarkdown } from './citation-markdown';
+import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
 import { MarkdownCodeBlock, MarkdownStreamingContext } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 import { MaterialViewer } from './material-viewer';
 import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
-import { articleReceipt, hasArticleReceipt, isArticleProposal } from '../proposals/document-receipt';
-import { TaskFiles } from './task-files';
 import { SentReferences } from './sent-references';
 import { AnswerReflowActions, CopyButton } from './task-answer-actions';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
+import { TaskFiles } from './task-files';
 import { TaskProgress } from './task-progress';
 
 type Material = PersonalTask['materials'][number];
@@ -221,8 +221,7 @@ function collectCitedMaterialNumbers(markdown: string, materialIds: ReadonlySet<
     if (!definitions.has(label)) definitions.set(label, url);
   }
   const prose = stripInlineCodeSpans(withoutFences.replace(defPattern, ''));
-  const tokenPattern =
-    /\[((?:[^\]\\]|\\.)*)\](?:\(\s*<?(dontskb-material:[^\s)>]+)>?[^)]*\)|\[([^\]]*)\])?/g;
+  const tokenPattern = /\[((?:[^\]\\]|\\.)*)\](?:\(\s*<?(dontskb-material:[^\s)>]+)>?[^)]*\)|\[([^\]]*)\])?/g;
   for (let match = tokenPattern.exec(prose); match !== null; match = tokenPattern.exec(prose)) {
     const labelText = match[1] ?? '';
     const inlineUrl = match[2];
@@ -432,12 +431,12 @@ export const TaskMessage = memo(function TaskMessage({
                 type="button"
                 data-slot="source-ref-badge"
                 onClick={() => onOpenWorkRef?.(sourceRef.ref)}
-                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 bg-kb-subtle px-2 py-0.5 text-[11.5px] font-medium text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border-0 bg-kb-well px-2.5 py-0.5 text-[11.5px] font-medium text-kb-ink-2 transition-colors hover:bg-kb-well/80 hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
               >
                 <Layers aria-hidden className="size-3 shrink-0" />
                 <span className="truncate">{sourceRefLabel}</span>
                 {task.reworkOfTaskId && (
-                  <span className="shrink-0 rounded bg-kb-surface px-1 py-0.5 text-[10px] font-medium text-kb-fg-muted">
+                  <span className="kb-glass-chrome shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium text-kb-ink-2">
                     返工
                   </span>
                 )}
@@ -446,13 +445,11 @@ export const TaskMessage = memo(function TaskMessage({
             {(task.inputAssets ?? []).map(asset => (
               <span
                 key={`input:${asset.assetId}`}
-                className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-subtle/80 px-2 py-0.5 text-[11.5px] text-kb-fg-muted"
+                className="inline-flex max-w-full items-center gap-1 rounded-full bg-kb-well/85 px-2.5 py-0.5 text-[11.5px] text-kb-ink-2"
               >
                 <Paperclip aria-hidden className="size-3 shrink-0" />
                 <span className="max-w-44 truncate">{asset.fileName}</span>
-                <span className="shrink-0 tabular-nums text-[11px] text-kb-fg-faint">
-                  {formatAssetSize(asset.size)}
-                </span>
+                <span className="kb-tabular shrink-0 text-[11px] text-kb-ink-3">{formatAssetSize(asset.size)}</span>
               </span>
             ))}
           </div>
@@ -515,7 +512,7 @@ export const TaskMessage = memo(function TaskMessage({
         />
       )}
       <Message from="assistant">
-        <MessageAvatar aria-hidden className="mt-0.5 bg-foreground text-background @max-[460px]:hidden">
+        <MessageAvatar aria-hidden className="mt-0.5 bg-kb-well text-kb-ink-2 @max-[460px]:hidden">
           <Bot />
         </MessageAvatar>
         <MessageContent>
@@ -542,7 +539,7 @@ export const TaskMessage = memo(function TaskMessage({
                 <div
                   aria-label="Agent 回答"
                   data-streaming={active}
-                  className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-accent [&_a]:underline-offset-2"
+                  className="min-w-0 max-w-[70ch] break-words text-[15.5px] leading-[1.8] text-kb-ink sm:text-[16px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-kb-track [&_:not(pre)>code]:bg-kb-well [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-amber [&_a]:underline-offset-2"
                 >
                   <MarkdownStreamingContext.Provider value={active}>
                     <CitationContext.Provider value={citationContextValue}>
@@ -553,7 +550,7 @@ export const TaskMessage = memo(function TaskMessage({
                 {active && (
                   <span
                     aria-label="正在输出"
-                    className="mt-1 inline-block h-3.5 w-1.5 rounded-[2px] bg-kb-accent align-middle motion-safe:animate-pulse"
+                    className="mt-1 inline-block h-3.5 w-1.5 rounded-[2px] bg-kb-amber align-middle motion-safe:animate-pulse"
                   />
                 )}
               </div>
@@ -573,12 +570,12 @@ export const TaskMessage = memo(function TaskMessage({
                         : undefined;
                   const pill = (
                     <>
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
-                      <span className="truncate font-medium text-kb-fg">{item.label}</span>
+                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
+                      <span className="truncate font-medium text-kb-ink">{item.label}</span>
                       <span
                         className={cn(
-                          'shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium',
-                          isDraft ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-tint text-kb-tint-fg',
+                          'shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium',
+                          isDraft ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-accent-soft text-kb-accent-fg',
                         )}
                       >
                         {isDraft ? '草稿' : '已交付'}
@@ -591,7 +588,7 @@ export const TaskMessage = memo(function TaskMessage({
                       type="button"
                       data-slot="delivery-ref-card"
                       onClick={() => onOpenWorkRef(ref)}
-                      className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[12px] border-0 bg-kb-surface px-2.5 py-1.5 text-xs shadow-kb-card transition-all hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+                      className="kb-glass-panel inline-flex max-w-full cursor-pointer items-center gap-2 rounded-kb-tile px-3.5 py-2 text-xs transition-all hover:bg-kb-well/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
                     >
                       {pill}
                     </button>
@@ -600,7 +597,7 @@ export const TaskMessage = memo(function TaskMessage({
                       key={item.deliveryId}
                       data-slot="delivery-ref-card"
                       href={href}
-                      className="inline-flex max-w-full items-center gap-1.5 rounded-[12px] bg-kb-surface px-2.5 py-1.5 text-xs no-underline shadow-kb-card transition-all hover:shadow-kb-surface"
+                      className="kb-glass-panel inline-flex max-w-full items-center gap-2 rounded-kb-tile px-3.5 py-2 text-xs no-underline transition-all hover:bg-kb-well/60"
                     >
                       {pill}
                     </AgentInternalLink>

@@ -98,7 +98,7 @@ export function ApprovalSettingsPanel({
                     默认审批
                   </ToggleGroupItem>
                   <ToggleGroupItem value="bypass" className="gap-1.5 px-3 text-xs">
-                    <ZapIcon aria-hidden="true" className="size-3.5 text-amber-600 dark:text-amber-400" />
+                    <ZapIcon aria-hidden="true" className="size-3.5 text-kb-amber" />
                     Bypass 免审批
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -107,13 +107,17 @@ export function ApprovalSettingsPanel({
           }
         />
         {settingsQuery.isError ? (
-          <p role="alert" className="mt-2 mb-0 text-xs text-kb-danger">
+          <p role="alert" className="m-0 px-[18px] pb-3 text-xs text-kb-danger">
             读取默认审批策略失败，请稍后刷新重试。
           </p>
         ) : notice ? (
           <p
             role={mutation.isError ? 'alert' : 'status'}
-            className={mutation.isError ? 'mt-2 mb-0 text-xs text-kb-danger' : 'mt-2 mb-0 text-xs text-kb-fg-muted'}
+            className={
+              mutation.isError
+                ? 'm-0 px-[18px] pb-3 text-xs text-kb-danger'
+                : 'm-0 px-[18px] pb-3 text-xs text-kb-ink-2'
+            }
           >
             {notice}
           </p>

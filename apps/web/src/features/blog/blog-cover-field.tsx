@@ -1,7 +1,7 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { FilePondElement, FilePondEntry } from 'filepond';
 import type {} from 'filepond/types/react';
-import { Button } from '@dontskb/ui/kit/button';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { AssetApi } from '../assets/asset-api';
 import { blogCoverFile, coverImageTypes } from './blog-cover-file';
@@ -139,7 +139,7 @@ export function BlogCoverField({
       aria-label="文章封面"
       aria-describedby={help}
       tabIndex={0}
-      className="grid gap-2 rounded-kb-card bg-kb-surface p-4 focus-visible:outline-2 focus-visible:outline-kb-accent"
+      className="grid gap-2 rounded-kb-tile bg-kb-well/50 p-4 focus-visible:outline-2 focus-visible:outline-kb-amber"
       onPaste={event => {
         if (disabled) return;
         event.preventDefault();
@@ -162,9 +162,9 @@ export function BlogCoverField({
         else acceptFiles(files);
       }}
     >
-      <span className="text-[13px] font-medium text-kb-fg">封面（可选）</span>
+      <span className="text-[13px] font-medium text-kb-ink">封面（可选）</span>
       {assetId && (
-        <div className="overflow-hidden rounded-kb-control bg-kb-subtle [&>img]:h-28 [&>img]:w-full [&>img]:object-contain">
+        <div className="overflow-hidden rounded-kb-ribbon bg-kb-well [&>img]:h-28 [&>img]:w-full [&>img]:rounded-kb-ribbon [&>img]:object-contain">
           <PublicationCover assetId={assetId} />
         </div>
       )}

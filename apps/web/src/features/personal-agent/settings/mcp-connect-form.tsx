@@ -1,7 +1,8 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
-import { useEffect, useRef, useState } from 'react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { definitelyRejected } from '../runtime/operation-outcome';
 
@@ -25,6 +26,7 @@ export function McpConnectForm({
   existing?: McpConnection;
   onConnected: (connection: McpConnection) => void;
 }) {
+  const fieldId = useId();
   const choices = service ? options.filter(o => o.profile === service) : options;
   const [profile, setProfile] = useState(existing?.profile ?? service ?? choices[0]?.profile ?? 'github');
   const option = options.find(o => o.profile === profile);
@@ -195,22 +197,21 @@ export function McpConnectForm({
       {!existing && (
         <>
           {!service && (
-            <label className="block">
-              服务
-              <select
-                aria-label="服务"
-                className="ml-2 rounded bg-kb-surface p-1"
-                value={profile}
-                disabled={busy || !!created}
-                onChange={e => changeProfile(e.target.value)}
-              >
-                {choices.map(o => (
-                  <option key={o.profile} value={o.profile}>
-                    {o.profile === 'github' ? 'GitHub' : o.profile === 'custom' ? '自定义 MCP' : o.profile}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor={`${fieldId}-profile`}>服务</label>
+              <Select value={profile} disabled={busy || !!created} onValueChange={changeProfile}>
+                <SelectTrigger id={`${fieldId}-profile`} aria-label="服务" size="sm" className="min-w-[160px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {choices.map(o => (
+                    <SelectItem key={o.profile} value={o.profile}>
+                      {o.profile === 'github' ? 'GitHub' : o.profile === 'custom' ? '自定义 MCP' : o.profile}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
           {profile === 'custom' && (
             <>
@@ -230,23 +231,26 @@ export function McpConnectForm({
               />
             </>
           )}
-          <label className="block">
-            认证方式
-            <select
-              aria-label="认证方式"
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor={`${fieldId}-mode`}>认证方式</label>
+            <Select
               value={mode}
               disabled={busy || !!created}
-              className="ml-2 rounded bg-kb-surface p-1"
-              onChange={e => {
-                setMode(e.target.value as McpConnection['authMode']);
+              onValueChange={value => {
+                setMode(value as McpConnection['authMode']);
                 setCredential('');
               }}
             >
-              {option?.oauthAvailable && <option value="oauth">浏览器授权</option>}
-              <option value="bearer">访问令牌</option>
-              {profile !== 'github' && <option value="none">无需凭据</option>}
-            </select>
-          </label>
+              <SelectTrigger id={`${fieldId}-mode`} aria-label="认证方式" size="sm" className="min-w-[160px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {option?.oauthAvailable && <SelectItem value="oauth">浏览器授权</SelectItem>}
+                <SelectItem value="bearer">访问令牌</SelectItem>
+                {profile !== 'github' && <SelectItem value="none">无需凭据</SelectItem>}
+              </SelectContent>
+            </Select>
+          </div>
           {mode === 'bearer' && !created && (
             <label className="block">
               {profile === 'github' ? 'GitHub 访问令牌' : 'Bearer 令牌'}
@@ -288,7 +292,7 @@ export function McpConnectForm({
         </Button>
       )}
       {url && (
-        <a className="text-kb-primary underline" href={url} target="_blank" rel="noopener noreferrer">
+        <a className="text-kb-amber underline" href={url} target="_blank" rel="noopener noreferrer">
           打开服务授权页
         </a>
       )}

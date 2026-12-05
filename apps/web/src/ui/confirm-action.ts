@@ -23,7 +23,7 @@ export function confirmAction(
     const dialog = document.createElement('dialog');
     pending = dialog;
     dialog.className =
-      'brand-confirm fixed m-auto box-border max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-kb-dialog border border-kb-line bg-kb-surface p-6 font-kb-ui text-kb-fg shadow-kb-overlay backdrop:bg-(--kb-scrim) dark:border-kb-line-strong w-[min(28rem,calc(100vw-2rem))]';
+      'brand-confirm kb-reading-sheet [--kb-elevation:var(--kb-shadow-overlay)] fixed m-auto box-border max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-kb-hero-panel p-6 font-kb-ui text-kb-ink backdrop:bg-(--kb-scrim) backdrop:backdrop-blur-(--kb-blur-scrim) w-[min(28rem,calc(100vw-2rem))]';
     dialog.setAttribute('aria-labelledby', 'brand-confirm-title');
     dialog.setAttribute('aria-describedby', 'brand-confirm-message');
     const heading = document.createElement('h2');
@@ -32,11 +32,11 @@ export function confirmAction(
     heading.textContent = title;
     const description = document.createElement('p');
     description.id = 'brand-confirm-message';
-    description.className = 'm-0 text-sm leading-7 text-kb-fg-muted';
+    description.className = 'm-0 text-sm leading-7 text-kb-ink-2';
     description.textContent = message;
     const actions = document.createElement('div');
     actions.className =
-      'brand-confirm-actions mt-6 flex flex-wrap justify-end gap-2 border-0 border-t border-solid border-kb-line pt-4';
+      'brand-confirm-actions mt-6 flex flex-wrap justify-end gap-2 border-0 border-t-[0.5px] border-solid border-kb-hairline pt-4';
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = buttonClassName({ variant: 'primary', className: 'min-h-11' });

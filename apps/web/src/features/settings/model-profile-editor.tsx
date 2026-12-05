@@ -1,4 +1,5 @@
 import { BackendApiError } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -8,7 +9,6 @@ import { useBlocker } from '@tanstack/react-router';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { confirmAction } from '../../ui/confirm-action';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { clearModelIntent, writeModelIntent } from './model-intent-storage';
 import { type ProfileSaveIntent, profileIntentKey, readProfileIntents } from './model-profile-intent';
 import type { AgentModelProvider, ModelProfile, ModelProfileMutation, ModelProfilesApi } from './model-profiles-api';
@@ -158,6 +158,11 @@ export function ModelProfileEditor({
     const trimmedMaxTokens = maxTokens.trim();
     const trimmedContextWindow = contextWindow.trim();
     if (!pending.current) {
+      if (!providerId) {
+        setValidationMessage('请选择服务商。');
+        setError('invalid');
+        return;
+      }
       if (
         trimmedMaxTokens !== '' &&
         (!Number.isInteger(Number(trimmedMaxTokens)) ||
@@ -337,9 +342,7 @@ export function ModelProfileEditor({
             <ArrowLeft size={15} aria-hidden="true" />
             返回
           </Button>
-          <h2 className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg">
-            {profile ? '编辑模型' : '添加模型'}
-          </h2>
+          <h2 className="m-0 font-kb-ui text-[18px] font-semibold text-kb-ink">{profile ? '编辑模型' : '添加模型'}</h2>
         </div>
         <SettingsGroup title="模型连接">
           <SettingsRow label="名称" htmlFor={`${id}-name`}>
@@ -356,24 +359,26 @@ export function ModelProfileEditor({
             />
           </SettingsRow>
           <SettingsRow label="服务商" htmlFor={`${id}-provider`}>
-            <select
-              id={`${id}-provider`}
+            <Select
               required
-              value={providerId}
+              value={providerId || undefined}
               disabled={inputDisabled || !!profile}
-              className="h-[34px] w-full rounded-kb-control border border-kb-line/85 bg-kb-surface px-3 text-[13px] text-kb-fg outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:opacity-50"
-              onChange={e => {
+              onValueChange={value => {
                 edit();
-                setProviderId(e.target.value);
+                setProviderId(value);
               }}
             >
-              <option value="">选择服务商</option>
-              {providers.map(provider => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name} · {provider.baseUrl}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={`${id}-provider`} aria-label="服务商" className="w-full">
+                <SelectValue placeholder="选择服务商" />
+              </SelectTrigger>
+              <SelectContent>
+                {providers.map(provider => (
+                  <SelectItem key={provider.id} value={provider.id}>
+                    {provider.name} · {provider.baseUrl}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </SettingsRow>
           <SettingsRow
             label="模型标识"
@@ -397,16 +402,16 @@ export function ModelProfileEditor({
             />
           </SettingsRow>
         </SettingsGroup>
-        <details className="group mb-4 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-medium text-kb-fg select-none [&::-webkit-details-marker]:hidden">
+        <details className="group mb-5">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-[18px] py-2 text-[14px] font-semibold text-kb-ink-2 select-none hover:text-kb-ink [&::-webkit-details-marker]:hidden">
             <ChevronRight
               size={15}
               aria-hidden="true"
-              className="text-kb-fg-muted transition-transform group-open:rotate-90"
+              className="text-kb-ink-2 transition-transform group-open:rotate-90"
             />
             高级设置
           </summary>
-          <div className="mt-3">
+          <div className="mt-2">
             <SettingsGroup className="mb-0">
               <SettingsRow
                 label="允许新任务"

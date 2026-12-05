@@ -1,10 +1,10 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { createHtmlHeightGuard, parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
+import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
 import { Button } from '@dontskb/ui/kit/button';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { useAssetContent } from '../assets/asset-content';
-import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
-import { createHtmlHeightGuard, parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
 
 export interface HtmlPreviewProps {
   source: string;
@@ -103,7 +103,7 @@ export function HtmlPreview({
   return (
     <div
       ref={container}
-      className="html-preview relative overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface"
+      className="html-preview relative overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid"
       style={{ height: autoHeight && measuredHeight !== null ? measuredHeight : height }}
     >
       {running ? (
@@ -124,7 +124,7 @@ export function HtmlPreview({
       {running && status !== 'ready' ? (
         <div
           role="status"
-          className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 rounded-kb-card border border-kb-line bg-kb-sidebar p-3 text-sm text-kb-fg-muted shadow-kb-card"
+          className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 rounded-kb-tile kb-glass-chrome p-3 text-sm text-kb-ink-2"
         >
           <span>
             {status === 'loading' && <Spinner className="me-1.5 align-middle" />}

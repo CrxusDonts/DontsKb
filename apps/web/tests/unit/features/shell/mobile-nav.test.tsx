@@ -8,9 +8,14 @@ it('shows four accessible targets in mobile order (首页 → 收集箱 → Agen
     search = vi.fn();
   render(<MobileNav active="captures" onNavigate={navigate} onSearch={search} />);
   const nav = screen.getByRole('navigation', { name: '主导航' });
-  expect(
-    Array.from(nav.children).map(node => node.textContent?.trim()),
-  ).toEqual(['首页', '收集箱', 'Agent', '搜索']);
+  expect(nav.querySelector('[data-slot="mobile-nav-capsule"]')).toBeInTheDocument();
+  expect(nav.querySelector('[data-slot="mobile-nav-search"]')).toBeInTheDocument();
+  expect(Array.from(nav.querySelectorAll('a, button')).map(node => node.textContent?.trim())).toEqual([
+    '首页',
+    '收集箱',
+    'Agent',
+    '搜索',
+  ]);
   expect(within(nav).getAllByRole('link')).toHaveLength(3);
   expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(screen.getByRole('link', { name: '首页' }));

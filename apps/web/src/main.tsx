@@ -22,15 +22,15 @@ void start().catch(async error => {
   const root = document.getElementById('root')!;
   root.replaceChildren();
   const main = document.createElement('main');
-  main.className = 'login-page grid min-h-dvh place-items-center bg-kb-paper px-5 py-12 font-kb-ui text-kb-fg';
+  main.className = 'login-page kb-atmosphere-quiet grid min-h-dvh place-items-center px-5 py-12 font-kb-ui text-kb-ink';
   const panel = document.createElement('section');
-  panel.className = 'login-panel w-full max-w-sm';
+  panel.className = 'login-panel kb-glass-panel w-full max-w-sm rounded-kb-hero-panel p-8 max-sm:p-6';
   const title = document.createElement('h1');
-  title.className = 'm-0 text-[30px] font-semibold tracking-tight';
+  title.className = 'm-0 text-[28px] font-bold tracking-tight text-kb-ink';
   title.textContent = '暂时无法打开 DontsKb';
   const message = document.createElement('p');
   message.setAttribute('role', 'alert');
-  message.className = 'my-5 text-sm leading-7 text-kb-fg-muted';
+  message.className = 'my-5 text-sm leading-7 text-kb-ink-2';
   message.textContent =
     error instanceof UnsupportedDesktopBridgeError
       ? error.message
@@ -41,7 +41,7 @@ void start().catch(async error => {
         : '页面加载失败，请检查网络连接后重试。';
   const retry = document.createElement('button');
   retry.className =
-    'primary-button box-border min-h-11 rounded-lg border-0 bg-kb-primary px-4 py-2 text-sm font-medium text-kb-on-primary hover:bg-kb-primary-hover';
+    'primary-button box-border min-h-11 cursor-pointer rounded-full border-[0.5px] border-kb-rim-flat bg-kb-glow px-5 py-2.5 text-sm font-semibold text-kb-on-glow shadow-[inset_0_0.5px_0_0_var(--kb-rim-top),var(--kb-shadow-glass-layer)] hover:bg-kb-glow-hover';
   retry.type = 'button';
   retry.textContent = '重新打开';
   retry.onclick = () => window.location.reload();
@@ -59,7 +59,8 @@ void start().catch(async error => {
       )
       .catch(() => undefined);
     const update = document.createElement('button');
-    update.className = retry.className;
+    update.className =
+      'kb-glass-chrome ml-2 box-border min-h-11 cursor-pointer rounded-full px-5 py-2.5 text-sm font-medium text-kb-ink hover:bg-kb-surface/90';
     update.type = 'button';
     update.textContent = '检查客户端更新';
     update.onclick = () => {

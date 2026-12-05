@@ -1,8 +1,3 @@
-import {
-  matchesWorkspaceOutput,
-  selectWorkspaceOutput,
-  type WorkspaceOutputSelection,
-} from '../workspace/workspace-types';
 import type { BackendComponents } from '@dontskb/api-client';
 import { IconButton } from '@dontskb/ui/kit/button';
 import {
@@ -16,6 +11,11 @@ import { useId, useState } from 'react';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import { outputDelivery } from '../runtime/workspace-outputs';
 import { detectPreviewKind, type PreviewKind } from '../workspace/previewers/file-loader';
+import {
+  matchesWorkspaceOutput,
+  selectWorkspaceOutput,
+  type WorkspaceOutputSelection,
+} from '../workspace/workspace-types';
 
 type Output = BackendComponents['schemas']['AgentWorkspaceOutput'];
 type Delivery = BackendComponents['schemas']['AgentDeliveryItem'];
@@ -149,24 +149,24 @@ export function TaskFiles({
       .join(' · ');
     const content = (
       <>
-        <File aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <File aria-hidden className="size-4 shrink-0 text-kb-ink-2" />
         <span className="grid min-w-0 flex-1 gap-0.5 text-left">
-          <span className="truncate text-sm font-medium">{fileName}</span>
-          <span className="text-xs text-muted-foreground">{metaText}</span>
+          <span className="truncate text-sm font-medium text-kb-ink">{fileName}</span>
+          <span className="kb-tabular text-xs text-kb-ink-2">{metaText}</span>
         </span>
         {openOutput && (
           <ChevronRight
             aria-hidden
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover/artifact:translate-x-0.5"
+            className="size-4 shrink-0 text-kb-ink-3 transition-transform group-hover/artifact:translate-x-0.5"
           />
         )}
       </>
     );
-    const style = 'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-2 text-card-foreground';
+    const style = 'flex min-w-0 flex-1 items-center gap-2.5 px-3.5 py-2.5 text-kb-ink';
     return (
       <div
         key={JSON.stringify([selection.taskId, selection.id, selection.version, selection.sha256])}
-        className="flex min-w-0 items-center"
+        className="flex min-w-0 items-center pr-1"
       >
         {openOutput ? (
           <button
@@ -177,7 +177,7 @@ export function TaskFiles({
             aria-pressed={selected}
             className={
               style +
-              ' group/artifact cursor-pointer transition-colors hover:bg-muted/60 active:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+              ` group/artifact cursor-pointer transition-colors hover:bg-kb-well/60 active:bg-kb-well/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring${selected ? ' bg-kb-well/70' : ''}`
             }
             onClick={() => openOutput(selection)}
           >
@@ -202,27 +202,33 @@ export function TaskFiles({
     );
   }
   return (
-    <section aria-label="任务产物" className="my-2 grid min-w-0 max-w-[580px] gap-1.5">
-      {primary && <div className="min-w-0 rounded-lg border border-border bg-card">{fileRow(primary, false)}</div>}
+    <section aria-label="任务产物" className="my-2.5 grid min-w-0 max-w-[580px] gap-2">
+      {primary && (
+        <div className="kb-glass-panel min-w-0 overflow-hidden rounded-kb-tile">{fileRow(primary, false)}</div>
+      )}
       {rest.length > 0 && (
-        <div className="min-w-0 rounded-lg border border-border">
+        <div className="kb-glass-panel min-w-0 overflow-hidden rounded-kb-tile">
           <button
             type="button"
             aria-label={`任务文件（${rest.length}）`}
             aria-expanded={open}
             aria-controls={listId}
             onClick={() => setOpen(!open)}
-            className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-kb-well/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <Files aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="shrink-0 text-sm font-medium">任务文件（{rest.length}）</span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">{kinds}</span>
+            <Files aria-hidden className="size-4 shrink-0 text-kb-ink-2" />
+            <span className="shrink-0 text-sm font-medium text-kb-ink">任务文件（{rest.length}）</span>
+            <span className="min-w-0 truncate text-xs text-kb-ink-2">{kinds}</span>
             <ChevronDown
               aria-hidden
-              className={'ms-auto size-4 shrink-0 text-muted-foreground ' + (open ? 'rotate-180' : '')}
+              className={'ms-auto size-4 shrink-0 text-kb-ink-3 transition-transform ' + (open ? 'rotate-180' : '')}
             />
           </button>
-          <div hidden={!open} id={listId} className="divide-y divide-border border-t border-border">
+          <div
+            hidden={!open}
+            id={listId}
+            className="divide-y-[0.5px] divide-kb-hairline border-t-[0.5px] border-kb-hairline"
+          >
             {open && rest.map(entry => fileRow(entry, true))}
           </div>
         </div>

@@ -153,7 +153,7 @@ export function SessionBoundary({
     <LogoutContext.Provider value={{ logout, register, busy }}>
       {message === null ? null : (
         <p
-          className="login-error m-0 border-b border-kb-line bg-kb-subtle px-4 py-3 text-sm leading-6 text-kb-danger"
+          className="login-error m-0 border-b-[0.5px] border-kb-hairline bg-kb-glass-chrome px-4 py-3 text-sm leading-6 text-kb-danger"
           role="status"
         >
           {message}

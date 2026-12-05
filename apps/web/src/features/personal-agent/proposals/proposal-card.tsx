@@ -35,12 +35,12 @@ const labels = {
 const tones = {
   pending: 'bg-kb-warning-tint text-kb-warning',
   applied: 'bg-kb-success-tint text-kb-success',
-  rejected: 'bg-kb-subtle text-kb-fg-muted',
-  expired: 'bg-kb-subtle text-kb-fg-muted',
+  rejected: 'bg-kb-well text-kb-ink-2',
+  expired: 'bg-kb-well text-kb-ink-2',
   conflicted: 'bg-kb-warning-tint text-kb-warning',
-  executing: 'bg-kb-tint text-kb-tint-fg',
+  executing: 'bg-kb-accent-soft text-kb-accent-fg',
   unknown: 'bg-kb-danger-tint text-kb-danger',
-  cancelled: 'bg-kb-subtle text-kb-fg-muted',
+  cancelled: 'bg-kb-well text-kb-ink-2',
 };
 function parseParameters(text: string) {
   try {
@@ -84,19 +84,19 @@ function Parameters({ text, structured }: { text: string; structured?: Record<st
   const values = structured ?? parseParameters(text);
   if (!values) return <pre className="whitespace-pre-wrap break-words text-xs">{text}</pre>;
   return (
-    <table aria-label="全部参数" className="w-full table-fixed bg-kb-paper text-left text-xs">
+    <table aria-label="全部参数" className="w-full table-fixed bg-transparent text-left text-xs">
       <tbody>
         {Object.entries(values).map(([key, value]) => {
           const content = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
           return (
-            <tr key={key} className="border-b border-kb-line last:border-0">
+            <tr key={key} className="border-b-[0.5px] border-kb-hairline last:border-0">
               <th
                 scope="row"
-                className="w-1/3 break-words bg-kb-sidebar/70 px-3 py-2 align-top font-mono text-[11px] font-medium text-kb-fg-muted"
+                className="w-1/3 break-words bg-kb-well/55 px-3 py-2 align-top font-mono text-[11px] font-medium text-kb-ink-2"
               >
                 {key}
               </th>
-              <td className="min-w-0 px-3 py-2 text-kb-fg">
+              <td className="min-w-0 px-3 py-2 text-kb-ink">
                 {content.length > 160 ? (
                   <details className="kb-disclosure group/parameter">
                     <summary className="list-none cursor-pointer break-words pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
@@ -276,7 +276,7 @@ export function ProposalCard({
           )}
           {(proposal.receipt?.action === 'document_edit' || proposal.receipt?.action === 'document_create') && (
             <Link
-              className="text-xs text-kb-primary underline"
+              className="text-xs text-kb-amber underline"
               to="/documents/$documentId"
               params={{ documentId: proposal.receipt.targetId }}
             >
@@ -285,7 +285,7 @@ export function ProposalCard({
           )}
           {proposal.receipt?.action === 'capture_note' && (
             <Link
-              className="text-xs text-kb-primary underline"
+              className="text-xs text-kb-amber underline"
               to="/captures/$captureId"
               params={{ captureId: proposal.receipt.targetId }}
             >
@@ -308,11 +308,8 @@ export function ProposalCard({
                   tabIndex={-1}
                   className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
                 >
-                  <details
-                    open
-                    className="kb-disclosure group/params overflow-hidden rounded-kb-control bg-kb-subtle/60"
-                  >
-                    <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line/60">
+                  <details open className="kb-disclosure group/params overflow-hidden rounded-kb-tile bg-kb-well/55">
+                    <summary className="cursor-pointer select-none px-3.5 py-2 text-xs font-medium text-kb-ink-2 hover:text-kb-ink group-open/params:border-b-[0.5px] group-open/params:border-kb-hairline">
                       调用参数
                     </summary>
                     <Parameters text={detail.afterMarkdown} structured={detail.mcpAction?.arguments} />
@@ -350,7 +347,7 @@ export function ProposalCard({
             </div>
           )}
           {document && afterNative.status === 'valid' && (
-            <div className="max-h-80 min-w-0 overflow-y-auto rounded-kb-control bg-kb-paper/60 p-1 shadow-kb-card">
+            <div className="kb-reading-sheet max-h-80 min-w-0 overflow-y-auto rounded-kb-tile p-2">
               <NativeProposalContent content={afterNative.document} label="候选正文预览" />
             </div>
           )}
@@ -503,11 +500,7 @@ export function ProposalCard({
                 ).map(([label, title, body]) => {
                   const native = label === '修改后' ? afterNative : beforeNative;
                   return (
-                    <section
-                      key={label}
-                      aria-label={label}
-                      className="min-w-0 rounded-kb-card bg-kb-paper p-3.5 shadow-kb-card"
-                    >
+                    <section key={label} aria-label={label} className="kb-reading-sheet min-w-0 rounded-kb-tile p-4">
                       <h4 className="mb-2 font-semibold">
                         {label} · {title}
                       </h4>

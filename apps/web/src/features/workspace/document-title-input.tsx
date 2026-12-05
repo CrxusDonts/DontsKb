@@ -1,6 +1,6 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 export function DocumentTitleInput({
   title,
@@ -63,7 +63,7 @@ export function DocumentTitleInput({
   return (
     <Textarea
       ref={input}
-      className="document-title-input m-0 mb-3 block min-h-0 w-full min-w-0 resize-none overflow-hidden rounded-none border-0 bg-transparent px-0 py-0.5 font-kb-serif text-[26px] sm:text-[32px] font-[650] leading-[1.24] tracking-[-0.02em] text-kb-fg whitespace-pre-wrap [overflow-wrap:anywhere] transition-colors duration-(--kb-dur-fast) placeholder:text-kb-fg-faint focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none"
+      className="document-title-input m-0 mb-3 block min-h-0 w-full min-w-0 resize-none overflow-hidden rounded-none border-0 bg-transparent px-0 py-0.5 font-kb-ui [[data-reading-font=serif]_&]:font-kb-serif text-[26px] sm:text-[32px] font-[650] leading-[1.24] tracking-[-0.02em] text-kb-ink whitespace-pre-wrap [overflow-wrap:anywhere] transition-colors duration-(--kb-dur-fast) placeholder:text-kb-ink-3 focus-visible:border-0 focus-visible:bg-transparent focus-visible:ring-0 focus-visible:outline-none"
       aria-label="页面标题"
       rows={1}
       placeholder="未命名页面"

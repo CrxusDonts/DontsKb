@@ -52,14 +52,14 @@ function renderUploadPlaceholder(
   upload: AssetUploadSnapshot,
 ): HTMLElement {
   const element = document.createElement('section');
-  element.className = `asset-upload-placeholder flex items-center gap-3 w-[min(100%,42rem)] min-h-14 my-3 rounded-kb-control border border-solid bg-kb-subtle p-3 text-kb-fg shadow-kb-card ${upload.status === 'failed' ? 'asset-upload-failed border-kb-danger' : 'asset-upload-uploading border-kb-line'}`;
+  element.className = `asset-upload-placeholder flex items-center gap-3 w-[min(100%,42rem)] min-h-14 my-3 rounded-kb-tile border-[0.5px] border-solid bg-kb-well/70 p-3 text-kb-ink ${upload.status === 'failed' ? 'asset-upload-failed border-kb-danger bg-kb-danger-tint' : 'asset-upload-uploading border-kb-hairline'}`;
   element.setAttribute('role', 'status');
   element.setAttribute('aria-label', uploadStatusLabel(upload));
   element.dataset.uploadId = upload.id;
 
   if (upload.previewUrl !== undefined) {
     const preview = document.createElement('img');
-    preview.className = 'asset-upload-preview size-14 shrink-0 rounded-md object-cover';
+    preview.className = 'asset-upload-preview size-14 shrink-0 rounded-kb-ribbon object-cover';
     preview.src = upload.previewUrl;
     preview.alt = '';
     element.append(preview);
@@ -77,7 +77,7 @@ function renderUploadPlaceholder(
 
   const actions = document.createElement('div');
   actions.className =
-    'asset-upload-actions flex shrink-0 gap-1 [&_button]:cursor-pointer [&_button]:rounded-kb-control [&_button]:border [&_button]:border-solid [&_button]:border-kb-line [&_button]:bg-kb-surface [&_button]:px-2 [&_button]:py-1 [&_button]:text-[13px] [&_button]:text-kb-fg-muted [&_button:hover]:bg-kb-tint [&_button:hover]:text-kb-tint-fg';
+    'asset-upload-actions flex shrink-0 gap-1.5 [&_button]:cursor-pointer [&_button]:rounded-full [&_button]:border-[0.5px] [&_button]:border-solid [&_button]:border-kb-rim-flat [&_button]:bg-kb-glass-chrome [&_button]:px-3 [&_button]:py-1 [&_button]:text-[13px] [&_button]:text-kb-ink [&_button:hover]:bg-kb-surface';
   if (upload.status === 'failed') {
     const retry = document.createElement('button');
     retry.type = 'button';

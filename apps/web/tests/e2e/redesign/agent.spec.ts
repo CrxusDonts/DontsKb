@@ -3197,7 +3197,8 @@ test('conversation schedule receipts follow the creating task and support versio
   await expect(receipt).toContainText('新版周报');
   await expect(receipt).toContainText('每周五 19:30');
   await edit.click();
-  await dialog.getByLabel('执行方式').selectOption('once');
+  await dialog.getByRole('combobox', { name: '执行方式' }).click();
+  await page.getByRole('option', { name: '仅一次' }).click();
   await dialog.getByLabel('执行时间').fill('2099-12-05T09:30');
   await dialog.getByLabel('时区').fill('Asia/Tokyo');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();

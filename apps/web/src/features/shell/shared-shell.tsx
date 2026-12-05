@@ -88,22 +88,22 @@ function AgentPanelSkeleton() {
       role="status"
       aria-label="正在载入 Agent 面板"
       aria-busy="true"
-      className="flex h-full min-h-0 flex-col bg-kb-surface p-3.5"
+      className="flex h-full min-h-0 flex-col bg-transparent p-4"
     >
       <span className="sr-only">正在载入 Agent 面板</span>
-      <div className="flex items-center justify-between border-b border-kb-line/55 pb-3">
+      <div className="flex items-center justify-between border-b-[0.5px] border-kb-hairline pb-3">
         <Skeleton className="h-4 w-20 rounded-full" />
-        <Skeleton className="size-6 rounded-md bg-kb-subtle" />
+        <Skeleton className="size-7 rounded-full bg-kb-well" />
       </div>
       <div className="space-y-4 pt-5">
-        <Skeleton className="ml-auto h-9 w-3/4 rounded-2xl bg-kb-subtle" />
+        <Skeleton className="ml-auto h-10 w-3/4 rounded-kb-tile bg-kb-well" />
         <div className="space-y-2.5">
-          <Skeleton className="h-3 w-20 rounded-full bg-kb-subtle" />
+          <Skeleton className="h-3 w-20 rounded-full bg-kb-well" />
           <Skeleton className="h-3 w-11/12 rounded-full" />
           <Skeleton className="h-3 w-4/5 rounded-full" />
         </div>
       </div>
-      <Skeleton className="mt-auto h-24 w-full rounded-[16px] bg-kb-subtle/80 shadow-kb-card" />
+      <Skeleton className="mt-auto h-24 w-full rounded-kb-tile bg-kb-well/80" />
     </div>
   );
 }

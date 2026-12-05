@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -10,7 +11,6 @@ import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { AlignCenter, AlignLeft, AlignRight, Ellipsis, Eraser } from 'lucide-react';
 import { useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { restoreEditorFocusOnClose } from './restore-editor-focus';
 
 export function SelectionToolbarMore({
@@ -36,7 +36,7 @@ export function SelectionToolbarMore({
     <DropdownMenuItem
       key={label}
       aria-label={label}
-      className={active ? 'bg-kb-tint text-kb-tint-fg' : undefined}
+      className={active ? 'bg-kb-well font-medium text-kb-amber' : undefined}
       onSelect={() => run(action)}
     >
       {icon}
@@ -50,7 +50,7 @@ export function SelectionToolbarMore({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 min-w-7 rounded-kb-menu-item px-1.5 text-[12.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg pointer-coarse:min-w-11"
+            className="h-7 min-w-7 rounded-full px-1.5 text-[12.5px] text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink pointer-coarse:min-w-11"
             aria-label="更多格式"
             // A tall, flipped menu can cover this button; open after the pointer is released.
             onPointerDown={event => event.preventDefault()}

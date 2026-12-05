@@ -1,4 +1,4 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
@@ -10,11 +10,11 @@ import {
   DialogTitle,
 } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, ChevronDown, Hash, Pencil, RefreshCw, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useMediaQuery } from '../../../ui/use-media-query';
 import type { CaptureDetail, CaptureEnrichment } from '../capture-api';
 import { formatCaptureShortTime } from '../listing/capture-copy';
@@ -72,7 +72,7 @@ export function CaptureInlineTitleField({
               <span className="sr-only">已保存</span>
             </span>
           ) : (
-            <span>{formatCaptureShortTime(createdAt)}</span>
+            <span className="kb-tabular">{formatCaptureShortTime(createdAt)}</span>
           )}
         </div>
       )}
@@ -105,8 +105,8 @@ export function CaptureInlineTitleField({
         }}
         className={
           prominent
-            ? `h-auto border-transparent bg-transparent px-1 py-0.5 font-kb-serif text-[21px] leading-[1.35] font-semibold text-kb-fg ${compactPlaceholderClass} hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface`
-            : 'border-transparent bg-transparent px-1.5 text-[16px] font-medium hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface'
+            ? `h-auto rounded-kb-ribbon border-transparent bg-transparent px-1.5 py-0.5 font-kb-ui text-[22px] leading-[1.3] font-bold tracking-[-0.02em] text-kb-ink ${compactPlaceholderClass} hover:border-kb-hairline focus-visible:border-kb-amber focus-visible:bg-kb-reading-surface-solid`
+            : 'rounded-kb-ribbon border-transparent bg-transparent px-1.5 text-[16px] font-semibold text-kb-ink hover:border-kb-hairline focus-visible:border-kb-amber focus-visible:bg-kb-reading-surface-solid'
         }
       />
     </div>
@@ -144,17 +144,17 @@ export function CaptureTagEditor({
 
   return (
     <div className="grid gap-2">
-      <div className="text-[11.5px] font-medium text-kb-fg-faint">标签</div>
+      <div className="text-[12px] font-medium text-kb-ink-3">标签</div>
       <div className="flex flex-wrap items-center gap-1.5">
         {detail.tags.map(tag => (
           <span
             key={`${tag.origin}:${tag.name}`}
-            className={`inline-flex h-6 items-center gap-1 rounded-full border-0 px-2.5 text-[11.5px] ${
-              tag.origin === 'ai' ? 'bg-kb-accent-soft text-kb-accent-fg' : 'bg-kb-subtle text-kb-fg-muted'
+            className={`inline-flex h-7 items-center gap-1 rounded-full border-0 px-2.5 text-[12px] ${
+              tag.origin === 'ai' ? 'bg-kb-accent-soft text-kb-accent-fg' : 'bg-kb-well text-kb-ink-2'
             }`}
           >
             {tag.origin === 'ai' && (
-              <Sparkles size={11} className="shrink-0 text-kb-accent" role="img" aria-label="AI 自动标签" />
+              <Sparkles size={11} className="shrink-0 text-kb-amber" role="img" aria-label="AI 自动标签" />
             )}
             <span>#{tag.name}</span>
             {!trashed && (
@@ -163,7 +163,7 @@ export function CaptureTagEditor({
                 disabled={tagBusy}
                 aria-label={`删除标签 ${tag.name}`}
                 onClick={() => onRemoveTag(tag.name)}
-                className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg"
+                className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-ink-3 hover:bg-kb-hover hover:text-kb-ink"
               >
                 <X size={11} aria-hidden />
               </button>
@@ -174,7 +174,7 @@ export function CaptureTagEditor({
           <div className="relative inline-flex items-center">
             <Hash
               size={11}
-              className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-kb-fg-faint"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-kb-ink-3"
               aria-hidden
             />
             <input
@@ -204,13 +204,13 @@ export function CaptureTagEditor({
                   setSuggestOpen(false);
                 }
               }}
-              className="h-6 w-28 rounded-full border-0 bg-kb-subtle/80 pr-2.5 pl-5.5 text-[11.5px] max-md:text-base text-kb-fg placeholder:text-kb-fg-faint focus:bg-kb-surface focus:ring-2 focus:ring-kb-ring focus:outline-none"
+              className="h-7 w-28 rounded-full border-0 bg-kb-well pr-2.5 pl-6 text-[12px] max-md:text-base text-kb-ink placeholder:text-kb-ink-3 focus:bg-kb-reading-surface-solid focus:ring-2 focus:ring-kb-ring focus:outline-none"
             />
             {suggestOpen && suggestions.length > 0 && (
               <div
                 role="listbox"
                 aria-label="已有标签建议"
-                className="absolute top-full left-0 z-30 mt-1 max-h-48 w-44 overflow-y-auto rounded-kb-card border-0 bg-kb-surface p-1 shadow-kb-overlay"
+                className="kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] absolute top-full left-0 z-30 mt-1.5 max-h-48 w-44 overflow-y-auto rounded-kb-panel p-1.5 font-kb-ui text-kb-ink motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
               >
                 {suggestions.map(tag => (
                   <button
@@ -223,9 +223,9 @@ export function CaptureTagEditor({
                       onAddTag(tag);
                       setSuggestOpen(false);
                     }}
-                    className="flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 bg-transparent px-2 py-1 text-left text-[12px] text-kb-fg hover:bg-kb-tint hover:text-kb-tint-fg"
+                    className="flex w-full cursor-pointer items-center gap-1.5 rounded-kb-ribbon border-0 bg-transparent px-2.5 py-1.5 text-left text-[12px] text-kb-ink hover:bg-kb-well"
                   >
-                    <Hash size={11} className="shrink-0 text-kb-fg-faint" aria-hidden />
+                    <Hash size={11} className="shrink-0 text-kb-ink-3" aria-hidden />
                     <span className="truncate">{tag}</span>
                   </button>
                 ))}
@@ -270,10 +270,10 @@ export function CaptureAiSummaryCard({
     return (
       <section
         aria-label="AI 摘要"
-        className="flex items-center justify-between gap-2 rounded-[14px] bg-kb-surface p-4 shadow-kb-card"
+        className="flex items-center justify-between gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid/85 p-4"
       >
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-kb-fg">
-          <Sparkles size={13} className="shrink-0 text-kb-accent" aria-hidden />
+        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-kb-ink">
+          <Sparkles size={13} className="shrink-0 text-kb-amber" aria-hidden />
           AI 摘要
         </span>
         <Badge tone="neutral">材料不足，暂无摘要</Badge>
@@ -282,19 +282,22 @@ export function CaptureAiSummaryCard({
   }
 
   return (
-    <section aria-label="AI 摘要" className="rounded-[14px] border-0 bg-kb-surface p-4 shadow-kb-card">
+    <section
+      aria-label="AI 摘要"
+      className="rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid/85 p-4"
+    >
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={expanded}
-          className="inline-flex cursor-pointer appearance-none items-center gap-1.5 border-0 bg-transparent p-0 text-[12px] font-semibold text-kb-fg"
+          className="inline-flex cursor-pointer appearance-none items-center gap-1.5 border-0 bg-transparent p-0 text-[12.5px] font-semibold text-kb-ink"
         >
-          <Sparkles size={13} className="shrink-0 text-kb-accent" aria-hidden />
+          <Sparkles size={13} className="shrink-0 text-kb-amber" aria-hidden />
           <span>AI 摘要</span>
           <ChevronDown
             size={13}
-            className={`text-kb-fg-muted transition-transform ${expanded ? 'rotate-180' : ''}`}
+            className={`text-kb-ink-2 transition-transform ${expanded ? 'rotate-180' : ''}`}
             aria-hidden
           />
         </button>
@@ -318,17 +321,17 @@ export function CaptureAiSummaryCard({
         </div>
       </div>
       {expanded && (
-        <div className="mt-2.5 grid gap-2 text-[13px] leading-[1.65] text-kb-fg">
+        <div className="mt-2.5 grid gap-2 text-[13px] leading-[1.65] text-kb-ink">
           {enrichmentStatus === 'pending' && (
-            <div className="flex items-center gap-1.5 text-[12.5px] text-kb-primary">
+            <div className="flex items-center gap-1.5 text-[12.5px] text-kb-amber">
               <Spinner />
               <span>正在分析内容并生成摘要与标签…</span>
             </div>
           )}
-          {detail.enrichment?.summary && <p className="m-0 text-kb-fg">{detail.enrichment.summary}</p>}
+          {detail.enrichment?.summary && <p className="m-0 text-kb-ink">{detail.enrichment.summary}</p>}
           {detail.enrichment?.imageCaption && (
-            <div className="rounded-kb-control border-0 bg-kb-subtle/75 p-2.5 text-[12px] text-kb-fg-muted">
-              <span className="font-medium text-kb-fg-faint">图片识别 / OCR：</span>
+            <div className="rounded-kb-ribbon border-0 bg-kb-well/80 p-3 text-[12px] text-kb-ink-2">
+              <span className="font-medium text-kb-ink-3">图片识别 / OCR：</span>
               {detail.enrichment.imageCaption}
             </div>
           )}
@@ -338,13 +341,13 @@ export function CaptureAiSummaryCard({
             </p>
           )}
           {(!detail.enrichment || enrichmentStatus === 'skipped') && (
-            <p className="m-0 text-[12.5px] text-kb-fg-muted">暂无 AI 摘要。</p>
+            <p className="m-0 text-[12.5px] text-kb-ink-2">暂无 AI 摘要。</p>
           )}
           {enrichmentStatus === 'ready' && basis && (
-            <span className="text-[11px] text-kb-fg-faint">依据：{enrichmentBasisLabels[basis]}</span>
+            <span className="text-[11.5px] text-kb-ink-3">依据：{enrichmentBasisLabels[basis]}</span>
           )}
           {detail.enrichment?.modelName && (
-            <span className="font-kb-mono text-[11px] text-kb-fg-faint">模型：{detail.enrichment.modelName}</span>
+            <span className="font-kb-mono text-[11px] text-kb-ink-3">模型：{detail.enrichment.modelName}</span>
           )}
         </div>
       )}
@@ -379,29 +382,29 @@ export function CaptureEntryTimeline({
 
   return (
     <div className="grid gap-3">
-      <div className="flex items-center justify-between text-[11.5px] font-medium text-kb-fg-faint">
-        <span>追记时间线 ({detail.entries.length})</span>
+      <div className="flex items-center justify-between text-[12px] font-medium text-kb-ink-3">
+        <span className="kb-tabular">追记时间线 ({detail.entries.length})</span>
       </div>
 
       {detail.entries.length > 0 ? (
-        <ol className="relative m-0 grid list-none gap-3 border-l border-kb-line pl-4">
+        <ol className="relative m-0 grid list-none gap-3 border-l-[0.5px] border-kb-hairline pl-4">
           {detail.entries.map(entry => {
             const isEditing = editingEntryId === entry.id;
             return (
               <li key={entry.id} data-capture-entry={entry.id} className="group/entry relative grid gap-1">
                 <span
                   aria-hidden
-                  className="absolute top-1.5 -left-[20.5px] size-2 rounded-full border border-kb-surface bg-kb-primary/75"
+                  className="absolute top-1.5 -left-[20.5px] size-2 rounded-full border border-kb-reading-surface-solid bg-kb-amber"
                 />
-                <div className="flex items-center justify-between gap-2 text-[11px] text-kb-fg-faint">
-                  <span className="font-kb-mono">{formatCaptureShortTime(entry.createdAt)}</span>
+                <div className="flex items-center justify-between gap-2 text-[11.5px] text-kb-ink-3">
+                  <span className="kb-tabular">{formatCaptureShortTime(entry.createdAt)}</span>
                   {!trashed && !isEditing && (
                     <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover/entry:opacity-100 sm:group-focus-within/entry:opacity-100 pointer-coarse:opacity-100">
                       <button
                         type="button"
                         aria-label="编辑追记"
                         onClick={() => onStartEditEntry(entry.id, entry.body)}
-                        className="cursor-pointer appearance-none rounded-kb-menu-item border-0 bg-transparent p-1 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg"
+                        className="cursor-pointer appearance-none rounded-full border-0 bg-transparent p-1 text-kb-ink-3 hover:bg-kb-well hover:text-kb-ink"
                       >
                         <Pencil size={12} aria-hidden />
                       </button>
@@ -410,7 +413,7 @@ export function CaptureEntryTimeline({
                         aria-label="删除追记"
                         disabled={entryBusy}
                         onClick={() => onDeleteEntry(entry.id)}
-                        className="cursor-pointer appearance-none rounded-kb-menu-item border-0 bg-transparent p-1 text-kb-fg-faint hover:bg-kb-danger-tint hover:text-kb-danger"
+                        className="cursor-pointer appearance-none rounded-full border-0 bg-transparent p-1 text-kb-ink-3 hover:bg-kb-danger-tint hover:text-kb-danger"
                       >
                         <Trash2 size={12} aria-hidden />
                       </button>
@@ -491,7 +494,7 @@ export function CaptureEntryComposer({
   const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)', true);
 
   return (
-    <div className="flex items-end gap-2 rounded-[14px] border-0 bg-kb-surface px-3.5 py-2.5 shadow-kb-card focus-within:shadow-kb-surface focus-within:ring-[3px] focus-within:ring-kb-ring">
+    <div className="flex items-end gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-kb-ring">
       <Textarea
         aria-label="添加追记"
         rows={compact ? 1 : 2}
@@ -543,7 +546,7 @@ export function CaptureDeleteConfirmDialog({
         if (!nextOpen && !busy) onOpenChange(false);
       }}
     >
-      <DialogContent size="sm">
+      <DialogContent size="sm" className="kb-reading-sheet rounded-kb-hero-panel">
         <DialogHeader>
           <DialogTitle>永久删除这张卡片？</DialogTitle>
           <DialogDescription>永久删除后无法恢复，相关追记与快照内容也会一并清除。</DialogDescription>
@@ -552,12 +555,7 @@ export function CaptureDeleteConfirmDialog({
           <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={onConfirm}
-            className="bg-kb-danger text-kb-on-primary hover:bg-kb-danger/90"
-          >
+          <Button variant="danger" disabled={busy} onClick={onConfirm}>
             确认永久删除
           </Button>
         </DialogFooter>

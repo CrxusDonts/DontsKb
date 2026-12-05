@@ -1,6 +1,7 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
@@ -114,14 +115,14 @@ function RecoveryDialog({
       <DialogContent
         onEscapeKeyDown={event => event.preventDefault()}
         onPointerDownOutside={event => event.preventDefault()}
-        className="document-dialog max-w-lg max-h-[88dvh] rounded-kb-dialog border-0 bg-kb-surface shadow-kb-overlay max-sm:p-5 [&>[data-slot=dialog-close]]:hidden"
+        className="document-dialog max-w-lg max-h-[88dvh] rounded-kb-hero-panel kb-reading-sheet max-sm:p-5 [&>[data-slot=dialog-close]]:hidden"
         role="dialog"
         aria-modal="true"
         onKeyDown={containModalFocus}
       >
-        <div className="document-dialog-kicker text-xs font-medium text-kb-fg-faint">未确认的本地修改</div>
-        <DialogTitle className="mt-2 mb-3 font-kb-serif text-xl font-semibold tracking-tight">发现本地草稿</DialogTitle>
-        <DialogDescription className="my-3 text-sm leading-7 text-kb-fg-muted">
+        <div className="document-dialog-kicker text-xs font-semibold text-kb-ink-2">未确认的本地修改</div>
+        <DialogTitle className="mt-2 mb-3 text-xl font-semibold tracking-tight text-kb-ink">发现本地草稿</DialogTitle>
+        <DialogDescription className="my-3 text-sm leading-7 text-kb-ink-2">
           继续编辑会载入本机草稿，随后按保存状态同步；使用服务器版本会放弃这份本机草稿。
         </DialogDescription>
         {comparison}
@@ -130,7 +131,7 @@ function RecoveryDialog({
             {error}
           </p>
         )}
-        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line/55 pt-4">
+        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-kb-hairline pt-4">
           <Button variant="primary" type="button" disabled={busy} onClick={onRestore} autoFocus>
             继续编辑本机草稿
           </Button>
@@ -280,22 +281,22 @@ function LoadedDocumentPage({
   const recoverySelection = (
     <>
       {recoveryDrafts.length > 1 && recoveryDraft !== null ? (
-        <label className="mt-3 grid gap-1.5 text-xs font-medium text-kb-fg-muted">
-          待恢复的编辑会话
-          <select
-            aria-label="待恢复的编辑会话"
-            className="h-9 w-full rounded-kb-control border border-kb-control bg-kb-paper px-3 font-kb-ui text-sm text-kb-fg transition-colors hover:border-kb-line-strong focus-visible:border-kb-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring/35"
-            value={recoveryDraft.draftRevision}
-            onChange={event => selectRecoveryDraft(event.target.value)}
-          >
-            {recoveryDrafts.map(draft => (
-              <option key={draft.draftRevision} value={draft.draftRevision}>
-                {draft.title ?? title} · {new Date(draft.updatedAt).toLocaleString()} ·{' '}
-                {draft.sessionId?.slice(0, 8) ?? '旧草稿'}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="mt-3 grid gap-1.5 text-xs font-medium text-kb-fg-muted">
+          <label htmlFor="recovery-draft-session">待恢复的编辑会话</label>
+          <Select value={recoveryDraft.draftRevision} onValueChange={selectRecoveryDraft}>
+            <SelectTrigger id="recovery-draft-session" aria-label="待恢复的编辑会话" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {recoveryDrafts.map(draft => (
+                <SelectItem key={draft.draftRevision} value={draft.draftRevision}>
+                  {draft.title ?? title} · {new Date(draft.updatedAt).toLocaleString()} ·{' '}
+                  {draft.sessionId?.slice(0, 8) ?? '旧草稿'}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       ) : null}
     </>
   );
@@ -306,7 +307,7 @@ function LoadedDocumentPage({
   } else if (draftCheckState === 'error') {
     editor = (
       <section
-        className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-card border-0 bg-kb-surface p-4 text-kb-fg-muted shadow-kb-card [&_p]:m-0"
+        className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-tile kb-glass-panel p-4 text-kb-ink-2 [&_p]:m-0"
         role="alert"
       >
         <p>
@@ -337,7 +338,7 @@ function LoadedDocumentPage({
         {applicationReadError ? (
           <p
             role="alert"
-            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-4 py-3 text-sm text-kb-danger"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint px-4 py-3 text-sm text-kb-danger"
           >
             <span>助手修改已应用，暂时无法读取最新文章。</span>
             <Button size="sm" variant="secondary" type="button" onClick={retryExternalWrite}>
@@ -375,7 +376,7 @@ function LoadedDocumentPage({
         )}
         {saveState.status !== 'storage-error' ? null : (
           <div
-            className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-card border-0 bg-kb-surface p-4 text-kb-fg-muted shadow-kb-card [&_p]:m-0"
+            className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-tile kb-glass-panel p-4 text-kb-ink-2 [&_p]:m-0"
             role="alert"
           >
             <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>

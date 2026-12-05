@@ -7,26 +7,26 @@ import * as React from 'react';
 import { cuePing } from './motion';
 import { cn } from './utils';
 
-const buttonVariants = cva('relative overflow-hidden pointer-coarse:overflow-visible', {
+const buttonVariants = cva('relative overflow-hidden rounded-full pointer-coarse:overflow-visible', {
   variants: {
     variant: {
-      primary: '',
+      primary: 'bg-kb-glow text-kb-on-glow hover:bg-kb-glow-hover',
       secondary: '',
-      outline: 'border-input bg-background hover:bg-muted dark:bg-input/30 dark:hover:bg-input/50',
+      outline: 'kb-glass-chrome text-kb-ink hover:bg-kb-surface/90 dark:hover:bg-kb-well/85',
       ghost: '',
       destructive:
-        'bg-destructive text-primary-foreground shadow-xs hover:bg-[color-mix(in_oklch,var(--destructive),black_8%)] focus-visible:ring-destructive/40',
-      link: 'h-auto border-transparent bg-transparent px-0 text-foreground underline decoration-border underline-offset-4 hover:bg-transparent hover:decoration-foreground',
+        'bg-kb-danger-solid font-semibold text-kb-on-danger shadow-none hover:bg-kb-danger-solid/90 focus-visible:ring-kb-danger/40',
+      link: 'h-auto rounded-none border-transparent bg-transparent px-0 text-foreground underline decoration-border underline-offset-4 hover:bg-transparent hover:decoration-foreground',
     },
     size: {
-      xs: "h-ctl-xs gap-1 rounded-md px-2 text-xs pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] [&_svg:not([class*='size-'])]:size-3.5",
-      sm: "h-ctl-sm gap-1 rounded-md px-2.5 text-[0.8125rem] pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] [&_svg:not([class*='size-'])]:size-3.5",
-      md: 'h-ctl-md px-3',
-      lg: 'h-ctl-lg gap-2 px-4',
-      icon: "size-ctl-md px-0 pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+      xs: "h-ctl-xs gap-1 rounded-full px-2.5 text-xs pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] [&_svg:not([class*='size-'])]:size-3.5",
+      sm: "h-ctl-sm gap-1 rounded-full px-3 text-[0.8125rem] pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] [&_svg:not([class*='size-'])]:size-3.5",
+      md: 'h-ctl-md rounded-full px-3.5',
+      lg: 'h-ctl-lg gap-2 rounded-full px-5',
+      icon: "size-ctl-md rounded-full px-0 pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
       'icon-sm':
-        "size-ctl-sm rounded-md px-0 pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
-      'icon-lg': 'size-ctl-lg px-0',
+        "size-ctl-sm rounded-full px-0 pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+      'icon-lg': 'size-ctl-lg rounded-full px-0',
     },
     pill: {
       true: 'rounded-full',

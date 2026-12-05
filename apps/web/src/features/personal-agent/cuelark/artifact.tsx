@@ -54,23 +54,23 @@ function Artifact({
     }
   }
   const btn =
-    'grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-3.5';
+    'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,transform] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring active:scale-[0.97] [&_svg]:size-3.5';
   return (
     <section
       ref={enter}
       data-slot="artifact"
       data-fullscreen={full || undefined}
       className={cn(
-        'cuelark-agent flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-raised',
+        'cuelark-agent kb-glass-panel flex min-h-0 flex-col overflow-hidden rounded-kb-panel text-kb-ink',
         className,
-        full && 'size-full rounded-none',
+        full && 'size-full rounded-none bg-kb-canvas',
       )}
       {...props}
     >
       <header
         className={cn(
-          'flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2',
-          compact && 'flex-nowrap px-2 py-1',
+          'flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b-[0.5px] border-kb-hairline px-3.5 py-2.5',
+          compact && 'flex-nowrap px-2.5 py-1.5',
         )}
       >
         {compact && onClose && (

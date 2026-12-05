@@ -23,9 +23,9 @@ function SourceTile({ kind }: { kind: SourceKind }) {
   return (
     <span
       aria-hidden="true"
-      className="grid size-5 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground ring-2 ring-card"
+      className="grid size-5 shrink-0 place-items-center rounded-full bg-kb-well text-kb-ink-2 ring-2 ring-kb-canvas"
     >
-      <Icon className="size-3.5" />
+      <Icon className="size-3" />
     </span>
   );
 }
@@ -58,7 +58,7 @@ function Sources({
     >
       <CollapsibleTrigger
         data-slot="sources-trigger"
-        className="group/sources flex w-fit items-center gap-2 rounded-full border border-border bg-card py-1 ps-1 pe-2.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="group/sources kb-glass-chrome flex w-fit cursor-pointer items-center gap-2 rounded-full py-1 ps-1.5 pe-3 text-xs font-medium text-kb-ink outline-none hover:bg-kb-surface/90 focus-visible:ring-[3px] focus-visible:ring-kb-ring"
       >
         <span className="flex -space-x-1.5">
           {sources.slice(0, 4).map((s, idx) => (
@@ -86,7 +86,7 @@ function Sources({
                   event.currentTarget.focus({ preventScroll: true });
                   onSelect(s.id);
                 }}
-                className="group/src flex w-full items-center text-left gap-2.5 rounded-lg border border-border bg-card p-2 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="group/src kb-glass-panel flex w-full cursor-pointer items-center text-left gap-2.5 rounded-kb-tile p-2.5 text-sm outline-none transition-colors hover:bg-kb-surface/90 focus-visible:ring-[3px] focus-visible:ring-kb-ring"
               >
                 <span className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums">{i + 1}</span>
                 <SourceTile kind={s.kind} />

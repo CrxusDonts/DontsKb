@@ -1,6 +1,6 @@
+import type { TabsBlockData } from '@dontskb/editor/rich-blocks';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { useId } from 'react';
-import type { TabsBlockData } from '@dontskb/editor/rich-blocks';
 
 export function TabsBlock({ data }: { data: TabsBlockData }) {
   const titleId = useId();
@@ -27,11 +27,11 @@ export function TabsBlock({ data }: { data: TabsBlockData }) {
           <TabsContent
             key={`${tab.label}-panel-${idx}`}
             value={`tab-${idx}`}
-            className="rounded-kb-control border border-kb-line bg-kb-sidebar/45 p-3.5"
+            className="rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 p-4"
           >
             <div className="grid gap-2.5">
               {tab.summary && (
-                <p className="m-0 rounded-kb-menu-item bg-kb-surface px-3 py-2 text-[13px] font-medium leading-relaxed text-kb-fg shadow-kb-card">
+                <p className="m-0 rounded-kb-ribbon bg-kb-reading-surface-solid px-3.5 py-2.5 text-[13px] font-medium leading-relaxed text-kb-ink">
                   {tab.summary}
                 </p>
               )}

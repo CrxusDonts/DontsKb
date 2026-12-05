@@ -32,7 +32,7 @@ test('general settings fit desktop and mobile without writing account preference
   });
   await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveCSS(
     'background-color',
-    'rgb(247, 235, 232)',
+    'rgb(236, 236, 233)',
   );
   await page.screenshot({ path: `${shots}/settings-general-1280-light.png` });
   await page.evaluate(() => {
@@ -40,11 +40,11 @@ test('general settings fit desktop and mobile without writing account preference
   });
   await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveCSS(
     'background-color',
-    'rgb(46, 30, 27)',
+    'rgb(42, 42, 46)',
   );
   await expect(
     settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
-  ).toHaveCSS('background-color', 'rgb(46, 30, 27)');
+  ).toHaveCSS('background-color', 'rgb(42, 42, 46)');
   await page.screenshot({ path: `${shots}/settings-general-1280-dark.png` });
 
   await page.evaluate(() => {
@@ -323,10 +323,10 @@ test('blog settings guard category navigation and expose all available categorie
   });
   await expect(
     settings.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: '通用', exact: true }),
-  ).toHaveCSS('background-color', 'rgb(46, 30, 27)');
+  ).toHaveCSS('background-color', 'rgb(42, 42, 46)');
   await expect(
     settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
-  ).toHaveCSS('background-color', 'rgb(46, 30, 27)');
+  ).toHaveCSS('background-color', 'rgb(42, 42, 46)');
   await page.screenshot({ path: `${shots}/settings-general-dark.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
@@ -351,7 +351,7 @@ test('blog settings guard category navigation and expose all available categorie
     await expect(categories.getByRole('button', { name: label!, exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(categories.getByRole('button', { name: label!, exact: true })).toHaveCSS(
       'background-color',
-      'rgb(247, 235, 232)',
+      'rgb(236, 236, 233)',
     );
     if (['devices', 'trash', 'shortcuts'].includes(slug!)) {
       await expect(settings.getByText(/正在读取|正在加载/)).toHaveCount(0);

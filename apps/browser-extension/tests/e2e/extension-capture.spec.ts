@@ -296,21 +296,21 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   await expect(body.getByRole('button', { name: '退出连接' })).toBeVisible();
   await connection.click();
   await expect(body).toBeHidden();
-  await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('paper'));
-  await expect(button).toHaveCSS('background-color', await tokenColor('primary'));
+  await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('canvas'));
+  await expect(button).toHaveCSS('background-color', await tokenColor('glow'));
   await popup.screenshot({
     path: resolve('test-results/redesign/extension-380-light.png'),
     animations: 'disabled',
   });
   await popup.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('paper'));
+  await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('canvas'));
   await expect(popup.getByRole('heading', { name: 'DontsKb', exact: true })).toHaveCSS('color', await tokenColor('fg'));
   await expect(popup.getByRole('heading', { name: '没有元数据', exact: true }).locator('..')).toHaveCSS(
     'background-color',
-    await tokenColor('surface'),
+    await tokenColor('glass'),
   );
-  await expect(button).toHaveCSS('background-color', await tokenColor('primary'));
+  await expect(button).toHaveCSS('background-color', await tokenColor('glow'));
   expect(await button.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.00001);
   await popup.screenshot({
     path: resolve('test-results/redesign/extension-380-dark.png'),

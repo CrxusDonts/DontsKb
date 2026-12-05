@@ -1,5 +1,5 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { assetAccess } from '../assets/asset-access';
@@ -115,7 +115,7 @@ export function PreviewFrame({
         src={`${origin}/blog-preview#${nonce}`}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        className="h-[60vh] w-full rounded-kb-card border border-kb-line bg-kb-paper"
+        className="h-[60vh] w-full rounded-kb-hero-panel border-[0.5px] border-kb-hairline bg-kb-reading-surface"
       />
     </>
   );

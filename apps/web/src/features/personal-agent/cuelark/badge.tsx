@@ -5,28 +5,31 @@ import type * as React from 'react';
 
 import { cn } from './utils';
 
-const badgeVariants = cva('rounded-full transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50', {
-  variants: {
-    variant: {
-      neutral: 'border-border bg-secondary text-secondary-foreground [a&]:hover:bg-accent',
-      primary: 'border-primary/20 bg-primary/10 text-primary [a&]:hover:bg-primary/15',
-      success: 'border-success/25 bg-success/10 text-success [a&]:hover:bg-success/15',
-      warning: 'border-warning/30 bg-warning/12 text-warning [a&]:hover:bg-warning/20',
-      destructive: 'border-destructive/25 bg-destructive/10 text-destructive [a&]:hover:bg-destructive/15',
-      outline: 'border-input bg-transparent text-foreground [a&]:hover:bg-accent',
-      solid: 'border-transparent bg-foreground text-background [a&]:hover:bg-foreground/90',
-      signal: 'border-transparent bg-signal text-signal-foreground [a&]:hover:bg-signal/85',
+const badgeVariants = cva(
+  'rounded-full transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring',
+  {
+    variants: {
+      variant: {
+        neutral: 'border-transparent bg-kb-well text-kb-ink-2 [a&]:hover:bg-kb-hover',
+        primary: 'border-transparent bg-kb-accent-soft text-kb-accent-fg [a&]:hover:bg-kb-accent-soft/80',
+        success: 'border-transparent bg-kb-success-tint text-kb-success [a&]:hover:bg-kb-success-tint/80',
+        warning: 'border-transparent bg-kb-warning-tint text-kb-warning [a&]:hover:bg-kb-warning-tint/80',
+        destructive: 'border-transparent bg-kb-danger-tint text-kb-danger [a&]:hover:bg-kb-danger-tint/80',
+        outline: 'border-kb-hairline bg-transparent text-kb-ink [a&]:hover:bg-kb-well',
+        solid: 'border-transparent bg-kb-ink text-kb-on-primary [a&]:hover:bg-kb-ink/90',
+        signal: 'border-transparent bg-kb-amber text-kb-on-solid [a&]:hover:bg-kb-amber/90',
+      },
+      size: {
+        sm: 'h-5 px-2 text-[0.6875rem]',
+        md: 'h-6 px-2.5 text-xs',
+      },
+      mono: {
+        true: 'font-mono kb-tabular',
+      },
     },
-    size: {
-      sm: 'h-5 px-2 text-[0.6875rem]',
-      md: 'h-6 px-2.5 text-xs',
-    },
-    mono: {
-      true: 'font-mono tracking-[0.06em] uppercase',
-    },
+    defaultVariants: { variant: 'neutral', size: 'md' },
   },
-  defaultVariants: { variant: 'neutral', size: 'md' },
-});
+);
 
 const kitToneMap = {
   neutral: 'neutral',
@@ -97,5 +100,5 @@ function Badge({
   );
 }
 
-export { Badge, badgeVariants };
 export type { BadgeProps };
+export { Badge, badgeVariants };

@@ -20,7 +20,7 @@ function SafeLink({ href, children }: ComponentProps<'a'>) {
 
 function SafeImage({ alt }: ComponentProps<'img'>) {
   return (
-    <span className="inline-block rounded-kb-menu-item border border-kb-line bg-kb-subtle px-1.5 py-0.5 text-xs text-kb-fg-muted">
+    <span className="inline-block rounded-kb-ribbon border-[0.5px] border-kb-hairline bg-kb-well px-1.5 py-0.5 text-xs text-kb-ink-2">
       [图片{alt ? `：${alt}` : ''}]
     </span>
   );
@@ -33,7 +33,7 @@ export function CaptureMarkdownReader({ markdown, title }: { markdown: string; t
   return (
     <div
       data-capture-markdown-reader
-      className="min-w-0 max-w-full font-kb-serif text-[15.5px] leading-[1.85] text-kb-fg [&_p]:my-3.5 [&_h1]:mt-2 [&_h1]:mb-4 [&_h1]:font-kb-serif [&_h1]:text-[22px] [&_h1]:font-semibold [&_h1]:leading-snug [&_h2]:mt-6 [&_h2]:mb-2.5 [&_h2]:font-kb-serif [&_h2]:text-[18.5px] [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-[15.5px] [&_h3]:font-semibold [&_ul]:my-3.5 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-3.5 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:my-4 [&_blockquote]:border-l-[2.5px] [&_blockquote]:border-kb-accent/70 [&_blockquote]:bg-transparent [&_blockquote]:py-1 [&_blockquote]:pr-3 [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg [&_pre]:my-4 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-kb-card [&_pre]:border-0 [&_pre]:bg-kb-code-bg [&_pre]:p-3.5 [&_pre]:font-kb-mono [&_pre]:text-[12.5px] [&_pre]:text-kb-code-fg [&_code]:rounded-xs [&_code]:bg-kb-subtle [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-kb-mono [&_code]:text-[12.5px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-inherit [&_table]:my-4 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-kb-line/70 [&_td]:px-3 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line/70 [&_th]:bg-kb-subtle/60 [&_th]:px-3 [&_th]:py-1.5 [&_a]:text-kb-accent-fg [&_a]:underline [&_a]:decoration-kb-accent/40 [&_a]:underline-offset-2 [&_hr]:my-6 [&_hr]:border-kb-line/70"
+      className="min-w-0 max-w-full font-kb-ui text-[15px] leading-[1.82] text-kb-ink [&_p]:my-3.5 [&_h1]:mt-2 [&_h1]:mb-4 [&_h1]:text-[22px] [&_h1]:font-bold [&_h1]:tracking-[-0.02em] [&_h1]:leading-snug [&_h2]:mt-6 [&_h2]:mb-2.5 [&_h2]:text-[18.5px] [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-[15.5px] [&_h3]:font-semibold [&_ul]:my-3.5 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-3.5 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-amber/75 [&_blockquote]:bg-transparent [&_blockquote]:py-1 [&_blockquote]:pr-3 [&_blockquote]:pl-4 [&_blockquote]:text-kb-ink [&_pre]:my-4 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-kb-tile [&_pre]:border-[0.5px] [&_pre]:border-kb-hairline [&_pre]:bg-kb-code-bg [&_pre]:p-4 [&_pre]:font-kb-mono [&_pre]:text-[12.5px] [&_pre]:text-kb-code-fg [&_code]:rounded-kb-ribbon [&_code]:bg-kb-well [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-kb-mono [&_code]:text-[12.5px] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-inherit [&_table]:my-4 [&_table]:block [&_table]:overflow-x-auto [&_td]:border-[0.5px] [&_td]:border-kb-hairline [&_td]:px-3 [&_td]:py-1.5 [&_th]:border-[0.5px] [&_th]:border-kb-hairline [&_th]:bg-kb-well/65 [&_th]:px-3 [&_th]:py-1.5 [&_a]:text-kb-amber [&_a]:underline [&_a]:decoration-kb-amber/40 [&_a]:underline-offset-2 [&_hr]:my-6 [&_hr]:border-t-[0.5px] [&_hr]:border-kb-hairline"
     >
       <Markdown
         skipHtml

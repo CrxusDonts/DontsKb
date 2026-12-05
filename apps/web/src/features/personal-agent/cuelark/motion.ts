@@ -12,7 +12,6 @@
 import * as React from 'react';
 
 export const EASE_CUE = 'cubic-bezier(0.23, 1, 0.32, 1)';
-export const EASE_CUE_SNAP = 'cubic-bezier(0.25, 1.4, 0.4, 1)';
 
 export interface MotionFromVars {
   opacity?: number | undefined;
@@ -179,33 +178,6 @@ export function enterChildren(targets: ArrayLike<Element>, from: MotionFromVars,
     const delay = baseDelayMs + i * staggerMs;
     waapiAnimate(el, keyframes, { duration: durationMs, delay, easing, fill: delay > 0 ? 'backwards' : 'none' }, scale);
   }
-}
-
-/** Crop marks close in on an element (it needs the `cue-marks` utility): a registration "lock". */
-export function marksIn(node: HTMLElement, delay = 0) {
-  const scale = motionScale(node);
-  if (!scale || typeof requestAnimationFrame !== 'function') return;
-  const enabled = Number.parseFloat(getComputedStyle(node).getPropertyValue('--cl-marks'));
-  if (!enabled) return;
-  const startGap = 4 + 14 * scale;
-  const endGap = 4;
-  const durationMs = 600;
-  const delayMs = delay * 1000;
-  const startAt = performance.now() + delayMs;
-  node.style.setProperty('--cl-mark-gap', `${startGap}px`);
-  const step = (now: number) => {
-    if (!node.isConnected) return;
-    if (now < startAt) {
-      requestAnimationFrame(step);
-      return;
-    }
-    const t = Math.min(1, (now - startAt) / durationMs);
-    const eased = 1 - (1 - t) ** 3;
-    const gap = startGap + (endGap - startGap) * eased;
-    node.style.setProperty('--cl-mark-gap', `${gap}px`);
-    if (t < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
 }
 
 /**

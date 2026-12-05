@@ -1,6 +1,6 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useState } from 'react';
 import { DocumentEditor } from '../../editor/document-editor';
 import { VersionComparison } from '../history/version-comparison';
@@ -23,13 +23,13 @@ function VersionSummary({ label, version }: { label: string; version: RecoveryVe
         minute: '2-digit',
       });
   return (
-    <article className="recovery-version min-w-0 rounded-kb-card border-0 bg-kb-surface p-4 shadow-kb-card">
-      <h3 className="m-0 text-sm font-semibold">{label}</h3>
-      <p className="my-1 text-[0.8125rem] text-kb-fg-muted">
+    <article className="recovery-version min-w-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid p-4">
+      <h3 className="m-0 text-sm font-semibold text-kb-ink">{label}</h3>
+      <p className="my-1 text-[0.8125rem] tabular-nums text-kb-ink-2">
         <time {...(Number.isNaN(date.getTime()) ? {} : { dateTime: date.toISOString() })}>{timestamp}</time> ·{' '}
         {Array.from(text.replace(/\s/g, '')).length} 字
       </p>
-      <p className="my-2 break-words text-sm font-medium">{version.title || '未命名页面'}</p>
+      <p className="my-2 break-words text-sm font-medium text-kb-ink">{version.title || '未命名页面'}</p>
       <DocumentEditor
         content={version.content}
         editable={false}

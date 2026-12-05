@@ -20,7 +20,7 @@ export function navigateFromLink(
 }
 
 export const sidebarLinkClass =
-  'relative flex h-8 min-w-0 items-center gap-2 rounded-kb-menu-item px-2.5 text-[13px] text-kb-fg-muted no-underline transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 aria-[current=page]:bg-kb-subtle aria-[current=page]:font-medium aria-[current=page]:text-kb-fg';
+  'relative flex h-9 min-w-0 items-center gap-2.5 rounded-full px-3 text-[13.5px] text-kb-ink-2 no-underline transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 aria-[current=page]:bg-kb-well aria-[current=page]:font-semibold aria-[current=page]:text-kb-ink';
 
 export function useCachedCaptureTotal(): number | undefined {
   const queryClient = useContext(QueryClientContext);
@@ -53,9 +53,7 @@ export function useCachedAgentHasAttention(): boolean {
     },
     () => {
       if (!queryClient) return false;
-      const queries = queryClient
-        .getQueryCache()
-        .findAll({ queryKey: ['personal-agent', 'conversations'] });
+      const queries = queryClient.getQueryCache().findAll({ queryKey: ['personal-agent', 'conversations'] });
       return queries.some(query => {
         const data = query.state.data;
         return (
@@ -66,7 +64,7 @@ export function useCachedAgentHasAttention(): boolean {
               item !== null &&
               'attention' in item &&
               Array.isArray((item as { attention?: unknown }).attention) &&
-              ((item as { attention: unknown[] }).attention.length > 0),
+              (item as { attention: unknown[] }).attention.length > 0,
           )
         );
       });
@@ -110,8 +108,8 @@ export function AreaNav({
             onClick={event => navigateFromLink(event, href, onNavigate)}
           >
             <Icon
-              size={15}
-              className={cn('shrink-0', isCurrent ? 'text-kb-fg' : 'text-kb-fg-muted')}
+              size={16}
+              className={cn('shrink-0', isCurrent ? 'text-kb-amber' : 'text-kb-ink-2')}
               aria-hidden="true"
             />
             <span className="truncate">{label}</span>
@@ -119,8 +117,8 @@ export function AreaNav({
               <span
                 aria-hidden="true"
                 className={cn(
-                  'ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 font-kb-mono text-[10.5px] font-medium tabular-nums',
-                  isCurrent ? 'bg-kb-surface text-kb-fg shadow-xs' : 'bg-kb-fg/[0.06] text-kb-fg-muted',
+                  'kb-tabular ml-auto shrink-0 text-[12px] font-medium',
+                  isCurrent ? 'text-kb-ink' : 'text-kb-ink-2',
                 )}
               >
                 {visibleCaptureCount > 99 ? '99+' : visibleCaptureCount}

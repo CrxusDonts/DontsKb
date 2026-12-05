@@ -1,4 +1,5 @@
 import type { EditorDocument } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { QueryClientContext, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +7,6 @@ import { Hash, Plus, X } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useWorkspaceLiveContent } from '../../workspace/workspace-live-content';
 import { countDocumentCharacters } from '../document-contract';
 import { TagEditor } from '../tags/tag-editor';
@@ -93,12 +93,12 @@ function InlineDocumentTags({
         items.map(tag => (
           <span
             key={tag.normalizedName}
-            className="inline-flex h-5 max-w-44 items-center gap-0.5 rounded-full bg-kb-tint/60 pl-2 pr-1 text-[11.5px] leading-none text-kb-tint-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint"
+            className="inline-flex h-6 max-w-44 items-center gap-0.5 rounded-full bg-kb-well pl-2.5 pr-1 text-[11.5px] leading-none text-kb-ink-2 transition-colors duration-(--kb-dur-fast) hover:bg-kb-accent-soft hover:text-kb-accent-fg"
           >
             {onOpenTag ? (
               <button
                 type="button"
-                className="inline-flex min-w-0 cursor-pointer items-center gap-0.5 truncate border-0 bg-transparent p-0 font-[inherit] text-[inherit] text-inherit focus-visible:outline-kb-primary"
+                className="inline-flex min-w-0 cursor-pointer items-center gap-0.5 truncate border-0 bg-transparent p-0 font-[inherit] text-[inherit] text-inherit focus-visible:outline-kb-amber"
                 onClick={() => onOpenTag(tag.normalizedName)}
               >
                 <Hash size={10} aria-hidden="true" className="shrink-0 opacity-75" />
@@ -115,7 +115,7 @@ function InlineDocumentTags({
               aria-label={`移除标签：${tag.name}`}
               disabled={isSaving}
               onClick={() => removeTag(tag.normalizedName)}
-              className="inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-kb-tint-fg/75 transition-colors hover:bg-kb-surface/70 hover:text-kb-tint-fg disabled:opacity-40"
+              className="inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-current opacity-70 transition-colors hover:bg-kb-surface/80 hover:opacity-100 disabled:opacity-40"
             >
               <X size={10} aria-hidden="true" />
             </button>
@@ -127,7 +127,7 @@ function InlineDocumentTags({
           <button
             type="button"
             aria-label="添加或管理标签"
-            className="inline-flex h-5 cursor-pointer items-center gap-0.5 rounded-full border-0 bg-transparent px-1.5 font-[inherit] text-[11.5px] leading-none text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-kb-primary"
+            className="inline-flex h-6 cursor-pointer items-center gap-0.5 rounded-full border-0 bg-transparent px-2 font-[inherit] text-[11.5px] leading-none text-kb-ink-3 transition-colors duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:outline-kb-amber"
           >
             <Plus size={11} aria-hidden="true" />
             <span>标签</span>
@@ -203,7 +203,7 @@ export function ReferencesSummary({
         {outgoingCount > 0 && (
           <button
             type="button"
-            className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-accent transition-colors duration-(--kb-dur-fast) hover:bg-kb-accent-soft hover:text-kb-accent-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+            className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-accent-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-accent-soft focus-visible:outline-kb-amber pointer-coarse:min-h-11"
             onClick={() => onOpen('References')}
           >
             {outgoingCount} 个引用
@@ -212,7 +212,7 @@ export function ReferencesSummary({
         {incomingCount > 0 && (
           <button
             type="button"
-            className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-accent transition-colors duration-(--kb-dur-fast) hover:bg-kb-accent-soft hover:text-kb-accent-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+            className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-accent-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-accent-soft focus-visible:outline-kb-amber pointer-coarse:min-h-11"
             onClick={() => onOpen('Backlinks')}
           >
             {incomingCount} 个反向链接

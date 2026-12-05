@@ -4,10 +4,12 @@ import type { ComponentProps, ReactNode } from 'react';
 import { cn } from './cn';
 import { Spinner } from './spinner';
 
+const glassChromeVariant = 'kb-glass-chrome text-kb-ink hover:bg-kb-glass-solid/90 dark:hover:bg-kb-well/85';
+
 export const buttonVariants = cva(
   [
-    'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-kb-control border border-transparent font-medium',
-    'transition-[color,background-color,border-color,box-shadow,transform] duration-(--kb-dur-fast) ease-(--kb-ease-out) select-none cursor-pointer active:scale-[0.985] motion-reduce:active:scale-100',
+    'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-transparent font-medium',
+    'transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-(--kb-dur-fast) ease-(--kb-ease-out) select-none cursor-pointer active:scale-[0.97] active:opacity-70 motion-reduce:active:scale-100 motion-reduce:active:opacity-100',
     'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
     'disabled:pointer-events-none disabled:opacity-50',
     '[&_svg]:size-4 [&_svg]:shrink-0',
@@ -15,16 +17,19 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-kb-primary text-kb-on-primary shadow-xs hover:bg-kb-primary-hover',
-        secondary:
-          'border-kb-line/70 bg-kb-surface text-kb-fg shadow-kb-card hover:border-kb-line-strong/80 hover:bg-kb-subtle dark:hover:bg-kb-control/55',
-        ghost: 'bg-transparent text-kb-fg hover:bg-kb-hover',
-        danger: 'bg-kb-danger-tint text-kb-danger hover:bg-kb-danger-tint/80',
+        primary:
+          'border-[0.5px] border-kb-rim-flat bg-kb-glow font-semibold text-kb-on-glow shadow-[inset_0_0.5px_0_0_var(--kb-rim-top),var(--kb-shadow-glass-layer)] hover:bg-kb-glow-hover forced-colors:border-ButtonText',
+        secondary: glassChromeVariant,
+        glass: glassChromeVariant,
+        ghost: 'bg-transparent text-kb-ink hover:bg-kb-hover',
+        danger:
+          'bg-kb-danger-solid font-semibold text-kb-on-danger hover:bg-kb-danger-solid/90 forced-colors:border-ButtonText',
       },
       size: {
-        sm: "relative h-7 px-2.5 text-[12px] pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
-        md: 'h-8 px-3 text-[13px] pointer-coarse:min-h-9',
-        lg: 'h-10 px-4.5 text-[14px]',
+        sm: "relative h-7 px-3 text-[12px] pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+        md: 'h-8 px-3.5 text-[13px] pointer-coarse:min-h-9',
+        lg: 'h-10 px-5 text-[14px]',
+        xl: 'h-[50px] px-6 text-[16px] sm:text-[17px]',
       },
     },
     defaultVariants: { variant: 'secondary', size: 'md' },
@@ -69,7 +74,11 @@ export function Button({
   );
 }
 
-const iconSizes = { sm: 'size-7 px-0 rounded-kb-menu-item', md: 'size-8 px-0 rounded-kb-control' } as const;
+const iconSizes = {
+  sm: 'size-7 px-0 rounded-full',
+  md: 'size-8 px-0 rounded-full',
+  lg: 'size-10 max-md:size-11 px-0 rounded-full [&_svg]:size-5',
+} as const;
 
 export type IconButtonProps = Omit<ButtonProps, 'size' | 'children' | 'asChild'> & {
   label: string;
@@ -82,11 +91,11 @@ export function IconButton({ label, icon, size = 'md', variant = 'ghost', classN
     <Button
       aria-label={label}
       variant={variant}
-      size={size}
+      size={size === 'lg' ? 'lg' : size}
       className={cn(
-        variant === 'ghost' && 'text-kb-fg-muted hover:text-kb-fg',
+        variant === 'ghost' && 'text-kb-ink-2 hover:text-kb-ink',
         iconSizes[size],
-        "relative pointer-coarse:min-h-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']",
+        'pointer-coarse:min-h-11 pointer-coarse:min-w-11',
         className,
       )}
       {...props}

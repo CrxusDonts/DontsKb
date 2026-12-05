@@ -53,7 +53,7 @@ function TooltipContent({ className, sideOffset = 6, kbd, children, ref, ...prop
         sideOffset={sideOffset}
         className={cn(
           'cuelark-agent',
-          'z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-2 rounded-kb-menu-item border border-transparent bg-kb-float-bg px-2.5 py-1.5 font-kb-ui text-xs font-medium text-balance text-kb-float-fg shadow-kb-overlay dark:border-kb-line-strong/60 forced-colors:border-current',
+          'z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-2 rounded-full border border-transparent bg-kb-float-bg px-3 py-1 font-kb-ui text-[12px] font-medium text-balance text-kb-float-fg shadow-kb-overlay dark:border-kb-rim-flat forced-colors:border-current',
           'duration-100 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
           className,
         )}
@@ -61,18 +61,14 @@ function TooltipContent({ className, sideOffset = 6, kbd, children, ref, ...prop
       >
         {children}
         {kbd != null && (
-          <kbd
-            data-slot="kbd"
-            className="cue-kbd -me-1 border-kb-float-fg/15 bg-kb-float-fg/12 text-kb-float-fg/90 shadow-none"
-          >
+          <kbd data-slot="kbd" className="cue-kbd -me-1 border-0 bg-kb-float-fg/15 text-kb-float-fg/90 shadow-none">
             {kbd}
           </kbd>
         )}
-        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-kb-float-bg fill-kb-float-bg" />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
 export type { TooltipContentProps };
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };

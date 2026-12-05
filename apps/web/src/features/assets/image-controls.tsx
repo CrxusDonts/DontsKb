@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
@@ -5,7 +6,6 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import type { Editor } from '@tiptap/react';
 import { Settings2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { BlockResizeCorner } from './block-resize-corner';
 import { MediaBlockActions } from './media-block-actions';
 import { MediaResizeHandle } from './media-resize-handle';
@@ -107,7 +107,7 @@ export function ImagePresentationFrame({
           {typeof children === 'function' ? children(shownHeight ?? undefined) : children}
         </div>
         {(preview !== null || heightPreview !== null) && (
-          <output className="media-size-feedback pointer-events-none absolute bottom-2 right-4 rounded-kb-menu-item border border-kb-line-strong/40 bg-kb-float-bg px-2 py-1 font-kb-mono text-xs text-kb-float-fg shadow-kb-overlay">
+          <output className="media-size-feedback pointer-events-none absolute bottom-2 right-4 rounded-full kb-glass-chrome px-2.5 py-1 font-kb-mono text-xs tabular-nums text-kb-ink">
             块 {measuredWidth} × {Math.round(shownHeight ?? naturalHeight)}
           </output>
         )}
@@ -159,7 +159,7 @@ export function ImagePresentationFrame({
         )}
         {editable && (
           <div
-            className="image-presentation-tools rounded-kb-control border border-kb-line-strong/40 bg-kb-float-bg p-0.5 text-kb-float-fg shadow-kb-overlay"
+            className="image-presentation-tools rounded-full kb-glass-chrome p-0.5 text-kb-ink"
             data-settings-open={settingsOpen || undefined}
             contentEditable={false}
             role="group"
@@ -181,7 +181,7 @@ export function ImagePresentationFrame({
                     type="button"
                     aria-label={`图片宽度：${text}`}
                     aria-pressed={width === preset}
-                    className="h-7 min-w-6 rounded-kb-menu-item px-1.5 text-[11.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-float-fg/20 aria-pressed:text-kb-float-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    className="h-7 min-w-6 rounded-full px-2 text-[11.5px] text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink aria-pressed:bg-kb-well aria-pressed:font-semibold aria-pressed:text-kb-amber pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     onMouseDown={event => event.stopPropagation()}
                     onClick={() => onChange({ widthPercent: preset })}
                   >
@@ -196,7 +196,7 @@ export function ImagePresentationFrame({
                   size="sm"
                   aria-label={`${label}设置`}
                   title={`${label}设置`}
-                  className="image-settings-trigger size-7 rounded-kb-menu-item p-0 text-kb-float-fg/85 hover:bg-kb-float-fg/12 hover:text-kb-float-fg"
+                  className="image-settings-trigger size-7 rounded-full p-0 text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink"
                   onMouseDown={event => event.stopPropagation()}
                 >
                   <Settings2 size={15} aria-hidden="true" />
@@ -240,7 +240,7 @@ export function ImagePresentationFrame({
                   <Button
                     type="button"
                     size="sm"
-                    className="min-w-0 flex-1 aria-pressed:border-transparent aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                    className="min-w-0 flex-1 aria-pressed:border-transparent aria-pressed:bg-kb-well aria-pressed:font-semibold aria-pressed:text-kb-amber"
                     key={value}
                     aria-pressed={width === value}
                     onClick={() => onChange({ widthPercent: value })}
@@ -295,7 +295,7 @@ export function ImagePresentationFrame({
                   恢复自动高度
                 </Button>
                 {editor && getPos && (
-                  <div className="mt-2 flex w-full items-center gap-2 border-t border-solid border-kb-line pt-2">
+                  <div className="mt-2 flex w-full items-center gap-2 border-t-[0.5px] border-solid border-kb-hairline pt-2.5">
                     <span className="mr-auto">移动块</span>
                     <MediaBlockActions editor={editor} getPos={getPos} label={label} />
                   </div>

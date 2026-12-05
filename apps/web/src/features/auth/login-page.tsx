@@ -1,10 +1,11 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { AtmosphereBackdrop } from '@dontskb/ui/kit/atmosphere';
+import { Button } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
 import { BookOpenText as BookOpenTextIcon, Eye as EyeIcon, EyeOff as EyeSlashIcon } from 'lucide-react';
 import { type SubmitEvent, useEffect, useRef, useState } from 'react';
 
 import { getPlatform } from '../../platform/runtime';
-import { Button } from '@dontskb/ui/kit/button';
-import { Input } from '@dontskb/ui/kit/input';
 import { loginPageAuth } from './auth-client';
 
 export type LoginPageAuth = {
@@ -83,34 +84,35 @@ export function LoginPage({
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-kb-paper px-4 py-10 font-kb-ui text-kb-fg">
+    <main className="relative isolate grid min-h-dvh place-items-center bg-transparent px-4 py-10 font-kb-ui text-kb-ink">
+      <AtmosphereBackdrop variant="scenic" fixed={false} />
       <section
-        className="w-full min-w-0 max-w-[380px] rounded-[20px] border-0 bg-kb-surface p-8 shadow-kb-composer max-sm:p-6"
+        className="kb-glass-panel kb-panel-enter w-full min-w-0 max-w-[360px] rounded-kb-hero-panel p-8 max-sm:p-6"
         aria-labelledby="login-title"
       >
-        <div className="mb-7 flex items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-kb-accent text-white shadow-xs">
-            <BookOpenTextIcon size={19} aria-hidden="true" />
+        <div className="mb-7 flex items-center gap-2.5">
+          <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center text-kb-amber">
+            <BookOpenTextIcon size={22} aria-hidden="true" />
           </span>
           <div className="min-w-0 break-words">
-            <p className="login-wordmark m-0 font-kb-serif text-[18px] font-[650] tracking-[-0.015em] text-kb-fg">
+            <p className="login-wordmark m-0 font-kb-ui text-[18px] font-semibold tracking-[-0.015em] text-kb-ink">
               DontsKb
             </p>
-            <p className="m-0 mt-0.5 text-xs text-kb-fg-muted">个人知识工作区</p>
+            <p className="m-0 mt-0.5 text-xs text-kb-ink-2">个人知识工作区</p>
           </div>
         </div>
         {getPlatform().kind !== 'web' ? (
-          <p className="login-server mb-4 break-all font-kb-mono text-xs text-kb-fg-muted">
+          <p className="login-server mb-4 break-all font-kb-mono text-xs text-kb-ink-2">
             连接 {getPlatform().apiOrigin}
           </p>
         ) : null}
         <h1
           id="login-title"
-          className="m-0 font-kb-serif text-[clamp(1.625rem,2.5vw,1.875rem)] font-[650] tracking-[-0.02em] text-kb-fg"
+          className="m-0 text-[28px] leading-tight font-bold tracking-[-0.015em] text-kb-ink sm:text-[32px]"
         >
           欢迎回来
         </h1>
-        <p className="login-intro mt-2.5 mb-7 text-sm leading-7 text-kb-fg-muted">继续阅读、写作，整理你的想法。</p>
+        <p className="login-intro mt-2 mb-7 text-[15px] leading-6 text-kb-ink-2">继续阅读、写作，整理你的想法。</p>
         <form
           className="grid gap-5"
           onCompositionStart={() => {
@@ -125,7 +127,7 @@ export function LoginPage({
           onSubmit={event => void handleSubmit(event)}
         >
           <div className="login-field grid gap-2">
-            <label className="text-sm font-medium" htmlFor="login-username">
+            <label className="text-[14px] font-semibold text-kb-ink-2" htmlFor="login-username">
               用户名
             </label>
             <Input
@@ -139,7 +141,7 @@ export function LoginPage({
             />
           </div>
           <div className="login-field grid gap-2">
-            <label className="text-sm font-medium" htmlFor="login-password">
+            <label className="text-[14px] font-semibold text-kb-ink-2" htmlFor="login-password">
               密码
             </label>
             <div className="relative">
@@ -158,7 +160,7 @@ export function LoginPage({
               <Button
                 type="button"
                 variant="ghost"
-                className="absolute inset-y-0 right-0 h-full w-11 px-0"
+                className="absolute inset-y-0 right-0 h-full w-11 rounded-full px-0 text-kb-ink-2 hover:text-kb-ink"
                 aria-label={passwordVisible ? '隐藏密码' : '显示密码'}
                 aria-pressed={passwordVisible}
                 disabled={isSubmitting}
@@ -173,7 +175,8 @@ export function LoginPage({
             </div>
           </div>
           <Button
-            className="min-h-11 w-full"
+            className="w-full"
+            size="xl"
             variant="primary"
             type="submit"
             busy={isSubmitting}

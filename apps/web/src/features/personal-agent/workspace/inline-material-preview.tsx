@@ -1,6 +1,6 @@
-import { Button } from '../cuelark/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useContentArrival } from '../../../ui/use-content-arrival';
+import { Button } from '../cuelark/button';
 import { hasMaterialCardContent, MaterialCardView } from '../messages/material-viewer';
 import { useMaterialPages } from '../messages/use-material-pages';
 import type { PersonalAgentApi } from '../personal-agent-api';
@@ -24,11 +24,11 @@ export function InlineMaterialPreview({
   return (
     <div
       ref={preview}
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-kb-surface bg-kb-surface p-4 shadow-kb-card"
+      className="kb-reading-sheet relative flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 rounded-kb-hero-panel p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-kb-line/70 pb-2 text-xs">
-        <span className="min-w-0 truncate font-medium text-kb-fg">{material.title}</span>
-        <span className="shrink-0 text-kb-fg-faint">冻结版本 v{material.revision}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline pb-2.5 text-xs">
+        <span className="min-w-0 truncate font-semibold text-kb-ink">{material.title}</span>
+        <span className="kb-tabular shrink-0 text-kb-ink-3">冻结版本 v{material.revision}</span>
       </div>
       {readMaterial && visible.kind === 'loading' ? (
         <div role="status" aria-label="正在读取材料" className="space-y-2 py-2">

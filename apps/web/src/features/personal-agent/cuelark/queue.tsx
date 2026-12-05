@@ -37,7 +37,7 @@ function Queue({ items, label, className, children, ...props }: QueueProps) {
   return (
     <section
       data-slot="queue"
-      className={cn('grid gap-1.5 rounded-xl border border-dashed border-border bg-muted/30 p-2', className)}
+      className={cn('kb-glass-panel grid gap-1.5 rounded-kb-tile p-2.5', className)}
       {...props}
     >
       <div className="flex items-center justify-between px-1">

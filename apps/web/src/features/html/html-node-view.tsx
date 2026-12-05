@@ -1,4 +1,6 @@
 import { HtmlEmbed, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
+import { decodeHtmlInput } from '@dontskb/editor/browser/html-input';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import {
@@ -15,7 +17,6 @@ import { Code, Download, Ellipsis, Maximize2, Pause, Pencil, Play, X } from 'luc
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { formatAssetSize } from '../../ui/format-bytes';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
 import { ImagePresentationFrame } from '../assets/image-controls';
@@ -23,7 +24,6 @@ import { authSession } from '../auth/auth-client';
 import { useEditorEditable } from '../editor/editability-context';
 import { HtmlDialog, rememberHtmlDialogTrigger } from './html-dialog';
 import type { HtmlDraft } from './html-draft-store';
-import { decodeHtmlInput } from '@dontskb/editor/browser/html-input';
 import { HtmlPreview } from './html-preview';
 import { useHtmlPreviewPolicy } from './html-preview-policy';
 import { useHtmlServices } from './html-services';
@@ -223,10 +223,10 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
     }
   };
   const toolbar = (
-    <div className="html-block-toolbar flex flex-nowrap items-center gap-1.5 border-b border-kb-line bg-kb-sidebar px-2.5 py-1.5 font-kb-ui text-kb-fg">
+    <div className="html-block-toolbar flex flex-nowrap items-center gap-1.5 border-b-[0.5px] border-kb-hairline bg-kb-well/55 px-3 py-1.5 font-kb-ui text-kb-ink">
       <div className="html-block-identity flex min-w-0 flex-1 items-center gap-1.5 [&>strong]:truncate [&>strong]:text-[12.5px] [&>strong]:font-medium">
         <strong>{attrs.title}</strong>
-        <span className="hidden shrink-0 rounded border border-kb-line bg-kb-surface px-1.5 py-0.5 font-kb-mono text-[10px] leading-none text-kb-fg-faint sm:inline-block">
+        <span className="hidden shrink-0 rounded-full bg-kb-well px-2 py-0.5 font-kb-mono text-[10px] leading-none text-kb-ink-2 sm:inline-block">
           sandbox="allow-scripts"
         </span>
       </div>
@@ -284,7 +284,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
             <Button
               variant="ghost"
               size="sm"
-              className="block-options-trigger size-7 rounded-[7px] p-0"
+              className="block-options-trigger size-7 rounded-full p-0"
               aria-label="HTML 更多操作"
             >
               <Ellipsis size={18} aria-hidden="true" />
@@ -347,7 +347,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
               下载
             </MenuItem>
 
-            <div className="border-t border-solid border-kb-line px-3 py-2 text-xs leading-5 text-kb-fg-muted">
+            <div className="border-t-[0.5px] border-solid border-kb-hairline px-3 py-2 text-xs leading-5 text-kb-ink-2">
               <div>
                 {attrs.caption || attrs.filename} · {formatAssetSize(attrs.size)}
               </div>
@@ -365,7 +365,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           readOnly
           aria-label="HTML 源码"
           spellCheck={false}
-          className="box-border block min-h-70 w-full resize-none border-0 bg-kb-surface p-4 font-mono text-base leading-6 text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary sm:text-sm"
+          className="box-border block min-h-70 w-full resize-none rounded-none border-0 bg-kb-reading-surface-solid p-4 font-mono text-base leading-6 text-kb-ink focus-visible:outline-2 focus-visible:outline-kb-amber sm:text-sm"
           style={{ height: expanded ? '100%' : shownHeight }}
           value={current.source}
         />
@@ -446,7 +446,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
         {shownHeight => (
           <div
             ref={container}
-            className="html-embed-card min-w-0 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface"
+            className="html-embed-card min-w-0 overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid"
           >
             {!expanded && (
               <>

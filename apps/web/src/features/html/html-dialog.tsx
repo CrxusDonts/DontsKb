@@ -1,26 +1,27 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { suggestHtmlTitle } from '@dontskb/editor/browser/html-input';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Code, FileCode, Upload, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { PagePicker } from '../../ui/page-picker';
-
 import { authSession } from '../auth/auth-client';
 import { getDraftAccount } from '../auth/draft-account';
 import { rememberHtmlDialogTrigger, restoreFocus, takeTrigger } from './html-dialog-focus';
-import { suggestHtmlTitle } from '@dontskb/editor/browser/html-input';
 import { HtmlPreview } from './html-preview';
 import { type HtmlDraftSessionOptions, useHtmlDraftSession } from './use-html-draft-session';
 
 export { rememberHtmlDialogTrigger } from './html-dialog-focus';
 
 const inputClassName =
-  'w-full rounded-kb-control border border-kb-control bg-kb-paper px-3 py-2 text-kb-fg transition-colors hover:border-kb-line-strong focus-visible:border-kb-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring/35';
+  'w-full rounded-full border-[0.5px] border-kb-hairline bg-kb-glass px-3.5 py-2 text-kb-ink transition-colors hover:border-kb-line-strong focus-visible:border-kb-amber focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring';
+const textareaClassName =
+  'w-full rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-glass px-4 py-3 text-kb-ink transition-colors hover:border-kb-line-strong focus-visible:border-kb-amber focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring';
 
 export interface HtmlDialogProps extends HtmlDraftSessionOptions {
   excludedOrigins?: readonly string[];
@@ -89,7 +90,7 @@ function HtmlAccountDialog(props: HtmlDialogProps) {
     >
       <DialogContent
         ref={dialog}
-        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none"
+        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] rounded-kb-hero-panel kb-reading-sheet text-kb-ink max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none"
         aria-label="HTML 草稿"
         aria-describedby={undefined}
         onOpenAutoFocus={event => event.preventDefault()}
@@ -166,7 +167,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
       <DialogContent
         ref={dialog}
         size="xl"
-        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] border-kb-line dark:border-kb-line-strong bg-kb-surface text-kb-fg shadow-kb-overlay max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none flex flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:hidden"
+        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] rounded-kb-hero-panel kb-reading-sheet text-kb-ink max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none flex flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:hidden"
         aria-labelledby={`${id}-title`}
         aria-describedby={undefined}
         onOpenAutoFocus={event => event.preventDefault()}
@@ -184,23 +185,23 @@ function HtmlDialogSession(props: HtmlDialogProps) {
         }}
         onKeyDown={event => event.stopPropagation()}
       >
-        <header className="html-dialog-header flex shrink-0 items-center justify-between gap-3 border-b border-kb-line bg-kb-sidebar/70 px-5 py-3.5 max-md:pt-[max(16px,env(safe-area-inset-top))]">
-          <h2 id={`${id}-title`} className="m-0 text-lg font-semibold">
+        <header className="html-dialog-header flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-kb-hairline bg-transparent px-5 py-3.5 max-md:pt-[max(16px,env(safe-area-inset-top))]">
+          <h2 id={`${id}-title`} className="m-0 text-lg font-semibold text-kb-ink">
             {heading}
           </h2>
           <Button
             size="sm"
-            variant="ghost"
-            className="min-h-11 min-w-11"
+            variant="glass"
+            className="size-9 rounded-full p-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             aria-label="关闭 HTML 窗口"
             disabled={closing}
             onClick={() => void requestClose()}
           >
-            <X size={20} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </Button>
         </header>
         {hasDraftConflict ? (
-          <div className="shrink-0 border-b border-kb-line px-5 py-3" role="status">
+          <div className="shrink-0 border-b-[0.5px] border-kb-hairline px-5 py-3" role="status">
             <p className="m-0 mb-2 text-sm">发现未完成草稿</p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -244,7 +245,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
               <div
                 ref={dropTarget}
                 tabIndex={0}
-                className={`grid min-h-72 place-items-center rounded-kb-card border border-dashed p-8 text-center focus-visible:outline-2 focus-visible:outline-kb-primary ${dragging ? 'border-kb-primary bg-kb-tint' : 'border-kb-control bg-kb-sidebar'}`}
+                className={`grid min-h-72 place-items-center rounded-kb-tile border border-dashed p-8 text-center focus-visible:outline-2 focus-visible:outline-kb-amber ${dragging ? 'border-kb-amber bg-kb-accent-soft' : 'border-kb-hairline bg-kb-well/50'}`}
                 onDragOver={event => {
                   if (!disabled && event.dataTransfer.types.includes('Files')) {
                     event.preventDefault();
@@ -262,7 +263,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
                 }}
               >
                 <div className="grid justify-items-center gap-3">
-                  <FileCode size={36} className="text-kb-primary" aria-hidden="true" />
+                  <FileCode size={36} className="text-kb-amber" aria-hidden="true" />
                   <p className="m-0 text-base font-medium">把 HTML 文件拖到这里</p>
                   <p className="m-0 text-sm text-kb-fg-muted">保存 AI 生成的网页、图表或交互内容</p>
                   <div className="mt-2 flex flex-wrap justify-center gap-2">
@@ -315,7 +316,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
                     <Textarea
                       ref={sourceInput}
                       id={`${id}-source`}
-                      className={`${inputClassName} min-h-56 resize-y font-mono text-xs max-md:text-base`}
+                      className={`${textareaClassName} min-h-56 resize-y font-mono text-xs max-md:text-base`}
                       value={draft.source}
                       disabled={disabled}
                       aria-invalid={!!inputError}
@@ -392,7 +393,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
                   </TabsContent>
                 ) : null}
                 {!preview && codeOpen && (
-                  <div className="hidden min-h-56 items-center justify-center rounded-kb-card border border-kb-line bg-kb-sidebar p-6 text-center text-kb-fg-muted md:flex">
+                  <div className="hidden min-h-56 items-center justify-center rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 p-6 text-center text-kb-ink-2 md:flex">
                     点击“查看效果”生成预览
                   </div>
                 )}
@@ -444,8 +445,8 @@ function HtmlDialogSession(props: HtmlDialogProps) {
                     {mode === 'insert' ? '将插入正文当前的位置' : '修改当前 HTML 内容'}
                   </p>
                 )}
-                <details className="html-import-settings rounded-kb-card border border-kb-line bg-kb-sidebar/40 px-3 py-2">
-                  <summary className="min-h-9 cursor-pointer content-center text-sm text-kb-fg-muted focus-visible:outline-2 focus-visible:outline-kb-primary">
+                <details className="html-import-settings rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 px-4 py-2.5">
+                  <summary className="min-h-9 cursor-pointer content-center text-sm text-kb-ink-2 focus-visible:outline-2 focus-visible:outline-kb-amber">
                     更多设置
                   </summary>
                   <div className="grid gap-4 pt-3 pb-2">
@@ -453,7 +454,7 @@ function HtmlDialogSession(props: HtmlDialogProps) {
                       说明
                       <Textarea
                         id={`${id}-caption`}
-                        className={`${inputClassName} min-h-20 resize-y`}
+                        className={`${textareaClassName} min-h-20 resize-y`}
                         value={draft.caption}
                         maxLength={2000}
                         disabled={disabled}
@@ -501,16 +502,16 @@ function HtmlDialogSession(props: HtmlDialogProps) {
           </div>
         )}
         {draft.creationPending && !busy ? (
-          <p role="status" className="m-0 border-t border-kb-line px-5 py-3 text-sm text-kb-fg-muted">
+          <p role="status" className="m-0 border-t-[0.5px] border-kb-hairline px-5 py-3 text-sm text-kb-ink-2">
             此前保存结果尚未确认，请先重试确认；输入内容会保持不变。
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="m-0 shrink-0 border-t border-kb-line px-5 py-3 text-sm text-kb-danger">
+          <p role="alert" className="m-0 shrink-0 border-t-[0.5px] border-kb-hairline px-5 py-3 text-sm text-kb-danger">
             {error}
           </p>
         ) : null}
-        <footer className="html-dialog-actions flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line px-5 py-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))]">
+        <footer className="html-dialog-actions flex shrink-0 flex-wrap items-center justify-between gap-3 border-t-[0.5px] border-kb-hairline px-5 py-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))]">
           <span role="status" className="text-xs text-kb-fg-muted">
             {(reading || closing || busy) && <Spinner className="me-1.5 align-middle" />}
             {reading

@@ -23,7 +23,7 @@ export function MediaBlockActions({
       type="button"
       variant="ghost"
       size="sm"
-      className="size-7 rounded-kb-menu-item p-0 text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg pointer-coarse:size-11"
+      className="size-7 rounded-full p-0 text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink pointer-coarse:size-11"
       draggable
       data-media-drag-handle
       aria-label={`拖动移动${label}`}

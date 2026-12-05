@@ -46,17 +46,15 @@ export function BlogSiteFields({
       >
         <section
           hidden={step !== 'basic'}
-          className="grid gap-4 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card [&[hidden]]:hidden"
+          className="kb-glass-panel grid gap-4 rounded-kb-panel p-5 [&[hidden]]:hidden"
           aria-label="站点标识"
         >
-          <div className="border-0 border-b border-solid border-kb-line/70 pb-3">
-            <h3 className="m-0 flex items-center gap-2 font-kb-serif text-[16px] font-semibold text-kb-fg">
-              <span className="inline-flex size-7 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg">
-                <Globe size={15} aria-hidden="true" />
-              </span>
+          <div className="border-0 border-b-[0.5px] border-solid border-kb-hairline pb-3">
+            <h3 className="m-0 flex items-center gap-2 font-kb-ui text-[16px] font-semibold text-kb-ink">
+              <Globe size={16} aria-hidden="true" className="shrink-0 text-kb-ink-2" />
               站点标识与介绍
             </h3>
-            <p className="mt-1 mb-0 text-[12px] leading-relaxed text-pretty text-kb-fg-muted">
+            <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-pretty text-kb-ink-2">
               名称、标识与一句话介绍用于博客首页头部与公开地址。
             </p>
           </div>
@@ -64,11 +62,11 @@ export function BlogSiteFields({
             <Field
               label="博客地址标识"
               description="仅使用小写英文、数字和短横线，首次保存后固定。"
-              className="[&>label]:text-[12.5px] [&>label]:font-medium [&>label]:text-kb-fg"
+              className="[&>label]:text-[13px] [&>label]:font-medium [&>label]:text-kb-ink"
             >
               {props => (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex h-[34px] shrink-0 items-center rounded-kb-control border-0 bg-kb-subtle px-2.5 font-kb-mono text-[12px] text-kb-fg-muted">
+                  <span className="inline-flex h-[36px] shrink-0 items-center rounded-full border-0 bg-kb-well px-3 font-kb-mono text-[12px] text-kb-ink-2">
                     /blog/
                   </span>
                   <div className="min-w-[160px] flex-1">
@@ -81,7 +79,7 @@ export function BlogSiteFields({
                       spellCheck={false}
                       maxLength={100}
                       placeholder="alice-notes"
-                      className={cn(siteKeyFixed && 'bg-kb-subtle/50 text-kb-fg-muted')}
+                      className={cn(siteKeyFixed && 'bg-kb-well/60 text-kb-ink-2')}
                       onChange={event => onChange({ ...draft, siteKey: event.target.value })}
                     />
                   </div>
@@ -94,7 +92,7 @@ export function BlogSiteFields({
                 </div>
               )}
             </Field>
-            <Field label="站点名称" className="[&>label]:text-[12.5px] [&>label]:font-medium [&>label]:text-kb-fg">
+            <Field label="站点名称" className="[&>label]:text-[13px] [&>label]:font-medium [&>label]:text-kb-ink">
               {props => (
                 <Input
                   {...props}
@@ -109,7 +107,7 @@ export function BlogSiteFields({
             <Field
               label="一句话介绍"
               description="显示在博客主标题下方，简明概括这个站点的主题。"
-              className="[&>label]:text-[12.5px] [&>label]:font-medium [&>label]:text-kb-fg"
+              className="[&>label]:text-[13px] [&>label]:font-medium [&>label]:text-kb-ink"
             >
               {props => (
                 <Input
@@ -125,33 +123,31 @@ export function BlogSiteFields({
         </section>
         <section
           hidden={step !== 'basic'}
-          className="grid gap-4 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card [&[hidden]]:hidden"
+          className="kb-glass-panel grid gap-4 rounded-kb-panel p-5 [&[hidden]]:hidden"
           aria-labelledby="blog-profile-heading"
         >
-          <div className="border-0 border-b border-solid border-kb-line/70 pb-3">
+          <div className="border-0 border-b-[0.5px] border-solid border-kb-hairline pb-3">
             <h3
               ref={step === 'basic' ? headingRef : undefined}
               tabIndex={-1}
               id="blog-profile-heading"
-              className="m-0 flex items-center gap-2 font-kb-serif text-[16px] font-semibold text-kb-fg outline-none"
+              className="m-0 flex items-center gap-2 font-kb-ui text-[16px] font-semibold text-kb-ink outline-none"
             >
-              <span className="inline-flex size-7 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
-                <CircleUser size={15} aria-hidden="true" />
-              </span>
+              <CircleUser size={16} aria-hidden="true" className="shrink-0 text-kb-ink-2" />
               站长资料
             </h3>
-            <p className="mt-1 mb-0 text-[12px] leading-relaxed text-pretty text-kb-fg-muted">
+            <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-pretty text-kb-ink-2">
               名称、头像和简介会展示在博客首页的作者资料卡中。
             </p>
           </div>
           <Field
             label="头像"
-            className="[&>label]:text-[12.5px] [&>label]:font-medium [&>label]:text-kb-fg"
+            className="[&>label]:text-[13px] [&>label]:font-medium [&>label]:text-kb-ink"
             description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。"
           >
             {props => (
-              <div className="flex flex-wrap items-center gap-4 rounded-[12px] border-0 bg-kb-subtle/60 p-3.5">
-                <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-0 bg-kb-surface text-kb-fg-faint shadow-kb-card">
+              <div className="flex flex-wrap items-center gap-4 rounded-kb-tile border-0 bg-kb-well/55 p-3.5">
+                <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-0 bg-kb-surface text-kb-ink-3">
                   {draft.avatarAssetId ? (
                     <BlogAvatar assetId={draft.avatarAssetId} />
                   ) : (
@@ -224,29 +220,27 @@ export function BlogSiteFields({
         </section>
         <section
           hidden={step !== 'about'}
-          className="grid gap-4 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card [&[hidden]]:hidden"
+          className="kb-glass-panel grid gap-4 rounded-kb-panel p-5 [&[hidden]]:hidden"
           aria-labelledby="blog-about-heading"
         >
-          <div className="flex flex-wrap items-start justify-between gap-2 border-0 border-b border-solid border-kb-line/70 pb-3">
+          <div className="flex flex-wrap items-start justify-between gap-2 border-0 border-b-[0.5px] border-solid border-kb-hairline pb-3">
             <div>
               <h3
                 ref={step === 'about' ? headingRef : undefined}
                 tabIndex={-1}
                 id="blog-about-heading"
-                className="m-0 flex items-center gap-2 font-kb-serif text-[16px] font-semibold text-kb-fg outline-none"
+                className="m-0 flex items-center gap-2 font-kb-ui text-[16px] font-semibold text-kb-ink outline-none"
               >
-                <span className="inline-flex size-7 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg">
-                  <FileText size={15} aria-hidden="true" />
-                </span>
+                <FileText size={16} aria-hidden="true" className="shrink-0 text-kb-ink-2" />
                 关于页
               </h3>
-              <p className="mt-1 mb-0 text-[12px] leading-relaxed text-pretty text-kb-fg-muted">
+              <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-pretty text-kb-ink-2">
                 给愿意继续了解你的读者，多写一些背景与近况。
               </p>
             </div>
             <Badge tone="neutral">{about.length} 字</Badge>
           </div>
-          <Field label="关于页正文" className="[&>label]:text-[12.5px] [&>label]:font-medium [&>label]:text-kb-fg">
+          <Field label="关于页正文" className="[&>label]:text-[13px] [&>label]:font-medium [&>label]:text-kb-ink">
             {props => (
               <Textarea
                 {...props}
@@ -260,24 +254,22 @@ export function BlogSiteFields({
         </section>
         <section
           hidden={step !== 'about'}
-          className="grid gap-4 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card [&[hidden]]:hidden"
+          className="kb-glass-panel grid gap-4 rounded-kb-panel p-5 [&[hidden]]:hidden"
           aria-labelledby="blog-links-heading"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3 border-0 border-b border-solid border-kb-line/70 pb-3">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-0 border-b-[0.5px] border-solid border-kb-hairline pb-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3
                   id="blog-links-heading"
-                  className="m-0 flex items-center gap-2 font-kb-serif text-[16px] font-semibold text-kb-fg"
+                  className="m-0 flex items-center gap-2 font-kb-ui text-[16px] font-semibold text-kb-ink"
                 >
-                  <span className="inline-flex size-7 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
-                    <Link size={15} aria-hidden="true" />
-                  </span>
+                  <Link size={16} aria-hidden="true" className="shrink-0 text-kb-ink-2" />
                   外部链接
                 </h3>
                 <Badge tone="neutral">{draft.links.length} / 10</Badge>
               </div>
-              <p className="mt-1 mb-0 text-[12px] leading-relaxed text-pretty text-kb-fg-muted">
+              <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-pretty text-kb-ink-2">
                 在首页展示你的社交账号、项目主页或其他站点。
               </p>
             </div>
@@ -296,7 +288,7 @@ export function BlogSiteFields({
               {draft.links.map((link, index) => (
                 <div
                   key={index}
-                  className="grid min-w-0 items-end gap-3 rounded-[12px] border-0 bg-kb-subtle/60 p-3.5 sm:grid-cols-[minmax(0,0.72fr)_minmax(0,1fr)_auto]"
+                  className="grid min-w-0 items-end gap-3 rounded-kb-tile border-0 bg-kb-well/55 p-3.5 sm:grid-cols-[minmax(0,0.72fr)_minmax(0,1fr)_auto]"
                 >
                   <Field
                     label={`链接 ${index + 1} 名称`}

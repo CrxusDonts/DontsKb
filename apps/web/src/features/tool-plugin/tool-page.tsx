@@ -1,6 +1,8 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { documentLinkTarget } from '@dontskb/editor';
+import { AtmosphereBackdrop } from '@dontskb/ui/kit/atmosphere';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -15,7 +17,6 @@ import { createPage } from '../documents/creation/use-create-page';
 import { DocumentPage } from '../documents/document-page';
 import type { DocumentDepartureGuard } from '../documents/editing/document-departure';
 import type { DocumentVersionApi } from '../documents/history/use-document-versions';
-import { documentLinkTarget } from '@dontskb/editor';
 import { type DocumentApi, useDocumentApi } from '../documents/use-document';
 import { useDocumentSearch } from '../search/use-document-search';
 import { DocumentTitleInput } from '../workspace/document-title-input';
@@ -45,7 +46,7 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
       header.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
   }, [props.currentDocumentId, props.documentEditingDisabled, props.documentLoading]);
   return (
-    <section className="tool-document mx-auto max-w-[880px] px-6 py-5">
+    <section className="tool-document kb-reading-sheet mx-auto my-4 max-w-[840px] rounded-kb-hero-panel px-7 py-6 max-sm:mx-2 max-sm:px-4">
       <header
         ref={header}
         className="tool-document-header flex items-start gap-2 [&_.document-title-input]:min-w-0 [&_.document-title-input]:flex-1 [&_.document-title-input]:text-[26px]"
@@ -84,7 +85,7 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
         {props.editor}
       </div>
       {history ? (
-        <details className="mt-8 border-t border-kb-line pt-4">
+        <details className="mt-8 border-t-[0.5px] border-kb-hairline pt-4">
           <summary>版本历史</summary>
           {history}
         </details>
@@ -299,7 +300,7 @@ function AuthenticatedToolPage({
     : undefined;
   return (
     <main
-      className="tool-plugin min-h-dvh bg-kb-paper text-kb-fg"
+      className="tool-plugin relative min-h-dvh bg-transparent text-kb-ink"
       onClickCapture={event => {
         if (
           search.mode !== 'inbox' ||
@@ -319,143 +320,159 @@ function AuthenticatedToolPage({
         void openDocument(target.documentId, target.block);
       }}
     >
-      {search.mode === 'editor' ? (
-        <div
-          className="tool-document-navigation flex justify-between gap-2 border-0 border-b border-solid border-kb-line bg-kb-sidebar px-4 py-2"
-          aria-label="文章操作"
-        >
-          <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
-            返回搜索
-          </Button>
-          <Button
-            variant="ghost"
-            type="button"
-            disabled={!search.documentId}
-            onClick={() => {
-              if (search.documentId) openDocumentWindow(search.documentId, undefined, search.blockId);
-            }}
+      <AtmosphereBackdrop variant="quiet" />
+      <div className="relative z-1">
+        {search.mode === 'editor' ? (
+          <div
+            className="tool-document-navigation flex justify-between gap-2 border-0 border-b-[0.5px] border-solid border-kb-hairline bg-transparent px-4 py-2.5"
+            aria-label="文章操作"
           >
-            新窗口打开
-          </Button>
-        </div>
-      ) : (
-        <nav
-          className="tool-navigation flex flex-wrap items-center gap-1 border-0 border-b border-solid border-kb-line bg-kb-sidebar px-4 py-2.5 [&_button]:min-h-8 [&_button]:px-[9px] [&_button]:py-[5px] [&_button]:text-xs"
-          aria-label="知识库工具"
-        >
-          <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
-            文章
-          </Button>
-          <Button variant="ghost" type="button" onClick={() => void onNavigate({ mode: 'inbox' })}>
-            收集箱
-          </Button>
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={() => {
-              if (search.mode === 'inbox') window.dispatchEvent(new Event('dontskb:capture-compose'));
-              else setComposer(true);
-            }}
+            <Button variant="glass" size="sm" type="button" onClick={() => void returnToSearch()}>
+              返回搜索
+            </Button>
+            <Button
+              variant="glass"
+              size="sm"
+              type="button"
+              disabled={!search.documentId}
+              onClick={() => {
+                if (search.documentId) openDocumentWindow(search.documentId, undefined, search.blockId);
+              }}
+            >
+              新窗口打开
+            </Button>
+          </div>
+        ) : (
+          <nav
+            className="tool-navigation flex flex-wrap items-center gap-1.5 border-0 border-b-[0.5px] border-solid border-kb-hairline bg-transparent px-4 py-2.5 [&_button]:min-h-8 [&_button]:px-3 [&_button]:py-1 [&_button]:text-xs"
+            aria-label="知识库工具"
           >
-            快速收集
-          </Button>
-          <Button
-            type="button"
-            busy={creating}
-            aria-label={creating ? '正在创建…' : undefined}
-            onClick={() => void create()}
-          >
-            新建文章
-          </Button>
-          <LogoutButton />
-        </nav>
-      )}
-      {error ? <p role="alert">{error}</p> : null}
-      {search.mode === 'editor' && search.documentId ? (
-        <DocumentChromeRenderer.Provider value={CompactDocumentChrome}>
-          <DocumentPage
-            documentId={search.documentId}
-            api={api}
-            assetApi={assetApi}
-            versionApi={versionApi}
-            targetBlockId={search.blockId}
-            blockNavigationToken={search.blockId}
-            onDepartureGuardChange={setGuard}
-            onOpenDocument={openAcceptedDocument}
-            onCreatePage={() => void create()}
-            onTrashed={() => void returnToSearch()}
+            <Button variant="glass" size="sm" type="button" onClick={() => void returnToSearch()}>
+              文章
+            </Button>
+            <Button variant="glass" size="sm" type="button" onClick={() => void onNavigate({ mode: 'inbox' })}>
+              收集箱
+            </Button>
+            <Button
+              variant="glass"
+              size="sm"
+              type="button"
+              onClick={() => {
+                if (search.mode === 'inbox') window.dispatchEvent(new Event('dontskb:capture-compose'));
+                else setComposer(true);
+              }}
+            >
+              快速收集
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              type="button"
+              busy={creating}
+              aria-label={creating ? '正在创建…' : undefined}
+              onClick={() => void create()}
+            >
+              新建文章
+            </Button>
+            <LogoutButton />
+          </nav>
+        )}
+        {error ? <p role="alert">{error}</p> : null}
+        {search.mode === 'editor' && search.documentId ? (
+          <DocumentChromeRenderer.Provider value={CompactDocumentChrome}>
+            <DocumentPage
+              documentId={search.documentId}
+              api={api}
+              assetApi={assetApi}
+              versionApi={versionApi}
+              targetBlockId={search.blockId}
+              blockNavigationToken={search.blockId}
+              onDepartureGuardChange={setGuard}
+              onOpenDocument={openAcceptedDocument}
+              onCreatePage={() => void create()}
+              onTrashed={() => void returnToSearch()}
+            />
+          </DocumentChromeRenderer.Provider>
+        ) : search.mode === 'inbox' ? (
+          <CaptureWorkbench
+            compactFilters
+            inlineNavigation
+            api={captureApi}
+            filters={filters}
+            onFiltersChange={setFilters}
+            pendingText={pendingCaptureText}
+            onPromotedDocument={documentId => void openDocument(documentId)}
           />
-        </DocumentChromeRenderer.Provider>
-      ) : search.mode === 'inbox' ? (
-        <CaptureWorkbench
-          compactFilters
-          inlineNavigation
-          api={captureApi}
-          filters={filters}
-          onFiltersChange={setFilters}
-          pendingText={pendingCaptureText}
-          onPromotedDocument={documentId => void openDocument(documentId)}
-        />
-      ) : (
-        <section
-          className="tool-search mx-auto max-w-[840px] p-5 [&_ul]:my-4 [&_ul]:list-none [&_ul]:p-0 [&_li]:flex [&_li]:items-center [&_li]:gap-2 [&_li]:border-0 [&_li]:border-b [&_li]:border-solid [&_li]:border-kb-line [&_small]:line-clamp-2 [&_small]:text-kb-fg-muted"
-          aria-label="搜索知识库"
-        >
-          <Input
-            aria-label="搜索文章"
-            value={search.q ?? ''}
-            placeholder="搜索文章…"
-            autoFocus
-            onChange={event => void onNavigate({ mode: 'search', q: event.target.value })}
-          />
-          {(search.q?.trim() ? results.isPending : tree.isPending) ? (
-            <p role="status">
-              <Spinner className="me-1.5 align-middle" />
-              正在查找文章…
-            </p>
-          ) : null}
-          {(search.q?.trim() ? results.error : tree.error) ? (
-            <p role="alert">
-              暂时无法读取文章。
-              <Button type="button" onClick={() => (search.q?.trim() ? results.retry() : tree.retry())}>
-                重试
-              </Button>
-            </p>
-          ) : null}
-          <ul>
-            {items.map(item => (
-              <li key={item.id}>
-                <button
-                  className="tool-result-open grid min-w-0 flex-1 cursor-pointer gap-[5px] rounded-kb-control border-0 bg-transparent px-2.5 py-3.5 text-left text-inherit hover:bg-kb-tint"
-                  type="button"
-                  onClick={event => {
-                    if (event.metaKey || event.ctrlKey) openDocumentWindow(item.id, item.title);
-                    else void openDocument(item.id);
-                  }}
-                >
-                  <span>{item.title || '未命名页面'}</span>
-                  {item.excerpt ? <small>{item.excerpt}</small> : null}
-                </button>
-                <Button
-                  className="tool-result-window shrink-0 text-xs"
-                  variant="ghost"
-                  type="button"
-                  aria-label={`在新窗口打开：${item.title || '未命名页面'}`}
-                  onClick={() => openDocumentWindow(item.id, item.title)}
-                >
-                  新窗口打开
+        ) : (
+          <section
+            className="tool-search mx-auto max-w-[840px] p-5 [&_small]:line-clamp-2 [&_small]:text-kb-ink-2"
+            aria-label="搜索知识库"
+          >
+            <Input
+              aria-label="搜索文章"
+              value={search.q ?? ''}
+              placeholder="搜索文章…"
+              autoFocus
+              className="kb-glass-chrome h-10 rounded-full border-0 px-4"
+              onChange={event => void onNavigate({ mode: 'search', q: event.target.value })}
+            />
+            {(search.q?.trim() ? results.isPending : tree.isPending) ? (
+              <p role="status" className="mt-4 text-sm text-kb-ink-2">
+                <Spinner className="me-1.5 align-middle" />
+                正在查找文章…
+              </p>
+            ) : null}
+            {(search.q?.trim() ? results.error : tree.error) ? (
+              <p role="alert" className="mt-4 text-sm text-kb-danger">
+                暂时无法读取文章。
+                <Button type="button" size="sm" onClick={() => (search.q?.trim() ? results.retry() : tree.retry())}>
+                  重试
                 </Button>
-              </li>
-            ))}
-          </ul>
-          {!items.length && !(search.q?.trim() ? results.isPending : tree.isPending) ? (
-            <p className="text-kb-fg-muted">{search.q?.trim() ? '未找到匹配文章' : '还没有文章，写下第一个想法。'}</p>
-          ) : null}
-        </section>
-      )}
-      {search.mode !== 'inbox' && (
-        <CaptureComposer open={composer} onClose={() => setComposer(false)} pendingText={pendingCaptureText} />
-      )}
+              </p>
+            ) : null}
+            {items.length > 0 ? (
+              <ul className="kb-glass-panel my-4 list-none overflow-hidden rounded-kb-panel p-0">
+                {items.map(item => (
+                  <li
+                    key={item.id}
+                    className="relative flex items-center gap-2 pr-3 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[18px] after:h-[0.5px] after:bg-kb-hairline last:after:hidden"
+                  >
+                    <button
+                      className="tool-result-open grid min-w-0 flex-1 cursor-pointer gap-[5px] border-0 bg-transparent px-[18px] py-3.5 text-left text-inherit transition-colors hover:bg-kb-well/50"
+                      type="button"
+                      onClick={event => {
+                        if (event.metaKey || event.ctrlKey) openDocumentWindow(item.id, item.title);
+                        else void openDocument(item.id);
+                      }}
+                    >
+                      <span className="font-medium text-kb-ink">{item.title || '未命名页面'}</span>
+                      {item.excerpt ? <small>{item.excerpt}</small> : null}
+                    </button>
+                    <Button
+                      className="tool-result-window shrink-0 text-xs"
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      aria-label={`在新窗口打开：${item.title || '未命名页面'}`}
+                      onClick={() => openDocumentWindow(item.id, item.title)}
+                    >
+                      新窗口打开
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {!items.length && !(search.q?.trim() ? results.isPending : tree.isPending) ? (
+              <p className="mt-4 text-kb-ink-2">
+                {search.q?.trim() ? '未找到匹配文章' : '还没有文章，写下第一个想法。'}
+              </p>
+            ) : null}
+          </section>
+        )}
+        {search.mode !== 'inbox' && (
+          <CaptureComposer open={composer} onClose={() => setComposer(false)} pendingText={pendingCaptureText} />
+        )}
+      </div>
     </main>
   );
 }

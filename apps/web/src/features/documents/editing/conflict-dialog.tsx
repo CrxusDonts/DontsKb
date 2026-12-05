@@ -1,7 +1,7 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import type { ReactNode } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 interface ConflictDialogProps {
   busy?: boolean;
@@ -33,7 +33,7 @@ export function ConflictDialog({
     >
       <DialogContent
         size="xl"
-        className="conflict-dialog flex max-h-[86dvh] flex-col gap-4 rounded-kb-dialog border-0 bg-kb-surface shadow-kb-overlay max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+        className="conflict-dialog flex max-h-[86dvh] flex-col gap-4 rounded-kb-hero-panel kb-reading-sheet max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
         onEscapeKeyDown={event => {
           if (busy || isImeComposing(event)) event.preventDefault();
         }}
@@ -45,8 +45,8 @@ export function ConflictDialog({
           }
         }}
       >
-        <DialogTitle className="font-kb-serif">{title}</DialogTitle>
-        <DialogDescription className="rounded-kb-control border-l-[3px] border-kb-warning bg-kb-warning-tint px-4 py-3 leading-7">
+        <DialogTitle className="text-xl font-semibold text-kb-ink">{title}</DialogTitle>
+        <DialogDescription className="rounded-kb-tile border-[0.5px] border-kb-amber/25 bg-kb-warning-tint px-4 py-3 leading-7 text-kb-ink">
           {message}
         </DialogDescription>
         <div className="min-h-0 overflow-auto">
@@ -57,7 +57,7 @@ export function ConflictDialog({
             </p>
           )}
         </div>
-        <div className="document-dialog-actions flex shrink-0 flex-wrap justify-end gap-2 border-t border-kb-line/55 pt-4 [&>button]:h-auto [&>button]:min-h-8 [&>button]:whitespace-normal [&>button]:py-2">
+        <div className="document-dialog-actions flex shrink-0 flex-wrap justify-end gap-2 border-t-[0.5px] border-kb-hairline pt-4 [&>button]:h-auto [&>button]:min-h-8 [&>button]:whitespace-normal [&>button]:py-2">
           <Button variant="primary" type="button" disabled={busy} onClick={onKeepCopy} autoFocus>
             将本机修改另存为新页面
           </Button>

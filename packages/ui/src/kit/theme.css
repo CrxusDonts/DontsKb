@@ -1,79 +1,175 @@
-/* 轻透暖纸风（Light Editorial Paper · 方案 2）设计系统 token。 */
+/* Stringers Native（iOS 26 Liquid Glass · 方案 A）设计系统 token 与共享视觉原语。 */
 :root {
   color-scheme: light dark;
-  accent-color: var(--kb-accent);
+  accent-color: var(--kb-amber);
   --kb-font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   --kb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --kb-code-keyword: #7945a0;
-  --kb-code-string: #326b46;
-  --kb-code-number: #975112;
-  --kb-code-function: #245ea8;
-  --kb-code-type: #7945a0;
-  --kb-code-property: #a52f36;
+  --kb-code-keyword: #c8a4ed;
+  --kb-code-string: #7cc4a0;
+  --kb-code-number: #f3cb84;
+  --kb-code-function: #91bcf5;
+  --kb-code-type: #d6c5f5;
+  --kb-code-property: #f28b82;
   --kb-mark-blue: #dce9fa;
   --kb-mark-purple: #eddff5;
   --kb-on-image-handle: #ffffff;
 
-  --kb-paper: #fcfaf6;
-  --kb-sidebar: #f5f3ee;
-  --kb-panel: #f9f7f3;
-  --kb-shell-from: #f5f3ee;
-  --kb-shell-to: #fcfaf6;
-  --kb-surface: #ffffff;
-  --kb-subtle: #f1efe9;
-  --kb-fg: #181816;
-  --kb-fg-muted: #66635c;
-  --kb-fg-faint: #9b968d;
-  --kb-primary: #1a1918;
-  --kb-primary-hover: #312f2c;
+  /* Native 原子 Token（Light） */
+  --kb-canvas: #f6f6f4;
+  --kb-well: #ecece9;
+  --kb-hairline: #dcdcd8;
+  --kb-ink: #111113;
+  --kb-ink-2: #6e6e73;
+  --kb-ink-3: #b4b4b9;
+  --kb-amber: #b4791f;
+  --kb-glow: #f2c97a;
+  --kb-glow-hover: #e9bc64;
+  --kb-on-glow: #111113;
+  --kb-mist: #dce5eb;
+  --kb-dusk: #f4e2c8;
+  --kb-glass: rgb(255 255 255 / 0.72);
+  --kb-glass-chrome: rgb(255 255 255 / 0.82);
+  --kb-glass-fallback: rgb(255 255 255 / 0.78);
+  --kb-glass-solid: #fbfbfa;
+  --kb-glass-clear: rgb(255 255 255 / 0.5);
+  --kb-glass-clear-solid: #f8f8f6;
+  --kb-rim-top: rgb(255 255 255 / 0.95);
+  --kb-rim-bottom: rgb(255 255 255 / 0.25);
+  --kb-rim-flat: rgb(255 255 255 / 0.8);
+  --kb-reading-surface: rgb(255 255 255 / 0.92);
+  --kb-reading-surface-solid: #fbfbfa;
+  --kb-danger-solid: #c2452d;
+  --kb-on-danger: #ffffff;
+  --kb-on-solid: #ffffff;
+  --kb-segment-thumb: #ffffff;
+  --kb-field-bg: rgb(251 251 250 / 0.85);
+  --kb-field-border: rgb(220 220 216 / 0.9);
+
+  /* 大气背景层渐变（Light：左上冷雾 + 右上局部柔暖辉，绝不整屏发黄） */
+  --kb-atmo-quiet:
+    radial-gradient(250px 250px at 92% 85px, rgb(242 201 122 / 0.34) 0%, rgb(242 201 122 / 0) 100%),
+    linear-gradient(180deg, rgb(220 229 235 / 0.9) 0%, rgb(220 229 235 / 0) 330px);
+  --kb-atmo-scenic:
+    radial-gradient(
+      min(50vw, 420px) min(50vw, 420px) at 80% 175px,
+      rgb(242 201 122 / 0.55) 0%,
+      rgb(242 201 122 / 0.16) 33%,
+      rgb(242 201 122 / 0) 100%
+    ),
+    linear-gradient(180deg, #dce5eb 0%, #f3efe8 325px, var(--kb-canvas) 476px, var(--kb-canvas) 580px);
+  --kb-atmo-warm-scenic:
+    radial-gradient(
+      min(78vw, 620px) min(78vw, 620px) at 80% 300px,
+      rgb(242 201 122 / 0.85) 0%,
+      rgb(242 201 122 / 0.36) 38%,
+      rgb(242 201 122 / 0) 100%
+    ),
+    linear-gradient(180deg, var(--kb-dusk) 0%, #f3efe8 340px, var(--kb-canvas) 540px);
+
+  /* 兼容语义重映射（--kb-primary 保留高对比 Ink，防止浅底前景对比度事故） */
+  --kb-surface: var(--kb-glass-solid);
+  --kb-subtle: var(--kb-well);
+  --kb-fg: var(--kb-ink);
+  --kb-fg-muted: var(--kb-ink-2);
+  --kb-fg-faint: var(--kb-ink-3);
+  --kb-primary: var(--kb-ink);
   --kb-on-primary: #ffffff;
-  --kb-accent: #c4573a;
-  --kb-accent-soft: #f9ede9;
-  --kb-accent-fg: #9e3e26;
-  --kb-tint: #f1efe9;
-  --kb-tint-fg: #181816;
-  --kb-line: #ebe8e1;
-  --kb-line-strong: #ddd8ce;
-  --kb-control: #dfdbd2;
-  --kb-hover: rgb(24 24 22 / 0.042);
-  --kb-ring: rgb(26 25 24 / 0.14);
-  --kb-overlay: rgb(255 255 255 / 0.96);
-  --kb-danger: #c0392b;
-  --kb-danger-tint: #fdf0ee;
-  --kb-warning: #b35c0e;
-  --kb-warning-tint: #fef5e7;
-  --kb-success: #2c6e49;
-  --kb-success-tint: #ecf6f0;
-  --kb-float-bg: #1a1918;
-  --kb-float-fg: #fcfaf6;
-  --kb-code-bg: #1b1a18;
-  --kb-code-fg: #efece6;
-  --kb-code-head: #24221f;
-  --kb-code-muted: #9a958c;
-  --kb-scroll-thumb: #857a70;
+  --kb-accent: var(--kb-amber);
+  --kb-accent-soft: rgb(242 201 122 / 0.22);
+  --kb-accent-fg: #8c5c14;
+  --kb-line: var(--kb-hairline);
+  --kb-line-strong: #c8c8c3;
+  --kb-control: #d4d4cf;
+  --kb-hover: rgb(17 17 19 / 0.045);
+  --kb-ring: rgb(180 121 31 / 0.28);
+  --kb-overlay: var(--kb-glass);
+  --kb-scrim: rgb(17 17 19 / 0.24);
+  --kb-float-bg: #1c1c1e;
+  --kb-float-fg: #f5f5f7;
+  --kb-danger: #c2452d;
+  --kb-danger-tint: rgb(194 69 45 / 0.11);
+  --kb-warning: #b4791f;
+  --kb-warning-tint: rgb(242 201 122 / 0.22);
+  --kb-success: #3f7d58;
+  --kb-success-tint: rgb(63 125 88 / 0.11);
+  --kb-code-bg: #161618;
+  --kb-code-fg: #efeff2;
+  --kb-code-head: #202024;
+  --kb-code-muted: #98989f;
+  --kb-scroll-thumb: #9e9ea4;
 
-  --kb-radius-menu-item: 8px;
-  --kb-radius-control: 10px;
-  --kb-radius-card: 14px;
-  --kb-radius-surface: 16px;
-  --kb-radius-dialog: 18px;
-  --kb-scrim: rgb(24 20 18 / 0.32);
-  --kb-blur-scrim: 3px;
+  /* Native 圆角刻度（严禁 8px–24px 之间出现 12–16px 卡片） */
+  --kb-radius-track: 4px;
+  --kb-radius-ribbon: 8px;
+  --kb-radius-tile: 24px;
+  --kb-radius-panel: 26px;
+  --kb-radius-hero-panel: 28px;
+  --kb-radius-full: 9999px;
 
-  --kb-shadow-card: 0 1px 4px rgb(24 22 18 / 0.04), 0 0 0 1px rgb(24 22 18 / 0.04);
-  --kb-shadow-surface: 0 2px 10px rgb(24 22 18 / 0.045), 0 0 0 1px rgb(24 22 18 / 0.045);
-  --kb-shadow-composer: 0 6px 24px rgb(24 22 18 / 0.06), 0 1px 3px rgb(24 22 18 / 0.04), 0 0 0 1px rgb(24 22 18 / 0.06);
-  --kb-shadow-overlay:
-    0 18px 44px rgb(24 22 18 / 0.11), 0 4px 12px rgb(24 22 18 / 0.05), 0 0 0 1px rgb(24 22 18 / 0.05);
+  /* 模糊与阴影 */
+  --kb-blur: 24px;
+  --kb-blur-glass: 24px;
+  --kb-blur-chrome: 26px;
+  --kb-blur-scrim: 4px;
+  --kb-shadow-glass: 0 10px 30px rgb(17 17 19 / 0.07);
+  --kb-shadow-glass-layer: 0 10px 30px rgb(17 17 19 / 0.07);
+  --kb-shadow-segment: 0 1px 3px rgb(0 0 0 / 0.08);
+  --kb-shadow-overlay: 0 14px 36px rgb(17 17 19 / 0.1);
 
+  /* 动效曲线与时长 */
   --kb-dur-fast: 110ms;
   --kb-dur-overlay: 140ms;
-  --kb-dur-panel: 220ms;
-  --kb-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --kb-blur: 6px;
+  --kb-dur-tab: 250ms;
+  --kb-dur-panel: 300ms;
+  --kb-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   --kb-font-ui:
-    -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+    -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui,
+    sans-serif;
+}
+
+/* 大气背景原语：由 <AtmosphereBackdrop /> 挂在视口底层，或直接使用 kb-atmosphere-* 工具类。 */
+.kb-atmosphere {
+  background-color: var(--kb-canvas);
+  background-repeat: no-repeat;
+}
+.kb-atmosphere[data-variant="quiet"] {
+  background-image: var(--kb-atmo-quiet);
+}
+.kb-atmosphere[data-variant="scenic"] {
+  background-image: var(--kb-atmo-scenic);
+}
+.kb-atmosphere[data-variant="warm-scenic"] {
+  background-image: var(--kb-atmo-warm-scenic);
+}
+
+/* Scenic 奶油光盘（仅 scenic / warm-scenic 渲染，保持在 Hero 数字右侧/上方，不叠压数字）。 */
+.kb-atmosphere-disc {
+  position: absolute;
+  left: 80%;
+  top: 175px;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: #fffbf0;
+  filter: blur(5px);
+  opacity: 0.92;
+  pointer-events: none;
+}
+[data-theme="dark"] .kb-atmosphere-disc {
+  background: #f3cb84;
+  opacity: 0.22;
+  filter: blur(9px);
+}
+@media (forced-colors: active) {
+  .kb-atmosphere {
+    background-color: Canvas;
+    background-image: none;
+  }
+  .kb-atmosphere-disc {
+    display: none;
+  }
 }
 
 @keyframes kb-overlay-in {
@@ -96,6 +192,25 @@
   }
 }
 
+@keyframes kb-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes kb-now-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
 @keyframes kb-check-pop {
   from {
     opacity: 0;
@@ -104,15 +219,6 @@
   to {
     opacity: 1;
     transform: scale(1);
-  }
-}
-
-@keyframes kb-shimmer {
-  0% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
   }
 }
 
@@ -142,13 +248,13 @@
   top: 0;
   left: 0;
   pointer-events: none;
-  border-radius: var(--kb-radius-menu-item);
-  background: var(--kb-surface);
-  box-shadow: var(--kb-shadow-card);
+  border-radius: var(--kb-radius-full);
+  background: var(--kb-segment-thumb);
+  box-shadow: var(--kb-shadow-segment);
 }
 [data-variant="underline"] > [data-slot="selection-indicator"] {
-  border-radius: 0;
-  background: var(--kb-primary);
+  border-radius: 9999px;
+  background: var(--kb-amber);
   box-shadow: none;
 }
 @media (forced-colors: none) {
@@ -229,7 +335,7 @@
 @media (prefers-reduced-motion: no-preference) {
   [data-slot="selection-indicator"] {
     transition-property: transform, width, height;
-    transition-duration: var(--kb-dur-overlay);
+    transition-duration: var(--kb-dur-tab);
     transition-timing-function: var(--kb-ease-out);
   }
   [data-slot="tabs-content"][data-state="active"] {
@@ -313,12 +419,20 @@
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .kb-modal-scrim {
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 
 @media (forced-colors: active) {
-  :is([data-slot="dropdown-menu-item"], [data-slot="context-menu-item"])[data-highlighted],
+  :is(
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="context-menu-item"],
+    [data-slot="select-item"]
+  )[data-highlighted],
   :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"]):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: -2px;
@@ -337,79 +451,148 @@
   color-scheme: dark;
   --kb-code-keyword: #c8a4ed;
   --kb-code-string: #7cc4a0;
-  --kb-code-number: #f5a35c;
+  --kb-code-number: #f3cb84;
   --kb-code-function: #91bcf5;
-  --kb-code-type: #c8a4ed;
+  --kb-code-type: #d6c5f5;
   --kb-code-property: #f28b82;
   --kb-mark-blue: #22334a;
   --kb-mark-purple: #34283f;
 
-  --kb-paper: #141312;
-  --kb-sidebar: #100f0e;
-  --kb-panel: #121110;
-  --kb-shell-from: #100f0e;
-  --kb-shell-to: #141312;
-  --kb-surface: #1c1b19;
-  --kb-subtle: #22201d;
-  --kb-fg: #f2efea;
-  --kb-fg-muted: #9a958c;
-  --kb-fg-faint: #68635b;
-  --kb-primary: #f2efea;
-  --kb-primary-hover: #e2ddd5;
-  --kb-on-primary: #141312;
-  --kb-accent: #df7358;
-  --kb-accent-soft: #2a1e1b;
-  --kb-accent-fg: #eea08c;
-  --kb-tint: #252320;
-  --kb-tint-fg: #f2efea;
-  --kb-line: #262421;
-  --kb-line-strong: #36332e;
-  --kb-control: #302d29;
-  --kb-hover: rgb(242 239 234 / 0.055);
-  --kb-ring: rgb(242 239 234 / 0.22);
-  --kb-overlay: rgb(28 27 25 / 0.96);
-  --kb-danger: #e67e73;
-  --kb-danger-tint: #2e1b19;
-  --kb-warning: #e5a55a;
-  --kb-warning-tint: #2b2116;
-  --kb-success: #74c198;
-  --kb-success-tint: #182920;
-  --kb-float-bg: #24221f;
-  --kb-float-fg: #f2efea;
-  --kb-code-bg: #100f0e;
-  --kb-code-fg: #eae5dd;
-  --kb-code-head: #191816;
-  --kb-code-muted: #878178;
-  --kb-scroll-thumb: #7a7168;
-  --kb-scrim: rgb(8 7 6 / 0.62);
+  /* Native 原子 Token（Dark） */
+  --kb-canvas: #0b0b0d;
+  --kb-well: #2a2a2e;
+  --kb-hairline: #303034;
+  --kb-ink: #f5f5f7;
+  --kb-ink-2: #98989f;
+  --kb-ink-3: #4a4a50;
+  --kb-amber: #e9b45c;
+  --kb-glow: #f3cb84;
+  --kb-glow-hover: #f7d698;
+  --kb-on-glow: #111113;
+  --kb-mist: #141a20;
+  --kb-dusk: #241c12;
+  --kb-glass: rgb(44 44 48 / 0.6);
+  --kb-glass-chrome: rgb(44 44 48 / 0.78);
+  --kb-glass-fallback: rgb(44 44 48 / 0.82);
+  --kb-glass-solid: #1e1e22;
+  --kb-glass-clear: rgb(44 44 48 / 0.4);
+  --kb-glass-clear-solid: #17171a;
+  --kb-rim-top: rgb(255 255 255 / 0.18);
+  --kb-rim-bottom: rgb(255 255 255 / 0.04);
+  --kb-rim-flat: rgb(255 255 255 / 0.16);
+  --kb-reading-surface: rgb(24 24 27 / 0.92);
+  --kb-reading-surface-solid: #151518;
+  --kb-danger-solid: #b83b24;
+  --kb-on-danger: #ffffff;
+  --kb-on-solid: #0b0b0d;
+  --kb-segment-thumb: #3a3a40;
+  --kb-field-bg: rgb(42 42 46 / 0.75);
+  --kb-field-border: rgb(63 63 70 / 0.75);
 
-  --kb-shadow-card: 0 1px 3px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(255 255 255 / 0.06);
-  --kb-shadow-surface: 0 4px 16px rgb(0 0 0 / 0.36), 0 0 0 1px rgb(255 255 255 / 0.065);
-  --kb-shadow-composer: 0 10px 30px rgb(0 0 0 / 0.48), 0 0 0 1px rgb(255 255 255 / 0.08);
-  --kb-shadow-overlay: 0 20px 48px rgb(0 0 0 / 0.58), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --kb-atmo-quiet:
+    radial-gradient(250px 250px at 92% 85px, rgb(243 203 132 / 0.16) 0%, rgb(243 203 132 / 0) 100%),
+    linear-gradient(180deg, rgb(20 26 32 / 0.92) 0%, rgb(20 26 32 / 0) 330px);
+  --kb-atmo-scenic:
+    radial-gradient(
+      min(50vw, 420px) min(50vw, 420px) at 80% 175px,
+      rgb(243 203 132 / 0.24) 0%,
+      rgb(243 203 132 / 0.08) 33%,
+      rgb(243 203 132 / 0) 100%
+    ),
+    linear-gradient(180deg, #141a20 0%, #101216 325px, var(--kb-canvas) 476px, var(--kb-canvas) 580px);
+  --kb-atmo-warm-scenic:
+    radial-gradient(
+      min(78vw, 620px) min(78vw, 620px) at 80% 300px,
+      rgb(243 203 132 / 0.32) 0%,
+      rgb(243 203 132 / 0.12) 38%,
+      rgb(243 203 132 / 0) 100%
+    ),
+    linear-gradient(180deg, var(--kb-dusk) 0%, #141210 340px, var(--kb-canvas) 540px);
+
+  /* 兼容语义重映射（Dark） */
+  --kb-surface: var(--kb-glass-solid);
+  --kb-subtle: var(--kb-well);
+  --kb-fg: var(--kb-ink);
+  --kb-fg-muted: var(--kb-ink-2);
+  --kb-fg-faint: var(--kb-ink-3);
+  --kb-primary: var(--kb-ink);
+  --kb-on-primary: #111113;
+  --kb-accent: var(--kb-amber);
+  --kb-accent-soft: rgb(233 180 92 / 0.18);
+  --kb-accent-fg: #f3cb84;
+  --kb-line: var(--kb-hairline);
+  --kb-line-strong: #3f3f46;
+  --kb-control: #3a3a40;
+  --kb-hover: rgb(245 245 247 / 0.065);
+  --kb-ring: rgb(233 180 92 / 0.34);
+  --kb-overlay: var(--kb-glass);
+  --kb-scrim: rgb(0 0 0 / 0.56);
+  --kb-float-bg: #2c2c30;
+  --kb-float-fg: #f5f5f7;
+  --kb-danger: #e8745e;
+  --kb-danger-tint: rgb(232 116 94 / 0.16);
+  --kb-warning: #e9b45c;
+  --kb-warning-tint: rgb(233 180 92 / 0.16);
+  --kb-success: #63b583;
+  --kb-success-tint: rgb(99 181 131 / 0.16);
+  --kb-code-bg: #101012;
+  --kb-code-fg: #efeff2;
+  --kb-code-head: #18181c;
+  --kb-code-muted: #8e8e96;
+  --kb-scroll-thumb: #5c5c64;
+
+  /* Dark 模式取消普通面板阴影，仅靠 18%→4% 顶光白边拉开层级 */
+  --kb-shadow-glass: none;
+  --kb-shadow-glass-layer: 0 0 0 0 transparent;
+  --kb-shadow-segment: 0 1px 3px rgb(0 0 0 / 0.3);
+  --kb-shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.38);
 }
 
 @theme inline {
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
-  --color-kb-paper: var(--kb-paper);
-  --color-kb-sidebar: var(--kb-sidebar);
-  --color-kb-panel: var(--kb-panel);
-  --color-kb-shell-from: var(--kb-shell-from);
-  --color-kb-shell-to: var(--kb-shell-to);
+
+  /* Native 原子色 */
+  --color-kb-canvas: var(--kb-canvas);
+  --color-kb-well: var(--kb-well);
+  --color-kb-hairline: var(--kb-hairline);
+  --color-kb-ink: var(--kb-ink);
+  --color-kb-ink-2: var(--kb-ink-2);
+  --color-kb-ink-3: var(--kb-ink-3);
+  --color-kb-amber: var(--kb-amber);
+  --color-kb-glow: var(--kb-glow);
+  --color-kb-glow-hover: var(--kb-glow-hover);
+  --color-kb-on-glow: var(--kb-on-glow);
+  --color-kb-mist: var(--kb-mist);
+  --color-kb-dusk: var(--kb-dusk);
+  --color-kb-glass: var(--kb-glass);
+  --color-kb-glass-chrome: var(--kb-glass-chrome);
+  --color-kb-glass-fallback: var(--kb-glass-fallback);
+  --color-kb-glass-solid: var(--kb-glass-solid);
+  --color-kb-glass-clear: var(--kb-glass-clear);
+  --color-kb-glass-clear-solid: var(--kb-glass-clear-solid);
+  --color-kb-rim-top: var(--kb-rim-top);
+  --color-kb-rim-bottom: var(--kb-rim-bottom);
+  --color-kb-rim-flat: var(--kb-rim-flat);
+  --color-kb-reading-surface: var(--kb-reading-surface);
+  --color-kb-reading-surface-solid: var(--kb-reading-surface-solid);
+  --color-kb-danger-solid: var(--kb-danger-solid);
+  --color-kb-on-danger: var(--kb-on-danger);
+  --color-kb-on-solid: var(--kb-on-solid);
+  --color-kb-field-bg: var(--kb-field-bg);
+  --color-kb-field-border: var(--kb-field-border);
+
+  /* 兼容语义色 */
   --color-kb-surface: var(--kb-surface);
   --color-kb-subtle: var(--kb-subtle);
   --color-kb-fg: var(--kb-fg);
   --color-kb-fg-muted: var(--kb-fg-muted);
   --color-kb-fg-faint: var(--kb-fg-faint);
   --color-kb-primary: var(--kb-primary);
-  --color-kb-primary-hover: var(--kb-primary-hover);
   --color-kb-on-primary: var(--kb-on-primary);
   --color-kb-accent: var(--kb-accent);
   --color-kb-accent-soft: var(--kb-accent-soft);
   --color-kb-accent-fg: var(--kb-accent-fg);
-  --color-kb-tint: var(--kb-tint);
-  --color-kb-tint-fg: var(--kb-tint-fg);
   --color-kb-line: var(--kb-line);
   --color-kb-line-strong: var(--kb-line-strong);
   --color-kb-control: var(--kb-control);
@@ -428,68 +611,202 @@
   --color-kb-code-fg: var(--kb-code-fg);
   --color-kb-code-head: var(--kb-code-head);
   --color-kb-code-muted: var(--kb-code-muted);
-  --radius-kb-control: var(--kb-radius-control);
-  --radius-kb-card: var(--kb-radius-card);
-  --radius-kb-surface: var(--kb-radius-surface);
-  --radius-kb-menu-item: var(--kb-radius-menu-item);
-  --radius-kb-dialog: var(--kb-radius-dialog);
-  --shadow-kb-surface: var(--kb-shadow-surface);
-  --shadow-kb-card: var(--kb-shadow-card);
-  --shadow-kb-composer: var(--kb-shadow-composer);
+
+  /* Native 圆角刻度 */
+  --radius-kb-track: var(--kb-radius-track);
+  --radius-kb-ribbon: var(--kb-radius-ribbon);
+  --radius-kb-tile: var(--kb-radius-tile);
+  --radius-kb-panel: var(--kb-radius-panel);
+  --radius-kb-hero-panel: var(--kb-radius-hero-panel);
+  --radius-kb-full: var(--kb-radius-full);
+
+  /* Native 阴影 */
+  --shadow-kb-glass: var(--kb-shadow-glass);
+  --shadow-kb-segment: var(--kb-shadow-segment);
   --shadow-kb-overlay: var(--kb-shadow-overlay);
+
   --font-kb-ui: var(--kb-font-ui);
   --font-kb-serif: var(--kb-font-reading-serif);
   --font-kb-mono: var(--kb-font-mono);
 }
 
-@utility bg-kb-shell {
-  background: linear-gradient(140deg, var(--kb-shell-from), var(--kb-shell-to));
+@utility kb-atmosphere-quiet {
+  background-color: var(--kb-canvas);
+  background-image: var(--kb-atmo-quiet);
+  background-repeat: no-repeat;
   @media (forced-colors: active) {
-    background: Canvas;
+    background-color: Canvas;
+    background-image: none;
   }
 }
 
-/* 只用于浮层、命令面板、Agent 面板头和浮动格式工具条；不要用在正文上。 */
-@utility kb-glass {
-  background: var(--kb-surface);
-  @supports (backdrop-filter: blur(1px)) {
-    background: var(--kb-overlay);
-    backdrop-filter: blur(var(--kb-blur));
+@utility kb-atmosphere-scenic {
+  background-color: var(--kb-canvas);
+  background-image: var(--kb-atmo-scenic);
+  background-repeat: no-repeat;
+  @media (forced-colors: active) {
+    background-color: Canvas;
+    background-image: none;
+  }
+}
+
+/* 标准悬浮磨砂玻璃面板：0.72 Light / 0.60 Dark + 24px 模糊 + 0.5px 顶光白边 + 唯一柔影。 */
+@utility kb-glass-panel {
+  background-color: var(--kb-glass-fallback);
+  border: 0.5px solid var(--kb-rim-flat);
+  box-shadow:
+    inset 0 0.5px 0 0 var(--kb-rim-top),
+    var(--kb-elevation, var(--kb-shadow-glass-layer));
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: var(--kb-glass);
+    -webkit-backdrop-filter: blur(var(--kb-blur-glass));
+    backdrop-filter: blur(var(--kb-blur-glass));
   }
   @media (prefers-reduced-transparency: reduce) {
-    background: var(--kb-surface);
+    background-color: var(--kb-glass-solid);
+    border-color: var(--kb-hairline);
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
   @media (forced-colors: active) {
-    background: Canvas;
+    background-color: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 
-/* AI 思维链运行态文字流光；降动效与强制配色下回退为静止柔和文字。 */
-@utility kb-text-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    var(--kb-fg-muted) 0%,
-    var(--kb-fg-muted) 38%,
-    var(--kb-fg) 50%,
-    var(--kb-fg-muted) 62%,
-    var(--kb-fg-muted) 100%
-  );
-  background-size: 250% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: kb-shimmer 2.2s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-    background-image: none;
-    color: var(--kb-fg-muted);
+/* Scenic 首页首张清透玻璃面板：0.50 Light / 0.40 Dark + 24px 模糊，让天雾从顶边透出。 */
+@utility kb-glass-clear {
+  background-color: var(--kb-glass-fallback);
+  border: 0.5px solid var(--kb-rim-flat);
+  box-shadow:
+    inset 0 0.5px 0 0 var(--kb-rim-top),
+    var(--kb-elevation, var(--kb-shadow-glass-layer));
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: var(--kb-glass-clear);
+    -webkit-backdrop-filter: blur(var(--kb-blur-glass));
+    backdrop-filter: blur(var(--kb-blur-glass));
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--kb-glass-clear-solid);
+    border-color: var(--kb-hairline);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   @media (forced-colors: active) {
-    animation: none;
-    background-image: none;
-    color: CanvasText;
+    background-color: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* 高密度悬浮玻璃 Chrome：0.82 Light / 0.78 Dark + 26px 模糊，用于移动端底栏、菜单、Popover、胶囊按钮。 */
+@utility kb-glass-chrome {
+  background-color: var(--kb-glass-fallback);
+  border: 0.5px solid var(--kb-rim-flat);
+  box-shadow:
+    inset 0 0.5px 0 0 var(--kb-rim-top),
+    var(--kb-elevation, var(--kb-shadow-glass-layer));
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: var(--kb-glass-chrome);
+    -webkit-backdrop-filter: blur(var(--kb-blur-chrome));
+    backdrop-filter: blur(var(--kb-blur-chrome));
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--kb-glass-solid);
+    border-color: var(--kb-hairline);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    background-color: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* 方案 A 桌面长文阅读/写作实感纸面与无模糊模态面板：0.92 暖白/深黑曜石，零 backdrop-filter 定位干扰。 */
+@utility kb-reading-sheet {
+  background-color: var(--kb-reading-surface);
+  border: 0.5px solid var(--kb-rim-flat);
+  box-shadow:
+    inset 0 0.5px 0 0 var(--kb-rim-top),
+    var(--kb-elevation, var(--kb-shadow-glass-layer));
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--kb-reading-surface-solid);
+    border-color: var(--kb-hairline);
+  }
+  @media (forced-colors: active) {
+    background-color: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}
+
+/* 悬浮玻璃工具栏圆钮快捷类（44px 移动 / 36-40px 桌面按尺寸类覆盖）。 */
+@utility kb-glass-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--kb-ink);
+  background-color: var(--kb-glass-fallback);
+  border: 0.5px solid var(--kb-rim-flat);
+  box-shadow:
+    inset 0 0.5px 0 0 var(--kb-rim-top),
+    var(--kb-elevation, var(--kb-shadow-glass-layer));
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: var(--kb-glass-chrome);
+    -webkit-backdrop-filter: blur(var(--kb-blur-chrome));
+    backdrop-filter: blur(var(--kb-blur-chrome));
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--kb-glass-solid);
+    border-color: var(--kb-hairline);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    background-color: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Native 主数字：字重 500、行高 1.05、比例数字（≥36px）。 */
+@utility kb-figure {
+  font-family: var(--kb-font-ui);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  font-variant-numeric: proportional-nums;
+  color: var(--kb-ink);
+}
+
+/* 列表、印章、时间戳与坐标轴等宽数字。 */
+@utility kb-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 玻璃面板轻柔浮入（上移 8px + 淡入 300ms），降动效关闭。 */
+@utility kb-panel-enter {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: kb-panel-enter var(--kb-dur-panel) var(--kb-ease-out) both;
+  }
+}
+
+/* 图表 now marker 柔和呼吸光晕（2s），降动效静止。 */
+@utility kb-now-glow {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: kb-now-breathe 2s ease-in-out infinite;
   }
 }
 
@@ -518,5 +835,10 @@
   textarea {
     font: inherit;
     color: inherit;
+  }
+  input,
+  textarea,
+  [contenteditable] {
+    caret-color: var(--kb-amber);
   }
 }

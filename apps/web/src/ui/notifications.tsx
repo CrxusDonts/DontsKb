@@ -1,7 +1,7 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { ToastStack } from '@dontskb/ui/kit/toast-stack';
 import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Button } from '@dontskb/ui/kit/button';
 import { toastViewport } from './toast-notice';
 
 export interface NotificationInput {
@@ -102,7 +102,7 @@ export function NotificationViewport() {
             type="button"
             size="sm"
             variant="ghost"
-            className="h-auto px-1.5 py-0.5 text-inherit underline hover:bg-kb-float-fg/12"
+            className="h-auto rounded-full px-2 py-0.5 text-inherit underline hover:bg-kb-hover"
             busy={item.busy}
             onClick={() => void retry(item)}
           >

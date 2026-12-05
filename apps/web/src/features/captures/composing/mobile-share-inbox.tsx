@@ -153,7 +153,7 @@ export function MobileShareInbox() {
       }}
     >
       <DialogContent
-        className="max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none"
+        className="kb-reading-sheet rounded-kb-hero-panel max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none"
         onEscapeKeyDown={event => {
           if (busy) event.preventDefault();
         }}
@@ -165,12 +165,12 @@ export function MobileShareInbox() {
           <DialogTitle>收集分享内容</DialogTitle>
           <DialogDescription>保存到当前知识库：{identity.label}</DialogDescription>
         </DialogHeader>
-        {share.title && <p className="m-0 font-semibold text-kb-fg">{share.title}</p>}
-        <pre className="m-0 max-h-[40dvh] overflow-auto rounded-kb-card border border-kb-line bg-kb-sidebar p-3 whitespace-pre-wrap font-kb-ui text-[13px] leading-relaxed text-kb-fg [overflow-wrap:anywhere]">
+        {share.title && <p className="m-0 font-semibold text-kb-ink">{share.title}</p>}
+        <pre className="m-0 max-h-[40dvh] overflow-auto rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/65 p-3.5 whitespace-pre-wrap font-kb-ui text-[13px] leading-relaxed text-kb-ink [overflow-wrap:anywhere]">
           {share.text}
         </pre>
         {share.files.length > 0 && (
-          <ul className="m-0 grid list-none gap-1 rounded-kb-control border border-kb-line bg-kb-panel p-2.5 text-xs text-kb-fg-muted">
+          <ul className="m-0 grid list-none gap-1 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/50 p-3 text-xs text-kb-ink-2">
             {share.files.map(file => (
               <li key={file.id} className="truncate">
                 {file.name}
@@ -178,7 +178,7 @@ export function MobileShareInbox() {
             ))}
           </ul>
         )}
-        <p className="m-0 text-sm text-kb-fg-muted">内容已保留在本机，确认后提交。</p>
+        <p className="m-0 text-sm text-kb-ink-2">内容已保留在本机，确认后提交。</p>
         {error && <InlineNotice tone="error">{error}</InlineNotice>}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" disabled={busy} onClick={close}>

@@ -1,10 +1,9 @@
 'use client';
 
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
-
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { cn } from './utils';
 
 type ReasoningProps = Omit<React.ComponentProps<typeof Collapsible>, 'children'> & {
@@ -49,25 +48,25 @@ function Reasoning({
     >
       <CollapsibleTrigger
         data-slot="reasoning-trigger"
-        className="group/reasoning flex w-fit items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="group/reasoning flex w-fit cursor-pointer items-center gap-2 rounded-full px-1 py-0.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring"
       >
         {streaming ? (
           <>
-            <Spinner className="text-foreground" />
-            <span role="status" className="font-medium">
+            <Spinner className="text-kb-amber" />
+            <span role="status" className="font-medium text-kb-ink">
               {label}
             </span>
           </>
         ) : (
           <>
-            <span className="font-medium">思考过程</span>
-            {duration != null && <span className="text-muted-foreground">{duration} 秒</span>}
+            <span className="font-medium text-kb-ink">思考过程</span>
+            {duration != null && <span className="kb-tabular text-kb-ink-2">{duration} 秒</span>}
           </>
         )}
-        <ChevronDownIcon className="size-4 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/reasoning:rotate-180" />
+        <ChevronDownIcon className="size-4 text-kb-ink-2 transition-transform duration-200 ease-cue group-data-[state=open]/reasoning:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="max-h-48 whitespace-pre-wrap overflow-y-auto border-s-2 border-dashed border-border ps-4 text-sm leading-relaxed text-muted-foreground [&>*+*]:mt-2">
+        <div className="max-h-48 whitespace-pre-wrap overflow-y-auto border-s-[0.5px] border-kb-hairline ps-4 text-sm leading-relaxed text-kb-ink-2 [&>*+*]:mt-2">
           {children}
         </div>
       </CollapsibleContent>

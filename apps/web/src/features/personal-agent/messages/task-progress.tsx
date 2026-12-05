@@ -20,6 +20,7 @@ import {
 } from './execution-item';
 
 export { BATCHABLE_READ_TOOLS, type ExecutionTimelineEntry, groupExecutionItems } from './execution-item';
+
 import { MessageHistory } from './message-history';
 import { deliveryStatusLabels } from './task-banner';
 
@@ -98,7 +99,8 @@ export function TaskProgress({
   const [localQueryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const active = task.status === 'running' || task.status === 'stopping';
   const live = useMemo(
-    () => (task.activityEvents ?? []).flatMap(event => (event.payload.executionItem ? [event.payload.executionItem] : [])),
+    () =>
+      (task.activityEvents ?? []).flatMap(event => (event.payload.executionItem ? [event.payload.executionItem] : [])),
     [task.activityEvents],
   );
   const taskKey = JSON.stringify([scope, task.id]);
@@ -137,9 +139,7 @@ export function TaskProgress({
       : active ||
         task.status === 'waiting_confirmation' ||
         (task.status === 'blocked' &&
-          !['model_output_limit', 'model_request_timeout', 'answer_citations_unverified'].includes(
-            task.blocker ?? '',
-          ));
+          !['model_output_limit', 'model_request_timeout', 'answer_citations_unverified'].includes(task.blocker ?? ''));
   const inlineTrace = useRef<HTMLDivElement>(null);
   const [inlineHeight, setInlineHeight] = useState(0);
   const recordScroll = useRef<HTMLDivElement>(null);
@@ -378,7 +378,7 @@ export function TaskProgress({
               visual_review: '正在检查图表',
               prepare_review: '正在准备审阅',
             }[task.workflow.step]
-          : currentToolLabel ?? '思考中'
+          : (currentToolLabel ?? '思考中')
         : active
           ? '正在回复'
           : settledTitle();
@@ -606,7 +606,7 @@ export function TaskProgress({
                   data-timeline-read=""
                   size="sm"
                   variant="ghost"
-                  className="mt-2 h-8 px-1 text-xs text-kb-fg-muted hover:text-kb-accent"
+                  className="mt-2 h-8 px-1 text-xs text-kb-ink-2 hover:text-kb-amber"
                 >
                   查看完整记录
                   <ArrowRight aria-hidden className="size-3.5" />
@@ -625,14 +625,14 @@ export function TaskProgress({
                 onKeyDown={event => event.stopPropagation()}
                 className="cuelark-agent w-full max-w-[34rem] gap-0 overflow-hidden border-0 p-0 sm:border-l"
               >
-                <header className="shrink-0 border-b border-kb-line px-4 py-4 sm:px-6">
+                <header className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-4 sm:px-6">
                   <SheetTitle>完整执行记录</SheetTitle>
                 </header>
                 {cursor && (
                   <div
                     role="group"
                     aria-label="执行记录分页"
-                    className="flex min-h-11 shrink-0 items-center justify-center gap-2 border-b border-kb-line px-4 sm:px-6"
+                    className="flex min-h-11 shrink-0 items-center justify-center gap-2 border-b-[0.5px] border-kb-hairline px-4 sm:px-6"
                   >
                     {!loading && historyError && (
                       <span role="alert" className="text-xs text-kb-warning">
@@ -643,7 +643,7 @@ export function TaskProgress({
                       ref={paginationButton}
                       size="sm"
                       variant="secondary"
-                      className="rounded-full bg-kb-subtle shadow-none"
+                      className="kb-glass-chrome rounded-full"
                       aria-busy={loading}
                       aria-label={loading ? '正在读取更早步骤' : undefined}
                       aria-disabled={loading}

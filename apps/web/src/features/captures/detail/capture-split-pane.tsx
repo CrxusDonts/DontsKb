@@ -1,4 +1,3 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -8,6 +7,7 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Kbd } from '@dontskb/ui/kit/kbd';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import {
   Archive,
@@ -28,8 +28,8 @@ import {
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useContentArrival } from '../../../ui/use-content-arrival';
 import { InlineNotice } from '../../../ui/inline-notice';
+import { useContentArrival } from '../../../ui/use-content-arrival';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { captureKindLabels, formatCaptureShortTime } from '../listing/capture-copy';
 import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
@@ -175,16 +175,16 @@ export function CaptureSplitPane({
       <section
         aria-label="收集卡片阅读与整理"
         data-capture-split-pane
-        className="flex h-full min-w-0 flex-1 flex-col bg-kb-paper"
+        className="flex h-full min-w-0 flex-1 flex-col bg-transparent text-kb-ink"
       >
         <TooltipProvider delayDuration={300}>
-          <header className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line/70 bg-kb-paper pr-3 pl-4">
-            <div className="flex min-w-0 items-center gap-2 text-[12px] text-kb-fg-muted">
+          <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-transparent pr-3 pl-4">
+            <div className="flex min-w-0 items-center gap-2 text-[12px] text-kb-ink-2">
               {showAgentView && detail ? (
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="-ml-1.5 px-2 text-kb-fg"
+                  className="-ml-1.5 px-2 text-kb-ink"
                   onClick={() => agentHandler?.(detail)}
                 >
                   <ArrowLeft size={13} aria-hidden />
@@ -205,7 +205,7 @@ export function CaptureSplitPane({
                     onClick={() => prevItem && requestSelectId(prevItem.id)}
                     icon={<ChevronLeft size={14} aria-hidden />}
                   />
-                  <span className="font-kb-mono text-[11px] tabular-nums text-kb-fg-faint">
+                  <span className="kb-tabular text-[11.5px] text-kb-ink-3">
                     {currentIndex >= 0 ? `${currentIndex + 1}/${items.length}` : ''}
                   </span>
                   <IconButton
@@ -219,15 +219,16 @@ export function CaptureSplitPane({
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div className="flex shrink-0 items-center gap-1">
               {detail && !trashed && (
                 <Tooltip content={detail.pinned ? '取消星标' : '星标'}>
                   <IconButton
                     size="sm"
+                    variant={detail.pinned ? 'ghost' : 'glass'}
                     label={detail.pinned ? '已星标' : '星标'}
                     disabled={actionBusy}
                     onClick={() => void togglePin()}
-                    className={detail.pinned ? 'bg-kb-tint text-kb-primary' : ''}
+                    className={detail.pinned ? 'bg-kb-accent-soft text-kb-amber hover:bg-kb-accent-soft/80' : ''}
                     icon={<Star size={14} className={detail.pinned ? 'fill-current' : ''} aria-hidden />}
                   />
                 </Tooltip>
@@ -237,6 +238,7 @@ export function CaptureSplitPane({
                 <Tooltip content="弹窗展开阅读">
                   <IconButton
                     size="sm"
+                    variant="glass"
                     label="弹窗展开阅读"
                     onClick={onExpandDialog}
                     icon={<Maximize2 size={14} aria-hidden />}
@@ -249,7 +251,12 @@ export function CaptureSplitPane({
                   <Tooltip content="更多操作">
                     <span className="inline-flex">
                       <DropdownMenuTrigger asChild>
-                        <IconButton size="sm" label="更多操作" icon={<MoreHorizontal size={15} aria-hidden />} />
+                        <IconButton
+                          size="sm"
+                          variant="glass"
+                          label="更多操作"
+                          icon={<MoreHorizontal size={15} aria-hidden />}
+                        />
                       </DropdownMenuTrigger>
                     </span>
                   </Tooltip>
@@ -303,25 +310,31 @@ export function CaptureSplitPane({
               )}
 
               <Tooltip content="关闭 (Esc)">
-                <IconButton size="sm" label="关闭" onClick={requestClose} icon={<X size={15} aria-hidden />} />
+                <IconButton
+                  size="sm"
+                  variant="glass"
+                  label="关闭"
+                  onClick={requestClose}
+                  icon={<X size={15} aria-hidden />}
+                />
               </Tooltip>
             </div>
           </header>
 
           {actionError && (
-            <div className="shrink-0 border-b border-kb-line px-4 py-2">
+            <div className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-2">
               <InlineNotice tone="error">{actionError}</InlineNotice>
             </div>
           )}
 
           {showAgentView ? (
-            <div ref={readingSurface} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-kb-surface">
+            <div ref={readingSurface} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
               {agentPanel}
             </div>
           ) : detailQuery.isPending ? (
             <CaptureDetailPending card={selectedCard} />
           ) : detailQuery.isError || !detail ? (
-            <div className="flex flex-1 items-center justify-center bg-kb-paper p-5">
+            <div className="flex flex-1 items-center justify-center bg-transparent p-5">
               <InlineNotice
                 tone="error"
                 action={
@@ -338,7 +351,7 @@ export function CaptureSplitPane({
               <div
                 ref={readingSurface}
                 data-capture-reader
-                className="relative flex-1 overflow-y-auto bg-kb-paper px-5 py-5"
+                className="relative flex-1 overflow-y-auto bg-transparent px-5 py-5"
               >
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
@@ -359,7 +372,7 @@ export function CaptureSplitPane({
                       }}
                     />
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[12px] text-kb-fg-muted">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 text-[12px] text-kb-ink-2">
                       {detail.kind !== 'link' && detail.sourceUrl && (
                         <>
                           <a
@@ -367,7 +380,7 @@ export function CaptureSplitPane({
                             target="_blank"
                             rel="noopener noreferrer"
                             referrerPolicy="no-referrer"
-                            className="inline-flex max-w-[220px] items-center gap-1 truncate text-kb-fg-muted hover:text-kb-primary"
+                            className="inline-flex max-w-[220px] items-center gap-1 truncate text-kb-ink-2 hover:text-kb-amber"
                           >
                             <span className="truncate">{hostname || detail.sourceUrl}</span>
                             <ExternalLink size={11} className="shrink-0" aria-hidden />
@@ -375,7 +388,9 @@ export function CaptureSplitPane({
                           <span aria-hidden>·</span>
                         </>
                       )}
-                      <span className="font-kb-mono text-[11.5px]">{formatCaptureShortTime(detail.createdAt)}</span>
+                      <span className="kb-tabular text-[11.5px] text-kb-ink-3">
+                        {formatCaptureShortTime(detail.createdAt)}
+                      </span>
                       {titleStatus === 'saving' && (
                         <span
                           role="status"
@@ -434,7 +449,7 @@ export function CaptureSplitPane({
                   />
 
                   {/* 标签 */}
-                  <div className="border-t border-kb-line/70 pt-4">
+                  <div className="border-t-[0.5px] border-kb-hairline pt-4">
                     <CaptureTagEditor
                       detail={detail}
                       trashed={trashed}
@@ -448,7 +463,7 @@ export function CaptureSplitPane({
                   </div>
 
                   {/* 追记时间线 + 轻追记输入 */}
-                  <div className="border-t border-kb-line/70 pt-4">
+                  <div className="border-t-[0.5px] border-kb-hairline pt-4">
                     <CaptureEntryTimeline
                       detail={detail}
                       trashed={trashed}
@@ -482,8 +497,8 @@ export function CaptureSplitPane({
                 </div>
               </div>
 
-              {/* 底栏动作行：✦ 整理 + 图标优先次级动作 */}
-              <footer className="flex shrink-0 items-center gap-1.5 border-t border-kb-line/70 bg-kb-paper px-4 py-2.5">
+              {/* 底栏动作行：✦ 整理 + 磨砂圆形次级动作 */}
+              <footer className="flex shrink-0 items-center gap-1.5 border-t-[0.5px] border-kb-hairline bg-transparent px-4 py-3">
                 {!trashed ? (
                   <>
                     {agentHandler && (
@@ -500,7 +515,7 @@ export function CaptureSplitPane({
                           <span aria-hidden="true">整理</span>
                           <Kbd
                             aria-hidden="true"
-                            className="border-kb-on-primary/20 bg-kb-on-primary/15 text-[10px] text-kb-on-primary"
+                            className="border-kb-on-glow/20 bg-kb-on-glow/12 text-[10px] text-kb-on-glow"
                           >
                             ⌘J
                           </Kbd>
@@ -511,6 +526,7 @@ export function CaptureSplitPane({
                     <Tooltip content={copiedMarkdown ? '已复制 Markdown' : '复制 Markdown'}>
                       <IconButton
                         size="sm"
+                        variant="glass"
                         label={copiedMarkdown ? '已复制 Markdown' : '复制 Markdown'}
                         onClick={() => void handleCopyMarkdown()}
                         icon={copiedMarkdown ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
@@ -520,6 +536,7 @@ export function CaptureSplitPane({
                     <Tooltip content="转为正式页面">
                       <IconButton
                         size="sm"
+                        variant="glass"
                         label="转为正式页面"
                         disabled={actionBusy}
                         onClick={() => void handlePromoteToDocument()}
@@ -527,10 +544,11 @@ export function CaptureSplitPane({
                       />
                     </Tooltip>
 
-                    <div className="ml-auto flex items-center gap-0.5">
+                    <div className="ml-auto flex items-center gap-1">
                       <Tooltip content={detail.archived ? '取消归档' : '归档'}>
                         <IconButton
                           size="sm"
+                          variant="glass"
                           label={detail.archived ? '取消归档' : '归档'}
                           disabled={actionBusy}
                           onClick={() => void toggleArchive()}
@@ -546,6 +564,7 @@ export function CaptureSplitPane({
                       <Tooltip content="移入回收站">
                         <IconButton
                           size="sm"
+                          variant="glass"
                           label="移入回收站"
                           disabled={actionBusy}
                           onClick={() => void handleTrash()}

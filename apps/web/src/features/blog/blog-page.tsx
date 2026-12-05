@@ -35,11 +35,14 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
   }, [scrollKey]);
   return (
     <WorkspaceAppFrame active="blog" settingsHref="/settings?returnTo=%2Fpublishing">
-      <section aria-label="博客管理" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper font-kb-ui text-kb-fg">
-        <header className="hidden h-[46px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line/70 bg-kb-paper px-5 md:flex">
+      <section
+        aria-label="博客管理"
+        className="flex min-h-0 min-w-0 flex-1 flex-col bg-transparent font-kb-ui text-kb-ink"
+      >
+        <header className="hidden h-[52px] shrink-0 items-center justify-between bg-transparent px-5 md:flex">
           <div className="flex min-w-0 items-baseline gap-2.5">
-            <span className="font-kb-serif text-[15px] font-semibold text-kb-fg">博客管理</span>
-            <span className="text-[12px] font-normal text-kb-fg-muted">站点资料 · 文章 · 标签</span>
+            <span className="font-kb-ui text-[15px] font-semibold text-kb-ink">博客管理</span>
+            <span className="text-[12px] font-normal text-kb-ink-2">站点资料 · 文章 · 标签</span>
           </div>
           <WorkspaceAgentTrigger />
         </header>
@@ -51,7 +54,7 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
           onTouchStart={() => {
             pendingScroll.current = null;
           }}
-          className="min-h-0 flex-1 overflow-y-auto bg-kb-paper [scroll-padding-bottom:6.5rem]"
+          className="min-h-0 flex-1 overflow-y-auto bg-transparent [scroll-padding-bottom:6.5rem]"
           onScroll={event => {
             if (!scrollKey || pendingScroll.current !== null) return;
             try {

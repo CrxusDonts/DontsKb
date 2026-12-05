@@ -1,10 +1,10 @@
 import type { EditorDocument } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { History, Info, PanelRight, Sparkles, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { BacklinksPanel } from '../../documents/references/backlinks-panel';
 import type { ReferenceTargets } from '../../documents/references/document-references';
@@ -105,11 +105,11 @@ export function ContextPanel({
       inert={!open}
       aria-hidden={!open || undefined}
       aria-label={embedded ? undefined : '页面详情'}
-      className="context-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-kb-panel text-kb-fg"
+      className="context-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-transparent text-kb-ink"
     >
-      <div className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line/55 px-4">
-        <span className="flex items-center gap-2 text-[13px] font-medium">
-          <PanelRight size={15} className="text-kb-fg-muted" aria-hidden="true" /> 页面详情与关系
+      <div className="flex h-[50px] shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline px-4">
+        <span className="flex items-center gap-2 text-[14px] font-semibold text-kb-ink">
+          <PanelRight size={15} className="text-kb-ink-2" aria-hidden="true" /> 页面详情与关系
         </span>
         <div className="flex items-center gap-0.5">
           {onSwitchToAgent && (
@@ -184,8 +184,8 @@ export function ContextPanel({
                   <>
                     {documentRevision !== undefined && (
                       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-xs">
-                        <dt className="text-kb-fg-muted">当前版本</dt>
-                        <dd className="m-0 text-kb-fg">第 {documentRevision} 版</dd>
+                        <dt className="text-kb-ink-2">当前版本</dt>
+                        <dd className="kb-tabular m-0 text-kb-ink">第 {documentRevision} 版</dd>
                       </dl>
                     )}
                     <TagEditor key={documentId} documentId={documentId} api={tagsApi} />

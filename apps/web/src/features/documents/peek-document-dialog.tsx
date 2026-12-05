@@ -10,6 +10,7 @@ import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
+import { useReadingFontPreference } from '../workspace/reading-preference';
 import { countDocumentCharacters, formatDocumentAncestorPath, formatShortDateTime } from './document-contract';
 import { ReadOnlyDocumentContent } from './read-only-document-content';
 import { createDocumentTagsApi, type DocumentTagsApi, documentTagsQueryKey } from './tags/use-document-tags';
@@ -40,6 +41,7 @@ export function PeekDocumentDialog({
   const documentApi = useDocumentApi(api);
   const resolvedTagsApi = useMemo(() => tagsApi ?? createDocumentTagsApi(backendClient), [backendClient, tagsApi]);
   const displayTitle = useDocumentDisplayTitle();
+  const [readingFont] = useReadingFontPreference();
   const scrollBodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -105,10 +107,10 @@ export function PeekDocumentDialog({
         onEscapeKeyDown={event => {
           if (isImeComposing(event)) event.preventDefault();
         }}
-        className="flex h-[min(84dvh,780px)] max-h-[calc(100dvh-2rem)] max-w-[820px] flex-col gap-0 overflow-hidden rounded-kb-dialog border-0 bg-kb-surface p-0 shadow-kb-overlay"
+        className="flex h-[min(84dvh,780px)] max-h-[calc(100dvh-2rem)] max-w-[820px] flex-col gap-0 overflow-hidden rounded-kb-hero-panel kb-reading-sheet p-0"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-kb-line/55 bg-kb-sidebar/55 px-5">
-          <div className="flex min-w-0 items-center gap-2 text-[12px] text-kb-fg-muted">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-kb-hairline bg-kb-well/35 px-5">
+          <div className="flex min-w-0 items-center gap-2 text-[12px] text-kb-ink-2">
             <Badge tone="neutral" className="shrink-0 text-[11px]">
               就地预览
             </Badge>
@@ -133,7 +135,7 @@ export function PeekDocumentDialog({
                 在当前页打开
               </Button>
             )}
-            <IconButton label="关闭预览" icon={<X aria-hidden="true" />} onClick={onClose} />
+            <IconButton variant="glass" label="关闭预览" icon={<X aria-hidden="true" />} onClick={onClose} />
           </div>
         </div>
 
@@ -159,13 +161,15 @@ export function PeekDocumentDialog({
             </div>
           ) : (
             <article className="mx-auto max-w-[680px]">
-              <DialogTitle className="m-0 pr-0 font-kb-serif text-[28px] leading-[1.25] font-semibold tracking-tight text-kb-fg">
+              <DialogTitle
+                className={`m-0 pr-0 text-[28px] leading-[1.25] font-semibold tracking-tight text-kb-ink ${readingFont === 'serif' ? 'font-kb-serif' : ''}`}
+              >
                 {resolvedTitle}
               </DialogTitle>
 
               <div
                 data-peek-meta
-                className="mt-3 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-kb-line/50 pb-4 text-xs text-kb-fg-muted"
+                className="mt-3 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b-[0.5px] border-kb-hairline pb-4 text-xs text-kb-ink-2"
               >
                 {characters !== undefined && (
                   <span className="tabular-nums">{characters.toLocaleString('zh-CN')} 字</span>

@@ -93,7 +93,7 @@ export function MaterialCardView({
               target="_blank"
               rel="noopener noreferrer"
               referrerPolicy="no-referrer"
-              className="inline-flex shrink-0 items-center gap-1 rounded-kb-control px-2 py-1 text-xs text-kb-primary hover:bg-kb-tint hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs text-kb-amber transition-colors hover:bg-kb-accent-soft hover:underline"
             >
               <span>打开链接</span>
               <ExternalLink aria-hidden className="size-3" />
@@ -104,8 +104,8 @@ export function MaterialCardView({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5 text-sm leading-6">
         {summary && (
-          <section className="rounded-kb-card bg-kb-subtle/65 p-3.5">
-            <p className="m-0 whitespace-pre-wrap break-words text-sm leading-7 text-kb-fg">{summary}</p>
+          <section className="rounded-kb-tile bg-kb-well/60 p-4">
+            <p className="m-0 whitespace-pre-wrap break-words text-sm leading-7 text-kb-ink">{summary}</p>
           </section>
         )}
 
@@ -120,19 +120,19 @@ export function MaterialCardView({
               return (
                 <li
                   key={`${itemUrl ?? domain ?? title ?? 'item'}-${index}`}
-                  className="rounded-kb-card bg-kb-surface p-3.5 shadow-kb-card"
+                  className="kb-glass-panel rounded-kb-tile p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       {domain && (
-                        <div className="flex items-center gap-1.5 text-xs text-kb-fg-muted">
+                        <div className="flex items-center gap-1.5 text-xs text-kb-ink-2">
                           <Globe aria-hidden className="size-3.5 shrink-0" />
                           <span className="truncate font-medium">{domain}</span>
                         </div>
                       )}
                       {title && (
                         <p
-                          className={`m-0 ${domain ? 'mt-1' : ''} break-words text-sm font-medium leading-snug text-kb-fg`}
+                          className={`m-0 ${domain ? 'mt-1' : ''} break-words text-sm font-medium leading-snug text-kb-ink`}
                         >
                           {title}
                         </p>
@@ -144,7 +144,7 @@ export function MaterialCardView({
                         target="_blank"
                         rel="noopener noreferrer"
                         referrerPolicy="no-referrer"
-                        className="inline-flex shrink-0 items-center gap-1 rounded-kb-control px-2 py-1 text-xs text-kb-primary hover:bg-kb-tint hover:underline"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs text-kb-amber transition-colors hover:bg-kb-accent-soft hover:underline"
                       >
                         <span>打开原网页</span>
                         <ExternalLink aria-hidden className="size-3" />
@@ -152,7 +152,7 @@ export function MaterialCardView({
                     )}
                   </div>
                   {snippet && (
-                    <p className="m-0 mt-2 whitespace-pre-wrap break-words text-[13px] leading-6 text-kb-fg-muted">
+                    <p className="m-0 mt-2 whitespace-pre-wrap break-words text-[13px] leading-6 text-kb-ink-2">
                       {snippet}
                     </p>
                   )}
@@ -163,13 +163,13 @@ export function MaterialCardView({
         )}
 
         {rawText && (
-          <details className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-sidebar">
-            <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-kb-fg-muted hover:text-kb-fg">
+          <details className="overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/50">
+            <summary className="cursor-pointer select-none px-4 py-2.5 text-xs font-medium text-kb-ink-2 hover:text-kb-ink">
               查看冻结原文
             </summary>
             <pre
               aria-label="冻结原文"
-              className="m-0 max-h-80 overflow-auto border-t border-kb-line bg-kb-paper p-3 whitespace-pre-wrap break-words font-mono text-xs leading-6 text-kb-fg"
+              className="m-0 max-h-80 overflow-auto border-t-[0.5px] border-kb-hairline bg-kb-reading-surface p-3.5 whitespace-pre-wrap break-words font-mono text-xs leading-6 text-kb-ink"
             >
               {rawText}
             </pre>

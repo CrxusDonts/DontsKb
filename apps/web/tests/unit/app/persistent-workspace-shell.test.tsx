@@ -28,7 +28,12 @@ vi.mock('../../../src/features/personal-agent/runtime/use-personal-agent', () =>
     connected: true,
     error: null,
     list: { data: [], isPending: false, isError: false, refetch: vi.fn() },
-    catalog: { data: { revision: 1, defaultProfileId: null, items: [], providers: [] }, isPending: false, isError: false, refetch: vi.fn() },
+    catalog: {
+      data: { revision: 1, defaultProfileId: null, items: [], providers: [] },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    },
     conversationModel: { data: null, isPending: false, isError: false, refetch: vi.fn() },
     approvalMode: 'default',
     setApprovalMode: vi.fn(),
@@ -59,7 +64,10 @@ vi.mock('../../../src/features/personal-agent/agent-panel', () => ({
 const backendMock = vi.hoisted(() => ({
   GET: vi.fn(async (path: string) => {
     if (path === '/api/v1/auth/me') {
-      return { data: { code: 'success', desc: '', data: { id: 'owner-1', username: 'Donts' } }, response: new Response() };
+      return {
+        data: { code: 'success', desc: '', data: { id: 'owner-1', username: 'Donts' } },
+        response: new Response(),
+      };
     }
     if (path === '/api/v1/settings/preferences') {
       return {
@@ -178,7 +186,8 @@ it('keeps the exact same Sidebar DOM node mounted across /, /captures, /agent, /
   const sidebarHost = container.querySelector('[data-shell-sidebar]')!;
   const wordmark = screen.getByText('DontsKb');
   expect(sidebarHost).not.toBeNull();
-  expect(wordmark).toHaveClass('font-kb-serif');
+  expect(wordmark).toHaveClass('font-kb-ui');
+  expect(wordmark).not.toHaveClass('font-kb-serif');
 
   // 2) Navigate to /captures -> exact same Sidebar DOM node
   fireEvent.click(within(initialNav).getByRole('link', { name: '收集箱' }));

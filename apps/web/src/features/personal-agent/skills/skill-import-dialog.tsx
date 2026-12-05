@@ -1,5 +1,5 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
@@ -12,10 +12,10 @@ import {
   DialogTitle,
 } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { CheckCircle2, FileUp, FolderGit2, Package, Search, Upload } from 'lucide-react';
 import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type {
   AgentSkillDetail,
   AgentSkillsApi,
@@ -407,7 +407,7 @@ export function SkillImportDialog({
             {inspecting && (
               <div
                 role="status"
-                className="flex items-center justify-center gap-2 rounded-kb-card border border-kb-line bg-kb-subtle px-4 py-6 text-xs text-kb-fg-muted"
+                className="flex items-center justify-center gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/60 px-4 py-6 text-xs text-kb-ink-2"
               >
                 <Spinner />
                 正在抓取并扫描仓库中的 SKILL.md 与附带文件…
@@ -415,11 +415,11 @@ export function SkillImportDialog({
             )}
 
             {inspection && !inspecting && (
-              <div className="space-y-2 rounded-kb-card border border-kb-line bg-kb-subtle/50 p-3">
+              <div className="space-y-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <Badge tone="neutral">{formatSourceTypeBadge(inspection.sourceType)}</Badge>
-                    <span className="font-medium text-kb-fg">发现 {inspection.skills.length} 个技能</span>
+                    <span className="font-semibold text-kb-ink">发现 {inspection.skills.length} 个技能</span>
                   </div>
                   {installableCandidates.length > 1 && (
                     <Button type="button" size="sm" variant="ghost" disabled={isWorking} onClick={toggleAllInstallable}>
@@ -428,7 +428,7 @@ export function SkillImportDialog({
                   )}
                 </div>
 
-                <ul aria-label="发现的技能列表" className="m-0 max-h-[260px] list-none space-y-1.5 overflow-y-auto p-0">
+                <ul aria-label="发现的技能列表" className="m-0 max-h-[260px] list-none space-y-2 overflow-y-auto p-0">
                   {inspection.skills.map(candidate => {
                     const justInstalled = installedSet.has(candidate.skillPath);
                     const installable = isCandidateInstallable(candidate, installedSet);
@@ -436,12 +436,12 @@ export function SkillImportDialog({
                     return (
                       <li key={candidate.skillPath || candidate.name}>
                         <label
-                          className={`flex items-start gap-2.5 rounded-kb-control border px-3 py-2.5 transition-colors ${
+                          className={`flex items-start gap-2.5 rounded-kb-tile border-[0.5px] px-3.5 py-2.5 transition-colors ${
                             installable
                               ? checked
-                                ? 'cursor-pointer border-kb-primary/45 bg-kb-tint/55'
-                                : 'cursor-pointer border-kb-line bg-kb-surface hover:border-kb-control'
-                              : 'cursor-default border-kb-line/70 bg-kb-subtle/70 opacity-75'
+                                ? 'cursor-pointer border-kb-amber/45 bg-kb-accent-soft/65'
+                                : 'cursor-pointer border-kb-hairline bg-kb-reading-surface hover:border-kb-amber/35'
+                              : 'cursor-default border-kb-hairline bg-kb-well/70 opacity-75'
                           }`}
                         >
                           <Checkbox
@@ -517,11 +517,11 @@ export function SkillImportDialog({
               }}
               onDragLeave={() => setDragging(false)}
               onDrop={handleDrop}
-              className={`flex flex-col items-center justify-center gap-2 rounded-kb-card border border-dashed px-4 py-7 text-center transition-colors ${
-                dragging ? 'border-kb-primary bg-kb-tint' : 'border-kb-control bg-kb-subtle'
+              className={`flex flex-col items-center justify-center gap-2 rounded-kb-tile border border-dashed px-4 py-7 text-center transition-colors ${
+                dragging ? 'border-kb-amber bg-kb-accent-soft/60' : 'border-kb-hairline bg-kb-well/55'
               }`}
             >
-              <Upload aria-hidden className="size-5 text-kb-primary" />
+              <Upload aria-hidden className="size-5 text-kb-amber" />
               {selectedFile ? (
                 <div className="space-y-1">
                   <p className="m-0 text-xs font-medium text-kb-fg">{selectedFile.name}</p>
@@ -552,7 +552,7 @@ export function SkillImportDialog({
         </Tabs>
 
         {error && (
-          <p role="alert" className="m-0 rounded-kb-control bg-kb-danger-tint px-3 py-2 text-xs text-kb-danger">
+          <p role="alert" className="m-0 rounded-kb-tile bg-kb-danger-tint px-3.5 py-2.5 text-xs text-kb-danger">
             {error}
           </p>
         )}

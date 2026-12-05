@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
 import { cn as twMerge } from '@dontskb/ui/kit/cn';
+import type { ReactNode } from 'react';
 
 export function InlineNotice({
   tone = 'info',
@@ -16,9 +16,10 @@ export function InlineNotice({
     <div
       role={tone === 'error' ? 'alert' : 'status'}
       className={twMerge(
-        'flex flex-wrap items-start gap-3 rounded-kb-card border border-solid border-kb-line bg-kb-sidebar px-3 py-2 text-[13px] leading-6 text-kb-fg',
-        tone === 'error' && 'border-kb-danger/30 bg-kb-danger-tint text-kb-danger',
-        tone === 'success' && 'border-kb-success/25 bg-kb-success-tint text-kb-success',
+        'flex flex-wrap items-start gap-3 rounded-kb-tile px-4 py-3 text-[13px] leading-6 text-kb-ink',
+        tone === 'info' && 'kb-glass-panel',
+        tone === 'error' && 'border-[0.5px] border-solid border-kb-danger/30 bg-kb-danger-tint text-kb-danger',
+        tone === 'success' && 'border-[0.5px] border-solid border-kb-success/30 bg-kb-success-tint text-kb-success',
         className,
       )}
     >

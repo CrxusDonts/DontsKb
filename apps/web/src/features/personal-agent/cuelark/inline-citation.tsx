@@ -41,7 +41,7 @@ function hostnameFromUrl(url: string | null): string | undefined {
 }
 
 const badgeClass =
-  "relative mx-0.5 inline-grid h-4 min-w-4 -translate-y-px cursor-pointer place-items-center rounded-[5px] border-0 bg-muted px-1 align-middle font-mono text-[0.625rem] font-medium text-muted-foreground no-underline tabular-nums transition-colors duration-150 ease-cue after:absolute after:-inset-2 after:content-[''] hover:bg-foreground hover:text-background focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+  "relative mx-0.5 inline-grid h-4 min-w-4 -translate-y-px cursor-pointer place-items-center rounded-full border-0 bg-kb-well px-1.5 align-middle font-mono text-[0.625rem] font-medium text-kb-ink-2 no-underline kb-tabular transition-colors duration-150 ease-cue after:absolute after:-inset-2 after:content-[''] hover:bg-kb-ink hover:text-kb-on-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring";
 
 /**
  * Numbered inline citation chip (`[1]`). Hovering or focusing reveals a Cuelark HoverCard preview
@@ -95,7 +95,9 @@ export function InlineCitation({ index, source, ariaLabel, onSelect, className }
             ) : (
               <span className="min-w-0 flex-1 font-mono text-[11px] text-muted-foreground">来源 {index}</span>
             )}
-            {(onSelect || safeUrl) && <ArrowUpRightIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
+            {(onSelect || safeUrl) && (
+              <ArrowUpRightIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            )}
           </div>
           <p className="m-0 mt-1.5 text-[13px] font-medium leading-snug text-foreground">{source.title}</p>
           {source.excerpt && (

@@ -1,6 +1,5 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
-import { matchesWorkspaceOutput, selectWorkspaceOutput } from './workspace-types';
 import { cn } from '@dontskb/ui/kit/cn';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import {
   AlertCircle,
   Ban,
@@ -55,6 +54,7 @@ import type {
   WorkspaceTab,
   WorkspaceTaskData,
 } from './workspace-types';
+import { matchesWorkspaceOutput, selectWorkspaceOutput } from './workspace-types';
 
 const sandboxPillLabels: Record<string, string> = {
   creating: '启动沙箱中',
@@ -435,16 +435,16 @@ export function WorkspacePane({
                 className={cn(
                   'size-3.5 shrink-0',
                   showingReview
-                    ? 'text-kb-accent'
+                    ? 'text-kb-amber'
                     : effectiveTab === 'subagents' && selectedSubagent?.status === 'failed'
                       ? 'text-kb-danger'
                       : effectiveTab === 'subagents' && selectedSubagent?.status === 'succeeded'
                         ? 'text-kb-success'
-                        : 'text-kb-fg-faint',
+                        : 'text-kb-ink-2',
                 )}
               />
               <span
-                className="min-w-0 truncate text-[13.5px] font-medium tracking-[-0.005em] text-kb-fg"
+                className="min-w-0 truncate text-[13.5px] font-semibold tracking-[-0.005em] text-kb-ink"
                 title={headerTitleTooltip}
               >
                 {headerTitle}
@@ -459,7 +459,7 @@ export function WorkspacePane({
                 selectedOutput &&
                 typeof selectedOutput.version === 'number' &&
                 selectedOutput.version >= 1 && (
-                  <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-kb-subtle px-1.5 text-[11px] font-medium tabular-nums text-kb-fg-muted">
+                  <span className="kb-tabular inline-flex h-5 shrink-0 items-center rounded-full bg-kb-well px-2 text-[11px] font-medium text-kb-ink-2">
                     v{selectedOutput.version}
                   </span>
                 )}
@@ -491,7 +491,7 @@ export function WorkspacePane({
                 <span
                   role="status"
                   aria-label="执行中"
-                  className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-kb-accent"
+                  className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-kb-amber"
                 >
                   <Spinner />
                   <span className="hidden @[600px]:inline">执行中</span>
@@ -506,17 +506,17 @@ export function WorkspacePane({
                 <TabsList
                   aria-label="右侧视图"
                   variant="segmented"
-                  className="h-7 shrink-0 gap-0.5 rounded-kb-control border-0 bg-kb-subtle/80 p-0.5"
+                  className="h-7 shrink-0 gap-0.5 rounded-full border-0 bg-kb-well p-[2px]"
                 >
                   {visibleTabs.map(tab => (
                     <TabsTrigger
                       key={tab.value}
                       value={tab.value}
-                      className="min-h-6 h-6 whitespace-nowrap px-1.5 text-[11px] font-medium"
+                      className="min-h-6 h-6 whitespace-nowrap rounded-full px-2 text-[11px] font-medium"
                     >
                       <span>{tab.label}</span>
                       {tab.running && (
-                        <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-accent">
+                        <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
                           <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
                           <span className="relative size-1.5 rounded-full bg-current" />
                         </span>
@@ -549,7 +549,7 @@ export function WorkspacePane({
           }
         >
           {compact && (canToggleMode || showOutputSwitcher || showSubagentSwitcher || showTabsRow) && (
-            <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+            <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline px-3">
               {modeToggle}
               {showSubagentSwitcher && delegatedTasks.length > 1 && current && (
                 <DropdownMenu>
@@ -657,7 +657,7 @@ export function WorkspacePane({
           {((!compact && showContextStrip) || showTaskSwitcher) && (
             <div
               data-canvas-context-strip
-              className="flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-kb-line/60 bg-kb-paper px-4 @[480px]:flex-nowrap"
+              className="flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b-[0.5px] border-kb-hairline bg-transparent px-4 @[480px]:flex-nowrap"
             >
               {!compact && showOutputSwitcher && (
                 <div
@@ -680,13 +680,13 @@ export function WorkspacePane({
                           onOpenProposalReview?.(proposal.id);
                         }}
                         className={cn(
-                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-[11.5px] transition-colors pointer-coarse:min-h-10',
                           active
-                            ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
-                            : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
+                            ? 'bg-kb-well font-semibold text-kb-ink'
+                            : 'bg-transparent text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink',
                         )}
                       >
-                        <FilePenLine aria-hidden className="size-3 shrink-0" />
+                        <FilePenLine aria-hidden className={cn('size-3 shrink-0', active && 'text-kb-amber')} />
                         <span className="max-w-36 truncate">{proposal.summary || '文章提案'}</span>
                       </button>
                     );
@@ -702,16 +702,16 @@ export function WorkspacePane({
                         aria-selected={active}
                         onClick={() => onSelectItem(selectWorkspaceOutput(output.taskId, output))}
                         className={cn(
-                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-[11.5px] transition-colors pointer-coarse:min-h-10',
                           active
-                            ? 'bg-kb-subtle font-medium text-kb-fg shadow-kb-card'
-                            : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
+                            ? 'bg-kb-well font-semibold text-kb-ink'
+                            : 'bg-transparent text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink',
                         )}
                       >
                         <Icon aria-hidden className="size-3 shrink-0" />
                         <span className="max-w-36 truncate">{output.title || output.fileName}</span>
                         {typeof output.version === 'number' && output.version > 1 && (
-                          <span className="shrink-0 text-[10.5px] tabular-nums opacity-75">v{output.version}</span>
+                          <span className="kb-tabular shrink-0 text-[10.5px] opacity-75">v{output.version}</span>
                         )}
                         {output.deliveryStatus === 'draft' && (
                           <span className="shrink-0 text-[10.5px] text-kb-warning">草稿</span>
@@ -742,25 +742,25 @@ export function WorkspacePane({
                         aria-selected={active}
                         onClick={() => onSelectItem({ kind: 'subagent', taskId: current.taskId, childId: item.id })}
                         className={cn(
-                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-accent pointer-coarse:min-h-10',
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-[11.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-amber pointer-coarse:min-h-10',
                           active
                             ? isFailed
-                              ? 'border-kb-danger/45 bg-kb-danger-tint/70 font-medium text-kb-danger shadow-kb-card'
-                              : 'border-kb-line-strong/80 bg-kb-surface font-medium text-kb-fg shadow-kb-card'
-                            : 'border-transparent bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
+                              ? 'bg-kb-danger-tint font-semibold text-kb-danger'
+                              : 'bg-kb-well font-semibold text-kb-ink'
+                            : 'bg-transparent text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink',
                         )}
                       >
-                        <span className="font-mono text-[10.5px] tabular-nums opacity-70">{idx + 1}</span>
+                        <span className="kb-tabular font-mono text-[10.5px] opacity-70">{idx + 1}</span>
                         <span className="max-w-28 truncate">{role}</span>
                         {isRunning && (
-                          <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-fg">
+                          <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
                             <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-55 motion-reduce:hidden" />
                             <span className="relative size-1.5 rounded-full bg-current" />
                           </span>
                         )}
                         {isDone && <Check aria-hidden className="size-3 shrink-0 text-kb-success" />}
                         {isFailed && <X aria-hidden className="size-3 shrink-0 text-kb-danger" />}
-                        {item.status === 'cancelled' && <Ban aria-hidden className="size-3 shrink-0 text-kb-fg-faint" />}
+                        {item.status === 'cancelled' && <Ban aria-hidden className="size-3 shrink-0 text-kb-ink-3" />}
                       </button>
                     );
                   })}
@@ -773,7 +773,7 @@ export function WorkspacePane({
                     <SelectTrigger
                       aria-label="切换任务"
                       size="sm"
-                      className="h-6 min-w-0 max-w-36 gap-1 rounded-kb-menu-item border-0 bg-kb-subtle/80 px-2 text-[11.5px] shadow-none @[520px]:max-w-44 [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
+                      className="h-6 min-w-0 max-w-36 gap-1 rounded-full border-0 bg-kb-well px-2.5 text-[11.5px] shadow-none @[520px]:max-w-44 [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
                     >
                       <SelectValue />
                     </SelectTrigger>

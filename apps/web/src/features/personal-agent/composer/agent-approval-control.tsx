@@ -42,7 +42,7 @@ export function AgentApprovalControl({
           className={cn(
             'cuelark-agent h-7 shrink-0 gap-1 rounded-full px-2 @max-[400px]:px-1.5 text-xs font-medium transition-colors',
             bypass
-              ? 'border border-amber-500/40 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/35 dark:bg-amber-400/12 dark:text-amber-300 dark:hover:bg-amber-400/20'
+              ? 'border-[0.5px] border-kb-amber/35 bg-kb-accent-soft text-kb-accent-fg hover:bg-kb-accent-soft/80'
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           )}
         >
@@ -67,7 +67,10 @@ export function AgentApprovalControl({
           本对话执行与写入审批策略
         </DropdownMenuLabel>
         {error ? (
-          <div role="alert" className="mx-1 mb-1 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
+          <div
+            role="alert"
+            className="mx-1 mb-1 rounded-kb-ribbon bg-kb-danger-tint px-2.5 py-1.5 text-xs text-kb-danger"
+          >
             {error}
           </div>
         ) : null}
@@ -81,7 +84,7 @@ export function AgentApprovalControl({
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2 font-medium">
               <span>默认审批</span>
-              {mode === 'default' ? <CheckIcon aria-hidden="true" className="size-3.5 text-foreground" /> : null}
+              {mode === 'default' ? <CheckIcon aria-hidden="true" className="size-3.5 text-kb-amber" /> : null}
             </div>
             <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
               新建、修改文章和外部写入前先暂停确认
@@ -93,13 +96,11 @@ export function AgentApprovalControl({
             if (mode !== 'bypass') void onChange('bypass');
           }}
         >
-          <ZapIcon aria-hidden="true" className="mt-0.5 size-4 self-start text-amber-600 dark:text-amber-400" />
+          <ZapIcon aria-hidden="true" className="mt-0.5 size-4 self-start text-kb-amber" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2 font-medium">
               <span>Bypass 免审批</span>
-              {mode === 'bypass' ? (
-                <CheckIcon aria-hidden="true" className="size-3.5 text-amber-600 dark:text-amber-400" />
-              ) : null}
+              {mode === 'bypass' ? <CheckIcon aria-hidden="true" className="size-3.5 text-kb-amber" /> : null}
             </div>
             <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
               文章写入、收集和已授权操作自动执行；提问澄清与新授权仍暂停

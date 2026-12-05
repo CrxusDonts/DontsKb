@@ -76,7 +76,7 @@ function CopyCodeButton({ text }: { text: string }) {
             setCopied(false);
           });
       }}
-      className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] border-0 bg-transparent px-2 py-1 text-[11.5px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success [&_svg]:size-3"
+      className="inline-flex cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2.5 py-1 text-[11.5px] text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:outline-2 focus-visible:outline-kb-amber data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success [&_svg]:size-3"
     >
       {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       <span>{copied ? '已复制' : '复制'}</span>
@@ -119,14 +119,14 @@ function InteractiveVisualCodeCard({
   return (
     <div
       data-block-variant={variant}
-      className="my-3.5 max-w-full overflow-hidden rounded-[12px] border border-kb-line-strong/75 bg-kb-surface text-kb-fg"
+      className="kb-reading-sheet my-3.5 max-w-full overflow-hidden rounded-kb-tile text-kb-ink"
     >
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 border-b border-kb-line/80 bg-kb-sidebar/70 px-3.5 py-1 text-[11.5px] text-kb-fg-muted">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/50 px-4 py-1.5 text-[11.5px] text-kb-ink-2">
         <span className="inline-flex min-w-0 items-center gap-1.5">
-          <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
-          <span className="truncate font-medium text-kb-fg">{title}</span>
+          <Icon aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
+          <span className="truncate font-semibold text-kb-ink">{title}</span>
           {badge && (
-            <span className="hidden rounded bg-kb-subtle px-1.5 py-0.5 font-kb-mono text-[10.5px] text-kb-fg-muted sm:inline-block">
+            <span className="hidden rounded-full bg-kb-well px-2 py-0.5 font-kb-mono text-[10.5px] text-kb-ink-2 sm:inline-block">
               {badge}
             </span>
           )}
@@ -152,7 +152,7 @@ function InteractiveVisualCodeCard({
               aria-pressed={wrapped}
               title="超长行按代码块宽度折行，不改变内容"
               onClick={() => setWrapped(value => !value)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] border-0 bg-transparent px-2 py-1 text-[11.5px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary aria-pressed:bg-kb-subtle aria-pressed:text-kb-fg [&_svg]:size-3"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2.5 py-1 text-[11.5px] text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:outline-2 focus-visible:outline-kb-amber aria-pressed:bg-kb-well aria-pressed:text-kb-ink [&_svg]:size-3"
             >
               <WrapText aria-hidden />
               <span>自动换行</span>
@@ -204,14 +204,14 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
             <div
               role="status"
               aria-busy="true"
-              className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-kb-card bg-kb-panel/60 p-5 text-[13px] text-kb-fg-muted"
+              className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-kb-tile bg-kb-well/55 p-5 text-[13px] text-kb-ink-2"
             >
               <div className="flex items-center gap-3" aria-hidden="true">
-                <Skeleton className="h-8 w-20 rounded-lg" />
-                <Skeleton className="h-0.5 w-6 rounded-full bg-kb-control" />
-                <Skeleton className="h-8 w-24 rounded-lg bg-kb-subtle" />
+                <Skeleton className="h-8 w-20 rounded-kb-ribbon bg-kb-well" />
+                <Skeleton className="h-0.5 w-6 rounded-full bg-kb-hairline" />
+                <Skeleton className="h-8 w-24 rounded-kb-ribbon bg-kb-well" />
               </div>
-              <span className="text-xs text-kb-fg-faint">正在生成 Mermaid 图表…</span>
+              <span className="text-xs text-kb-ink-3">正在生成 Mermaid 图表…</span>
             </div>
           ) : (
             <MermaidPreview source={rawCode} active />

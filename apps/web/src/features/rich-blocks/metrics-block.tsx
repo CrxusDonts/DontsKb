@@ -1,6 +1,6 @@
+import type { MetricsBlockData, MetricTrend } from '@dontskb/editor/rich-blocks';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useId } from 'react';
-import type { MetricsBlockData, MetricTrend } from '@dontskb/editor/rich-blocks';
 
 const GRID_COLUMNS: Record<2 | 3 | 4, string> = {
   2: 'grid-cols-1 sm:grid-cols-2',
@@ -28,7 +28,7 @@ function TrendBadge({ delta, trend = 'neutral' }: { delta: string; trend?: Metri
   return (
     <span
       data-trend={trend}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-kb-menu-item px-1.5 py-0.5 text-[11.5px] font-medium tabular-nums ${toneClass}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium tabular-nums ${toneClass}`}
     >
       <Icon size={12} aria-hidden="true" />
       <span>{delta}</span>
@@ -57,18 +57,18 @@ export function MetricsBlock({ data }: { data: MetricsBlockData }) {
         {data.items.map((item, idx) => (
           <article
             key={`${item.label}-${idx}`}
-            className="flex flex-col justify-between gap-2 rounded-kb-control border border-kb-line-strong/60 bg-kb-sidebar/70 p-3.5"
+            className="flex flex-col justify-between gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/55 p-4"
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="text-xs font-medium leading-snug text-kb-fg-muted">{item.label}</span>
+              <span className="text-[13px] font-semibold leading-snug text-kb-ink-2">{item.label}</span>
               {item.delta && <TrendBadge delta={item.delta} trend={item.trend} />}
             </div>
 
-            <div className="text-[22px] font-semibold leading-tight tracking-tight text-kb-fg tabular-nums">
+            <div className="text-[28px] font-medium leading-[1.05] tracking-[-0.025em] text-kb-ink tabular-nums">
               {typeof item.value === 'number' ? item.value.toLocaleString('zh-CN') : item.value}
             </div>
 
-            {item.note && <p className="m-0 text-xs leading-relaxed text-kb-fg-muted">{item.note}</p>}
+            {item.note && <p className="m-0 text-xs leading-relaxed text-kb-ink-2">{item.note}</p>}
           </article>
         ))}
       </div>

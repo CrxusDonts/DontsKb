@@ -35,11 +35,8 @@ function ArtifactImage({
     if (image.error) onReady(page.assetId, false);
   }, [image.error, page.assetId, onReady]);
   return (
-    <figure
-      hidden={hidden && !image.error}
-      className="m-0 min-w-0 rounded-kb-control border border-kb-line bg-kb-paper p-2.5"
-    >
-      <figcaption className="mb-2 text-xs text-kb-fg-muted">{page.name}</figcaption>
+    <figure hidden={hidden && !image.error} className="kb-reading-sheet m-0 min-w-0 rounded-kb-tile p-3">
+      <figcaption className="mb-2 text-xs text-kb-ink-2">{page.name}</figcaption>
       {image.url ? (
         <img
           src={image.url}
@@ -57,7 +54,7 @@ function ArtifactImage({
         </Button>
       ) : (
         <div role="status" aria-label="正在加载预览" className="space-y-2 py-2">
-          <Skeleton className="h-32 w-full rounded-[10px]" />
+          <Skeleton className="h-32 w-full rounded-kb-tile bg-kb-well" />
           <span className="sr-only">正在加载预览…</span>
         </div>
       )}
@@ -142,7 +139,7 @@ function ArtifactSource({ id, onFailure }: { id: string; onFailure: (failed: boo
       {state.source !== undefined && expanded && (
         <pre
           aria-label="完整作品源码"
-          className="max-h-72 overflow-auto whitespace-pre rounded-kb-control border border-kb-line bg-kb-code-bg p-3 font-mono text-xs text-kb-code-fg"
+          className="max-h-72 overflow-auto whitespace-pre rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-code-bg p-3.5 font-mono text-xs text-kb-code-fg"
         >
           {state.source}
         </pre>
@@ -216,28 +213,17 @@ export function ArtifactReports({
 
   const isApplied = proposalStatus === 'applied';
   const cards = (
-    <div className={compact ? 'space-y-3 border-t border-kb-line/70 px-3 py-3' : 'space-y-4'}>
+    <div className={compact ? 'space-y-3 border-t-[0.5px] border-kb-hairline px-3.5 py-3' : 'space-y-4'}>
       {reports.map((report, reportIndex) => {
         const heading =
-          report.kind === 'drawio'
-            ? 'draw.io 完整图源'
-            : report.kind === 'mermaid'
-              ? 'Mermaid 图形'
-              : 'HTML 作品';
+          report.kind === 'drawio' ? 'draw.io 完整图源' : report.kind === 'mermaid' ? 'Mermaid 图形' : 'HTML 作品';
         const numberedHeading = reports.length > 1 ? `#${reportIndex + 1} ${heading}` : heading;
-        const blockingWarnings = compact
-          ? report.warnings.filter(w => !isInformationalWarning(w))
-          : report.warnings;
-        const infoWarnings =
-          compact && !isApplied ? report.warnings.filter(isInformationalWarning) : [];
+        const blockingWarnings = compact ? report.warnings.filter(w => !isInformationalWarning(w)) : report.warnings;
+        const infoWarnings = compact && !isApplied ? report.warnings.filter(isInformationalWarning) : [];
         return (
           <section
             key={`${report.artifactId}:${report.artifactVersion}`}
-            className={
-              compact
-                ? 'min-w-0 space-y-2.5 rounded-kb-control border border-kb-line bg-kb-surface p-3'
-                : 'min-w-0 space-y-3'
-            }
+            className={compact ? 'kb-reading-sheet min-w-0 space-y-2.5 rounded-kb-tile p-3.5' : 'min-w-0 space-y-3'}
           >
             {!(previewInBody && report.kind === 'mermaid') && (
               <div>
@@ -308,14 +294,14 @@ export function ArtifactReports({
 
   if (!compact) {
     return (
-      <section aria-label="附带作品与预览" className="min-w-0 space-y-4 border-t border-kb-line pt-3">
+      <section aria-label="附带作品与预览" className="min-w-0 space-y-4 border-t-[0.5px] border-kb-hairline pt-3">
         {cards}
       </section>
     );
   }
 
   return (
-    <section aria-label="附带作品" className="min-w-0 rounded-kb-card border border-kb-line bg-kb-panel">
+    <section aria-label="附带作品" className="kb-glass-panel min-w-0 overflow-hidden rounded-kb-panel">
       {/* Keep hidden image probes mounted even while collapsed so approval guards stay accurate */}
       {!expanded && (
         <div hidden aria-hidden>
@@ -324,19 +310,15 @@ export function ArtifactReports({
           )}
         </div>
       )}
-      <details
-        open={expanded}
-        onToggle={event => setExpanded(event.currentTarget.open)}
-        className="group min-w-0"
-      >
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-kb-card px-3 py-2 text-xs text-kb-fg hover:bg-kb-subtle/60 [&::-webkit-details-marker]:hidden">
-          <ChevronRight aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted transition-transform group-open:rotate-90" />
-          <Layers aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+      <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)} className="group min-w-0">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs text-kb-ink transition-colors hover:bg-kb-well/55 [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            aria-hidden
+            className="size-3.5 shrink-0 text-kb-ink-2 transition-transform group-open:rotate-90"
+          />
+          <Layers aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
           <span className="font-medium">附带作品 ({reports.length})</span>
-          <Badge
-            className="ms-auto"
-            variant={hasVisibleAlert ? 'warning' : isApplied ? 'neutral' : 'success'}
-          >
+          <Badge className="ms-auto" variant={hasVisibleAlert ? 'warning' : isApplied ? 'neutral' : 'success'}>
             {hasVisibleAlert ? '需处理' : isApplied ? '已附带' : '全部就绪'}
           </Badge>
         </summary>

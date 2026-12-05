@@ -1,3 +1,4 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   Dialog,
@@ -14,9 +15,8 @@ import { useRouter } from '@tanstack/react-router';
 import { Plus, Search, Shuffle, X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { InlineNotice } from '../../ui/inline-notice';
+import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { useMediaQuery } from '../../ui/use-media-query';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
 import {
@@ -384,6 +384,7 @@ export function CaptureWorkbench({
     ...(filterState.view === 'trashed' ? [{ view: 'trashed' as const, label: '回收站' }] : []),
   ];
   const kinds: CaptureKind[] = ['note', 'link', 'quote', 'image'];
+  const effectiveLayout: CaptureLayoutMode = !desktop && !compactFilters ? 'list' : layout;
   const useInlineSplitPane = Boolean(activeId && wideSplit && !compactFilters && !dialogExpanded);
   const useDialogDetail = Boolean(activeId && !useInlineSplitPane);
 
@@ -428,27 +429,38 @@ export function CaptureWorkbench({
     <div
       data-capture-workbench
       data-split-open={useInlineSplitPane ? 'true' : 'false'}
-      className="inbox-workspace flex min-h-0 w-full flex-1 overflow-hidden bg-kb-paper"
+      className="inbox-workspace flex min-h-0 w-full flex-1 overflow-hidden bg-transparent text-kb-ink"
     >
       {/* 主内容流：未选中卡片时居中舒展，点选卡片后流畅让出右侧 440px 精读栏 */}
-      <div className="min-w-0 flex-1 overflow-y-auto px-3.5 pt-3.5 pb-24 sm:px-7 sm:pt-5 md:pb-14">
+      <div className="min-w-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(112px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] sm:px-7 sm:pt-5 md:pb-14">
         <div
-          className={`mx-auto flex w-full flex-col gap-3.5 sm:gap-4 transition-[max-width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none ${
+          className={`mx-auto flex w-full flex-col gap-4 transition-[max-width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none ${
             useInlineSplitPane ? 'max-w-none' : layout === 'list' ? 'max-w-[760px]' : 'max-w-[1080px]'
           }`}
         >
-          {/* 顶部单行轻捕捉框（移动端收敛到右下角悬浮 + 随手记 FAB，回收站视图仅保留弹窗宿主） */}
+          {!compactFilters && (
+            <header className="flex flex-wrap items-baseline justify-between gap-2 px-0.5 pt-0.5">
+              <h1 className="m-0 font-kb-ui text-[34px] leading-[1.14] font-bold tracking-[-0.025em] text-kb-ink md:text-[28px]">
+                {filterState.view === 'all' ? '收集箱' : captureViewNames[filterState.view]}
+              </h1>
+              <span className="kb-tabular text-[13px] text-kb-ink-2">
+                {items.length > 0 ? `${items.length} 条` : '想法、链接与摘录'}
+              </span>
+            </header>
+          )}
+
+          {/* 顶部单行轻捕捉框（移动端收敛到右下角悬浮 62px Glow + 随手记 FAB，回收站视图仅保留弹窗宿主） */}
           <CaptureComposerHost
             quick={filterState.view !== 'trashed' && (compactFilters || desktop)}
             pendingText={pendingText}
           />
 
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="relative min-w-0 flex-1">
                 <Search
-                  size={14}
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-kb-fg-faint"
+                  size={15}
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-kb-ink-2"
                   aria-hidden
                 />
                 <Input
@@ -469,14 +481,14 @@ export function CaptureWorkbench({
                       clearSearch();
                     }
                   }}
-                  className="h-[36px] rounded-kb-control border-0 bg-kb-surface pr-8 pl-8.5 text-[13px] max-md:text-base shadow-kb-card focus-visible:bg-kb-surface"
+                  className="kb-glass-chrome h-10 rounded-full pr-9 pl-9.5 text-[13.5px] max-md:text-base text-kb-ink placeholder:text-kb-ink-3 focus-visible:ring-2 focus-visible:ring-kb-ring"
                 />
                 {searchInput && (
                   <IconButton
                     size="sm"
                     label="清空搜索"
                     onClick={clearSearch}
-                    className="absolute top-1/2 right-1 -translate-y-1/2"
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full"
                     icon={<X size={13} aria-hidden />}
                   />
                 )}
@@ -505,12 +517,12 @@ export function CaptureWorkbench({
               </div>
             </div>
 
-            {/* 移动端单行可横向滚动快速视图切换条 */}
+            {/* 移动端单行胶囊分段视图切换条（对齐 Stitch Screen 4） */}
             {!compactFilters && (
               <div
                 role="tablist"
                 aria-label="收集箱视图筛选"
-                className="flex items-center gap-1.5 overflow-x-auto pb-0.5 md:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="kb-glass-chrome flex items-center gap-0.5 overflow-x-auto rounded-full p-1 md:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 {mobileQuickViews.map(({ view, label }) => {
                   const active = filterState.view === view;
@@ -521,10 +533,10 @@ export function CaptureWorkbench({
                       role="tab"
                       aria-selected={active}
                       onClick={() => applyFilters({ view, ...(filters.q ? { q: filters.q } : {}) })}
-                      className={`relative h-7 shrink-0 cursor-pointer rounded-full border-0 px-3 text-xs transition-colors pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[''] ${
+                      className={`relative h-8 min-w-[64px] flex-1 shrink-0 cursor-pointer rounded-full border-0 px-3 text-[13px] transition-all pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] ${
                         active
-                          ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
-                          : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:text-kb-fg'
+                          ? 'bg-(--kb-segment-thumb) font-semibold text-kb-ink shadow-kb-segment'
+                          : 'bg-transparent font-medium text-kb-ink-2 hover:text-kb-ink'
                       }`}
                     >
                       {label}
@@ -541,27 +553,27 @@ export function CaptureWorkbench({
                   <Button
                     key={view}
                     size="sm"
-                    variant={filterState.view === view ? 'primary' : 'ghost'}
+                    variant="ghost"
                     className={
                       filterState.view === view
-                        ? 'rounded-full border-0 bg-kb-primary text-kb-on-primary shadow-xs hover:bg-kb-primary-hover'
-                        : 'rounded-full text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
+                        ? 'h-7 rounded-full border-0 bg-(--kb-segment-thumb) px-3 font-semibold text-kb-ink shadow-kb-segment hover:bg-(--kb-segment-thumb)'
+                        : 'h-7 rounded-full px-3 text-kb-ink-2 hover:bg-kb-well hover:text-kb-ink'
                     }
                     onClick={() => applyFilters({ view, ...(filters.q ? { q: filters.q } : {}) })}
                   >
                     {captureViewNames[view]}
                   </Button>
                 ))}
-                <span className="mx-1 h-4 w-px bg-kb-line" aria-hidden />
+                <span className="mx-1 h-4 w-[0.5px] bg-kb-hairline" aria-hidden />
                 {kinds.map(kind => (
                   <Button
                     key={kind}
                     size="sm"
-                    variant={filterState.kind === kind ? 'primary' : 'ghost'}
+                    variant="ghost"
                     className={
                       filterState.kind === kind
-                        ? 'rounded-full border-0 bg-kb-primary text-kb-on-primary shadow-xs hover:bg-kb-primary-hover'
-                        : 'rounded-full text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
+                        ? 'h-7 rounded-full border-0 bg-kb-accent-soft px-3 font-semibold text-kb-accent-fg hover:bg-kb-accent-soft'
+                        : 'h-7 rounded-full px-3 text-kb-ink-2 hover:bg-kb-well hover:text-kb-ink'
                     }
                     onClick={() => {
                       const next = { ...filters };
@@ -578,7 +590,7 @@ export function CaptureWorkbench({
 
             {/* 当前激活的筛选芯片 */}
             {(filters.kind || filters.tag) && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-kb-ink-2">
                 <span>当前筛选：</span>
                 {filters.kind && (
                   <button
@@ -588,7 +600,7 @@ export function CaptureWorkbench({
                       delete next.kind;
                       applyFilters(next);
                     }}
-                    className="inline-flex h-6 cursor-pointer appearance-none items-center gap-1 rounded-full border-0 bg-kb-primary px-2.5 text-[11.5px] font-medium text-kb-on-primary shadow-xs hover:bg-kb-primary-hover"
+                    className="inline-flex h-7 cursor-pointer appearance-none items-center gap-1 rounded-full border-0 bg-kb-accent-soft px-3 text-[12px] font-medium text-kb-accent-fg transition-colors hover:bg-kb-accent-soft/80"
                   >
                     <span>类型：{captureKindNames[filters.kind]}</span>
                     <X size={11} aria-hidden />
@@ -602,7 +614,7 @@ export function CaptureWorkbench({
                       delete next.tag;
                       applyFilters(next);
                     }}
-                    className="inline-flex h-6 cursor-pointer appearance-none items-center gap-1 rounded-full border-0 bg-kb-primary px-2.5 text-[11.5px] font-medium text-kb-on-primary shadow-xs hover:bg-kb-primary-hover"
+                    className="inline-flex h-7 cursor-pointer appearance-none items-center gap-1 rounded-full border-0 bg-kb-accent-soft px-3 text-[12px] font-medium text-kb-accent-fg transition-colors hover:bg-kb-accent-soft/80"
                   >
                     <span>#{filters.tag}</span>
                     <X size={11} aria-hidden />
@@ -618,7 +630,7 @@ export function CaptureWorkbench({
           <CaptureInbox
             api={api}
             filters={filters}
-            layout={layout}
+            layout={effectiveLayout}
             activeId={activeId ?? undefined}
             randomNonce={randomNonce}
             waitingForSearch={committedSearch !== (filters.q ?? '')}
@@ -633,7 +645,11 @@ export function CaptureWorkbench({
 
       {/* 桌面端 440px 动态分栏精读与整理面板 */}
       {wideSplit && !compactFilters && (
-        <InlineSidePanel open={useInlineSplitPane} width={440} className="bg-kb-paper">
+        <InlineSidePanel
+          open={useInlineSplitPane}
+          width={440}
+          className={useInlineSplitPane ? 'my-3 mr-3 ml-1 rounded-kb-panel' : 'my-3 mr-0 ml-0'}
+        >
           {activeId && (
             <CaptureSplitPane
               api={api}
@@ -653,18 +669,16 @@ export function CaptureWorkbench({
         </InlineSidePanel>
       )}
 
-      {/* 移动端单手高频悬浮「+ 随手记」入口 */}
+      {/* 移动端单手高频悬浮 62px Glow 圆形「+ 随手记」入口（位于悬浮底栏上方安全区） */}
       {filterState.view !== 'trashed' && !compactFilters && !activeId && (
         <Button
           type="button"
           variant="primary"
-          size="sm"
           aria-label="随手记"
           onClick={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
-          className="fixed right-4 bottom-[calc(68px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] z-10 h-11 gap-1.5 rounded-full bg-kb-primary px-4 text-[13.5px] font-medium text-kb-on-primary shadow-kb-overlay hover:bg-kb-primary-hover md:hidden [html[data-keyboard=open]_&]:hidden"
+          className="fixed right-5 bottom-[calc(94px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] z-20 size-[62px] rounded-full border-[0.5px] border-kb-rim-flat bg-kb-glow p-0 text-kb-on-glow shadow-kb-glass hover:bg-kb-glow-hover active:scale-95 md:hidden [html[data-keyboard=open]_&]:hidden"
         >
-          <Plus size={16} aria-hidden="true" />
-          随手记
+          <Plus size={24} strokeWidth={2.2} aria-hidden="true" />
         </Button>
       )}
 
@@ -693,7 +707,7 @@ export function CaptureWorkbench({
           if (!open && !actionBusy) setDeleteCandidate(null);
         }}
       >
-        <DialogContent size="sm">
+        <DialogContent size="sm" className="rounded-kb-hero-panel kb-reading-sheet">
           <DialogHeader>
             <DialogTitle>永久删除这张卡片？</DialogTitle>
             <DialogDescription>永久删除后无法恢复，相关追记与快照内容也会一并清除。</DialogDescription>
@@ -702,12 +716,7 @@ export function CaptureWorkbench({
             <Button variant="ghost" disabled={actionBusy} onClick={() => setDeleteCandidate(null)}>
               取消
             </Button>
-            <Button
-              variant="primary"
-              disabled={actionBusy}
-              onClick={() => void confirmDeletePermanently()}
-              className="bg-kb-danger text-kb-on-primary hover:bg-kb-danger/90"
-            >
+            <Button variant="danger" disabled={actionBusy} onClick={() => void confirmDeletePermanently()}>
               确认永久删除
             </Button>
           </DialogFooter>

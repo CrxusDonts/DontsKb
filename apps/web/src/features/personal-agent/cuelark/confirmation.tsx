@@ -36,23 +36,24 @@ function Confirmation({
       data-slot="confirmation"
       data-risk={risk}
       className={cn(
-        'grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-raised data-[risk=high]:border-destructive/30',
+        'kb-glass-panel grid gap-3 rounded-kb-panel p-4.5 text-kb-ink data-[risk=high]:border-kb-danger/35',
         className,
       )}
       {...props}
     >
-      <div className="flex gap-3">
+      <div className="flex items-start gap-3">
         <span
+          aria-hidden="true"
           className={cn(
-            'grid size-8 shrink-0 place-items-center rounded-lg',
-            risk === 'high' ? 'bg-destructive/10 text-destructive' : 'bg-muted',
+            'mt-0.5 flex w-6 shrink-0 items-center justify-center',
+            risk === 'high' ? 'text-kb-danger' : 'text-kb-amber',
           )}
         >
-          <Icon className="size-4" />
+          <Icon className="size-[18px]" />
         </span>
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <h3 className="m-0 break-words text-sm font-medium">{title}</h3>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          <h3 className="m-0 break-words text-[15px] font-semibold text-kb-ink">{title}</h3>
+          {description && <p className="m-0 text-[13.5px] text-kb-ink-2">{description}</p>}
         </div>
         {indicator}
       </div>

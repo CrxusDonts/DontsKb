@@ -107,21 +107,19 @@ export function DeviceSessionsSection() {
             <div
               key={item.id}
               className={cn(
-                'flex items-start gap-3 border-0 border-b border-solid border-kb-line/75 px-4.5 py-4 last:border-b-0',
+                'relative flex items-start gap-3 px-[18px] py-4 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[18px] after:h-[0.5px] after:bg-kb-hairline last:after:hidden',
                 !status.active && 'opacity-70',
               )}
             >
-              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-kb-control border-0 bg-kb-subtle text-kb-fg-muted">
-                <DeviceIcon size={15} aria-hidden="true" />
-              </span>
+              <DeviceIcon size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-kb-ink-2" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span
                       aria-hidden="true"
-                      className={cn('size-2 shrink-0 rounded-full', status.active ? 'bg-kb-success' : 'bg-kb-fg-faint')}
+                      className={cn('size-2 shrink-0 rounded-full', status.active ? 'bg-kb-success' : 'bg-kb-ink-3')}
                     />
-                    <span className="min-w-0 break-words text-[13.5px] font-medium text-kb-fg">
+                    <span className="min-w-0 break-words text-[14px] font-medium text-kb-ink">
                       {item.clientName?.trim() || '未命名设备'}
                     </span>
                   </div>
@@ -142,7 +140,7 @@ export function DeviceSessionsSection() {
                     )}
                   </div>
                 </div>
-                <p className="mt-1 mb-0 break-words text-[12px] text-kb-fg-faint">
+                <p className="kb-tabular mt-1 mb-0 break-words text-[12px] text-kb-ink-3">
                   授权于 {formatTime(item.createdAt)} · 有效期至 {formatTime(item.expiresAt)}
                 </p>
               </div>

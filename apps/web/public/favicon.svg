@@ -1,23 +1,143 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DontsKb">
   <defs>
-    <linearGradient id="kb-tile" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#c4573a" />
-      <stop offset="100%" stop-color="#9e3e26" />
+    <clipPath id="kb-squircle-clip">
+      <path d="M 21.886 0 L 42.114 0 C 48.416 0 51.567 0 54.959 1.072 A 14.317 14.317 0 0 1 62.928 9.041 C 64 12.433 64 15.584 64 21.886 L 64 42.114 C 64 48.416 64 51.567 62.928 54.959 A 14.317 14.317 0 0 1 54.959 62.928 C 51.567 64 48.416 64 42.114 64 L 21.886 64 C 15.584 64 12.433 64 9.041 62.928 A 14.317 14.317 0 0 1 1.072 54.959 C 0 51.567 0 48.416 0 42.114 L 0 21.886 C 0 15.584 0 12.433 1.072 9.041 A 14.317 14.317 0 0 1 9.041 1.072 C 12.433 0 15.584 0 21.886 0 Z"  />
+    </clipPath>
+    <linearGradient id="kb-squircle-bg" x1="5.12" y1="2.56" x2="58.88" y2="62.72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BFD2E0" /><stop offset="36%" stop-color="#D9E4EB" /><stop offset="72%" stop-color="#F5F4F0" /><stop offset="100%" stop-color="#E8E7E1" />
     </linearGradient>
+    <radialGradient id="kb-squircle-glow" cx="52.48" cy="10.24" r="35.84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6D484" stop-opacity="0.78" />
+      <stop offset="38%" stop-color="#F2C97A" stop-opacity="0.4" />
+      <stop offset="76%" stop-color="#F2C97A" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#F2C97A" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="kb-squircle-sun" cx="51.84" cy="9.60" r="12.80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBF0" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#FFFBF0" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="kb-squircle-sheen" x1="32.00" y1="0" x2="32.00" y2="26.88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44" />
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="kb-squircle-bottom-bounce" x1="32.00" y1="64" x2="32.00" y2="52.48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="kb-squircle-rim" x1="32.00" y1="0" x2="32.00" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.60" />
+      <stop offset="76%" stop-color="#FFFFFF" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.46" />
+    </linearGradient>
+    <linearGradient id="kb-squircle-under" x1="11" y1="47" x2="53" y2="47" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D5D5CE" />
+      <stop offset="50%" stop-color="#C2C2BA" />
+      <stop offset="100%" stop-color="#D1D0C9" />
+    </linearGradient>
+    <!-- Strictly horizontal page-curvature gradients (zero diagonal banding!) -->
+    <linearGradient id="kb-squircle-page-l" x1="11" y1="31" x2="32" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" /><stop offset="64%" stop-color="#FCFBF9" /><stop offset="88%" stop-color="#F1F0EC" /><stop offset="100%" stop-color="#E2E1DB" />
+    </linearGradient>
+    <linearGradient id="kb-squircle-page-r" x1="32" y1="31" x2="53" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E3E1DB" /><stop offset="14%" stop-color="#F1F0EB" /><stop offset="56%" stop-color="#F9F8F4" /><stop offset="100%" stop-color="#F4F2ED" />
+    </linearGradient>
+    <linearGradient id="kb-squircle-crease" x1="32" y1="20.4" x2="32" y2="48.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C7C7C0" stop-opacity="0.28" />
+      <stop offset="12%" stop-color="#C7C7C0" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#C7C7C0" stop-opacity="0.86" />
+    </linearGradient>
+    <linearGradient id="kb-squircle-ribbon" x1="44" y1="15" x2="44" y2="32.3" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2C97A" /><stop offset="16%" stop-color="#E5A846" /><stop offset="64%" stop-color="#BD7E20" /><stop offset="100%" stop-color="#986011" />
+    </linearGradient>
+    <filter id="kb-squircle-book-shadow" x="-25%" y="-25%" width="150%" height="165%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="2.1" flood-color="#18222C" flood-opacity="0.17" />
+      <feDropShadow dx="0" dy="0.7" stdDeviation="0.65" flood-color="#111113" flood-opacity="0.1" />
+    </filter>
+    <filter id="kb-squircle-ribbon-shadow" x="-30%" y="-20%" width="160%" height="160%">
+      <feDropShadow dx="0.25" dy="0.85" stdDeviation="0.7" flood-color="#86520D" flood-opacity="0.22" />
+    </filter>
+
   </defs>
-  <rect width="64" height="64" rx="15" fill="url(#kb-tile)" />
-  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
-  <path
-    d="M11 18.5C11 16.57 12.57 15 14.5 15H27C29.76 15 32 17.24 32 20V48.5C29.95 46.88 27.38 46 24.7 46H14.5C12.57 46 11 44.43 11 42.5V18.5Z"
-    fill="#fcfaf6"
-  />
-  <path
-    d="M53 18.5C53 16.57 51.43 15 49.5 15H37C34.24 15 32 17.24 32 20V48.5C34.05 46.88 36.62 46 39.3 46H49.5C51.43 46 53 44.43 53 42.5V18.5Z"
-    fill="#f5f3ee"
-  />
-  <path d="M32 20v28" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round" />
-  <rect x="15.5" y="23" width="11.5" height="3" rx="1.5" fill="#c4573a" fill-opacity="0.78" />
-  <rect x="15.5" y="30" width="9" height="3" rx="1.5" fill="#c4573a" fill-opacity="0.5" />
-  <path d="M41 15h6v17l-3-2.5-3 2.5V15Z" fill="#c4573a" />
-  <rect x="37" y="36" width="10.5" height="3" rx="1.5" fill="#c4573a" fill-opacity="0.4" />
+
+  <g clip-path="url(#kb-squircle-clip)">
+    <!-- Frosted atmospheric glass tile -->
+    <path d="M 21.886 0 L 42.114 0 C 48.416 0 51.567 0 54.959 1.072 A 14.317 14.317 0 0 1 62.928 9.041 C 64 12.433 64 15.584 64 21.886 L 64 42.114 C 64 48.416 64 51.567 62.928 54.959 A 14.317 14.317 0 0 1 54.959 62.928 C 51.567 64 48.416 64 42.114 64 L 21.886 64 C 15.584 64 12.433 64 9.041 62.928 A 14.317 14.317 0 0 1 1.072 54.959 C 0 51.567 0 48.416 0 42.114 L 0 21.886 C 0 15.584 0 12.433 1.072 9.041 A 14.317 14.317 0 0 1 9.041 1.072 C 12.433 0 15.584 0 21.886 0 Z" fill="url(#kb-squircle-bg)" />
+    <rect x="0" y="0" width="64" height="64" fill="url(#kb-squircle-glow)" />
+    <rect x="0" y="0" width="64" height="64" fill="url(#kb-squircle-sun)" />
+    <rect x="0" y="0" width="64" height="26.88" fill="url(#kb-squircle-sheen)" />
+    <rect x="0" y="52.48" width="64" height="11.52" fill="url(#kb-squircle-bottom-bounce)" />
+
+    <!-- Sculpted Elevated Porcelain Open Book -->
+    <g transform="translate(32.00 32.00) scale(1.0000) translate(-32 -32.1)">
+      <!-- Soft elevated ground shadow -->
+      <path
+        d="M11 18.5C11 16.57 12.57 15 14.5 15H27C29.76 15 32 17.24 32 20C32 17.24 34.24 15 37 15H49.5C51.43 15 53 16.57 53 18.5V43.7C53 45.63 51.43 47.2 49.5 47.2H39.3C36.62 47.2 34.05 48.08 32 49.7C29.95 48.08 27.38 47.2 24.7 47.2H14.5C12.57 47.2 11 45.63 11 43.7V18.5Z"
+        fill="#FFFFFF"
+        filter="url(#kb-squircle-book-shadow)"
+      />
+
+      <!-- Clean porcelain page-stack underside lip (exact +1.4px vertical extrude) -->
+      <path
+        d="M11 42.3V43.7C11 45.63 12.57 47.2 14.5 47.2H24.7C27.38 47.2 29.95 48.08 32 49.7C34.05 48.08 36.62 47.2 39.3 47.2H49.5C51.43 47.2 53 45.63 53 43.7V42.3C53 44.23 51.43 45.8 49.5 45.8H39.3C36.62 45.8 34.05 46.68 32 48.3C29.95 46.68 27.38 45.8 24.7 45.8H14.5C12.57 45.8 11 44.23 11 42.3Z"
+        fill="url(#kb-squircle-under)"
+      />
+
+      <!-- Left Porcelain Page -->
+      <path
+        d="M11 18.5C11 16.57 12.57 15 14.5 15H27C29.76 15 32 17.24 32 20V48.3C29.95 46.68 27.38 45.8 24.7 45.8H14.5C12.57 45.8 11 44.23 11 42.3V18.5Z"
+        fill="url(#kb-squircle-page-l)"
+      />
+
+      <!-- Right Porcelain Page -->
+      <path
+        d="M53 18.5C53 16.57 51.43 15 49.5 15H37C34.24 15 32 17.24 32 20V48.3C34.05 46.68 36.62 45.8 39.3 45.8H49.5C51.43 45.8 53 44.23 53 42.3V18.5Z"
+        fill="url(#kb-squircle-page-r)"
+      />
+
+      <!-- Crisp porcelain outer book contour -->
+      <path
+        d="M11 18.5C11 16.57 12.57 15 14.5 15H27C29.76 15 32 17.24 32 20C32 17.24 34.24 15 37 15H49.5C51.43 15 53 16.57 53 18.5V43.7C53 45.63 51.43 47.2 49.5 47.2H39.3C36.62 47.2 34.05 48.08 32 49.7C29.95 48.08 27.38 47.2 24.7 47.2H14.5C12.57 47.2 11 45.63 11 43.7V18.5Z"
+        fill="none"
+        stroke="#111113"
+        stroke-opacity="0.11"
+        stroke-width="0.65"
+        stroke-linejoin="round"
+      />
+
+      <!-- Center spine crease + delicate left-fold porcelain catchlight -->
+      <path d="M31.2 20.6V47.3" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="0.55" stroke-linecap="round" />
+      <path d="M32 20.4V48.2" stroke="url(#kb-squircle-crease)" stroke-width="1.2" stroke-linecap="round" />
+
+      <!-- Left page calm neutral prose marks -->
+      <rect x="15.4" y="23" width="11.6" height="3.1" rx="1.55" fill="#58585E" fill-opacity="0.9" />
+      <rect x="15.4" y="30.2" width="8.9" height="3.1" rx="1.55" fill="#6E6E73" fill-opacity="0.56" />
+
+      <!-- Right page signature bookmark ribbon -->
+      <g filter="url(#kb-squircle-ribbon-shadow)">
+        <path
+          d="M40.7 15H47.3V32.3L44 29.6L40.7 32.3V15Z"
+          fill="url(#kb-squircle-ribbon)"
+        />
+        <line x1="41.05" y1="15.45" x2="46.95" y2="15.45" stroke="#FFF6DE" stroke-opacity="0.78" stroke-width="0.75" />
+        <path
+          d="M40.7 15H47.3V32.3L44 29.6L40.7 32.3V15Z"
+          fill="none"
+          stroke="#834F0B"
+          stroke-opacity="0.18"
+          stroke-width="0.45"
+        />
+      </g>
+
+      <!-- Right page bottom prose mark -->
+      <rect x="36.8" y="36.2" width="10.6" height="3.1" rx="1.55" fill="#6E6E73" fill-opacity="0.48" />
+    </g>
+
+    <!-- Flush top-lit Liquid Glass specular inner rim (omitted on full-bleed square apple-touch-icon so iOS applies its native squircle rim cleanly) -->
+    <path d="M 21.886 0 L 42.114 0 C 48.416 0 51.567 0 54.959 1.072 A 14.317 14.317 0 0 1 62.928 9.041 C 64 12.433 64 15.584 64 21.886 L 64 42.114 C 64 48.416 64 51.567 62.928 54.959 A 14.317 14.317 0 0 1 54.959 62.928 C 51.567 64 48.416 64 42.114 64 L 21.886 64 C 15.584 64 12.433 64 9.041 62.928 A 14.317 14.317 0 0 1 1.072 54.959 C 0 51.567 0 48.416 0 42.114 L 0 21.886 C 0 15.584 0 12.433 1.072 9.041 A 14.317 14.317 0 0 1 9.041 1.072 C 12.433 0 15.584 0 21.886 0 Z" fill="none" stroke="url(#kb-squircle-rim)" stroke-width="3.10" />
+
+    <!-- Flush hair-thin outer definition stroke (keeps light glass crisp on pure white tabs!) -->
+    <path d="M 21.886 0 L 42.114 0 C 48.416 0 51.567 0 54.959 1.072 A 14.317 14.317 0 0 1 62.928 9.041 C 64 12.433 64 15.584 64 21.886 L 64 42.114 C 64 48.416 64 51.567 62.928 54.959 A 14.317 14.317 0 0 1 54.959 62.928 C 51.567 64 48.416 64 42.114 64 L 21.886 64 C 15.584 64 12.433 64 9.041 62.928 A 14.317 14.317 0 0 1 1.072 54.959 C 0 51.567 0 48.416 0 42.114 L 0 21.886 C 0 15.584 0 12.433 1.072 9.041 A 14.317 14.317 0 0 1 9.041 1.072 C 12.433 0 15.584 0 21.886 0 Z" fill="none" stroke="#111113" stroke-opacity="0.13" stroke-width="1.15" />
+  </g>
 </svg>

@@ -8,7 +8,7 @@ import {
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import type * as React from 'react';
 
-import { marksIn, popIn, useMergedRef } from './motion';
+import { popIn, useMergedRef } from './motion';
 import { cn } from './utils';
 
 const Popover = KitPopover;
@@ -18,30 +18,23 @@ function PopoverAnchor(props: React.ComponentProps<typeof PopoverPrimitive.Ancho
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
 }
 
-function enterWithMarks(node: HTMLElement | null) {
-  popIn(node);
-  if (node) marksIn(node, 0.05);
-}
-
-/** `marks` frames the panel in crop marks that close in as it opens. */
 function PopoverContent({
   className,
   align = 'center',
   sideOffset = 6,
-  marks = false,
   ref,
   ...props
-}: React.ComponentProps<typeof KitPopoverContent> & { marks?: boolean }) {
-  const mergedRef = useMergedRef(marks ? enterWithMarks : popIn, ref);
+}: React.ComponentProps<typeof KitPopoverContent>) {
+  const mergedRef = useMergedRef(popIn, ref);
   return (
     <KitPopoverContent
       ref={mergedRef}
       align={align}
       sideOffset={sideOffset}
-      className={cn('cuelark-agent p-4', marks && 'cue-marks', className)}
+      className={cn('cuelark-agent p-4', className)}
       {...props}
     />
   );
 }
 
-export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor };
+export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };

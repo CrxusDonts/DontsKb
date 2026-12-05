@@ -74,7 +74,7 @@ export function CaptureDetailTimeline({
   return (
     <aside
       aria-label="元数据与追记"
-      className={`flex flex-col bg-kb-surface md:min-h-0 md:overflow-hidden ${className}`}
+      className={`flex flex-col bg-transparent md:min-h-0 md:overflow-hidden ${className}`}
     >
       <div className="flex flex-col gap-5 p-5 md:flex-1 md:overflow-y-auto">
         {detail.kind !== 'link' && (
@@ -125,7 +125,7 @@ export function CaptureDetailTimeline({
       </div>
 
       {!trashed && (
-        <div className="shrink-0 border-t border-kb-line/70 bg-kb-paper/80 p-3.5">
+        <div className="shrink-0 border-t-[0.5px] border-kb-hairline bg-transparent p-3.5">
           <CaptureEntryComposer
             entryInput={entryInput}
             entryBusy={entryBusy}

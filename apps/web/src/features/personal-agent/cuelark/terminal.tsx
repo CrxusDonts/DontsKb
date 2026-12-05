@@ -48,7 +48,7 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
     <div
       data-slot="terminal"
       className={cn(
-        'overflow-hidden rounded-xl bg-[oklch(0.16_0.005_80)] text-[oklch(0.85_0_0)] shadow-raised ring-1 ring-black/20',
+        'overflow-hidden rounded-kb-tile bg-kb-code-bg text-kb-code-fg shadow-kb-glass ring-1 ring-black/15',
         className,
       )}
       {...props}
@@ -82,5 +82,5 @@ function Terminal({ lines, title = 'Terminal', streaming = false, className, ...
   );
 }
 
-export { Terminal };
 export type { TerminalProps };
+export { Terminal };

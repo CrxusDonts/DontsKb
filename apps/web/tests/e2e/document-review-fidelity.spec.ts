@@ -109,11 +109,11 @@ for (const width of [375, 1280]) {
     await dialog.getByRole('radio', { name: '差异', exact: true }).click();
     await expect(dialog.getByLabel('本机草稿差异')).toContainText('服务器版本 → 本机草稿');
     const removed = dialog.locator('.version-comparison-before').first();
-    await expect(removed).toHaveCSS('background-color', 'rgb(251, 236, 233)');
+    await expect(removed).toHaveCSS('background-color', /^rgba\(194, 69, 45, 0\.1(09\d*|1)\)$/);
     await expect(removed.locator('p')).toHaveCSS('text-decoration-line', 'line-through');
     await expect(dialog.locator('.version-comparison-after').first()).toHaveCSS(
       'background-color',
-      'rgb(247, 235, 232)',
+      /^rgba\(63, 125, 88, 0\.1(09\d*|1)\)$/,
     );
     await expectNoHorizontalOverflow(page);
     await page.screenshot({

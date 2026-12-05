@@ -18,7 +18,7 @@ export function BacklinksPanel({ backlinks, onOpenDocument }: BacklinksPanelProp
   if (backlinks.error !== null) {
     return (
       <div
-        className="backlinks-error my-3 rounded-kb-card border-0 bg-kb-surface p-4 text-sm leading-6 text-kb-danger shadow-kb-card [&>p]:mt-0 [&>p]:mb-3"
+        className="backlinks-error my-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint p-4 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-3"
         role="alert"
       >
         <p>无法加载反向链接。</p>

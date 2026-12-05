@@ -1,16 +1,11 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { FileText, Inbox, Layers, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
+import type { AssetUploadSnapshot } from '../../assets/asset-upload-controller';
+import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { Button } from '../cuelark/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { AgentInternalLink } from '../navigation';
-import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
-import type {
-  AgentDraft,
-  DocumentDraftSelection,
-  OutputContext,
-  TargetRefMeta,
-} from './agent-draft-storage';
-import type { AssetUploadSnapshot } from '../../assets/asset-upload-controller';
+import type { AgentDraft, DocumentDraftSelection, OutputContext, TargetRefMeta } from './agent-draft-storage';
 import type { Attachment } from './attachment-picker';
 import { ComposerFileChips } from './file-upload-bar';
 
@@ -27,10 +22,10 @@ function ComposerAttachmentChip({
 }) {
   const Icon = kind === 'page' ? FileText : Inbox;
   return (
-    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
-      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-kb-well pl-2.5 pr-1 text-xs text-kb-ink">
+      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
       <AgentInternalLink
-        className="max-w-44 truncate text-kb-fg no-underline hover:underline"
+        className="max-w-44 truncate text-kb-ink no-underline hover:underline"
         href={`/${kind === 'page' ? 'documents' : 'captures'}/${encodeURIComponent(item.id)}`}
         aria-label={`查看当前${kind === 'page' ? '文章' : '收集项'} ${item.title}`}
       >
@@ -42,7 +37,7 @@ function ComposerAttachmentChip({
             size="icon-sm"
             variant="ghost"
             aria-label={`${kind === 'page' ? '移除上下文' : '移除卡片'} ${item.title}`}
-            className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+            className="size-5 rounded-full text-kb-ink-2 hover:text-kb-ink [&_svg]:size-3"
             disabled={frozenInput}
             onClick={() => onRemove(item, kind)}
           >
@@ -138,15 +133,15 @@ export function ComposerContextArea({
         <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1 pb-0.5 text-xs text-kb-fg-muted">
           {workflow && (
             <>
-              <span className="inline-flex items-center gap-1.5 font-medium text-kb-fg">
-                <Sparkles aria-hidden className="size-3.5 text-kb-accent" />
+              <span className="inline-flex items-center gap-1.5 font-medium text-kb-ink">
+                <Sparkles aria-hidden className="size-3.5 text-kb-amber" />
                 {workflow.type === 'organize_capture' ? '按卡片生成文章' : '修改选定图表'}
               </span>
               <Button
                 size="icon-sm"
                 variant="ghost"
                 aria-label="移除任务目标"
-                className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+                className="size-5 rounded-full text-kb-ink-2 hover:text-kb-ink [&_svg]:size-3"
                 disabled={frozenInput}
                 onClick={onClearWorkflow}
               >
@@ -159,11 +154,11 @@ export function ComposerContextArea({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
+              className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-well px-2.5 text-[11.5px] font-medium text-kb-ink-2 hover:text-kb-ink"
               disabled={frozenInput || full}
               onClick={() => onQuickAttach('page', currentDocument)}
             >
-              <FileText aria-hidden className="size-3 shrink-0 text-kb-accent" />
+              <FileText aria-hidden className="size-3 shrink-0 text-kb-amber" />
               附加当前文章
             </Button>
           )}
@@ -172,11 +167,11 @@ export function ComposerContextArea({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
+              className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-well px-2.5 text-[11.5px] font-medium text-kb-ink-2 hover:text-kb-ink"
               disabled={frozenInput || full}
               onClick={() => onQuickAttach('capture', currentCapture)}
             >
-              <Inbox aria-hidden className="size-3 shrink-0 text-kb-accent" />
+              <Inbox aria-hidden className="size-3 shrink-0 text-kb-amber" />
               附加当前卡片
             </Button>
           )}
@@ -185,19 +180,19 @@ export function ComposerContextArea({
       {hasAttachedContext && (
         <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-2 pt-1 pb-0.5">
           {outputContext && (
-            <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
-              <Layers aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+            <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-kb-well pl-2.5 pr-1 text-xs text-kb-ink">
+              <Layers aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
               <span className="min-w-0 max-w-44 truncate" title={outputContext.ref.relativePath ?? outputContext.title}>
                 {outputContext.title}
               </span>
-              <span className="shrink-0 text-kb-fg-muted"> · v{outputContext.ref.version}</span>
+              <span className="kb-tabular shrink-0 text-kb-ink-2"> · v{outputContext.ref.version}</span>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     size="icon-sm"
                     variant="ghost"
                     aria-label={`移除源文件 ${outputContext.title}`}
-                    className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+                    className="size-5 rounded-full text-kb-ink-2 hover:text-kb-ink [&_svg]:size-3"
                     disabled={frozenInput}
                     onClick={onClearOutputContext}
                   >
@@ -209,7 +204,7 @@ export function ComposerContextArea({
             </span>
           )}
           {documentDraft && (
-            <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg">
+            <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-kb-accent-soft pl-2.5 pr-1 text-xs font-medium text-kb-accent-fg">
               <FileText aria-hidden className="size-3.5 shrink-0" />
               {documentDraft.request.kind === 'insert' ? (
                 <>
@@ -225,7 +220,7 @@ export function ComposerContextArea({
                   >
                     插入《{documentDraft.title}》
                   </button>
-                  <span className="shrink-0 text-kb-fg-muted">第 {documentDraft.request.baseRevision} 版</span>
+                  <span className="kb-tabular shrink-0 text-kb-ink-2">第 {documentDraft.request.baseRevision} 版</span>
                 </>
               ) : (
                 <span>新建文章</span>
@@ -236,7 +231,7 @@ export function ComposerContextArea({
                     size="icon-sm"
                     variant="ghost"
                     aria-label="移除文章目标"
-                    className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                    className="size-5 rounded-full text-kb-accent-fg/80 hover:text-kb-accent-fg [&_svg]:size-3"
                     disabled={frozenInput}
                     onClick={onClearDocumentDraft}
                   >
@@ -250,7 +245,7 @@ export function ComposerContextArea({
           {targetRef && (
             <span
               data-slot="composer-target-ref-chip"
-              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
+              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-kb-accent-soft pl-2.5 pr-1 text-xs font-medium text-kb-accent-fg"
             >
               {isRework ? (
                 <RotateCcw aria-hidden className="size-3.5 shrink-0" />
@@ -266,7 +261,7 @@ export function ComposerContextArea({
                 disabled={frozenInput}
                 aria-pressed={isRework}
                 onClick={onToggleRework}
-                className="shrink-0 cursor-pointer rounded border-0 bg-kb-surface/85 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg shadow-kb-card transition-colors hover:bg-kb-surface disabled:pointer-events-none disabled:opacity-50"
+                className="kb-glass-chrome shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-medium text-kb-accent-fg transition-colors hover:brightness-95 disabled:pointer-events-none disabled:opacity-50"
               >
                 {isRework ? '改为修改' : '标记返工'}
               </button>
@@ -276,7 +271,7 @@ export function ComposerContextArea({
                     size="icon-sm"
                     variant="ghost"
                     aria-label="取消修改目标"
-                    className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                    className="size-5 rounded-full text-kb-accent-fg/80 hover:text-kb-accent-fg [&_svg]:size-3"
                     disabled={frozenInput}
                     onClick={onClearTargetRef}
                   >
@@ -297,8 +292,8 @@ export function ComposerContextArea({
             />
           ))}
           {selection && (
-            <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
-              <TextQuote aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+            <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-kb-well pl-2.5 pr-1 text-xs text-kb-ink">
+              <TextQuote aria-hidden className="size-3.5 shrink-0 text-kb-ink-2" />
               <span className="min-w-0 truncate">
                 选区 · {Array.from(selection.text).slice(0, 40).join('')}
                 {Array.from(selection.text).length > 40 ? '…' : ''}
@@ -309,7 +304,7 @@ export function ComposerContextArea({
                     size="icon-sm"
                     variant="ghost"
                     aria-label="移除选区"
-                    className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+                    className="size-5 rounded-full text-kb-ink-2 hover:text-kb-ink [&_svg]:size-3"
                     disabled={frozenInput}
                     onClick={onClearSelection}
                   >
@@ -332,7 +327,7 @@ export function ComposerContextArea({
           {selectedSkills.map(skill => (
             <span
               key={`skill:${skill.id}`}
-              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
+              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-kb-accent-soft pl-2.5 pr-1 text-xs font-medium text-kb-accent-fg"
             >
               <Sparkles aria-hidden className="size-3.5 shrink-0" />
               <span className="min-w-0 max-w-44 truncate">{skill.name}</span>
@@ -342,7 +337,7 @@ export function ComposerContextArea({
                     size="icon-sm"
                     variant="ghost"
                     aria-label={`移除技能 ${skill.name}`}
-                    className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                    className="size-5 rounded-full text-kb-accent-fg/80 hover:text-kb-accent-fg [&_svg]:size-3"
                     disabled={frozenInput}
                     onClick={() => onRemoveSkill(skill.id)}
                   >

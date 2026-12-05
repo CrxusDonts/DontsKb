@@ -68,7 +68,7 @@ export function NativeProposalContent({
       onLoadCapture={updateAvailability}
       onErrorCapture={updateAvailability}
       aria-label={label}
-      className="min-w-0 overflow-x-auto rounded-kb-control bg-kb-surface p-3"
+      className="kb-reading-sheet min-w-0 overflow-x-auto rounded-kb-tile p-3.5"
     >
       <HtmlPreviewPolicyProvider value="manual">
         <DocumentEditor content={content} onChange={ignorePreviewChange} editable={false} ariaLabel="候选正文" />

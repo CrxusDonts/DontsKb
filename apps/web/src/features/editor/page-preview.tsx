@@ -195,7 +195,7 @@ export function PagePreview({ editor, onOpenDocument, onPeekDocument, loadDocume
   return createPortal(
     <div
       ref={card}
-      className="page-preview fixed z-[90] box-border max-h-[min(260px,calc(100dvh-16px))] w-[min(320px,calc(100vw-16px))] overflow-auto rounded-kb-card border-0 bg-kb-surface p-4 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] wrap-anywhere [&_p]:my-2.5 [&_p]:whitespace-pre-wrap [&_p]:leading-relaxed"
+      className="page-preview fixed z-[90] box-border max-h-[min(260px,calc(100dvh-16px))] w-[min(320px,calc(100vw-16px))] overflow-auto rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-4 font-kb-ui text-[13px] text-kb-ink motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] wrap-anywhere [&_p]:my-2.5 [&_p]:whitespace-pre-wrap [&_p]:leading-relaxed [&_p]:text-kb-ink-2"
       role="dialog"
       aria-label="页面预览"
       style={{

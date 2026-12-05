@@ -1,5 +1,5 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
@@ -12,12 +12,12 @@ import {
 } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
 import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, Copy, ExternalLink, FileCode2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { AgentSkillDetail, AgentSkillFileInput, AgentSkillsApi } from './agent-skills-api';
 import {
   composeSkillMd,
@@ -401,7 +401,7 @@ export function SkillEditorDialog({
 
               <TabsContent value="content" className="mt-3 space-y-3">
                 {effectiveReadOnly ? (
-                  <pre className="m-0 max-h-[52dvh] overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-subtle p-3.5 font-mono text-xs leading-6 text-kb-fg">
+                  <pre className="kb-reading-sheet m-0 max-h-[52dvh] overflow-auto whitespace-pre-wrap break-words rounded-kb-tile p-4 font-mono text-xs leading-6 text-kb-ink">
                     {detail?.skillMd ?? ''}
                   </pre>
                 ) : mode === 'form' ? (
@@ -542,7 +542,7 @@ export function SkillEditorDialog({
                 )}
 
                 {files.length === 0 ? (
-                  <div className="rounded-kb-control border border-kb-line bg-kb-subtle px-4 py-8 text-center text-xs text-kb-fg-muted">
+                  <div className="rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/60 px-4 py-8 text-center text-xs text-kb-ink-2">
                     暂无附带文件。需要参考规范或辅助脚本时，可添加 <code className="font-mono">references/*</code> 或{' '}
                     <code className="font-mono">scripts/*</code>。
                   </div>
@@ -561,10 +561,10 @@ export function SkillEditorDialog({
                       )}
                       <ul
                         aria-label="附带文件列表"
-                        className="m-0 max-h-[300px] list-none space-y-1 overflow-y-auto rounded-kb-control border border-kb-line bg-kb-sidebar p-1.5"
+                        className="m-0 max-h-[300px] list-none space-y-1 overflow-y-auto rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 p-2"
                       >
                         {filteredFiles.length === 0 ? (
-                          <li className="px-2 py-4 text-center text-xs text-kb-fg-faint">无匹配文件</li>
+                          <li className="px-2 py-4 text-center text-xs text-kb-ink-3">无匹配文件</li>
                         ) : (
                           filteredFiles.map(file => {
                             const active = selectedFile?.path === file.path;
@@ -574,13 +574,16 @@ export function SkillEditorDialog({
                                   type="button"
                                   aria-current={active ? 'true' : undefined}
                                   onClick={() => setSelectedFilePath(file.path)}
-                                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
+                                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
                                     active
-                                      ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                                      : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
+                                      ? 'bg-kb-well font-semibold text-kb-ink'
+                                      : 'bg-transparent text-kb-ink-2 hover:bg-kb-well/60 hover:text-kb-ink'
                                   }`}
                                 >
-                                  <FileCode2 aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                                  <FileCode2
+                                    aria-hidden
+                                    className={`size-3.5 shrink-0 ${active ? 'text-kb-amber' : 'text-kb-ink-2'}`}
+                                  />
                                   <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>
                                     {file.path}
                                   </span>
@@ -612,7 +615,7 @@ export function SkillEditorDialog({
                           </span>
                         </div>
                         {effectiveReadOnly ? (
-                          <pre className="m-0 max-h-[300px] overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-subtle p-3 font-mono text-xs leading-6 text-kb-fg">
+                          <pre className="kb-reading-sheet m-0 max-h-[300px] overflow-auto whitespace-pre-wrap break-words rounded-kb-tile p-3.5 font-mono text-xs leading-6 text-kb-ink">
                             {selectedFile.content}
                           </pre>
                         ) : (
@@ -635,7 +638,7 @@ export function SkillEditorDialog({
             {error && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-kb-control bg-kb-danger-tint px-3 py-2 text-xs text-kb-danger"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-kb-tile bg-kb-danger-tint px-3.5 py-2.5 text-xs text-kb-danger"
               >
                 <span>{error}</span>
                 {revisionConflict && (

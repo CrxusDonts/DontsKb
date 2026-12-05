@@ -1,5 +1,5 @@
-import { loginAsOwner } from '../support/auth';
 import { expect, test } from '@playwright/test';
+import { loginAsOwner } from '../support/auth';
 
 const shots = 'test-results/redesign';
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -44,8 +44,11 @@ for (const theme of ['light', 'dark']) {
     const action = notice.getByRole('button', { name: '撤销移入回收站' });
     await expect(notice).toBeVisible();
     await expect(page.getByLabel('写作焦点')).toBeFocused();
-    await expect(notice).toHaveCSS('background-color', theme === 'light' ? 'rgb(36, 33, 30)' : 'rgb(42, 38, 34)');
-    await expect(action).toHaveCSS('color', theme === 'light' ? 'rgb(250, 248, 245)' : 'rgb(234, 228, 220)');
+    await expect(notice).toHaveCSS(
+      'background-color',
+      theme === 'light' ? 'rgba(255, 255, 255, 0.82)' : 'rgba(44, 44, 48, 0.78)',
+    );
+    await expect(action).toHaveCSS('color', theme === 'light' ? 'rgb(17, 17, 19)' : 'rgb(245, 245, 247)');
     await action.click();
     await expect(notice).toContainText('已恢复');
     await notice.getByRole('button', { name: '关闭通知' }).click();
@@ -151,8 +154,8 @@ test('remaining pages preserve dialog focus, step edits and reference navigation
     await page.evaluate(() => {
       document.documentElement.dataset.theme = 'dark';
     });
-    await expect(title).toHaveCSS('color', 'rgb(234, 228, 220)');
-    await expect(dialog).toHaveCSS('background-color', 'rgb(34, 31, 28)');
+    await expect(title).toHaveCSS('color', 'rgb(245, 245, 247)');
+    await expect(dialog).toHaveCSS('background-color', 'rgba(24, 24, 27, 0.92)');
     await page.screenshot({ animations: 'disabled', path: `${shots}/publish-dialog-1280-dark.png` });
     await title.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
     await expect(dialog).toBeVisible();

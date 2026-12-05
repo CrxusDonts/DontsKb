@@ -1,4 +1,5 @@
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
@@ -21,17 +22,16 @@ import {
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { Field } from '../../ui/field';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { createAssetApi } from '../assets/asset-api';
 import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 import { BlogApiError, type BlogMetadata, type BlogPostRecord, type BlogPreview, createBlogApi } from './blog-api';
+import { BlogCoverField } from './blog-cover-field';
 import { automaticPostSlug, initialBlogMetadata, tagFromName } from './blog-metadata';
 import { PreviewFrame } from './preview-frame';
 import { PublicationResult } from './publication-result';
 import { publicationStorage } from './publication-storage';
-import { BlogCoverField } from './blog-cover-field';
 import { PublicationSummary } from './publication-summary';
 import { PublishFlow } from './publish-flow';
 import { useMetadataSuggestion } from './use-metadata-suggestion';
@@ -296,13 +296,11 @@ export function PublishAction({
           aria-describedby="publish-description"
         >
           <TooltipProvider>
-            <header className="shrink-0 border-b border-kb-line/70 bg-kb-surface px-6 pt-5 max-sm:px-4">
+            <header className="shrink-0 border-b-[0.5px] border-kb-hairline bg-transparent px-6 pt-5 max-sm:px-4">
               <div className="flex items-center gap-3 pb-4">
-                <span className="grid size-9 shrink-0 place-items-center rounded-kb-control bg-kb-accent-soft text-kb-accent-fg max-sm:hidden">
-                  <GlobeIcon size={20} aria-hidden="true" />
-                </span>
+                <GlobeIcon size={20} aria-hidden="true" className="shrink-0 text-kb-amber max-sm:hidden" />
                 <div className="min-w-0 flex-1">
-                  <DialogTitle id="publish-title" className="font-kb-serif text-[20px]">
+                  <DialogTitle id="publish-title" className="font-kb-ui text-[20px] font-bold tracking-[-0.015em]">
                     {isUpdate ? '更新博客文章' : '发布到博客'}
                   </DialogTitle>
                   <DialogDescription id="publish-description">
@@ -329,7 +327,7 @@ export function PublishAction({
                 </Tooltip>
               </div>
               {!terminal && (
-                <nav className="border-t border-kb-line py-2" aria-label="发布步骤">
+                <nav className="border-t-[0.5px] border-kb-hairline py-2" aria-label="发布步骤">
                   <ol className="m-0 flex list-none justify-between gap-1 p-0 sm:gap-3">
                     {publishSteps.map((item, index) => {
                       const selected = step === item.value;
@@ -339,7 +337,7 @@ export function PublishAction({
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="group h-8 max-w-full justify-start gap-1 rounded-kb-control px-1 text-[11.5px] text-kb-fg-muted aria-[current=step]:font-semibold aria-[current=step]:text-kb-primary forced-colors:aria-[current=step]:outline sm:gap-2 sm:text-xs"
+                            className="group h-8 max-w-full justify-start gap-1 rounded-full px-2 text-[11.5px] text-kb-ink-2 aria-[current=step]:font-semibold aria-[current=step]:text-kb-amber forced-colors:aria-[current=step]:outline sm:gap-2 sm:text-xs"
                             aria-current={selected ? 'step' : undefined}
                             disabled={
                               busy ||
@@ -353,7 +351,7 @@ export function PublishAction({
                             }}
                           >
                             <span
-                              className="grid size-4.5 shrink-0 place-items-center rounded-full border border-kb-line bg-kb-subtle text-[10.5px] group-aria-[current=step]:border-kb-primary group-aria-[current=step]:bg-kb-primary group-aria-[current=step]:text-kb-on-primary sm:size-5 sm:text-[11px]"
+                              className="grid size-4.5 shrink-0 place-items-center rounded-full border-[0.5px] border-kb-hairline bg-kb-well text-[10.5px] group-aria-[current=step]:border-kb-amber group-aria-[current=step]:bg-kb-amber group-aria-[current=step]:text-kb-on-solid sm:size-5 sm:text-[11px]"
                               aria-hidden="true"
                             >
                               {completed ? <CheckIcon size={11} /> : index + 1}
@@ -378,16 +376,16 @@ export function PublishAction({
             <div
               ref={scrollBody}
               data-publish-scroll
-              className={`grid min-h-0 flex-1 items-start gap-6 overflow-y-auto overscroll-contain bg-kb-paper p-6 [scrollbar-gutter:stable] [&>[hidden]]:hidden max-sm:p-4 ${terminal ? 'block' : step === 'preview' ? 'md:grid-cols-[minmax(0,17fr)_minmax(0,8fr)]' : 'md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'}`}
+              className={`grid min-h-0 flex-1 items-start gap-6 overflow-y-auto overscroll-contain bg-transparent p-6 [scrollbar-gutter:stable] [&>[hidden]]:hidden max-sm:p-4 ${terminal ? 'block' : step === 'preview' ? 'md:grid-cols-[minmax(0,17fr)_minmax(0,8fr)]' : 'md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'}`}
             >
               {step === 'complete' && resultUrl ? (
                 <PublicationResult url={resultUrl} isUpdate={isUpdate} headingRef={stepHeading} />
               ) : unknown ? (
                 <section
-                  className="flex flex-col items-center gap-4.5 text-center [&_h3]:m-0 [&_h3]:text-[22px] [&_h3]:font-semibold [&_h3]:outline-none [&>p]:m-0 [&>p]:max-w-[360px] [&>p]:text-[13px] [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
+                  className="flex flex-col items-center gap-4.5 text-center [&_h3]:m-0 [&_h3]:text-[22px] [&_h3]:font-semibold [&_h3]:outline-none [&>p]:m-0 [&>p]:max-w-[360px] [&>p]:text-[13px] [&>p]:leading-relaxed [&>p]:text-kb-ink-2"
                   aria-label="发布结果待确认"
                 >
-                  <span className="grid size-13 place-items-center rounded-full border border-transparent bg-kb-tint text-kb-primary forced-colors:border-current">
+                  <span className="grid size-13 place-items-center rounded-full border border-transparent bg-kb-accent-soft text-kb-amber forced-colors:border-current">
                     <ClockIcon size={26} aria-hidden="true" />
                   </span>
                   <h3 ref={stepHeading} tabIndex={-1}>
@@ -409,7 +407,7 @@ export function PublishAction({
                 <>
                   <section
                     hidden={step !== 'information'}
-                    className="min-w-0 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card"
+                    className="min-w-0 rounded-kb-tile border-0 bg-kb-well/45 p-5"
                   >
                     <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-3 border-0 p-0">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -474,7 +472,7 @@ export function PublishAction({
                   </section>
                   <section
                     hidden={step !== 'scope'}
-                    className="min-w-0 [&>fieldset>div]:rounded-[16px] [&>fieldset>div]:border-0 [&>fieldset>div]:bg-kb-surface [&>fieldset>div]:p-4 [&>fieldset>div]:shadow-kb-card"
+                    className="min-w-0 [&>fieldset>div]:rounded-kb-tile [&>fieldset>div]:border-0 [&>fieldset>div]:bg-kb-well/45 [&>fieldset>div]:p-4"
                   >
                     <h3
                       ref={step === 'scope' ? stepHeading : undefined}
@@ -502,17 +500,17 @@ export function PublishAction({
                       )}
                       {uniqueAttachments.length > 0 && (
                         <section
-                          className="grid gap-2 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card [&>p]:m-0 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
+                          className="grid gap-2 rounded-kb-tile border-0 bg-kb-well/45 p-4 [&>p]:m-0 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-kb-ink-2"
                           aria-label="附件下载权限"
                         >
-                          <div className="flex items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:m-0 [&_h4]:text-sm [&_h4]:font-semibold [&>span]:text-[11px] [&>span]:text-kb-fg-muted">
+                          <div className="flex items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:m-0 [&_h4]:text-sm [&_h4]:font-semibold [&>span]:text-[11px] [&>span]:text-kb-ink-2">
                             <h4>附件下载</h4>
-                            <span>
+                            <span className="kb-tabular">
                               已允许 {metadata.downloadAssetIds.length} / {uniqueAttachments.length} 项
                             </span>
                           </div>
                           <p>未勾选的附件不提供公开下载。</p>
-                          <div className="overflow-hidden rounded-kb-control border-0 bg-kb-subtle/50 divide-y divide-kb-line/70">
+                          <div className="overflow-hidden rounded-kb-tile border-0 bg-kb-well/60 divide-y divide-kb-hairline">
                             {uniqueAttachments.map(asset => (
                               <label
                                 key={asset.id}
@@ -542,7 +540,7 @@ export function PublishAction({
                           </div>
                         </section>
                       )}
-                      <details className="rounded-[16px] border-0 bg-kb-surface px-4 py-3 shadow-kb-card">
+                      <details className="rounded-kb-tile border-0 bg-kb-well/45 px-4 py-3">
                         <summary className="cursor-pointer text-sm font-medium">更多选项</summary>
                         <div className="mt-4 grid gap-4">
                           <Field
@@ -608,7 +606,7 @@ export function PublishAction({
                           {warning.message}
                         </InlineNotice>
                       ))}
-                      <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card [&_iframe]:block [&_iframe]:h-[min(430px,54dvh)] [&_iframe]:w-full [&_iframe]:rounded-none [&_iframe]:border-0 [&>p[role=alert]]:m-0 [&>p[role=alert]]:p-3 [&>p[role=alert]]:text-kb-danger">
+                      <div className="kb-reading-sheet overflow-hidden rounded-kb-hero-panel [&_iframe]:block [&_iframe]:h-[min(430px,54dvh)] [&_iframe]:w-full [&_iframe]:rounded-none [&_iframe]:border-0 [&>p[role=alert]]:m-0 [&>p[role=alert]]:p-3 [&>p[role=alert]]:text-kb-danger">
                         <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
                       </div>
                     </section>
@@ -625,7 +623,7 @@ export function PublishAction({
                 />
               )}
             </div>
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line bg-kb-surface px-6 py-3.5 max-sm:px-4">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t-[0.5px] border-kb-hairline bg-transparent px-6 py-3.5 max-sm:px-4">
               {step === 'complete' ? (
                 <>
                   <span className="text-xs text-kb-fg-muted">发布完成</span>
@@ -833,7 +831,7 @@ function PublishTags({
                 key={tag.slug}
                 size="sm"
                 variant="ghost"
-                className="h-6 rounded-full border-0 bg-kb-subtle px-2.5 text-[11.5px] text-kb-fg-muted hover:bg-kb-tint hover:text-kb-fg"
+                className="h-6 rounded-full border-0 bg-kb-subtle px-2.5 text-[11.5px] text-kb-fg-muted hover:bg-kb-well hover:text-kb-fg"
                 aria-label={`使用已有标签 ${tag.name}`}
                 onClick={() => {
                   onChange([...tags, tag]);

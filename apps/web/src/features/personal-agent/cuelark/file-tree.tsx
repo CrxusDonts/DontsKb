@@ -1,7 +1,7 @@
 'use client';
 
-import * as React from 'react';
 import { ChevronRightIcon, FileIcon, FolderIcon, FolderOpenIcon } from 'lucide-react';
+import * as React from 'react';
 
 import { cn } from './utils';
 
@@ -87,7 +87,7 @@ function FileTree({ tree, selected, onSelect, defaultExpanded = [], className, .
     });
 
   return (
-    <div data-slot="file-tree" className={cn('rounded-xl border border-border bg-card p-1.5', className)} {...props}>
+    <div data-slot="file-tree" className={cn('kb-glass-panel rounded-kb-tile p-2', className)} {...props}>
       <ul
         role="tree"
         className="m-0 list-none p-0"
@@ -123,5 +123,5 @@ function FileTree({ tree, selected, onSelect, defaultExpanded = [], className, .
   );
 }
 
-export { FileTree };
 export type { FileTreeProps, TreeNode };
+export { FileTree };

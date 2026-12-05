@@ -33,7 +33,7 @@ function Suggestion({ className, children, ...props }: React.ComponentProps<'but
       type="button"
       data-slot="suggestion"
       className={cn(
-        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-sm whitespace-nowrap shadow-control outline-none transition-[background-color,border-color,scale] duration-150 hover:border-foreground/20 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] [&_svg]:size-3.5 [&_svg]:text-muted-foreground',
+        'kb-glass-chrome inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13.5px] font-medium whitespace-nowrap text-kb-ink outline-none transition-[background-color,opacity,transform] duration-(--kb-dur-fast) ease-(--kb-ease-out) hover:bg-kb-surface/90 dark:hover:bg-kb-well/85 focus-visible:ring-[3px] focus-visible:ring-kb-ring active:scale-[0.97] active:opacity-70 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:text-kb-ink-2',
         className,
       )}
       {...props}
@@ -43,4 +43,4 @@ function Suggestion({ className, children, ...props }: React.ComponentProps<'but
   );
 }
 
-export { Suggestions, Suggestion };
+export { Suggestion, Suggestions };

@@ -1,10 +1,10 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { X as XIcon } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
 
@@ -140,7 +140,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   if (tags.error !== null) {
     return (
       <div
-        className="tag-editor-error my-3 rounded-kb-card border-0 bg-kb-surface p-4 text-sm leading-6 text-kb-danger shadow-kb-card [&>p]:mt-0 [&>p]:mb-3"
+        className="tag-editor-error my-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint p-4 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-3"
         role="alert"
       >
         <p>无法加载标签。</p>
@@ -169,7 +169,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
               <span className="tag-chip-label min-w-0 break-words leading-6">{tag.name}</span>
               <Button
                 variant="ghost"
-                className="size-6 rounded-md p-1 text-kb-tint-fg hover:bg-kb-surface pointer-coarse:size-11"
+                className="size-6 rounded-full p-1 text-kb-accent-fg hover:bg-kb-surface/80 pointer-coarse:size-11"
                 type="button"
                 aria-label={`移除标签：${tag.name}`}
                 onClick={() => remove(tag.normalizedName)}
@@ -214,7 +214,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
         />
         {!listboxOpen ? null : (
           <div
-            className="tag-suggestions absolute top-full right-0 left-0 z-20 mt-1 grid max-h-60 min-w-0 gap-0.5 overflow-y-auto rounded-kb-card border-0 bg-kb-surface p-1.5 shadow-kb-overlay"
+            className="tag-suggestions kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] absolute top-full right-0 left-0 z-20 mt-1.5 grid max-h-60 min-w-0 gap-0.5 overflow-y-auto rounded-kb-panel p-1.5 font-kb-ui text-kb-ink motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
             id={listboxId}
             role="listbox"
             aria-label="标签建议"
@@ -222,7 +222,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
             {suggestions.map((suggestion, index) => (
               <Button
                 variant="ghost"
-                className="min-h-9 min-w-0 justify-start rounded-md px-2 py-2 text-left text-xs font-normal break-words aria-selected:bg-kb-tint aria-selected:text-kb-tint-fg"
+                className="min-h-9 min-w-0 justify-start rounded-kb-ribbon px-2.5 py-2 text-left text-xs font-normal break-words aria-selected:bg-kb-well aria-selected:font-medium aria-selected:text-kb-amber"
                 key={suggestion.normalizedName}
                 id={`${listboxId}-option-${index}`}
                 type="button"

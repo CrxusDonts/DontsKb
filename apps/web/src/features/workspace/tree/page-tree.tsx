@@ -52,7 +52,7 @@ function ConnectedPageTree({
         <span className="sr-only">正在加载页面</span>
         {[82, 66, 90, 58, 74].map((width, row) => (
           <div key={row} className={row === 1 || row === 4 ? 'flex h-7 items-center pl-4' : 'flex h-7 items-center'}>
-            <Skeleton className="h-3 rounded-full bg-kb-subtle" style={{ width: `${width}%` }} />
+            <Skeleton className="h-3 rounded-full bg-kb-well" style={{ width: `${width}%` }} />
           </div>
         ))}
       </div>
@@ -132,7 +132,7 @@ export function PageTree({
   return (
     <section aria-label="页面" className="flex min-h-0 flex-1 flex-col text-kb-fg">
       <div className="flex h-7 items-center justify-between px-2.5">
-        <h2 className="m-0 text-[11px] font-medium tracking-[0.02em] text-kb-fg-faint">页面</h2>
+        <h2 className="m-0 text-[12px] font-semibold text-kb-ink-2">页面</h2>
         <div className="flex items-center gap-0.5">
           {allDocsHref && (
             <a
@@ -140,8 +140,8 @@ export function PageTree({
               aria-label="全部文档"
               aria-current={isAllDocs ? 'page' : undefined}
               className={cn(
-                'inline-flex h-6 items-center rounded-kb-menu-item px-1.5 text-[11px] font-normal text-kb-fg-muted no-underline transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
-                isAllDocs && 'bg-kb-subtle font-medium text-kb-fg',
+                'inline-flex h-6 items-center rounded-full px-2 text-[11.5px] font-medium text-kb-ink-2 no-underline transition-colors hover:bg-kb-hover hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
+                isAllDocs && 'bg-kb-well font-semibold text-kb-ink',
               )}
               onMouseEnter={onPreloadAllDocs}
               onPointerDown={onPreloadAllDocs}
@@ -156,7 +156,7 @@ export function PageTree({
               <IconButton
                 label="新建页面"
                 size="sm"
-                className="text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+                className="rounded-full text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink"
                 icon={<Plus aria-hidden="true" />}
                 disabled={createPageBusy || !onCreatePage}
                 aria-busy={createPageBusy}

@@ -1,6 +1,6 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Button } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Image, Inbox, Lightbulb, Link, Quote, RotateCw } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +19,7 @@ export type CaptureTrashApi = Pick<CaptureApi, 'list' | 'restore'>;
 
 function CaptureIcon({ kind }: { kind: CaptureCard['kind'] }) {
   const Icon = { link: Link, quote: Quote, note: Lightbulb, image: Image }[kind] ?? Inbox;
-  return <Icon size={17} aria-hidden="true" className="shrink-0 text-kb-fg-muted" />;
+  return <Icon size={18} aria-hidden="true" className="shrink-0 text-kb-ink-2" />;
 }
 function trashTime(value: string) {
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -257,13 +257,11 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
           </p>
         )}
         {activeLoadState.error !== null && (
-          <div
-            role="alert"
-            className="mb-3 rounded-kb-card border border-solid border-kb-danger/25 bg-kb-danger-tint p-3.5 text-[13px]"
-          >
-            <p className="m-0 mb-2 text-kb-danger">{activeLoadState.error}</p>
+          <div role="alert" className="mb-3 rounded-kb-tile bg-kb-danger-tint p-4 text-[13px]">
+            <p className="m-0 mb-2.5 text-kb-danger">{activeLoadState.error}</p>
             <Button
               size="sm"
+              variant="secondary"
               disabled={activeLoadState.loading || loadingMore || restoringId !== null}
               onClick={() => void retry()}
             >
@@ -280,18 +278,23 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
         {activeItems.length > 0 && (
           <ul
             aria-label={kind === 'pages' ? '回收站页面' : '回收站收集'}
-            className="m-0 list-none overflow-hidden rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-0"
+            className="kb-glass-panel m-0 list-none overflow-hidden rounded-kb-panel py-1 pl-0"
           >
             {kind === 'pages'
               ? items.map(item => (
                   <li
                     key={item.id}
-                    className="flex items-center gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-3 transition-colors hover:bg-kb-hover last:border-b-0"
+                    className="relative flex min-h-[60px] items-center gap-3 px-[18px] py-2.5 transition-colors hover:bg-kb-hover after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
                   >
-                    <FileText size={17} aria-hidden="true" className="shrink-0 text-kb-fg-muted" />
+                    <span
+                      aria-hidden="true"
+                      className="flex w-[30px] shrink-0 items-center justify-center text-kb-ink-2"
+                    >
+                      <FileText size={18} aria-hidden="true" />
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <div className="break-words text-[13px] font-medium text-kb-fg">{item.title}</div>
-                      <time dateTime={item.trashedAt} className="text-[11.5px] text-kb-fg-faint">
+                      <div className="break-words text-[14px] font-medium text-kb-ink">{item.title}</div>
+                      <time dateTime={item.trashedAt} className="kb-tabular text-[12px] text-kb-ink-2">
                         {trashTime(item.trashedAt)}
                       </time>
                     </div>
@@ -312,14 +315,16 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
                   return (
                     <li
                       key={capture.id}
-                      className="flex items-center gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-3 transition-colors hover:bg-kb-hover last:border-b-0"
+                      className="relative flex min-h-[60px] items-center gap-3 px-[18px] py-2.5 transition-colors hover:bg-kb-hover after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
                     >
-                      <CaptureIcon kind={capture.kind} />
+                      <span aria-hidden="true" className="flex w-[30px] shrink-0 items-center justify-center">
+                        <CaptureIcon kind={capture.kind} />
+                      </span>
                       <div className="min-w-0 flex-1">
-                        <div className="break-words text-[13px] font-medium text-kb-fg">{copy.title}</div>
+                        <div className="break-words text-[14px] font-medium text-kb-ink">{copy.title}</div>
                         <time
                           dateTime={capture.trashedAt ?? capture.updatedAt}
-                          className="text-[11.5px] text-kb-fg-faint"
+                          className="kb-tabular text-[12px] text-kb-ink-2"
                         >
                           {trashTime(capture.trashedAt ?? capture.updatedAt)}
                         </time>

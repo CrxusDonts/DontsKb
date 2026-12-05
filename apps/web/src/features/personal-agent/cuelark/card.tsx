@@ -1,25 +1,22 @@
 'use client';
 
-import * as React from 'react';
-import { Slot } from 'radix-ui';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { Slot } from 'radix-ui';
+import * as React from 'react';
 
 import { useMergedRef } from './motion';
 import { cn } from './utils';
 
-const cardVariants = cva('relative flex flex-col gap-card rounded-xl border py-card text-card-foreground', {
+const cardVariants = cva('relative flex flex-col gap-card rounded-kb-panel py-card text-kb-ink', {
   variants: {
     variant: {
-      outline: 'border-border bg-card',
-      raised: 'border-border bg-card shadow-raised',
-      inset: 'border-dashed border-border bg-muted/40',
+      outline: 'kb-glass-panel',
+      raised: 'kb-glass-panel',
+      inset: 'rounded-kb-tile border border-dashed border-kb-hairline bg-kb-well/55',
       ghost: 'border-transparent bg-transparent',
     },
-    marks: {
-      true: 'cue-marks',
-    },
     interactive: {
-      true: 'transition-[border-color,box-shadow,translate] duration-200 ease-cue hover:-translate-y-0.5 hover:border-ring/40 hover:shadow-raised has-[a:focus-visible,button:focus-visible]:outline-2 has-[a:focus-visible,button:focus-visible]:outline-offset-2 has-[a:focus-visible,button:focus-visible]:outline-ring motion-reduce:hover:translate-y-0',
+      true: 'transition-[border-color,box-shadow,transform] duration-200 ease-cue hover:-translate-y-0.5 has-[a:focus-visible,button:focus-visible]:outline-2 has-[a:focus-visible,button:focus-visible]:outline-offset-2 has-[a:focus-visible,button:focus-visible]:outline-kb-amber motion-reduce:hover:translate-y-0',
     },
     spotlight: {
       true: 'after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(260px_circle_at_var(--spot-x,50%)_var(--spot-y,0%),color-mix(in_oklch,var(--signal)_12%,transparent),transparent_70%)] after:opacity-0 after:transition-opacity after:duration-300 hover:after:opacity-100',
@@ -31,16 +28,7 @@ const cardVariants = cva('relative flex flex-col gap-card rounded-xl border py-c
 type CardProps = React.ComponentProps<'div'> & VariantProps<typeof cardVariants>;
 
 /** `spotlight` adds a soft accent glow that trails the pointer via CSS custom properties. */
-function Card({
-  className,
-  variant = 'outline',
-  marks,
-  interactive,
-  spotlight,
-  ref,
-  onPointerMove,
-  ...props
-}: CardProps) {
+function Card({ className, variant = 'outline', interactive, spotlight, ref, onPointerMove, ...props }: CardProps) {
   const cardRef = React.useRef<HTMLDivElement>(null);
   const mergedRef = useMergedRef(cardRef, ref);
   return (
@@ -48,7 +36,7 @@ function Card({
       ref={mergedRef}
       data-slot="card"
       data-variant={variant}
-      className={cn(cardVariants({ variant, marks, interactive, spotlight }), className)}
+      className={cn(cardVariants({ variant, interactive, spotlight }), className)}
       onPointerMove={e => {
         onPointerMove?.(e);
         if (!spotlight) return;
@@ -109,20 +97,9 @@ function CardContent({ className, ...props }: React.ComponentProps<'div'>) {
   return <div data-slot="card-content" className={cn('px-card', className)} {...props} />;
 }
 
-/** `divided` adds a dashed rule and a muted tray behind the footer. */
-function CardFooter({ className, divided = false, ...props }: React.ComponentProps<'div'> & { divided?: boolean }) {
-  return (
-    <div
-      data-slot="card-footer"
-      className={cn(
-        'flex items-center gap-2 px-card',
-        divided && 'cue-dash-t -mb-card rounded-b-[inherit] bg-muted/40 py-3',
-        className,
-      )}
-      {...props}
-    />
-  );
+function CardFooter({ className, ...props }: React.ComponentProps<'div'>) {
+  return <div data-slot="card-footer" className={cn('flex items-center gap-2 px-card', className)} {...props} />;
 }
 
-export { Card, CardHeader, CardLabel, CardTitle, CardDescription, CardAction, CardContent, CardFooter, cardVariants };
 export type { CardProps };
+export { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardLabel, CardTitle, cardVariants };

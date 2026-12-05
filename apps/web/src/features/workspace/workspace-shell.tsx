@@ -1,12 +1,13 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { backendData } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -25,7 +26,6 @@ import {
 } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { useThemePreference } from '../../app/theme';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useAccountId } from '../auth/account-scope';
 import type { SaveStatus } from '../documents/editing/save-controller';
@@ -479,7 +479,8 @@ export function WorkspaceShell({
       <Sidebar
         active={activeArea}
         homeActive={
-          contentLayout === 'home' || (contentLayout === 'pending' && activeArea === 'knowledge' && documentTitle === '首页')
+          contentLayout === 'home' ||
+          (contentLayout === 'pending' && activeArea === 'knowledge' && documentTitle === '首页')
         }
         settingsHref={settingsHref}
         onNavigate={href => {
@@ -506,11 +507,11 @@ export function WorkspaceShell({
             <Suspense
               fallback={
                 <div aria-hidden="true" className="space-y-2 px-1.5 py-1">
-                  <Skeleton className="h-8 w-full rounded-kb-menu-item bg-kb-subtle" />
-                  <Skeleton className="h-6 w-12 rounded-md bg-kb-subtle" />
+                  <Skeleton className="h-8 w-full rounded-full bg-kb-well" />
+                  <Skeleton className="h-5 w-12 rounded-full bg-kb-well" />
                   {[82, 68, 90, 60].map((width, index) => (
                     <div key={index} className={index === 1 ? 'flex h-7 items-center pl-4' : 'flex h-7 items-center'}>
-                      <Skeleton className="h-3 rounded-full bg-kb-subtle" style={{ width: `${width}%` }} />
+                      <Skeleton className="h-3 rounded-full bg-kb-well" style={{ width: `${width}%` }} />
                     </div>
                   ))}
                 </div>
@@ -590,10 +591,12 @@ export function WorkspaceShell({
   const agentTrigger = (
     <Tooltip content="Agent" shortcut="⌘J">
       <IconButton
+        variant="glass"
+        size="lg"
         label={documentLayout ? '与 Agent 讨论这篇文章' : '打开 Agent 面板'}
-        icon={<Sparkles aria-hidden="true" />}
+        icon={<Sparkles size={18} aria-hidden="true" />}
         aria-expanded={layout.rightPanel === 'agent'}
-        className={cn(layout.rightPanel === 'agent' && 'bg-kb-subtle text-kb-fg')}
+        className={cn('size-9 max-md:size-11', layout.rightPanel === 'agent' && 'text-kb-amber')}
         onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
       />
     </Tooltip>
@@ -618,8 +621,9 @@ export function WorkspaceShell({
       <EditorToolbarHost.Provider value={setToolbarBinding}>
         <TooltipProvider>
           {contentLayout === 'collection' && <title>收集箱</title>}
-          <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
+          <div ref={shellRef} className="min-h-0 text-kb-ink" data-content-layout={contentLayout}>
             <AppShell
+              atmosphere={contentLayout === 'home' ? 'scenic' : 'quiet'}
               contentIdentity={
                 contentLayout === 'pending' || documentLoading ? null : (currentDocumentId ?? contentLayout)
               }
@@ -650,368 +654,379 @@ export function WorkspaceShell({
                   pageTopBar
                 ) : contentLayout === 'pending' && (activeArea === 'agent' || activeArea === 'blog') ? undefined : (
                   <TopBar
-                  seamlessAtTop={documentLayout || contentLayout === 'home'}
-                  scrolled={topBarScrolled}
-                  title={
-                    documentLayout ? (
-                      <div className="flex min-w-0 items-center gap-0.5 text-kb-fg sm:gap-1">
-                        <DocumentBreadcrumbs
-                          api={api}
-                          currentId={currentDocumentId}
-                          workspaceId={accountScope}
-                          onOpen={openFromPanel}
-                        />
-                        <span className="min-w-0 flex-1 truncate font-medium">{documentTitle || '未命名页面'}</span>
-                      </div>
-                    ) : contentLayout === 'home' ? (
-                      '首页'
-                    ) : contentLayout === 'all-docs' ? (
-                      '全部文档'
-                    ) : contentLayout === 'collection' ? (
-                      collectionTitle
-                    ) : (
-                      documentTitle || ''
-                    )
-                  }
-                  status={documentLayout && !documentLoading ? saveState : undefined}
-                  actions={
-                    documentLayout ? (
-                      <>
-                        {accountScope &&
-                          currentDocumentId &&
-                          (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
-                            <div className="hidden md:block">
-                              <FavoriteButton
-                                workspaceId={accountScope}
-                                documentId={currentDocumentId}
-                                disabled={documentLoading}
+                    seamlessAtTop={documentLayout || contentLayout === 'home'}
+                    scrolled={topBarScrolled}
+                    title={
+                      documentLayout ? (
+                        <div className="flex min-w-0 items-center gap-0.5 text-kb-fg sm:gap-1">
+                          <DocumentBreadcrumbs
+                            api={api}
+                            currentId={currentDocumentId}
+                            workspaceId={accountScope}
+                            onOpen={openFromPanel}
+                          />
+                          <span className="min-w-0 flex-1 truncate font-medium">{documentTitle || '未命名页面'}</span>
+                        </div>
+                      ) : contentLayout === 'home' ? (
+                        '首页'
+                      ) : contentLayout === 'all-docs' ? (
+                        '全部文档'
+                      ) : contentLayout === 'collection' ? (
+                        collectionTitle
+                      ) : (
+                        documentTitle || ''
+                      )
+                    }
+                    status={documentLayout && !documentLoading ? saveState : undefined}
+                    actions={
+                      documentLayout ? (
+                        <>
+                          {accountScope &&
+                            currentDocumentId &&
+                            (documentLoading || (hasDocumentContent ?? documentContent !== undefined)) && (
+                              <div className="hidden md:block">
+                                <FavoriteButton
+                                  workspaceId={accountScope}
+                                  documentId={currentDocumentId}
+                                  disabled={documentLoading}
+                                />
+                              </div>
+                            )}
+                          <div className="hidden md:block">
+                            <Tooltip content="专注模式" shortcut="⌘⇧F">
+                              <IconButton
+                                variant="glass"
+                                size="lg"
+                                className="size-9"
+                                label="进入专注模式"
+                                icon={<Maximize2 size={17} aria-hidden="true" />}
+                                aria-pressed={focusMode}
+                                onClick={() => dispatch({ type: 'toggleFocusMode' })}
                               />
-                            </div>
-                          )}
-                        <div className="hidden md:block">
-                          <Tooltip content="专注模式" shortcut="⌘⇧F">
-                            <IconButton
-                              label="进入专注模式"
-                              icon={<Maximize2 aria-hidden="true" />}
-                              aria-pressed={focusMode}
-                              onClick={() => dispatch({ type: 'toggleFocusMode' })}
-                            />
-                          </Tooltip>
-                        </div>
-                        {agentTrigger}
-                        <div className="hidden md:block">
-                          <Tooltip content="详情" shortcut="⌘⇧I">
-                            <IconButton
-                              label={contextOpen ? '收起页面详情' : '展开页面详情'}
-                              icon={<PanelRight size={17} aria-hidden="true" />}
-                              aria-expanded={contextOpen}
-                              className={cn(contextOpen && 'bg-kb-subtle text-kb-fg')}
-                              onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
-                            />
-                          </Tooltip>
-                        </div>
-                        <Popover
-                          modal
-                          open={moreOpen}
-                          onOpenChange={open => {
-                            if (!toolbarBinding?.isComposing()) setMoreOpen(open);
-                          }}
-                        >
-                          <PopoverTrigger asChild>
-                            <IconButton
-                              ref={moreTrigger}
-                              label="更多页面操作"
-                              icon={<Ellipsis aria-hidden="true" />}
-                              disabled={documentLoading}
-                            />
-                          </PopoverTrigger>
-                          <PopoverContent
-                            aria-label="更多页面操作"
-                            align="end"
-                            className="w-60 p-1.5"
-                            onKeyDownCapture={event => {
-                              if (isImeComposing(event) || toolbarBinding?.isComposing()) {
-                                event.preventDefault();
-                                event.stopPropagation();
-                              }
-                            }}
-                            onCloseAutoFocus={event => {
-                              if (moreFocusTransfer.current) {
-                                event.preventDefault();
-                                moreFocusTransfer.current = false;
-                              }
-                            }}
-                            onEscapeKeyDown={event => {
-                              if (
-                                isImeComposing(event) ||
-                                (event.target instanceof Element &&
-                                  event.target.closest('[role="dialog"]')?.getAttribute('data-slot') !==
-                                    'popover-content')
-                              )
-                                event.preventDefault();
+                            </Tooltip>
+                          </div>
+                          {agentTrigger}
+                          <div className="hidden md:block">
+                            <Tooltip content="详情" shortcut="⌘⇧I">
+                              <IconButton
+                                variant="glass"
+                                size="lg"
+                                label={contextOpen ? '收起页面详情' : '展开页面详情'}
+                                icon={<PanelRight size={17} aria-hidden="true" />}
+                                aria-expanded={contextOpen}
+                                className={cn('size-9', contextOpen && 'text-kb-amber')}
+                                onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                              />
+                            </Tooltip>
+                          </div>
+                          <Popover
+                            modal
+                            open={moreOpen}
+                            onOpenChange={open => {
+                              if (!toolbarBinding?.isComposing()) setMoreOpen(open);
                             }}
                           >
-                            <Suspense fallback={<LoadingPlaceholder compact label="正在打开页面操作…" />}>
-                              <PopoverLazyFocus>
-                                <DocumentPageMoreMenu
-                                  documentId={currentDocumentId}
-                                  api={htmlDocumentApi}
-                                  workspaceId={accountScope}
-                                  onMoveDocument={onMoveDocument}
-                                  binding={toolbarBinding}
-                                  onHistory={() => {
-                                    selectContextTab('History');
-                                    expandContext();
-                                    requestAnimationFrame(() =>
-                                      shellRef.current
-                                        ?.querySelector<HTMLElement>(
-                                          '[data-tab=History] [role=tab][aria-selected=true]',
-                                        )
-                                        ?.focus({ preventScroll: true }),
-                                    );
-                                  }}
-                                  onExport={() => {
-                                    if (currentDocumentId) setExportDocumentId(currentDocumentId);
-                                  }}
-                                  onShortcuts={() => void navigate(utilityHref('shortcuts'))}
-                                  close={closeMore}
-                                  publishContainer={setPageActionContainer}
-                                  trashContainer={setTrashActionContainer}
-                                  mobileActions={
-                                    <div className="flex items-center gap-2 md:hidden">
-                                      {accountScope && currentDocumentId && (
-                                        <FavoriteButton
-                                          workspaceId={accountScope}
-                                          documentId={currentDocumentId}
-                                          disabled={documentLoading}
+                            <PopoverTrigger asChild>
+                              <IconButton
+                                ref={moreTrigger}
+                                variant="glass"
+                                size="lg"
+                                className="size-9 max-md:size-11"
+                                label="更多页面操作"
+                                icon={<Ellipsis size={18} aria-hidden="true" />}
+                                disabled={documentLoading}
+                              />
+                            </PopoverTrigger>
+                            <PopoverContent
+                              aria-label="更多页面操作"
+                              align="end"
+                              className="w-60 p-1.5"
+                              onKeyDownCapture={event => {
+                                if (isImeComposing(event) || toolbarBinding?.isComposing()) {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                }
+                              }}
+                              onCloseAutoFocus={event => {
+                                if (moreFocusTransfer.current) {
+                                  event.preventDefault();
+                                  moreFocusTransfer.current = false;
+                                }
+                              }}
+                              onEscapeKeyDown={event => {
+                                if (
+                                  isImeComposing(event) ||
+                                  (event.target instanceof Element &&
+                                    event.target.closest('[role="dialog"]')?.getAttribute('data-slot') !==
+                                      'popover-content')
+                                )
+                                  event.preventDefault();
+                              }}
+                            >
+                              <Suspense fallback={<LoadingPlaceholder compact label="正在打开页面操作…" />}>
+                                <PopoverLazyFocus>
+                                  <DocumentPageMoreMenu
+                                    documentId={currentDocumentId}
+                                    api={htmlDocumentApi}
+                                    workspaceId={accountScope}
+                                    onMoveDocument={onMoveDocument}
+                                    binding={toolbarBinding}
+                                    onHistory={() => {
+                                      selectContextTab('History');
+                                      expandContext();
+                                      requestAnimationFrame(() =>
+                                        shellRef.current
+                                          ?.querySelector<HTMLElement>(
+                                            '[data-tab=History] [role=tab][aria-selected=true]',
+                                          )
+                                          ?.focus({ preventScroll: true }),
+                                      );
+                                    }}
+                                    onExport={() => {
+                                      if (currentDocumentId) setExportDocumentId(currentDocumentId);
+                                    }}
+                                    onShortcuts={() => void navigate(utilityHref('shortcuts'))}
+                                    close={closeMore}
+                                    publishContainer={setPageActionContainer}
+                                    trashContainer={setTrashActionContainer}
+                                    mobileActions={
+                                      <div className="flex items-center gap-2 md:hidden">
+                                        {accountScope && currentDocumentId && (
+                                          <FavoriteButton
+                                            workspaceId={accountScope}
+                                            documentId={currentDocumentId}
+                                            disabled={documentLoading}
+                                          />
+                                        )}
+                                        <IconButton
+                                          label="页面详情"
+                                          icon={<PanelRight size={17} aria-hidden="true" />}
+                                          onClick={() => {
+                                            moreFocusTransfer.current = true;
+                                            setMoreOpen(false);
+                                            dispatch({ type: 'togglePanel', panel: 'details' });
+                                          }}
                                         />
-                                      )}
-                                      <IconButton
-                                        label="页面详情"
-                                        icon={<PanelRight size={17} aria-hidden="true" />}
-                                        onClick={() => {
-                                          moreFocusTransfer.current = true;
-                                          setMoreOpen(false);
-                                          dispatch({ type: 'togglePanel', panel: 'details' });
-                                        }}
-                                      />
-                                    </div>
-                                  }
-                                />
-                              </PopoverLazyFocus>
-                            </Suspense>
-                          </PopoverContent>
-                        </Popover>
-                      </>
-                    ) : contentLayout === 'home' || contentLayout === 'all-docs' || contentLayout === 'collection' ? (
-                      agentTrigger
-                    ) : undefined
+                                      </div>
+                                    }
+                                  />
+                                </PopoverLazyFocus>
+                              </Suspense>
+                            </PopoverContent>
+                          </Popover>
+                        </>
+                      ) : contentLayout === 'home' || contentLayout === 'all-docs' || contentLayout === 'collection' ? (
+                        agentTrigger
+                      ) : undefined
+                    }
+                  />
+                )
+              }
+              rightPanelLabel={layout.rightPanel === 'agent' ? 'Agent' : '页面详情'}
+              onCloseRightPanel={closePanel}
+              rightPanel={
+                contextOpen ? (
+                  <Suspense
+                    fallback={
+                      <div
+                        role="status"
+                        aria-label="正在载入页面详情"
+                        aria-busy="true"
+                        className="context-panel flex h-full min-h-0 flex-col bg-transparent"
+                      >
+                        <span className="sr-only">正在载入页面详情</span>
+                        <div className="flex h-[50px] shrink-0 items-center justify-between border-b-[0.5px] border-kb-hairline px-4">
+                          <Skeleton className="h-4 w-28 rounded-full" />
+                          <Skeleton className="size-7 rounded-full bg-kb-well" />
+                        </div>
+                        <div className="flex gap-2 border-b-[0.5px] border-kb-hairline px-4 py-2.5">
+                          {[36, 36, 52, 36, 36].map((width, index) => (
+                            <Skeleton key={index} className="h-6 rounded-full bg-kb-well" style={{ width }} />
+                          ))}
+                        </div>
+                        <div className="space-y-3 p-4">
+                          <Skeleton className="h-3.5 w-4/5 rounded-full" />
+                          <Skeleton className="h-3.5 w-3/5 rounded-full bg-kb-well" />
+                          <Skeleton className="h-3.5 w-11/12 rounded-full" />
+                          <Skeleton className="h-3.5 w-2/3 rounded-full bg-kb-well" />
+                        </div>
+                      </div>
+                    }
+                  >
+                    <ContextPanel
+                      embedded
+                      onCollapse={closePanel}
+                      onSwitchToAgent={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
+                      editorRoot={shellRef}
+                      documentLoading={documentLoading}
+                      documentId={documentLoading ? undefined : currentDocumentId}
+                      documentRevision={documentLoading ? undefined : documentRevision}
+                      backlinks={backlinks}
+                      referenceTargets={referenceTargets}
+                      tagsApi={tagsApi}
+                      onOpenDocument={openFromPanel}
+                      content={documentContent}
+                      history={history}
+                      activeTab={selectedContextTab}
+                      onActiveTabChange={selectContextTab}
+                    />
+                  </Suspense>
+                ) : agentPanelEnabled && layout.rightPanel === 'agent' ? (
+                  <ShellAgentPanel
+                    visible
+                    selection={agentSelection}
+                    onSelectionConsumed={clearAgentSelection}
+                    headerAccessory={
+                      documentLayout ? (
+                        <Tooltip content="切换到页面详情" shortcut="⌘⇧I">
+                          <IconButton
+                            label="切换到页面详情"
+                            icon={<PanelRight aria-hidden />}
+                            onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                          />
+                        </Tooltip>
+                      ) : undefined
+                    }
+                    onOpenFullPage={href => void navigate(href, closePanel)}
+                    currentDocument={
+                      currentDocumentId && documentRevision
+                        ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
+                        : undefined
+                    }
+                    beforeConfirm={beforeAgentApply}
+                    onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
+                    onCreatePageFromAnswer={createPageFromAnswer}
+                    hasActiveSelection={hasActiveSelection}
+                    onClose={closePanel}
+                  />
+                ) : null
+              }
+            >
+              {focusMode && (
+                <div className="fixed top-3.5 right-4 z-30">
+                  <Button
+                    variant="glass"
+                    size="sm"
+                    type="button"
+                    aria-label="退出专注模式"
+                    onClick={() => dispatch({ type: 'setFocusMode', active: false })}
+                    className="h-9 gap-1.5 rounded-full px-3.5 text-xs text-kb-ink-2 opacity-85 transition-opacity duration-200 hover:text-kb-ink hover:opacity-100 focus-visible:opacity-100"
+                  >
+                    <Minimize2 size={13} aria-hidden="true" />
+                    <span>退出专注</span>
+                    <Kbd className="ml-0.5 text-[10px]">⌘⇧F</Kbd>
+                  </Button>
+                </div>
+              )}
+              {htmlOpenError && (
+                <p role="alert" className="px-6 text-kb-danger">
+                  {htmlOpenError}
+                </p>
+              )}
+              {saveStatusDescription && ['offline', 'conflict', 'storage-error'].includes(saveStatus) && (
+                <div role="status" className="flex items-center gap-2 px-6 py-2 text-kb-warning">
+                  <span>{saveStatusDescription}</span>
+                  {onSaveStatusClick && (
+                    <Button variant="ghost" size="sm" onClick={onSaveStatusClick}>
+                      {saveStatus === 'conflict' ? '处理冲突' : '重试保存'}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {rawCanvas ? (
+                editor
+              ) : (
+                <article
+                  className={
+                    contentLayout === 'home'
+                      ? 'workspace-home-canvas mx-auto w-full min-w-0 max-w-[1280px]'
+                      : contentLayout === 'all-docs'
+                        ? 'workspace-all-docs-canvas mx-auto w-full min-w-0 max-w-[1280px]'
+                        : contentLayout === 'collection'
+                          ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
+                          : cn(
+                              'writing-canvas kb-reading-sheet box-border mx-auto my-2 sm:my-3 mb-10 w-[calc(100%-16px)] sm:w-[calc(100%-32px)] min-w-0 rounded-kb-panel sm:rounded-kb-hero-panel px-5 py-6 md:px-12 md:py-10',
+                              readingWidth === 'wide' ? 'max-w-[1040px]' : 'max-w-[780px]',
+                            )
                   }
-                />
-              )
-            }
-            rightPanelLabel={layout.rightPanel === 'agent' ? 'Agent' : '页面详情'}
-            onCloseRightPanel={closePanel}
-            rightPanel={
-              contextOpen ? (
-                <Suspense
-                  fallback={
-                    <div
-                      role="status"
-                      aria-label="正在载入页面详情"
-                      aria-busy="true"
-                      className="context-panel flex h-full min-h-0 flex-col bg-kb-panel"
-                    >
-                      <span className="sr-only">正在载入页面详情</span>
-                      <div className="flex h-[46px] shrink-0 items-center justify-between border-b border-kb-line/55 px-4">
-                        <Skeleton className="h-4 w-28 rounded-full" />
-                        <Skeleton className="size-7 rounded-md bg-kb-subtle" />
-                      </div>
-                      <div className="flex gap-2 border-b border-kb-line/55 px-4 py-2.5">
-                        {[36, 36, 52, 36, 36].map((width, index) => (
-                          <Skeleton key={index} className="h-6 rounded-full bg-kb-subtle" style={{ width }} />
-                        ))}
-                      </div>
-                      <div className="space-y-3 p-4">
-                        <Skeleton className="h-3.5 w-4/5 rounded-full" />
-                        <Skeleton className="h-3.5 w-3/5 rounded-full bg-kb-subtle" />
-                        <Skeleton className="h-3.5 w-11/12 rounded-full" />
-                        <Skeleton className="h-3.5 w-2/3 rounded-full bg-kb-subtle" />
-                      </div>
-                    </div>
-                  }
+                  data-reading-width={readingWidth}
+                  data-reading-font={readingFont}
+                  data-document-id={currentDocumentId}
+                  tabIndex={-1}
                 >
-                  <ContextPanel
-                    embedded
-                    onCollapse={closePanel}
-                    onSwitchToAgent={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
-                    editorRoot={shellRef}
-                    documentLoading={documentLoading}
-                    documentId={documentLoading ? undefined : currentDocumentId}
-                    documentRevision={documentLoading ? undefined : documentRevision}
-                    backlinks={backlinks}
-                    referenceTargets={referenceTargets}
-                    tagsApi={tagsApi}
-                    onOpenDocument={openFromPanel}
+                  {contentLayout === 'document' && (
+                    <DocumentTitleInput
+                      title={documentTitle}
+                      documentId={currentDocumentId}
+                      disabled={documentLoading || documentEditingDisabled || onDocumentTitleChange === undefined}
+                      onCompositionChange={composing => {
+                        onDocumentTitleCompositionChange?.(composing);
+                      }}
+                      onEnter={() => {
+                        shellRef.current
+                          ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
+                          ?.focus();
+                        if (toolbarBinding?.editor.isEditable) toolbarBinding.editor.commands.focus('start');
+                      }}
+                      onChange={onDocumentTitleChange}
+                    />
+                  )}
+                  {currentDocumentId &&
+                    contentLayout === 'document' &&
+                    (documentLoading ? (
+                      <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
+                        <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
+                      </div>
+                    ) : (
+                      <Suspense
+                        fallback={
+                          <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
+                            <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
+                          </div>
+                        }
+                      >
+                        <ReferencesSummary
+                          documentId={currentDocumentId}
+                          content={documentContent}
+                          targets={referenceTargets}
+                          backlinks={backlinks}
+                          tagsApi={tagsApi}
+                          showTags
+                          onOpenTag={tag => void navigate(`/all-docs?tag=${encodeURIComponent(tag)}`)}
+                          onOpen={tab => {
+                            selectContextTab(tab);
+                            expandContext();
+                          }}
+                        />
+                      </Suspense>
+                    ))}
+                  <div
+                    aria-busy={documentLoading || documentPreparing}
+                    className="editor-slot md:max-[1180px]:has-[.document-editor[data-editable=true]]:pl-9 min-h-64 text-base leading-[1.8] text-kb-fg"
+                  >
+                    <AskAgentContext.Provider value={askAgentContextValue}>{editor}</AskAgentContext.Provider>
+                  </div>
+                </article>
+              )}
+              {documentLayout && !documentLoading && (focusMode || layout.rightPanel === null) && (
+                <Suspense fallback={null}>
+                  <FloatingEdgeToc
+                    documentId={currentDocumentId}
                     content={documentContent}
-                    history={history}
-                    activeTab={selectedContextTab}
-                    onActiveTabChange={selectContextTab}
+                    editorRoot={shellRef}
+                    onOpen={openFromPanel}
                   />
                 </Suspense>
-              ) : agentPanelEnabled && layout.rightPanel === 'agent' ? (
-                <ShellAgentPanel
-                  visible
-                  selection={agentSelection}
-                  onSelectionConsumed={clearAgentSelection}
-                  headerAccessory={
-                    documentLayout ? (
-                      <Tooltip content="切换到页面详情" shortcut="⌘⇧I">
-                        <IconButton
-                          label="切换到页面详情"
-                          icon={<PanelRight aria-hidden />}
-                          onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
-                        />
-                      </Tooltip>
-                    ) : undefined
-                  }
-                  onOpenFullPage={href => void navigate(href, closePanel)}
-                  currentDocument={
-                    currentDocumentId && documentRevision
-                      ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
-                      : undefined
-                  }
-                  beforeConfirm={beforeAgentApply}
-                  onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
-                  onCreatePageFromAnswer={createPageFromAnswer}
-                  hasActiveSelection={hasActiveSelection}
-                  onClose={closePanel}
-                />
-              ) : null
-            }
-          >
-            {focusMode && (
-              <div className="fixed top-3 right-4 z-30">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  aria-label="退出专注模式"
-                  onClick={() => dispatch({ type: 'setFocusMode', active: false })}
-                  className="kb-glass gap-1.5 rounded-full border-0 px-3 text-xs text-kb-fg-muted opacity-80 shadow-kb-card transition-opacity duration-200 hover:text-kb-fg hover:opacity-100 focus-visible:opacity-100"
-                >
-                  <Minimize2 size={13} aria-hidden="true" />
-                  <span>退出专注</span>
-                  <Kbd className="ml-0.5 text-[10px]">⌘⇧F</Kbd>
-                </Button>
-              </div>
-            )}
-            {htmlOpenError && (
-              <p role="alert" className="px-6 text-kb-danger">
-                {htmlOpenError}
-              </p>
-            )}
-            {saveStatusDescription && ['offline', 'conflict', 'storage-error'].includes(saveStatus) && (
-              <div role="status" className="flex items-center gap-2 px-6 py-2 text-kb-warning">
-                <span>{saveStatusDescription}</span>
-                {onSaveStatusClick && (
-                  <Button variant="ghost" size="sm" onClick={onSaveStatusClick}>
-                    {saveStatus === 'conflict' ? '处理冲突' : '重试保存'}
-                  </Button>
-                )}
-              </div>
-            )}
-            {rawCanvas ? (
-              editor
-            ) : (
-              <article
-                className={
-                  contentLayout === 'home'
-                    ? 'workspace-home-canvas mx-auto w-full min-w-0 max-w-[1280px]'
-                    : contentLayout === 'all-docs'
-                      ? 'workspace-all-docs-canvas mx-auto w-full min-w-0 max-w-[1280px]'
-                      : contentLayout === 'collection'
-                        ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
-                        : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-5 md:pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
-                }
-                data-reading-width={readingWidth}
-                data-reading-font={readingFont}
-                data-document-id={currentDocumentId}
-                tabIndex={-1}
-              >
-                {contentLayout === 'document' && (
-                  <DocumentTitleInput
-                    title={documentTitle}
-                    documentId={currentDocumentId}
-                    disabled={documentLoading || documentEditingDisabled || onDocumentTitleChange === undefined}
-                    onCompositionChange={composing => {
-                      onDocumentTitleCompositionChange?.(composing);
-                    }}
-                    onEnter={() => {
-                      shellRef.current
-                        ?.querySelector<HTMLElement>('.editor-slot [contenteditable="true"][role="textbox"]')
-                        ?.focus();
-                      if (toolbarBinding?.editor.isEditable) toolbarBinding.editor.commands.focus('start');
-                    }}
-                    onChange={onDocumentTitleChange}
-                  />
-                )}
-                {currentDocumentId &&
-                  contentLayout === 'document' &&
-                  (documentLoading ? (
-                    <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
-                      <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
-                    </div>
-                  ) : (
-                    <Suspense
-                      fallback={
-                        <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
-                          <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
-                        </div>
-                      }
-                    >
-                      <ReferencesSummary
-                        documentId={currentDocumentId}
-                        content={documentContent}
-                        targets={referenceTargets}
-                        backlinks={backlinks}
-                        tagsApi={tagsApi}
-                        showTags
-                        onOpenTag={tag => void navigate(`/all-docs?tag=${encodeURIComponent(tag)}`)}
-                        onOpen={tab => {
-                          selectContextTab(tab);
-                          expandContext();
-                        }}
-                      />
-                    </Suspense>
-                  ))}
-                <div
-                  aria-busy={documentLoading || documentPreparing}
-                  className="editor-slot md:max-[1180px]:has-[.document-editor[data-editable=true]]:pl-9 min-h-64 text-base leading-[1.8] text-kb-fg"
-                >
-                  <AskAgentContext.Provider value={askAgentContextValue}>{editor}</AskAgentContext.Provider>
-                </div>
-              </article>
-            )}
-            {documentLayout && !documentLoading && (focusMode || layout.rightPanel === null) && (
+              )}
+            </AppShell>
+            {documentLayout && !documentLoading && (
               <Suspense fallback={null}>
-                <FloatingEdgeToc
-                  documentId={currentDocumentId}
-                  content={documentContent}
-                  editorRoot={shellRef}
-                  onOpen={openFromPanel}
-                />
+                <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
               </Suspense>
             )}
-          </AppShell>
-          {documentLayout && !documentLoading && (
-            <Suspense fallback={null}>
-              <WorkspacePageAction documentId={currentDocumentId} fallback={currentPageAction} />
-            </Suspense>
-          )}
-        </div>
-      </TooltipProvider>
-    </EditorToolbarHost.Provider>
+          </div>
+        </TooltipProvider>
+      </EditorToolbarHost.Provider>
     </WorkspaceAgentToggleContext.Provider>
   );
   return (

@@ -129,9 +129,7 @@ export function OutputActionBar({
         <FilePlus2 aria-hidden className="mt-0.5 self-start" />
         <span className="flex flex-col">
           <span>生成新文章</span>
-          <span className="text-[11px] text-kb-fg-muted">
-            {bypass ? 'Bypass 模式 · 自动写入' : '生成后审阅确认'}
-          </span>
+          <span className="text-[11px] text-kb-fg-muted">{bypass ? 'Bypass 模式 · 自动写入' : '生成后审阅确认'}</span>
         </span>
       </DropdownMenuItem>
       <DropdownMenuItem
@@ -231,8 +229,8 @@ export function OutputActionBar({
                 <Button
                   title="写入文章"
                   size="sm"
-                  variant="ghost"
-                  className="size-7 px-0 @[600px]:w-auto @[600px]:px-2"
+                  variant="primary"
+                  className="size-7 px-0 @[600px]:w-auto @[600px]:px-3"
                 >
                   <FilePlus2 aria-hidden />
                   <span className="sr-only @[600px]:not-sr-only">写入文章</span>

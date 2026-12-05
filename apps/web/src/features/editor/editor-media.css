@@ -7,24 +7,24 @@
   }
   .ProseMirror-selectednode .image-presentation-frame,
   .image-presentation-frame:focus-within {
-    outline: 2px solid var(--kb-primary);
+    outline: 2px solid var(--kb-amber);
     outline-offset: 2px;
-    border-radius: var(--kb-radius-card);
+    border-radius: var(--kb-radius-tile);
   }
   .image-presentation-frame {
     container-type: inline-size;
     container-name: media-frame;
     box-sizing: border-box;
-    border-radius: var(--kb-radius-card);
+    border-radius: var(--kb-radius-tile);
     isolation: isolate;
   }
   .image-presentation-frame:hover {
-    outline: 1.5px solid color-mix(in srgb, var(--kb-primary) 45%, transparent);
+    outline: 1.5px solid color-mix(in srgb, var(--kb-amber) 50%, transparent);
     outline-offset: 2px;
-    border-radius: var(--kb-radius-card);
+    border-radius: var(--kb-radius-tile);
   }
   .image-presentation-frame[data-resizing] {
-    outline: 2px dashed var(--kb-primary);
+    outline: 2px dashed var(--kb-amber);
     outline-offset: 2px;
   }
   .image-presentation-frame[data-resizing] iframe,
@@ -65,7 +65,7 @@
     border-radius: 50%;
     background: var(--kb-accent);
     border: 2px solid var(--kb-on-image-handle);
-    box-shadow: var(--kb-shadow-card);
+    box-shadow: var(--kb-shadow-glass);
     transition: transform var(--kb-dur-fast) var(--kb-ease-out);
   }
   .image-resize-handle:hover::after {
@@ -168,9 +168,9 @@
 
   /* Diagram & HTML Embeds */
   .diagram-block .image-presentation-frame {
-    border: 1px solid var(--kb-line);
-    border-radius: var(--kb-radius-card);
-    background: var(--kb-surface);
+    border: 0.5px solid var(--kb-hairline);
+    border-radius: var(--kb-radius-tile);
+    background: var(--kb-reading-surface-solid);
   }
   .diagram-block .media-view-action {
     top: auto;
@@ -185,12 +185,12 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    background-color: var(--kb-paper);
-    background-image: radial-gradient(var(--kb-line-strong) 1px, transparent 1px);
+    background-color: var(--kb-canvas);
+    background-image: radial-gradient(var(--kb-hairline) 1px, transparent 1px);
     background-size: 14px 14px;
   }
   .document-editor-content .asset-image img {
-    border-radius: var(--kb-radius-card);
+    border-radius: var(--kb-radius-tile);
   }
   .asset-image-metadata {
     display: flex;
@@ -235,19 +235,21 @@
     flex-shrink: 0;
     gap: 2px;
     padding: 2px;
-    border: 1px solid var(--kb-line);
-    border-radius: var(--kb-radius-control);
-    background: var(--kb-surface);
+    border: 0;
+    border-radius: var(--kb-radius-full);
+    background: var(--kb-well);
   }
   .html-block-toolbar [aria-label="HTML 查看方式"] button {
     min-height: 26px;
-    padding: 3px 8px;
-    color: var(--kb-fg-muted);
+    padding: 3px 10px;
+    border-radius: var(--kb-radius-full);
+    color: var(--kb-ink-2);
   }
   .html-block-toolbar [aria-label="HTML 查看方式"] button[aria-pressed="true"] {
-    background: var(--kb-tint);
-    color: var(--kb-tint-fg);
-    box-shadow: none;
+    background: var(--kb-segment-thumb);
+    color: var(--kb-ink);
+    font-weight: 600;
+    box-shadow: var(--kb-shadow-segment);
   }
   .html-block-toolbar [aria-label="HTML 查看方式"] svg {
     display: none;

@@ -1,5 +1,6 @@
-import { loginAsOwner } from '../support/auth';
 import { expect, type Page, test } from '@playwright/test';
+import { loginAsOwner } from '../support/auth';
+
 const shots = process.env.REDESIGN_SHOTS_DIR ?? 'test-results/redesign';
 test.skip(!process.env.DONTSKB_TEST_PASSWORD, 'Requires DONTSKB_TEST_PASSWORD and the isolated Java backend.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -226,18 +227,18 @@ test('captures editor light, dark, mobile, more, history and slash states', asyn
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await expect(title).toHaveCSS('color', 'rgb(30, 28, 26)');
+  await expect(title).toHaveCSS('color', 'rgb(17, 17, 19)');
   await selectText(page);
   await page.screenshot({ path: `${shots}/editor-light.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await expect(title).toHaveCSS('color', 'rgb(234, 228, 220)');
+  await expect(title).toHaveCSS('color', 'rgb(245, 245, 247)');
   await page.screenshot({ path: `${shots}/editor-dark.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await expect(title).toHaveCSS('color', 'rgb(30, 28, 26)');
+  await expect(title).toHaveCSS('color', 'rgb(17, 17, 19)');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: `${shots}/editor-mobile.png` });

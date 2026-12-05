@@ -16,10 +16,10 @@ import { popIn, useMergedRef } from './motion';
 import { cn } from './utils';
 
 const surface =
-  'cuelark-agent kb-glass z-50 min-w-[9rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-surface border border-kb-line/60 p-1 font-kb-ui text-kb-fg shadow-kb-overlay dark:border-kb-line-strong/70 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95';
+  'cuelark-agent kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] z-50 min-w-[9rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-panel p-1.5 font-kb-ui text-kb-ink data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95';
 
 const item =
-  "relative flex cursor-default items-center gap-2 rounded-kb-menu-item px-2.5 py-1.5 text-[13px] outline-none select-none transition-colors duration-(--kb-dur-fast) focus:bg-kb-tint focus:text-kb-tint-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:ps-8 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-fg-muted";
+  "relative flex cursor-default items-center gap-2 rounded-kb-ribbon px-2.5 py-1.5 text-[13px] outline-none select-none transition-colors duration-(--kb-dur-fast) focus:bg-kb-well focus:text-kb-ink data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:ps-8 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-ink-2";
 
 const DropdownMenu = KitDropdownMenu;
 const DropdownMenuTrigger = KitDropdownMenuTrigger;
@@ -84,7 +84,7 @@ function DropdownMenuCheckboxItem({
     >
       <span className="pointer-events-none absolute start-2 flex size-3.5 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className="size-4 !text-primary" />
+          <CheckIcon className="size-4 !text-kb-amber" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -109,7 +109,7 @@ function DropdownMenuRadioItem({
     >
       <span className="pointer-events-none absolute start-2 flex size-3.5 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-primary !text-primary" />
+          <CircleIcon className="size-2 fill-kb-amber !text-kb-amber" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -154,7 +154,7 @@ function DropdownMenuSubTrigger({
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
-      className={cn(item, 'data-[state=open]:bg-kb-tint data-[state=open]:text-kb-tint-fg', className)}
+      className={cn(item, 'data-[state=open]:bg-kb-well data-[state=open]:text-kb-ink', className)}
       {...props}
     >
       {children}
@@ -181,18 +181,18 @@ function DropdownMenuSubContent({
 
 export {
   DropdownMenu,
-  DropdownMenuPortal,
-  DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuLabel,
   DropdownMenuItem,
-  DropdownMenuCheckboxItem,
+  DropdownMenuLabel,
+  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
-  DropdownMenuSubTrigger,
   DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
 };

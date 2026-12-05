@@ -1,8 +1,8 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { BackendApiError } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Switch } from '@dontskb/ui/kit/switch';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Eye, EyeOff, Globe, Network, TerminalSquare } from 'lucide-react';
@@ -377,7 +377,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                       aria-label={showKey ? `隐藏${meta.keyLabel}` : `显示${meta.keyLabel}`}
                       disabled={busy || !data.credentialStorageReady}
                       onClick={() => setShowKey(current => !current)}
-                      className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+                      className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
                     >
                       {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
                     </button>
@@ -445,7 +445,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                 {draft.enabled && draft.allowInternet && (
                   <p
                     role="status"
-                    className="m-0 rounded-kb-card border border-solid border-kb-warning/30 bg-kb-warning-tint px-3.5 py-2.5 text-[12px] leading-relaxed text-kb-warning"
+                    className="m-0 rounded-kb-tile border-[0.5px] border-solid border-kb-warning/30 bg-kb-warning-tint px-4 py-3 text-[12px] leading-relaxed text-kb-warning"
                   >
                     风险提示：已开启公网出网权限，沙箱内代码将可以访问公开互联网资源。请勿将高敏感私密文件交由不可信脚本联网外发。
                   </p>

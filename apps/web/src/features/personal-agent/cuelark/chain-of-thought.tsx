@@ -116,15 +116,15 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
       className={cn('group/step relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 pb-5 last:pb-0', className)}
       {...props}
     >
-      {/* Rail: a quiet track, with a signal fill that grows when the step completes. */}
+      {/* Rail: a quiet 0.5px hairline track, with an amber fill that grows when the step completes. */}
       <span
         aria-hidden="true"
-        className="absolute top-3 -bottom-3 left-[0.5625rem] w-px bg-border group-last/step:hidden"
+        className="absolute top-3 -bottom-3 left-[0.5625rem] w-[0.5px] bg-kb-hairline group-last/step:hidden"
       >
         <span
           data-part="fill"
           className={cn(
-            'absolute inset-0 origin-top bg-signal transition-transform duration-500 delay-150 ease-cue motion-reduce:transition-none',
+            'absolute inset-0 origin-top bg-kb-amber transition-transform duration-500 delay-150 ease-cue motion-reduce:transition-none',
             status === 'complete' ? 'scale-y-100' : 'scale-y-0',
           )}
         />
@@ -134,11 +134,11 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
           data-part="marker"
           className={cn(
             'relative grid size-5 place-items-center rounded-full border text-[0.625rem] transition-colors duration-200 [&_svg]:size-3',
-            status === 'complete' && 'border-foreground bg-foreground text-background',
-            status === 'active' && 'border-signal bg-background text-foreground',
-            status === 'error' && 'border-destructive/60 bg-destructive/12 text-destructive',
+            status === 'complete' && 'border-kb-ink bg-kb-ink text-kb-on-primary',
+            status === 'active' && 'border-kb-amber bg-kb-canvas text-kb-ink',
+            status === 'error' && 'border-kb-danger/60 bg-kb-danger-tint text-kb-danger',
             (status === 'pending' || status === 'recorded') &&
-              'border-dashed border-input bg-background text-muted-foreground',
+              'border-dashed border-kb-hairline bg-kb-canvas text-kb-ink-2',
           )}
         >
           {status === 'complete' ? (

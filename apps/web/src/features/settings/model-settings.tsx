@@ -13,7 +13,7 @@ export function ModelSettingsSection() {
   const api = useMemo(() => createModelProfilesApi(client), [client]);
   if (!owner) {
     return (
-      <div className="rounded-kb-card border border-kb-line">
+      <div className="kb-glass-panel rounded-kb-panel">
         <SettingsListSkeleton label="正在读取账号…" rows={3} />
       </div>
     );

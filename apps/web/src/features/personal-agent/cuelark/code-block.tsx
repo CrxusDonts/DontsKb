@@ -43,14 +43,17 @@ function CodeBlock({
   }, [copied]);
   const lines = code.replace(/\n$/, '').split('\n');
   const btn =
-    'grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:text-foreground [&_svg]:size-3.5';
+    'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-pressed:text-kb-ink [&_svg]:size-3.5';
   return (
     <div
       data-slot="code-block"
-      className={cn('overflow-hidden rounded-xl border border-border bg-muted/30 text-sm', className)}
+      className={cn(
+        'overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/55 text-sm',
+        className,
+      )}
       {...props}
     >
-      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
+      <div className="flex items-center gap-2 border-b-[0.5px] border-kb-hairline px-3.5 py-2">
         {filename && <span className="truncate font-mono text-xs">{filename}</span>}
         {language && <span className="cue-label">{language}</span>}
         <span className="ms-auto flex items-center gap-0.5">

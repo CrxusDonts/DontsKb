@@ -1,4 +1,5 @@
 import { Callout, type CalloutKind } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -8,7 +9,6 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { ChevronDown, Info, Lightbulb, TriangleAlert } from 'lucide-react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useEditorEditable } from '../editability-context';
 
 const calloutLabels: Record<CalloutKind, string> = {
@@ -35,15 +35,15 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
 
   const toneClass =
     kind === 'warning'
-      ? 'border-kb-warning/25 border-l-kb-warning bg-kb-warning-tint text-kb-warning'
+      ? 'border-kb-amber/25 bg-kb-warning-tint text-kb-accent-fg'
       : kind === 'tip'
-        ? 'border-kb-accent/20 border-l-kb-accent bg-kb-accent-soft/60 text-kb-accent-fg'
-        : 'border-kb-line/75 border-l-kb-fg-muted bg-kb-panel text-kb-fg';
+        ? 'border-kb-amber/20 bg-kb-accent-soft/75 text-kb-accent-fg'
+        : 'border-kb-hairline/70 bg-kb-well/75 text-kb-ink-2';
 
   return (
     <NodeViewWrapper
       as="aside"
-      className={`callout group my-4 rounded-kb-card border border-solid border-l-[3px] px-4 py-3.5 transition-colors duration-150 ${toneClass}`}
+      className={`callout group my-4 rounded-kb-tile border-[0.5px] border-solid px-4 py-3.5 transition-colors duration-150 ${toneClass}`}
       data-blockid={node.attrs.blockId}
       data-callout-kind={kind}
       role="group"
@@ -62,7 +62,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="-ml-1.5 h-7 rounded-md px-1.5 text-current hover:bg-kb-surface/60"
+                    className="-ml-1.5 h-7 rounded-full px-2 text-current hover:bg-kb-surface/70"
                     onKeyDownCapture={event => {
                       if (isImeComposing(event)) {
                         event.preventDefault();
@@ -82,7 +82,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
                     return (
                       <DropdownMenuItem
                         key={value}
-                        className={kind === value ? 'bg-kb-tint font-medium text-kb-tint-fg' : undefined}
+                        className={kind === value ? 'bg-kb-well font-medium text-kb-amber' : undefined}
                         onSelect={() => updateAttributes({ kind: value })}
                       >
                         <Icon aria-hidden />
@@ -99,7 +99,7 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 rounded-md px-2 text-current opacity-50 transition-[opacity,background-color] duration-150 motion-reduce:transition-none hover:bg-kb-surface/60 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+                className="h-7 rounded-full px-2.5 text-current opacity-60 transition-[opacity,background-color] duration-150 motion-reduce:transition-none hover:bg-kb-surface/70 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
                 onClick={unwrap}
                 aria-label="移除提示框"
               >

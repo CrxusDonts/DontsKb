@@ -4,8 +4,8 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Dialog, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { type CSSProperties, type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { type CSSProperties, type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
@@ -26,20 +26,8 @@ const countFormat = new Intl.NumberFormat('zh-CN');
 const tokenFormat = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 });
 const breakpoint = '(min-width: 1024px)';
 const fill = {
-  writing: [
-    'bg-kb-subtle',
-    'bg-kb-control',
-    'bg-[color-mix(in_srgb,var(--kb-fg-muted)_42%,var(--kb-subtle))]',
-    'bg-[color-mix(in_srgb,var(--kb-accent)_57%,var(--kb-surface))]',
-    'bg-kb-accent',
-  ],
-  agent: [
-    'bg-kb-subtle',
-    'bg-kb-control',
-    'bg-[color-mix(in_srgb,var(--kb-fg-muted)_42%,var(--kb-subtle))]',
-    'bg-kb-fg-muted',
-    'bg-kb-fg',
-  ],
+  writing: ['bg-kb-well', 'bg-kb-glow/45', 'bg-kb-glow/75', 'bg-kb-amber/75', 'bg-kb-amber'],
+  agent: ['bg-kb-well', 'bg-kb-ink-3/50', 'bg-kb-ink-2/55', 'bg-kb-ink-2/85', 'bg-kb-ink'],
 };
 
 function useWideActivityCalendar() {
@@ -61,6 +49,13 @@ function dayCounts(day: ActivityDay | undefined) {
   return day ?? { editedPages: 0, newCaptures: 0, activeConversations: 0 };
 }
 
+function dayScore(day: ReturnType<typeof dayCounts>): number {
+  const edited = isCount(day.editedPages) ? day.editedPages : 0;
+  const captures = isCount(day.newCaptures) ? day.newCaptures : 0;
+  const chats = isCount(day.activeConversations) ? day.activeConversations : 0;
+  return edited + captures + chats;
+}
+
 function describeDay({ editedPages, newCaptures, activeConversations }: ReturnType<typeof dayCounts>) {
   if (editedPages === 0 && newCaptures === 0 && activeConversations === 0) return '当天没有活动';
   return [
@@ -70,6 +65,19 @@ function describeDay({ editedPages, newCaptures, activeConversations }: ReturnTy
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+function buildSmoothPath(points: ReadonlyArray<{ x: number; y: number }>): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0]!.x.toFixed(1)} ${points[0]!.y.toFixed(1)}`;
+  let d = `M ${points[0]!.x.toFixed(1)} ${points[0]!.y.toFixed(1)}`;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const current = points[index]!;
+    const next = points[index + 1]!;
+    const midX = (current.x + next.x) / 2;
+    d += ` C ${midX.toFixed(1)} ${current.y.toFixed(1)}, ${midX.toFixed(1)} ${next.y.toFixed(1)}, ${next.x.toFixed(1)} ${next.y.toFixed(1)}`;
+  }
+  return d;
 }
 
 type Metric = readonly [label: string, value: number | null, compact?: boolean];
@@ -88,30 +96,32 @@ function ActivityMetrics({
   const available = metrics.filter((entry): entry is readonly [string, number, boolean?] => isCount(entry[1]));
   if (!available.length && !model) return null;
   return (
-    <div className={cn('min-w-0', agent && 'lg:not-first:border-l lg:border-kb-line lg:not-first:pl-6')}>
-      <h3 className="m-0 mb-2 flex items-center gap-1.5 text-[13px] font-medium text-kb-fg-muted lg:mb-3">
-        <span
-          className={cn('size-1.5 rounded-full lg:hidden', agent ? 'bg-kb-accent' : 'bg-kb-fg')}
-          aria-hidden="true"
-        />
-        {title}
-      </h3>
+    <div className={cn('min-w-0', agent && 'lg:not-first:border-l-[0.5px] lg:border-kb-hairline lg:not-first:pl-6')}>
+      <h3 className="m-0 mb-2 text-[13px] font-semibold text-kb-ink-2">{title}</h3>
       {available.length > 0 && (
-        <dl className="m-0 grid auto-cols-fr grid-flow-col divide-x divide-kb-line rounded-lg border border-kb-line bg-kb-panel py-2 text-center lg:divide-none lg:rounded-none lg:border-0 lg:bg-transparent lg:py-0 lg:text-left">
-          {available.map(([label, value, compact]) => (
-            <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5 px-1 lg:gap-1.5 lg:px-0">
-              <dt className="truncate text-[11px] text-kb-fg-muted">{label}</dt>
-              <dd
-                title={countFormat.format(value)}
-                className="m-0 whitespace-nowrap text-[18px] leading-tight font-semibold tabular-nums sm:text-[20px] lg:font-kb-serif lg:text-[26px] lg:font-medium"
-              >
-                {(compact ? tokenFormat : countFormat).format(value)}
-              </dd>
-            </div>
-          ))}
+        <dl className="m-0 grid auto-cols-fr grid-flow-col gap-3">
+          {available.map(([label, value, compact], index) => {
+            const align =
+              available.length >= 3 && index === available.length - 1
+                ? 'text-right lg:text-left'
+                : available.length >= 3 && index > 0
+                  ? 'text-center lg:text-left'
+                  : 'text-left';
+            return (
+              <div key={label} className={cn('min-w-0', align)}>
+                <dt className="truncate text-[12px] font-normal text-kb-ink-2 sm:text-[13px]">{label}</dt>
+                <dd
+                  title={countFormat.format(value)}
+                  className="kb-tabular m-0 mt-0.5 whitespace-nowrap text-[17px] leading-tight font-semibold text-kb-ink sm:text-[20px]"
+                >
+                  {(compact ? tokenFormat : countFormat).format(value)}
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       )}
-      {model && <p className="m-0 mt-2 text-[12px] text-kb-fg-muted [overflow-wrap:anywhere]">常用模型 {model}</p>}
+      {model && <p className="m-0 mt-2 text-[12px] text-kb-ink-2 [overflow-wrap:anywhere]">常用模型 {model}</p>}
     </div>
   );
 }
@@ -126,6 +136,7 @@ function ActivityCalendar({
   timeZone: string;
 }) {
   const wide = useWideActivityCalendar();
+  const gradientId = useId();
   const visibleDays = wide ? 30 : 7;
   const first = activityDateNumber(summary.from);
   const last = activityDateNumber(summary.to);
@@ -171,23 +182,58 @@ function ActivityCalendar({
   const noActivity = summary.days.length === 0 && summary.modelRequests === 0;
   const previous = start > first;
   const next = end < last;
-  const writeLabel = '写作与收集';
+
+  const { travelledPath, areaPath, futurePath, markerLeftPct, markerTopPct } = useMemo(() => {
+    const scores = dates.map(date => dayScore(dayCounts(activityByDate.get(date))));
+    const max = Math.max(1, ...scores);
+    const width = 600;
+    const height = 76;
+    const baseY = 66;
+    const topY = 14;
+    const points = scores.map((score, index) => ({
+      x: ((index + 0.5) / Math.max(1, shownDays)) * width,
+      y: baseY - (score / max) * (baseY - topY),
+    }));
+    const selectedIndex = Math.max(
+      0,
+      dates.findIndex(date => date === selectedDate),
+    );
+    const travelledPoints = points.slice(0, selectedIndex + 1);
+    const futurePoints = points.slice(selectedIndex);
+    const travelled = buildSmoothPath(travelledPoints);
+    const firstPt = travelledPoints[0];
+    const lastPt = travelledPoints[travelledPoints.length - 1];
+    const area =
+      travelled && firstPt && lastPt
+        ? `${travelled} L ${lastPt.x.toFixed(1)} ${baseY} L ${firstPt.x.toFixed(1)} ${baseY} Z`
+        : '';
+    const future = futurePoints.length > 1 ? buildSmoothPath(futurePoints) : '';
+    const marker = points[selectedIndex] ?? { x: width / 2, y: baseY };
+    return {
+      travelledPath: travelled,
+      areaPath: area,
+      futurePath: future,
+      markerLeftPct: (marker.x / width) * 100,
+      markerTopPct: (marker.y / height) * 100,
+    };
+  }, [activityByDate, dates, selectedDate, shownDays]);
+
   return (
     <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-      <div role="group" aria-label="活动轨迹" className="grid gap-2.5 border-t border-kb-line pt-3 lg:pt-4">
-        {noActivity && <p className="m-0 text-[12px] text-kb-fg-muted">所选范围暂无活动</p>}
+      <div role="group" aria-label="活动轨迹" className="grid gap-3 border-t-[0.5px] border-kb-hairline pt-3.5">
+        {noActivity && <p className="m-0 text-[13px] text-kb-ink-2">所选范围暂无活动</p>}
         {(previous || next) && (
-          <div className="flex items-center justify-between gap-1.5 text-[12px] text-kb-fg-muted">
+          <div className="flex items-center justify-between gap-2 text-[12px] text-kb-ink-2">
             <span>活动轨迹</span>
-            <div className="flex min-w-0 items-center gap-0.5 sm:gap-1.5">
+            <div className="flex min-w-0 items-center gap-1">
               <IconButton
                 size="sm"
                 label="上一组日期"
-                icon={<ChevronLeft aria-hidden="true" />}
+                icon={<ChevronLeft size={14} aria-hidden="true" />}
                 disabled={!previous}
                 onClick={() => setSelectedDay(start - 1)}
               />
-              <span className="text-right tabular-nums">
+              <span className="kb-tabular text-right">
                 {start === end
                   ? windowDateLabel(activityIsoDate(start), currentYear)
                   : `${windowDateLabel(activityIsoDate(start), currentYear)}–${windowDateLabel(activityIsoDate(end), currentYear)}`}
@@ -195,41 +241,85 @@ function ActivityCalendar({
               <IconButton
                 size="sm"
                 label="下一组日期"
-                icon={<ChevronRight aria-hidden="true" />}
+                icon={<ChevronRight size={14} aria-hidden="true" />}
                 disabled={!next}
                 onClick={() => setSelectedDay(Math.min(last, end + visibleDays))}
               />
             </div>
           </div>
         )}
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-kb-control bg-kb-subtle px-3 py-2">
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-full bg-kb-well/75 px-3.5 py-2">
           <p
             aria-live="polite"
             aria-atomic="true"
-            className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5"
+            className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5"
           >
-            <time className="shrink-0 text-sm font-semibold text-kb-fg" dateTime={selectedDate}>
+            <time className="kb-tabular shrink-0 text-[13.5px] font-semibold text-kb-ink" dateTime={selectedDate}>
               {selectedLabel}
             </time>
-            {selectedStats && <span className="text-[12px] text-kb-fg-muted">{selectedStats}</span>}
+            {selectedStats && <span className="text-[12.5px] text-kb-ink-2">{selectedStats}</span>}
           </p>
           <DialogTrigger asChild>
-            <Button variant="ghost" size="sm" className="shrink-0 text-kb-fg">
-              查看当天 <ArrowRight aria-hidden="true" />
+            <Button variant="ghost" size="sm" className="shrink-0 text-kb-ink">
+              查看当天 <ChevronRight size={14} aria-hidden="true" className="text-kb-ink-3" />
             </Button>
           </DialogTrigger>
         </div>
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:gap-3">
-          <div
-            aria-hidden="true"
-            className="grid content-start gap-1.5 pt-[1.375rem] text-[11px] text-kb-fg-muted lg:pt-0"
-          >
-            <span className="flex h-6 items-center">{writeLabel}</span>
-            <span className="flex h-6 items-center">Agent</span>
+
+        <div role="group" aria-label="按日期查看工作区活动" className="grid gap-2">
+          <div className="relative h-[76px] w-full overflow-visible" aria-hidden="true">
+            <svg viewBox="0 0 600 76" preserveAspectRatio="none" className="block h-full w-full overflow-visible">
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--kb-glow)" stopOpacity="0.42" />
+                  <stop offset="100%" stopColor="var(--kb-glow)" stopOpacity="0.04" />
+                </linearGradient>
+              </defs>
+              <line
+                x1="0"
+                y1="66"
+                x2="600"
+                y2="66"
+                stroke="var(--kb-hairline)"
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              {areaPath && <path d={areaPath} fill={`url(#${gradientId})`} />}
+              {travelledPath && (
+                <path
+                  d={travelledPath}
+                  fill="none"
+                  stroke="var(--kb-amber)"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+              {futurePath && (
+                <path
+                  d={futurePath}
+                  fill="none"
+                  stroke="var(--kb-ink-3)"
+                  strokeWidth="2"
+                  strokeDasharray="0.1 6"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+            </svg>
+            <span
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${markerLeftPct}%`, top: `${markerTopPct}%` }}
+            >
+              <span className="kb-now-glow absolute -inset-3 rounded-full bg-[radial-gradient(circle,rgb(242_201_122/0.78)_0%,rgb(242_201_122/0)_70%)]" />
+              <span className="relative flex size-[18px] items-center justify-center rounded-full bg-white shadow-kb-segment">
+                <span className="size-[11px] rounded-full bg-kb-amber" />
+              </span>
+            </span>
           </div>
+
           <div
-            role="group"
-            aria-label="按日期查看工作区活动"
             className="grid grid-cols-[repeat(var(--activity-days),minmax(0,1fr))] gap-1 lg:gap-1.5"
             style={{ '--activity-days': shownDays } as CSSProperties}
           >
@@ -246,9 +336,7 @@ function ActivityCalendar({
               const dateText = [activityDateLabel(date, true), describeDay(day)].filter(Boolean).join('，');
               const markDate =
                 !wide || shownDays < 10 || index === shownDays - 1 || (index % 7 === 0 && index <= shownDays - 4);
-              const cellClass =
-                'h-6 w-full rounded-[4px] transition-colors group-hover/heatmap:ring-1 group-hover/heatmap:ring-kb-fg-muted';
-              const outline = active && 'outline-1 outline-offset-1 outline-kb-fg';
+              const cellClass = 'w-full rounded-[4px] transition-[background-color,transform] duration-(--kb-dur-fast)';
               return (
                 <button
                   type="button"
@@ -258,17 +346,25 @@ function ActivityCalendar({
                   title={dateText}
                   aria-pressed={active}
                   tabIndex={active ? 0 : -1}
-                  className="group/heatmap grid min-w-0 cursor-pointer appearance-none grid-cols-[minmax(0,1fr)] items-center gap-1.5 rounded-[4px] border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-accent"
+                  className="group/heatmap grid min-w-0 cursor-pointer appearance-none grid-cols-[minmax(0,1fr)] items-center gap-1 rounded-kb-track border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kb-amber"
                   onClick={() => setSelectedDay(start + index)}
                   onKeyDown={onCalendarKey}
                 >
-                  <span aria-hidden="true" className={cn(cellClass, writingFill, writingFill && outline)} />
-                  <span aria-hidden="true" className={cn(cellClass, agentFill, agentFill && outline)} />
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'order-first h-4 text-[10px] leading-4 tabular-nums text-kb-fg-muted lg:order-last',
-                      active && 'font-semibold text-kb-fg',
+                      cellClass,
+                      'h-3.5',
+                      writingFill,
+                      active && 'ring-2 ring-kb-amber ring-offset-1 ring-offset-kb-canvas',
+                    )}
+                  />
+                  <span aria-hidden="true" className={cn(cellClass, 'h-1.5', agentFill, active && 'opacity-100')} />
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'kb-tabular h-4 text-[11px] leading-4 text-kb-ink-2',
+                      active && 'font-bold text-kb-ink',
                       wide && shownDays >= 10 && (index === shownDays - 1 ? 'justify-self-end' : 'justify-self-start'),
                     )}
                   >
@@ -322,16 +418,16 @@ export function WorkspaceActivity({
   return (
     <section
       aria-labelledby="workspace-activity-heading"
-      className="grid min-w-0 gap-3.5 rounded-kb-card border border-kb-line bg-kb-surface p-3.5 shadow-kb-card sm:p-5 lg:gap-4 lg:p-6"
+      className="kb-glass-clear kb-panel-enter grid min-w-0 gap-4 rounded-kb-hero-panel p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h2 id="workspace-activity-heading" className="m-0 font-kb-serif text-[17px] font-semibold">
+        <h2 id="workspace-activity-heading" className="m-0 text-[15px] font-semibold text-kb-ink sm:text-[17px]">
           工作区活动
         </h2>
         <div
           role="group"
           aria-label="活动范围"
-          className="inline-flex items-center gap-0.5 rounded-kb-control bg-kb-subtle p-0.5"
+          className="inline-flex items-center gap-0.5 rounded-full bg-kb-well p-0.5"
         >
           {ranges.map(([key, label]) => (
             <Button
@@ -339,7 +435,7 @@ export function WorkspaceActivity({
               variant="ghost"
               size="sm"
               aria-pressed={range === key}
-              className="h-6 shrink-0 whitespace-nowrap rounded-kb-menu-item px-2 text-kb-fg-muted aria-pressed:bg-kb-surface aria-pressed:text-kb-fg aria-pressed:shadow-xs"
+              className="h-7 shrink-0 whitespace-nowrap rounded-full px-3 text-[12.5px] font-medium text-kb-ink-2 aria-pressed:bg-(--kb-segment-thumb) aria-pressed:font-semibold aria-pressed:text-kb-ink aria-pressed:shadow-kb-segment"
               onClick={() => setRange(key)}
             >
               {label}
@@ -349,17 +445,17 @@ export function WorkspaceActivity({
       </div>
       {query.isPending && (
         <div role="status" aria-label="正在加载工作区活动" aria-busy="true" className="grid gap-3 py-1">
-          <Skeleton className="h-16 rounded-lg" />
-          <Skeleton className="h-12 rounded-lg" />
+          <Skeleton className="h-20 rounded-kb-tile" />
+          <Skeleton className="h-12 rounded-kb-tile" />
         </div>
       )}
       {query.isError && (
         <div
           role="alert"
-          className="grid justify-items-start gap-2 border-t border-kb-line pt-3 text-[13px] text-kb-danger"
+          className="grid justify-items-start gap-2 border-t-[0.5px] border-kb-hairline pt-3 text-[13px] text-kb-danger"
         >
           <p className="m-0">{summary ? '工作区活动刷新失败。' : '工作区活动暂时无法加载。'}</p>
-          <Button size="sm" onClick={() => void query.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void query.refetch()}>
             重试加载活动
           </Button>
         </div>
@@ -377,7 +473,7 @@ export function WorkspaceActivity({
           <div
             role="group"
             aria-label="所选范围合计"
-            className="grid gap-3.5 empty:hidden border-t border-kb-line pt-3 lg:auto-cols-fr lg:grid-flow-col lg:gap-6 lg:pt-4"
+            className="grid gap-4 empty:hidden border-t-[0.5px] border-kb-hairline pt-4 lg:auto-cols-fr lg:grid-flow-col lg:gap-6"
           >
             <ActivityMetrics
               title="写作与收集"

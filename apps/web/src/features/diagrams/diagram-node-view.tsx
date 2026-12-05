@@ -1,26 +1,26 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
-import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
-import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { closeHistory } from '@tiptap/pm/history';
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
-import { Pencil, Workflow, X } from 'lucide-react';
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useBackendClient } from '../../app/providers';
-import { confirmAction } from '../../ui/confirm-action';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
-import { useAssetContent, useProtectedImage } from '../assets/asset-content';
-import { ImagePresentationFrame } from '../assets/image-controls';
-import { useEditorEditable } from '../editor/editability-context';
-import { ZoomableImage } from '../media/image-viewer';
 import {
   DIAGRAM_EMBED_URL,
   diagramMessage,
   diagramPng,
   validateDiagramXml,
 } from '@dontskb/editor/browser/diagram-protocol';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Spinner } from '@dontskb/ui/kit/spinner';
+import { closeHistory } from '@tiptap/pm/history';
+import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
+import { Pencil, Workflow, X } from 'lucide-react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
+import { confirmAction } from '../../ui/confirm-action';
+import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
+import { useAssetContent, useProtectedImage } from '../assets/asset-content';
+import { ImagePresentationFrame } from '../assets/image-controls';
+import { useEditorEditable } from '../editor/editability-context';
+import { ZoomableImage } from '../media/image-viewer';
 import '../editor/editor-content.css';
 
 export const DiagramServicesContext = createContext<{
@@ -53,7 +53,7 @@ function Preview({
     />
   ) : image.error ? (
     <p
-      className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed border-kb-danger bg-kb-danger-tint p-4 text-sm text-kb-danger wrap-anywhere"
+      className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-kb-tile border border-dashed border-kb-danger bg-kb-danger-tint p-4 text-sm text-kb-danger wrap-anywhere"
       role="alert"
     >
       {image.error}
@@ -63,16 +63,16 @@ function Preview({
     </p>
   ) : (
     <div
-      className="block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-lg border border-kb-line bg-kb-subtle/50 p-5 text-sm text-kb-fg-muted"
+      className="block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/50 p-5 text-sm text-kb-ink-2"
       role="status"
       aria-busy="true"
     >
       <div className="flex items-center gap-3" aria-hidden="true">
-        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="h-9 w-24 rounded-kb-ribbon" />
         <Skeleton className="h-0.5 w-6 rounded-full bg-kb-control" />
-        <Skeleton className="h-9 w-28 rounded-lg bg-kb-subtle" />
+        <Skeleton className="h-9 w-28 rounded-kb-ribbon bg-kb-well" />
       </div>
-      <span className="text-xs text-kb-fg-faint">正在加载图表…</span>
+      <span className="text-xs text-kb-ink-3">正在加载图表…</span>
     </div>
   );
 }
@@ -113,10 +113,10 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
           editor.view.dispatch(closeHistory(editor.state.tr));
         }}
       >
-        <div className="diagram-block-toolbar flex items-center justify-between gap-1 border-b border-kb-line bg-kb-sidebar px-2.5 py-1.5 font-kb-ui text-xs text-kb-fg-muted">
+        <div className="diagram-block-toolbar flex items-center justify-between gap-1 border-b-[0.5px] border-kb-hairline bg-kb-well/55 px-3 py-1.5 font-kb-ui text-xs text-kb-ink-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <Workflow size={16} className="text-kb-primary shrink-0" aria-hidden="true" />
-            <strong className="truncate text-[12.5px] font-medium text-kb-fg">{attrs.title || 'Draw.io 图表'}</strong>
+            <Workflow size={16} className="text-kb-ink-2 shrink-0" aria-hidden="true" />
+            <strong className="truncate text-[12.5px] font-medium text-kb-ink">{attrs.title || 'Draw.io 图表'}</strong>
           </span>
           {editable && (
             <Button
@@ -150,11 +150,9 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
               }
             />
           ) : (
-            <div className="grid min-h-44 justify-items-center content-center gap-2.5 rounded-kb-card border border-dashed border-kb-control bg-kb-surface/90 p-6 text-[13px] text-kb-fg-muted">
-              <span className="grid size-11 place-items-center rounded-xl bg-kb-tint text-kb-tint-fg">
-                <Workflow size={22} aria-hidden="true" />
-              </span>
-              <p className="m-0 font-medium text-kb-fg">尚未创建图表</p>
+            <div className="grid min-h-44 justify-items-center content-center gap-2.5 rounded-kb-tile border border-dashed border-kb-hairline bg-kb-reading-surface-solid/90 p-6 text-[13px] text-kb-ink-2">
+              <Workflow size={26} className="text-kb-ink-2" aria-hidden="true" />
+              <p className="m-0 font-medium text-kb-ink">尚未创建图表</p>
               {editable && (
                 <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
                   创建图表
@@ -417,10 +415,10 @@ export function DiagramDialog({
         }}
         onInteractOutside={event => event.preventDefault()}
       >
-        <header className="flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line dark:border-kb-line-strong bg-kb-sidebar px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
-          <Workflow size={20} className="text-kb-primary" aria-hidden="true" />
-          <strong className="text-sm font-semibold">{'图表编辑器'}</strong>
-          <span className="min-w-0 flex-1 text-xs leading-5 text-kb-fg-muted" role="status" aria-live="polite">
+        <header className="flex shrink-0 flex-wrap items-center gap-3 border-0 border-b-[0.5px] border-solid border-kb-hairline bg-kb-glass-chrome px-4 py-3 pt-[max(12px,env(safe-area-inset-top))] backdrop-blur-md">
+          <Workflow size={20} className="text-kb-amber" aria-hidden="true" />
+          <strong className="text-sm font-semibold text-kb-ink">{'图表编辑器'}</strong>
+          <span className="min-w-0 flex-1 text-xs leading-5 text-kb-ink-2" role="status" aria-live="polite">
             {busy && <Spinner className="me-1.5 align-middle" />}
             {busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}
           </span>
@@ -441,7 +439,7 @@ export function DiagramDialog({
           </p>
         )}
         <iframe
-          className="min-h-0 w-full flex-1 border-0 bg-kb-paper"
+          className="min-h-0 w-full flex-1 border-0 bg-kb-reading-surface-solid"
           ref={frame}
           src={url}
           title="Draw.io 图表画布"

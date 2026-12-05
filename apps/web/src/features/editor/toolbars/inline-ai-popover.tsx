@@ -1,3 +1,9 @@
+import {
+  EDITOR_AI_INTENTS,
+  type EditorAiIntent,
+  type EditorAiIntentId,
+} from '@dontskb/editor/browser/editor-ai-intents';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
@@ -15,13 +21,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type AskAgentAction, AskAgentContext } from '../selection/ask-agent-context';
-import {
-  EDITOR_AI_INTENTS,
-  type EditorAiIntent,
-  type EditorAiIntentId,
-} from '@dontskb/editor/browser/editor-ai-intents';
 
 export type InlineAiIntent = EditorAiIntent;
 export const INLINE_AI_INTENTS: readonly InlineAiIntent[] = EDITOR_AI_INTENTS;
@@ -216,7 +216,7 @@ export function InlineAiPopover({
           }}
         >
           <div className="relative flex min-w-0 flex-1 items-center">
-            <Sparkles aria-hidden className="pointer-events-none absolute left-2.5 size-3.5 text-kb-accent" />
+            <Sparkles aria-hidden className="pointer-events-none absolute left-3 size-3.5 text-kb-amber" />
             <Input
               ref={inputRef}
               type="text"
@@ -224,7 +224,7 @@ export function InlineAiPopover({
               placeholder="告诉 AI 如何处理选中内容…"
               value={prompt}
               maxLength={2000}
-              className="h-8 pl-8 pr-2 text-xs"
+              className="h-8 pl-8 pr-3 text-xs"
               onCompositionStart={() => {
                 inputComposing.current = true;
               }}
@@ -250,7 +250,7 @@ export function InlineAiPopover({
             variant={prompt.trim() ? 'primary' : 'ghost'}
             aria-label="发送 AI 指令"
             disabled={!prompt.trim() || !askAgent}
-            className="size-8 shrink-0 rounded-lg p-0"
+            className="size-8 shrink-0 rounded-full p-0"
           >
             <ArrowUp aria-hidden className="size-3.5" />
           </Button>
@@ -259,7 +259,7 @@ export function InlineAiPopover({
           ref={listRef}
           role="menu"
           aria-label="快捷 AI 意图"
-          className="flex flex-col gap-0.5 border-t border-kb-line/70 pt-1.5"
+          className="flex flex-col gap-0.5 border-t-[0.5px] border-kb-hairline pt-1.5"
           onKeyDown={event => {
             if (isImeComposing(event) || composing()) return;
             const items = Array.from(
@@ -288,21 +288,21 @@ export function InlineAiPopover({
                 role="menuitem"
                 data-inline-ai-item=""
                 disabled={!askAgent}
-                className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] text-kb-fg transition-colors hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:bg-kb-tint focus-visible:text-kb-tint-fg focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
+                className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-kb-ribbon border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] text-kb-ink transition-colors hover:bg-kb-well focus-visible:bg-kb-well focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
                 onClick={() => dispatchPrompt(intent.prompt, true)}
               >
-                <Icon aria-hidden className="size-3.5 shrink-0 text-kb-accent" />
+                <Icon aria-hidden className="size-3.5 shrink-0 text-kb-amber" />
                 <span className="min-w-0 flex-1 truncate">{intent.label}</span>
               </button>
             );
           })}
-          <div className="my-1 h-px bg-kb-line/70" role="separator" />
+          <div className="my-1 h-[0.5px] bg-kb-hairline" role="separator" />
           <button
             type="button"
             role="menuitem"
             data-inline-ai-item=""
             disabled={!askAgent}
-            className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-xs text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:bg-kb-subtle focus-visible:text-kb-fg focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
+            className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-kb-ribbon border-0 bg-transparent px-2.5 py-1.5 text-left text-xs text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:bg-kb-well focus-visible:text-kb-ink focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
             onClick={() => dispatchPrompt(undefined, false)}
           >
             <MessageSquarePlus aria-hidden className="size-3.5 shrink-0" />

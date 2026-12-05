@@ -1,13 +1,13 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useQuery } from '@tanstack/react-query';
 import { Globe, Plug, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';
@@ -47,7 +47,7 @@ export function ConnectionsSettings({
   });
   if (!owner) {
     return (
-      <div className="rounded-kb-card border border-kb-line">
+      <div className="kb-glass-panel rounded-kb-panel">
         <SettingsListSkeleton label="正在读取账号…" rows={3} />
       </div>
     );
@@ -59,8 +59,8 @@ export function ConnectionsSettings({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
-          className="h-8 rounded-full border-0 bg-kb-surface px-3.5 text-[12px] text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle hover:text-kb-fg"
+          variant="glass"
+          className="h-8 rounded-full px-3.5 text-[12px] text-kb-ink-2 hover:text-kb-ink"
           onClick={() => servicesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         >
           <Globe size={13} aria-hidden="true" />
@@ -69,8 +69,8 @@ export function ConnectionsSettings({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
-          className="h-8 rounded-full border-0 bg-kb-surface px-3.5 text-[12px] text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle hover:text-kb-fg"
+          variant="glass"
+          className="h-8 rounded-full px-3.5 text-[12px] text-kb-ink-2 hover:text-kb-ink"
           onClick={() => mcpRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         >
           <Plug size={13} aria-hidden="true" />
@@ -79,8 +79,8 @@ export function ConnectionsSettings({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
-          className="h-8 rounded-full border-0 bg-kb-surface px-3.5 text-[12px] text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle hover:text-kb-fg"
+          variant="glass"
+          className="h-8 rounded-full px-3.5 text-[12px] text-kb-ink-2 hover:text-kb-ink"
           onClick={() => permissions.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         >
           <ShieldCheck size={13} aria-hidden="true" />
@@ -170,7 +170,7 @@ export function ConnectionsSettings({
             ) : !conversations.data?.length ? (
               <p>
                 还没有会话。
-                <a className="text-kb-primary" href="/agent">
+                <a className="text-kb-amber hover:underline" href="/agent">
                   前往 Agent 新建会话
                 </a>
               </p>

@@ -104,16 +104,14 @@ function DelegatedTaskCard({
       data-status={task.status}
       data-selected={isSelected ? 'true' : undefined}
       className={cn(
-        'group/subcard relative rounded-xl border px-3 py-2.5 transition-colors duration-(--kb-dur-fast)',
-        isSelected && !failed && 'border-kb-fg/75 bg-kb-subtle/40 ring-1 ring-kb-fg/15 shadow-kb-card',
-        isSelected && failed && 'border-kb-danger/75 bg-kb-danger-tint/45 ring-1 ring-kb-danger/20 shadow-kb-card',
-        !isSelected &&
-          (failed
-            ? 'border-kb-line/90 bg-kb-surface hover:border-kb-danger/45'
-            : 'border-kb-line/85 bg-kb-surface hover:border-kb-line-strong'),
+        'kb-glass-panel group/subcard relative rounded-kb-tile px-3.5 py-3 transition-all duration-(--kb-dur-fast)',
+        isSelected && !failed && 'ring-1 ring-kb-amber/45',
+        isSelected && failed && 'bg-kb-danger-tint/45 ring-1 ring-kb-danger/45',
+        !isSelected && failed && 'ring-1 ring-kb-danger/25 hover:ring-kb-danger/45',
+        !isSelected && !failed && 'hover:bg-kb-well/45',
         isSelected &&
-          'before:pointer-events-none before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full',
-        isSelected && (failed ? 'before:bg-kb-danger' : 'before:bg-kb-fg'),
+          'before:pointer-events-none before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r-full',
+        isSelected && (failed ? 'before:bg-kb-danger' : 'before:bg-kb-amber'),
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -123,22 +121,22 @@ function DelegatedTaskCard({
           aria-expanded={!canOpen ? expanded : undefined}
           aria-label={`${role}，${statusLabel}，${task.goal}`}
           onClick={handleCardClick}
-          className="flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-kb-accent focus-visible:after:ring-inset pointer-coarse:min-h-11"
+          className="flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left outline-none after:absolute after:inset-0 after:rounded-kb-tile focus-visible:after:ring-2 focus-visible:after:ring-kb-amber focus-visible:after:ring-inset pointer-coarse:min-h-11"
         >
-          <span className="inline-flex h-5 shrink-0 items-center rounded-md border border-kb-line/80 bg-kb-subtle/80 px-1.5 text-[11px] font-medium text-kb-fg-muted">
+          <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-kb-well px-2 text-[11px] font-medium text-kb-ink-2">
             {role}
           </span>
           <span
             className={cn(
               'inline-flex shrink-0 items-center gap-1.5 text-xs font-medium',
-              running && 'text-kb-fg-muted',
+              running && 'text-kb-amber',
               succeeded && 'text-kb-success',
               failed && 'text-kb-danger',
-              cancelled && 'text-kb-fg-muted',
+              cancelled && 'text-kb-ink-2',
             )}
           >
             {running && (
-              <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-fg">
+              <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
                 <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-55 motion-reduce:hidden" />
                 <span className="relative size-1.5 rounded-full bg-current" />
               </span>
@@ -148,9 +146,7 @@ function DelegatedTaskCard({
             {cancelled && <Ban aria-hidden className="size-3 shrink-0" />}
             <span>{statusLabel}</span>
           </span>
-          {isSelected && (
-            <span className="sr-only">（当前选中）</span>
-          )}
+          {isSelected && <span className="sr-only">（当前选中）</span>}
         </button>
 
         <div className="relative z-10 flex shrink-0 items-center gap-1.5">
@@ -197,9 +193,7 @@ function DelegatedTaskCard({
       <p
         className={cn(
           'pointer-events-none m-0 mt-1 text-xs text-kb-fg-muted',
-          !canOpen && expanded && task.summary?.trim()
-            ? 'whitespace-pre-wrap break-words leading-relaxed'
-            : 'truncate',
+          !canOpen && expanded && task.summary?.trim() ? 'whitespace-pre-wrap break-words leading-relaxed' : 'truncate',
           running && 'font-mono text-[11.5px]',
         )}
       >

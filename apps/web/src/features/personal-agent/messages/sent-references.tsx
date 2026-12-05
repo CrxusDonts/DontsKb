@@ -38,7 +38,7 @@ export function SentReferences({
           </>
         );
         const className =
-          'inline-flex max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line/70 bg-kb-surface px-2 py-1 text-xs text-kb-fg no-underline hover:bg-kb-subtle focus-visible:ring-2 focus-visible:ring-kb-ring';
+          'kb-glass-chrome inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs text-kb-ink no-underline transition-colors hover:bg-kb-well/70 focus-visible:ring-2 focus-visible:ring-kb-ring';
         if (ref.refType === 'document' || ref.refType === 'capture') {
           const href =
             ref.refType === 'document'

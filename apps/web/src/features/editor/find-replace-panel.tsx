@@ -1,3 +1,6 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { revealDetailsAt } from '@dontskb/editor/browser/reveal-details';
+import { revealFindResult } from '@dontskb/editor/browser/reveal-find-result';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Input } from '@dontskb/ui/kit/input';
@@ -5,9 +8,6 @@ import { closeHistory } from '@tiptap/pm/history';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
-import { revealDetailsAt } from '@dontskb/editor/browser/reveal-details';
-import { revealFindResult } from '@dontskb/editor/browser/reveal-find-result';
 
 export function FindReplacePanel({
   editor,
@@ -86,7 +86,7 @@ export function FindReplacePanel({
     <section
       ref={panel}
       data-find-replace
-      className="find-replace-panel sticky top-2 z-30 mb-3 ml-auto grid w-[26rem] max-w-full max-h-[46dvh] gap-2 overflow-y-auto rounded-kb-card bg-kb-surface p-2.5 font-kb-ui text-xs text-kb-fg-muted shadow-kb-overlay motion-safe:animate-[kb-content-enter_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+      className="find-replace-panel sticky top-2 z-30 mb-3 ml-auto grid w-[26rem] max-w-full max-h-[46dvh] gap-2.5 overflow-y-auto rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-3 font-kb-ui text-xs text-kb-ink-2 motion-safe:animate-[kb-content-enter_var(--kb-dur-overlay)_var(--kb-ease-out)]"
       aria-label="查找与替换"
       onKeyDown={event => {
         if (isImeComposing(event) || composing.current || isComposing()) return;

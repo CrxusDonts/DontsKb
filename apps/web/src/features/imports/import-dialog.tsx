@@ -1,10 +1,10 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { invalidateDocumentMutationQueries } from '../../app/query-keys';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { getErrorMessage } from '../../ui/error-message';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import {
@@ -304,7 +304,7 @@ export function ImportDialog({
         {pending && (
           <div
             role="status"
-            className="my-4 rounded-kb-card border border-kb-warning/30 bg-kb-warning-tint p-4 text-[13px] text-kb-fg"
+            className="my-4 rounded-kb-tile border-[0.5px] border-kb-amber/30 bg-kb-warning-tint p-4 text-[13px] text-kb-ink"
           >
             <p className="mt-0 mb-2">上次导入结果尚未确认。先核对服务器状态，再开始新的导入。</p>
             <Button disabled={busy !== null} onClick={() => void recoverImport()}>
@@ -312,7 +312,7 @@ export function ImportDialog({
             </Button>
           </div>
         )}
-        <div className="import-file-field my-6 grid gap-3 rounded-kb-surface border border-dashed border-kb-control bg-kb-panel p-4">
+        <div className="import-file-field my-6 grid gap-3 rounded-kb-panel border border-dashed border-kb-hairline bg-kb-well/55 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="m-0 text-sm font-medium">选择导入文件</p>
@@ -364,7 +364,7 @@ export function ImportDialog({
         )}
         {error === null ? null : (
           <p
-            className="dialog-error my-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 !text-kb-danger"
+            className="dialog-error my-3 rounded-kb-tile border-[0.5px] border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 !text-kb-danger"
             role="alert"
           >
             {error}
@@ -372,22 +372,22 @@ export function ImportDialog({
         )}
         {preview === null ? null : (
           <div className="import-preview mt-5 min-w-0">
-            <div className="import-preview-summary mb-3 flex flex-wrap items-center gap-3 text-sm [&>span]:text-kb-fg-muted">
+            <div className="import-preview-summary mb-3 flex flex-wrap items-center gap-3 text-sm tabular-nums [&>span]:text-kb-ink-2">
               <strong>{preview.documents.length} 个页面</strong>
               <span>{preview.assetCount} 个附件</span>
             </div>
             <ul
-              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-kb-card border border-kb-line bg-kb-paper px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-kb-line [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-kb-fg-muted"
+              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b-[0.5px] [&>li]:border-kb-hairline [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-kb-ink-2"
               role="tree"
               aria-label="导入页面预览"
             >
               {preview.documents.map(document => (
                 <li key={document.path} role="treeitem">
-                  <span className="import-document-path font-kb-mono text-xs text-kb-fg-faint">{document.path}</span>
+                  <span className="import-document-path font-kb-mono text-xs text-kb-ink-3">{document.path}</span>
                   <strong>{document.title}</strong>
                   {document.parentPath === null ? null : <span>上级：{document.parentPath}</span>}
                   {document.tags.length === 0 ? null : (
-                    <span className="import-tags flex flex-wrap gap-1 [&>span]:rounded-kb-menu-item [&>span]:border [&>span]:border-kb-primary/20 [&>span]:bg-kb-tint [&>span]:px-2 [&>span]:py-0.5 [&>span]:text-kb-tint-fg">
+                    <span className="import-tags flex flex-wrap gap-1 [&>span]:rounded-full [&>span]:border-0 [&>span]:bg-kb-well [&>span]:px-2.5 [&>span]:py-0.5 [&>span]:text-kb-ink-2">
                       {document.tags.map(tag => (
                         <span key={tag}>{tag}</span>
                       ))}
@@ -398,7 +398,7 @@ export function ImportDialog({
             </ul>
             {preview.warnings.length === 0 ? null : (
               <section
-                className="import-warnings mt-4 rounded-kb-card border border-kb-warning/30 bg-kb-warning-tint/60 p-4 text-xs leading-6 text-kb-fg-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:text-kb-fg [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
+                className="import-warnings mt-4 rounded-kb-tile border-[0.5px] border-kb-amber/30 bg-kb-warning-tint/70 p-4 text-xs leading-6 text-kb-ink-2 [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:text-kb-ink [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
                 aria-labelledby="import-warning-title"
               >
                 <h3 id="import-warning-title">导入提醒</h3>
@@ -413,7 +413,7 @@ export function ImportDialog({
             )}
           </div>
         )}
-        <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
+        <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t-[0.5px] border-kb-hairline bg-kb-reading-surface-solid/95 px-6 py-4 backdrop-blur-md max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
           <Button type="button" variant="ghost" disabled={busy === 'import'} onClick={cancel}>
             取消
           </Button>

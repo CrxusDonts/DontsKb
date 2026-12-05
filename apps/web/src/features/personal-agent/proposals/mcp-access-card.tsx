@@ -1,11 +1,14 @@
-import { Spinner } from '@dontskb/ui/kit/spinner';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useEffect, useRef, useState } from 'react';
 import { Confirmation } from '../cuelark/confirmation';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { connectionReady, McpConnectForm, type McpConnection, type McpOption } from '../settings/mcp-connect-form';
+
+const ADD_CONNECTION = '__add_connection__';
 
 type Access = BackendComponents['schemas']['AgentMcpAccess'];
 type Proposal = BackendComponents['schemas']['AgentProposal'];
@@ -110,23 +113,31 @@ export function McpAccessCard({
           {loaded && (
             <>
               {!!connections.length && (
-                <label className="block">
-                  使用连接
-                  <select
-                    aria-label="使用连接"
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor={`mcp-connection-${proposal.id}`}>使用连接</label>
+                  <Select
                     disabled={busy || sending}
-                    value={selected}
-                    onChange={e => setSelected(e.target.value)}
-                    className="ml-2 rounded bg-kb-surface p-1"
+                    value={selected || ADD_CONNECTION}
+                    onValueChange={value => setSelected(value === ADD_CONNECTION ? '' : value)}
                   >
-                    {connections.map(row => (
-                      <option key={row.id} value={row.id}>
-                        {row.name}
-                      </option>
-                    ))}
-                    <option value="">添加连接</option>
-                  </select>
-                </label>
+                    <SelectTrigger
+                      id={`mcp-connection-${proposal.id}`}
+                      aria-label="使用连接"
+                      size="sm"
+                      className="min-w-[160px]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {connections.map(row => (
+                        <SelectItem key={row.id} value={row.id}>
+                          {row.name}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={ADD_CONNECTION}>添加连接</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               )}
               {(!connection || !connectionReady(connection)) && (
                 <McpConnectForm
