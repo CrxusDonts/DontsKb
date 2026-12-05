@@ -7,20 +7,20 @@ import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
  * 引擎层模型上下文窗口与 L2 主动压缩触发阈值门面，所有规则委托给 {@link ModelContextWindowPolicy} 保持单一真源。
  */
 public final class ModelContextWindows {
-  /** Gemini / GPT-4.1 系列默认硬窗口（tokens）。 */
+  /** OpenAI 新一代 1.05M 模型族默认硬窗口（tokens）。 */
+  public static final int OPENAI_MILLION_WINDOW = ModelContextWindowPolicy.OPENAI_MILLION_WINDOW;
+
+  /** Gemini / DeepSeek V4 等 1MiB 级模型族默认硬窗口（tokens）。 */
+  public static final int BINARY_MILLION_WINDOW = ModelContextWindowPolicy.BINARY_MILLION_WINDOW;
+
+  /** Claude 5 / Qwen 4 / MiniMax M3+ 等 1M 级模型族默认硬窗口（tokens）。 */
   public static final int MILLION_WINDOW = ModelContextWindowPolicy.MILLION_WINDOW;
 
-  /** GPT-5 / o3 / o4 系列默认硬窗口（tokens）。 */
-  public static final int HIGH_CONTEXT_WINDOW = ModelContextWindowPolicy.HIGH_CONTEXT_WINDOW;
-
-  /** Claude 系列默认硬窗口（tokens）。 */
-  public static final int CLAUDE_WINDOW = ModelContextWindowPolicy.CLAUDE_WINDOW;
-
-  /** GPT-4o / o1 及未知模型默认硬窗口（tokens）。 */
+  /** 未知模型默认硬窗口（tokens）。 */
   public static final int DEFAULT_WINDOW = ModelContextWindowPolicy.DEFAULT_WINDOW;
 
-  /** 自动推断模式下的超大窗口主动压缩软护栏（tokens）。 */
-  public static final int AUTO_SOFT_CAP = ModelContextWindowPolicy.AUTO_SOFT_CAP;
+  /** 主动压缩触发比例（统一为有效输入窗口的 80%）。 */
+  public static final double TRIGGER_RATIO = ModelContextWindowPolicy.TRIGGER_RATIO;
 
   /** 主动压缩尾部保留的最大 token 预算上限。 */
   public static final int MAX_TAIL_TOKENS = ModelContextWindowPolicy.MAX_TAIL_TOKENS;
@@ -39,7 +39,7 @@ public final class ModelContextWindows {
   }
 
   /**
-   * 解析生效硬上下文窗口上限：显式配置优先，其次 SDK 有效正数上报值，最后按模型族自动推断。
+   * 解析生效硬上下文窗口上限：显式配置优先，其次 SDK 有效正数上报值，最后按内嵌目录与模型族自动推断。
    *
    * @param modelName 模型名称，可为空
    * @param options 模型执行选项，可为空

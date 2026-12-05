@@ -40,51 +40,112 @@ class ModelContextWindowsTest {
   }
 
   @Test
-  void infersHardWindowsAndProactiveThresholdsAcrossModelFamilies() {
+  void resolvesWindowsFromEmbeddedCatalogWithProviderVariantAndVersionNormalization() {
+    ModelExecutionOptions defaults = ModelExecutionOptions.defaults();
+    assertThat(ModelContextWindowPolicy.catalogSize()).isGreaterThanOrEqualTo(400);
+
+    // OpenAI 现役与老一代精确窗口
+    assertThat(ModelContextWindows.hardWindow("gpt-6.2-astra", defaults)).isEqualTo(1_050_000);
+    assertThat(ModelContextWindows.hardWindow("openai/gpt-6.2-astra:free", defaults))
+        .isEqualTo(1_050_000);
+    assertThat(ModelContextWindows.hardWindow("gpt-5.6-cyber", defaults)).isEqualTo(400_000);
+    assertThat(ModelContextWindows.hardWindow("gpt-5.4", defaults)).isEqualTo(1_050_000);
+    assertThat(ModelContextWindows.hardWindow("gpt-5.4-mini", defaults)).isEqualTo(400_000);
+    assertThat(ModelContextWindows.hardWindow("gpt-5", defaults)).isEqualTo(400_000);
+    assertThat(ModelContextWindows.hardWindow("gpt-4.1", defaults)).isEqualTo(1_047_576);
+    assertThat(ModelContextWindows.hardWindow("o3", defaults)).isEqualTo(200_000);
+    assertThat(ModelContextWindows.hardWindow("gpt-4o", defaults)).isEqualTo(128_000);
+
+    // Anthropic（点号与连字符互通、4.5/4.6/5.x 精准区分）
+    assertThat(ModelContextWindows.hardWindow("claude-sonnet-5-5", defaults)).isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("anthropic/claude-sonnet-5.5", defaults))
+        .isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("claude-opus-4.6", defaults)).isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("claude-opus-4-5", defaults)).isEqualTo(200_000);
+    assertThat(ModelContextWindows.hardWindow("claude-haiku-4.5", defaults)).isEqualTo(200_000);
+
+    // Google（区分 1MiB 常规模型、Omni 与 Gemma）
+    assertThat(ModelContextWindows.hardWindow("gemini-4-neon", defaults)).isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("models/gemini-4-hydrogen", defaults))
+        .isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("gemini-2.5-pro", defaults)).isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("google/gemini-omni-1.2-flash", defaults))
+        .isEqualTo(131_072);
+    assertThat(ModelContextWindows.hardWindow("google/gemma-4-31b-it", defaults))
+        .isEqualTo(262_144);
+
+    // 国产与开源主力模型，及不同供应商/变体覆盖
+    assertThat(ModelContextWindows.hardWindow("deepseek/deepseek-v4-pro", defaults))
+        .isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("deepseek-v3.2", defaults)).isEqualTo(163_840);
+    assertThat(ModelContextWindows.hardWindow("qwen/qwen4-max", defaults)).isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("qwen/qwen3.8-max-0902", defaults))
+        .isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("qwen/qwen3.8-max-0902:batch", defaults))
+        .isEqualTo(262_144);
+    assertThat(ModelContextWindows.hardWindow("glm-5.4", defaults)).isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("z-ai/glm-5.4", defaults)).isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("moonshotai/kimi-k3", defaults)).isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("kimi-k2.5", defaults)).isEqualTo(262_144);
+    assertThat(ModelContextWindows.hardWindow("minimax-m4", defaults)).isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("tencent/hy4", defaults)).isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("bytedance-seed/seed-2.0-lite", defaults))
+        .isEqualTo(262_144);
+    assertThat(ModelContextWindows.hardWindow("xiaomi/mimo-v2.6-pro", defaults))
+        .isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("x-ai/grok-4.7", defaults)).isEqualTo(500_000);
+    assertThat(ModelContextWindows.hardWindow("x-ai/grok-4.20-multi-agent", defaults))
+        .isEqualTo(2_000_000);
+  }
+
+  @Test
+  void fallsBackToFamilyRulesAnd500kDefaultWithUnifiedEightyPercentTrigger() {
     ModelExecutionOptions defaults = ModelExecutionOptions.defaults();
     int schema = 4_000;
 
-    assertThat(ModelContextWindows.hardWindow("gemini-2.5-pro", defaults))
-        .isEqualTo(ModelContextWindows.MILLION_WINDOW);
-    assertThat(ModelContextWindows.hardWindow("models/gemini-2.5-flash", defaults))
-        .isEqualTo(ModelContextWindows.MILLION_WINDOW);
-    assertThat(ModelContextWindows.hardWindow("gpt-4.1-mini", defaults))
-        .isEqualTo(ModelContextWindows.MILLION_WINDOW);
-    assertThat(ModelContextWindows.proactiveTrigger("gemini-2.5-pro", defaults, schema))
-        .isEqualTo(ModelContextWindows.AUTO_SOFT_CAP);
-    assertThat(ModelContextWindows.proactiveTrigger("gpt-4.1", defaults, schema))
-        .isEqualTo(ModelContextWindows.AUTO_SOFT_CAP);
+    // 目录未收录的新版本命中模型族兜底
+    assertThat(ModelContextWindows.hardWindow("gpt-6.5-future", defaults)).isEqualTo(1_050_000);
+    assertThat(ModelContextWindows.hardWindow("gpt-5.4-mini-20261201", defaults))
+        .isEqualTo(400_000);
+    assertThat(ModelContextWindows.hardWindow("o4-mini", defaults)).isEqualTo(200_000);
+    assertThat(ModelContextWindows.hardWindow("claude-sonnet-5.9-preview", defaults))
+        .isEqualTo(1_000_000);
+    assertThat(ModelContextWindows.hardWindow("claude-sonnet-4", defaults)).isEqualTo(200_000);
+    assertThat(ModelContextWindows.hardWindow("deepseek-v4.9-exp", defaults)).isEqualTo(1_048_576);
+    assertThat(ModelContextWindows.hardWindow("hy4.5-turbo", defaults)).isEqualTo(1_048_576);
 
-    assertThat(ModelContextWindows.hardWindow("gpt-5", defaults))
-        .isEqualTo(ModelContextWindows.HIGH_CONTEXT_WINDOW);
-    assertThat(ModelContextWindows.hardWindow("o3-mini", defaults))
-        .isEqualTo(ModelContextWindows.HIGH_CONTEXT_WINDOW);
-    assertThat(ModelContextWindows.hardWindow("o4-mini", defaults))
-        .isEqualTo(ModelContextWindows.HIGH_CONTEXT_WINDOW);
-    assertThat(ModelContextWindows.proactiveTrigger("gpt-5", defaults, schema))
-        .isEqualTo(ModelContextWindows.AUTO_SOFT_CAP);
-
-    assertThat(ModelContextWindows.hardWindow("claude-sonnet-4", defaults))
-        .isEqualTo(ModelContextWindows.CLAUDE_WINDOW);
-    int expectedClaude = (int) Math.floor((200_000 - 16_384 - schema) * 0.78);
-    assertThat(ModelContextWindows.proactiveTrigger("claude-sonnet-4", defaults, schema))
-        .isEqualTo(expectedClaude);
-
-    assertThat(ModelContextWindows.hardWindow("gpt-4o", defaults))
-        .isEqualTo(ModelContextWindows.DEFAULT_WINDOW);
+    // 未知与空模型回退 500k 默认窗口
     assertThat(ModelContextWindows.hardWindow("unknown-custom-model", defaults))
         .isEqualTo(ModelContextWindows.DEFAULT_WINDOW);
-    int expectedDefault = (int) Math.floor((128_000 - 16_384 - schema) * 0.78);
-    assertThat(ModelContextWindows.proactiveTrigger(null, defaults, schema))
-        .isEqualTo(expectedDefault);
+    assertThat(ModelContextWindows.DEFAULT_WINDOW).isEqualTo(500_000);
+    assertThat(ModelContextWindows.hardWindow(null, defaults)).isEqualTo(500_000);
 
-    // 校验计量表分母诚实等于模型硬窗口（如 gemini-4-hydrogen = 1M，触发线仍保持 160k）。
+    // 自动推断与显式配置统一按有效输入窗口 80% 触发（无 160k 软护栏截顶）
+    int expectedHydrogenTrigger = (int) Math.floor((1_048_576 - 16_384 - schema) * 0.80);
+    assertThat(ModelContextWindows.proactiveTrigger("gemini-4-hydrogen", defaults, schema))
+        .isEqualTo(expectedHydrogenTrigger);
+    int expectedClaudeTrigger = (int) Math.floor((200_000 - 16_384 - schema) * 0.80);
+    assertThat(ModelContextWindows.proactiveTrigger("claude-sonnet-4", defaults, schema))
+        .isEqualTo(expectedClaudeTrigger);
+    int expectedDefaultTrigger = (int) Math.floor((500_000 - 16_384 - schema) * 0.80);
+    assertThat(ModelContextWindows.proactiveTrigger(null, defaults, schema))
+        .isEqualTo(expectedDefaultTrigger);
+
+    // 计量表解析：分母诚实等于硬窗口，触发线按 80%，来源区分 configured / inferred / default
     ModelContextWindowPolicy.ResolvedWindow hydrogenMeter =
         ModelContextWindowPolicy.resolveForMeter("gemini-4-hydrogen", defaults);
-    assertThat(hydrogenMeter.hardWindowTokens()).isEqualTo(1_000_000);
-    assertThat(hydrogenMeter.meterMaxTokens()).isEqualTo(1_000_000);
-    assertThat(hydrogenMeter.triggerTokens()).isEqualTo(160_000);
+    assertThat(hydrogenMeter.hardWindowTokens()).isEqualTo(1_048_576);
+    assertThat(hydrogenMeter.meterMaxTokens()).isEqualTo(1_048_576);
+    assertThat(hydrogenMeter.triggerTokens())
+        .isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
     assertThat(hydrogenMeter.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
+
+    ModelContextWindowPolicy.ResolvedWindow unknownMeter =
+        ModelContextWindowPolicy.resolveForMeter("unknown-custom-model", defaults);
+    assertThat(unknownMeter.hardWindowTokens()).isEqualTo(500_000);
+    assertThat(unknownMeter.meterMaxTokens()).isEqualTo(500_000);
+    assertThat(unknownMeter.triggerTokens()).isEqualTo((int) Math.floor((500_000 - 16_384) * 0.80));
+    assertThat(unknownMeter.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_DEFAULT);
 
     ModelContextWindowPolicy.ResolvedWindow explicitMeter =
         ModelContextWindowPolicy.resolveForMeter(
@@ -97,15 +158,15 @@ class ModelContextWindowsTest {
   }
 
   @Test
-  void explicitWindowOverridesInferenceAndUsesEightyPercentTriggerWithoutSoftCap() {
+  void explicitWindowAndSdkReportedWindowOverrideInference() {
     ModelExecutionOptions explicit =
         new ModelExecutionOptions(null, 8_192, 180, "explicit", 500_000);
     int schema = 2_000;
-    assertThat(ModelContextWindows.hardWindow("gemini-2.5-pro", explicit, 100)).isEqualTo(500_000);
+    assertThat(ModelContextWindows.hardWindow("gemini-4-neon", explicit, 100)).isEqualTo(500_000);
     int expected = (int) Math.floor((500_000 - 8_192 - schema) * 0.80);
-    assertThat(ModelContextWindows.proactiveTrigger("gemini-2.5-pro", explicit, schema))
+    assertThat(ModelContextWindows.proactiveTrigger("gemini-4-neon", explicit, schema))
         .isEqualTo(expected);
-    assertThat(ModelContextWindows.tailTokenBudget("gemini-2.5-pro", explicit, schema))
+    assertThat(ModelContextWindows.tailTokenBudget("gemini-4-neon", explicit, schema))
         .isEqualTo(ModelContextWindows.MAX_TAIL_TOKENS);
 
     ModelExecutionOptions small = new ModelExecutionOptions(null, 4_096, 180, "explicit", 32_000);

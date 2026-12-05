@@ -139,9 +139,9 @@ class LiveContextUsagePublishingTest {
     assertThat(usage).isNotNull();
     assertThat(usage.estimationMode()).isEqualTo(ConversationContextUsageCalculator.MODE_EXACT);
     assertThat(usage.usedTokens()).isEqualTo(12_000);
-    assertThat(usage.meterMaxTokens()).isEqualTo(1_000_000);
-    assertThat(usage.hardWindowTokens()).isEqualTo(1_000_000);
-    assertThat(usage.triggerTokens()).isEqualTo(160_000);
+    assertThat(usage.meterMaxTokens()).isEqualTo(1_048_576);
+    assertThat(usage.hardWindowTokens()).isEqualTo(1_048_576);
+    assertThat(usage.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
     assertThat(usage.breakdown().currentTask())
         .isEqualTo(12_000 - ConversationContextUsageCalculator.SYSTEM_AND_TOOLS_TOKENS);
     assertThat(usage.canCompact()).isFalse();
@@ -228,8 +228,8 @@ class LiveContextUsagePublishingTest {
     assertThat(usage.historyTurns()).isEqualTo(1);
     assertThat(usage.compactableTurns()).isEqualTo(1);
     assertThat(usage.breakdown().currentTask()).isZero();
-    assertThat(usage.meterMaxTokens()).isEqualTo(1_000_000);
-    assertThat(usage.hardWindowTokens()).isEqualTo(1_000_000);
-    assertThat(usage.triggerTokens()).isEqualTo(160_000);
+    assertThat(usage.meterMaxTokens()).isEqualTo(1_048_576);
+    assertThat(usage.hardWindowTokens()).isEqualTo(1_048_576);
+    assertThat(usage.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
   }
 }

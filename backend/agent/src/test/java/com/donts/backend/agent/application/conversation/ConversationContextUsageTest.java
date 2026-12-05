@@ -68,40 +68,41 @@ class ConversationContextUsageTest {
     assertThat(explicit.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 16_384) * 0.80));
     assertThat(explicit.modelName()).isEqualTo("gemini-2.5-pro");
 
-    // 2. 自动推断带 softCap（gemini-4-hydrogen 1M -> meterMaxTokens = 1M，triggerTokens = 160k）。
+    // 2. 自动推断 Gemini（gemini-4-hydrogen 1,048,576 -> 触发线为有效输入窗口 80%）。
     ModelProfileView geminiProfile = profile("gemini-4-hydrogen", ModelExecutionOptions.defaults());
     ConversationContextUsage gemini =
         ConversationContextUsageCalculator.calculate(empty, null, geminiProfile);
     assertThat(gemini.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
-    assertThat(gemini.hardWindowTokens()).isEqualTo(1_000_000);
-    assertThat(gemini.triggerTokens()).isEqualTo(160_000);
-    assertThat(gemini.meterMaxTokens()).isEqualTo(1_000_000);
+    assertThat(gemini.hardWindowTokens()).isEqualTo(1_048_576);
+    assertThat(gemini.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
+    assertThat(gemini.meterMaxTokens()).isEqualTo(1_048_576);
 
-    // 3. 自动推断 GPT-5 272k 窗口 -> meterMaxTokens = 272k，triggerTokens = 160k。
+    // 3. 自动推断 GPT-5 400k 窗口 -> meterMaxTokens = 400k，triggerTokens 为 80%。
     ModelProfileView gpt5Profile = profile("gpt-5", ModelExecutionOptions.defaults());
     ConversationContextUsage gpt5 =
         ConversationContextUsageCalculator.calculate(empty, null, gpt5Profile);
     assertThat(gpt5.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
-    assertThat(gpt5.hardWindowTokens()).isEqualTo(272_000);
-    assertThat(gpt5.meterMaxTokens()).isEqualTo(272_000);
-    assertThat(gpt5.triggerTokens()).isEqualTo(160_000);
+    assertThat(gpt5.hardWindowTokens()).isEqualTo(400_000);
+    assertThat(gpt5.meterMaxTokens()).isEqualTo(400_000);
+    assertThat(gpt5.triggerTokens()).isEqualTo((int) Math.floor((400_000 - 16_384) * 0.80));
 
-    // 4. 自动推断无 softCap（Claude 200k）：meterMaxTokens = hardWindow = 200k。
+    // 4. 自动推断 Claude 4（200k）：meterMaxTokens = hardWindow = 200k，triggerTokens 为 80%。
     ModelProfileView claudeProfile = profile("claude-sonnet-4", ModelExecutionOptions.defaults());
     ConversationContextUsage claude =
         ConversationContextUsageCalculator.calculate(empty, null, claudeProfile);
     assertThat(claude.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
     assertThat(claude.hardWindowTokens()).isEqualTo(200_000);
     assertThat(claude.meterMaxTokens()).isEqualTo(200_000);
-    assertThat(claude.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 16_384) * 0.78));
+    assertThat(claude.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 16_384) * 0.80));
 
-    // 5. 未选择模型回退默认 128k 窗口，meterMaxTokens = hardWindow = 128k，windowSource = default，modelName =
+    // 5. 未选择模型回退默认 500k 窗口，meterMaxTokens = hardWindow = 500k，windowSource = default，modelName =
     // null。
     ConversationContextUsage fallback =
         ConversationContextUsageCalculator.calculate(empty, null, null);
     assertThat(fallback.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_DEFAULT);
-    assertThat(fallback.hardWindowTokens()).isEqualTo(128_000);
-    assertThat(fallback.meterMaxTokens()).isEqualTo(128_000);
+    assertThat(fallback.hardWindowTokens()).isEqualTo(500_000);
+    assertThat(fallback.meterMaxTokens()).isEqualTo(500_000);
+    assertThat(fallback.triggerTokens()).isEqualTo((int) Math.floor((500_000 - 16_384) * 0.80));
     assertThat(fallback.modelName()).isNull();
     assertThat(fallback.canCompact()).isFalse();
     assertThat(fallback.compactDisabledReason())
@@ -360,8 +361,9 @@ class ConversationContextUsageTest {
 
     assertThat(enriched.contextUsage()).isNotNull();
     assertThat(enriched.contextUsage().modelName()).isEqualTo("gemini-2.5-pro");
-    assertThat(enriched.contextUsage().meterMaxTokens()).isEqualTo(1_000_000);
-    assertThat(enriched.contextUsage().triggerTokens()).isEqualTo(160_000);
+    assertThat(enriched.contextUsage().meterMaxTokens()).isEqualTo(1_048_576);
+    assertThat(enriched.contextUsage().triggerTokens())
+        .isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
     assertThat(enriched.contextUsage().canCompact()).isTrue();
     assertThat(enriched.contextUsage().compactableTurns()).isEqualTo(1);
   }
