@@ -472,7 +472,7 @@ class _ActivityDayCell extends StatelessWidget {
                           child: Text(
                             compact
                                 ? '${date.day}'
-                                : '${date.month}.${date.day.toString().padLeft(2, '0')}',
+                                : '${date.month}.${kbPad2(date.day)}',
                             style: kb.tabularTextStyle(
                               fontSize: 10.5,
                               color: selected ? kb.ink : kb.ink2,

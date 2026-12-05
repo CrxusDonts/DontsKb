@@ -2,17 +2,14 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'document_tree_controller.dart';
 import 'document_tree_drop_row.dart';
 import 'document_tree_move.dart';
 import 'document_tree_row.dart';
-import 'document_ui_helpers.dart';
-
-enum _PageTreeAction { open, createChild, move, copyLink }
+import 'document_tree_sidebar_chrome.dart';
+import 'document_tree_sidebar_interactions.dart';
 
 class DocumentTreeSidebar extends StatefulWidget {
   const DocumentTreeSidebar({
@@ -81,144 +78,17 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
       child: Column(
         children: [
           if (widget.header != null) widget.header!,
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: useUnifiedHeader
-                      ? Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Text(
-                            '页面',
-                            style: kb.uiTextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: kb.ink2,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: kb.well,
-                            borderRadius: kb.borderRadiusFull,
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Row(
-                            children: [
-                              Icon(
-                                LucideIcons.search,
-                                size: 13.5,
-                                color: kb.ink2,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: TextField(
-                                  controller: _tree.search,
-                                  decoration: InputDecoration(
-                                    hintText: '搜索文档',
-                                    hintStyle: kb.uiTextStyle(
-                                      fontSize: 12.5,
-                                      color: kb.ink3,
-                                    ),
-                                    isDense: true,
-                                    filled: false,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                  style: kb.uiTextStyle(
-                                    fontSize: 12.5,
-                                    color: kb.ink,
-                                  ),
-                                  onSubmitted: (_) => _tree.refresh(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-                if (widget.onShowAllDocuments != null)
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    onPressed: widget.onShowAllDocuments,
-                    child: Text(
-                      '全部',
-                      style: kb.uiTextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: kb.ink2,
-                      ),
-                    ),
-                  ),
-                PopupMenuButton<String>(
-                  tooltip: '文档操作',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 28,
-                    height: 28,
-                  ),
-                  icon: Icon(LucideIcons.ellipsis, size: 15, color: kb.ink2),
-                  onSelected: (value) {
-                    if (value == 'import') widget.onImportMarkdown();
-                    if (value == 'importHtml') widget.onImportHtml();
-                    if (value == 'trash') widget.onTrash();
-                  },
-                  itemBuilder: (menuContext) => [
-                    kbPopupMenuItem<String>(
-                      menuContext,
-                      value: 'import',
-                      icon: LucideIcons.fileUp,
-                      label: '导入 Markdown',
-                      height: 34,
-                    ),
-                    kbPopupMenuItem<String>(
-                      menuContext,
-                      value: 'importHtml',
-                      icon: LucideIcons.code,
-                      label: '导入 HTML',
-                      height: 34,
-                    ),
-                    kbPopupMenuItem<String>(
-                      menuContext,
-                      value: 'trash',
-                      icon: LucideIcons.trash2,
-                      label: '回收站',
-                      height: 34,
-                    ),
-                  ],
-                ),
-                DocumentIconButton(
-                  onPressed: widget.creating
-                      ? null
-                      : () => widget.onCreate(null),
-                  busy: widget.creating,
-                  icon: LucideIcons.plus,
-                  size: 28,
-                  iconSize: 15,
-                  tooltip: widget.creating ? '正在新建页面' : '新建文档',
-                ),
-              ],
-            ),
+          DocumentTreeSidebarHeader(
+            useUnifiedHeader: useUnifiedHeader,
+            searchController: _tree.search,
+            creating: widget.creating,
+            onSearchSubmitted: _tree.refresh,
+            onShowAllDocuments: widget.onShowAllDocuments,
+            onCreateRoot: () => widget.onCreate(null),
+            onImportMarkdown: widget.onImportMarkdown,
+            onImportHtml: widget.onImportHtml,
+            onTrash: widget.onTrash,
           ),
-          if (!useUnifiedHeader)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 12, 5),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '页面',
-                  style: kb.uiTextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: kb.fgMuted,
-                  ),
-                ),
-              ),
-            ),
           Expanded(
             child: Semantics(
               container: true,
@@ -240,135 +110,32 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  _keyboardMoveHint(treeItems),
+                  formatDocumentTreeKeyboardMoveHint(treeItems, _keyboardDrop),
                   style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
                 ),
               ),
             ),
           if (_draggingTree && !_tree.filtered && !_tree.moving)
-            DragTarget<String>(
-              onWillAcceptWithDetails: (details) => _tree.canDrop(
-                TreeDropIntent(
-                  documentId: details.data,
-                  kind: TreeDropKind.root,
-                ),
-              ),
-              onAcceptWithDetails: (details) => _drop(
-                TreeDropIntent(
-                  documentId: details.data,
-                  kind: TreeDropKind.root,
-                ),
-              ),
-              builder: (context, candidates, rejected) {
-                final active = candidates.isNotEmpty;
-                return Container(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: kb.borderRadiusFull,
-                    color: active ? kb.well : kb.readingSurface,
-                    border: Border.all(
-                      color: active ? kb.amber : kb.rimFlat,
-                      width: active ? 1.5 : 0.5,
-                    ),
-                    boxShadow: kb.shadowGlass,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        LucideIcons.folderUp,
-                        size: 14,
-                        color: active ? kb.amber : kb.ink2,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '移到根目录',
-                        style: kb.uiTextStyle(
-                          fontSize: 12.5,
-                          fontWeight: active
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: active ? kb.ink : kb.ink2,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+            DocumentTreeRootDropZone(canDrop: _tree.canDrop, onDrop: _drop),
           if (widget.footer != null) widget.footer!,
         ],
       ),
     );
   }
 
-  Future<void> _showTreeMenu(DocumentTreeItem item, Offset anchor) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final position = overlay.globalToLocal(anchor);
-    PopupMenuItem<_PageTreeAction> menuItem({
-      required _PageTreeAction value,
-      required IconData icon,
-      required String label,
-      bool enabled = true,
-    }) => kbPopupMenuItem<_PageTreeAction>(
-      context,
-      value: value,
-      icon: icon,
-      label: label,
-      enabled: enabled,
-      height: 34,
-    );
-    final action = await showMenu<_PageTreeAction>(
-      context: context,
-      semanticLabel: '页面操作：${item.title}',
-      position: RelativeRect.fromSize(position & Size.zero, overlay.size),
-      items: [
-        kbPopupMenuHeader<_PageTreeAction>(context, item.title),
-        menuItem(
-          value: _PageTreeAction.open,
-          icon: LucideIcons.fileText,
-          label: '打开页面',
-        ),
-        menuItem(
-          value: _PageTreeAction.createChild,
-          icon: LucideIcons.filePlus2,
-          label: '新建子页面',
-          enabled: !widget.creating,
-        ),
-        menuItem(
-          value: _PageTreeAction.move,
-          icon: LucideIcons.folderInput,
-          label: '移动页面',
-          enabled: !_tree.moving,
-        ),
-        menuItem(
-          value: _PageTreeAction.copyLink,
-          icon: LucideIcons.link2,
-          label: '复制页面链接',
-        ),
-      ],
-    );
-    if (!mounted) return;
-    switch (action) {
-      case _PageTreeAction.open:
-        await widget.onOpen(item.id);
-      case _PageTreeAction.createChild:
-        await widget.onCreate(item.id);
-      case _PageTreeAction.move:
-        await widget.onMove(item.id);
-      case _PageTreeAction.copyLink:
-        await widget.onCopyLink(item.id);
-      case null:
-        break;
-    }
-  }
+  Future<void> _showTreeMenu(DocumentTreeItem item, Offset anchor) =>
+      showDocumentTreeContextMenu(
+        context: context,
+        item: item,
+        anchor: anchor,
+        creating: widget.creating,
+        moving: _tree.moving,
+        isMounted: () => mounted,
+        onOpen: widget.onOpen,
+        onCreate: widget.onCreate,
+        onMove: widget.onMove,
+        onCopyLink: widget.onCopyLink,
+      );
 
   void _clearKeyboardDrop() {
     if (_keyboardDragId == null) return;
@@ -402,160 +169,31 @@ class _DocumentTreeSidebarState extends State<DocumentTreeSidebar> {
     }
   }
 
-  KeyEventResult _stepKeyboardDrop(
-    List<DocumentTreeItem> items,
-    int index,
-    LogicalKeyboardKey key,
-  ) {
-    final source = items[index];
-    final destination = items.indexWhere(
-      (item) => item.id == _keyboardDrop?.targetId,
-    );
-    final cursor = destination == -1 ? index : destination;
-    if (key == LogicalKeyboardKey.arrowUp ||
-        key == LogicalKeyboardKey.arrowDown) {
-      final step = key == LogicalKeyboardKey.arrowUp ? -1 : 1;
-      for (
-        var next = cursor + step;
-        next >= 0 && next < items.length;
-        next += step
-      ) {
-        final intent = TreeDropIntent(
-          documentId: source.id,
-          targetId: items[next].id,
-          kind: step < 0 ? TreeDropKind.before : TreeDropKind.after,
-        );
-        if (!_tree.canDrop(intent)) continue;
-        setState(() => _keyboardDrop = intent);
-        _showTreeItem(items, next, focus: false);
-        break;
-      }
-    } else {
-      final inside = key == LogicalKeyboardKey.arrowRight;
-      final target = inside
-          ? (destination >= 0
-                ? items[destination].id
-                : (index > 0 ? items[index - 1].id : null))
-          : (destination >= 0 && _keyboardDrop?.kind == TreeDropKind.inside
-                ? items[destination].id
-                : items[cursor].parentId);
-      if (target != null) {
-        final intent = TreeDropIntent(
-          documentId: source.id,
-          targetId: target,
-          kind: inside ? TreeDropKind.inside : TreeDropKind.after,
-        );
-        if (_tree.canDrop(intent)) setState(() => _keyboardDrop = intent);
-      }
-    }
-    return KeyEventResult.handled;
-  }
-
   KeyEventResult _treeKey(
     List<DocumentTreeItem> items,
     int index,
     KeyEvent event,
-  ) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final item = items[index];
-    final key = event.logicalKey;
-    final keyboard = HardwareKeyboard.instance;
-    if (key == LogicalKeyboardKey.contextMenu ||
-        (keyboard.isShiftPressed && key == LogicalKeyboardKey.f10)) {
-      final box = _treeFocus[item.id]?.context?.findRenderObject();
-      if (box is RenderBox && box.hasSize && event is KeyDownEvent) {
-        _clearKeyboardDrop();
-        unawaited(
-          _showTreeMenu(
-            item,
-            box.localToGlobal(box.size.bottomLeft(const Offset(24, 0))),
-          ),
-        );
-      }
-      return KeyEventResult.handled;
-    }
-    if (keyboard.isAltPressed ||
-        keyboard.isControlPressed ||
-        keyboard.isMetaPressed ||
-        keyboard.isShiftPressed) {
-      return KeyEventResult.ignored;
-    }
-    if (_keyboardDragId == item.id) {
-      if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.escape) {
-        if (event is KeyDownEvent) {
-          final drop = _keyboardDrop;
-          _clearKeyboardDrop();
-          if (key == LogicalKeyboardKey.space && drop != null) {
-            unawaited(_drop(drop));
-          }
-        }
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowUp ||
-          key == LogicalKeyboardKey.arrowDown ||
-          key == LogicalKeyboardKey.arrowRight ||
-          key == LogicalKeyboardKey.arrowLeft) {
-        return _stepKeyboardDrop(items, index, key);
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.space &&
-        !_tree.filtered &&
-        !_tree.moving &&
-        !widget.creating) {
-      if (event is KeyDownEvent) setState(() => _keyboardDragId = item.id);
-      return KeyEventResult.handled;
-    }
-    final target = switch (key) {
-      LogicalKeyboardKey.arrowUp => index - 1,
-      LogicalKeyboardKey.arrowDown => index + 1,
-      LogicalKeyboardKey.home => 0,
-      LogicalKeyboardKey.end => items.length - 1,
-      _ => null,
-    };
-    if (target != null) {
-      if (target >= 0 && target < items.length) {
-        _showTreeItem(items, target, focus: true);
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowRight) {
-      if (item.hasChildren) {
-        if (!_tree.isExpanded(item.id)) {
-          _tree.toggle(item.id);
-        } else if (index + 1 < items.length) {
-          _showTreeItem(items, index + 1, focus: true);
-        }
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      if (item.hasChildren && _tree.isExpanded(item.id)) {
-        _tree.toggle(item.id);
-      } else if (item.parentId != null) {
-        final parent = items.indexWhere((row) => row.id == item.parentId);
-        if (parent >= 0) _showTreeItem(items, parent, focus: true);
-      }
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  String _keyboardMoveHint(List<DocumentTreeItem> items) {
-    final drop = _keyboardDrop;
-    if (drop == null) return '用方向键选择位置，空格确认，Esc 取消。';
-    final index = items.indexWhere((item) => item.id == drop.targetId);
-    if (index < 0) return '用方向键选择位置，空格确认，Esc 取消。';
-    final direction = switch (drop.kind) {
-      TreeDropKind.before => '之前',
-      TreeDropKind.after => '之后',
-      TreeDropKind.inside => '下',
-      TreeDropKind.root => '',
-    };
-    return '移到「${items[index].title}」$direction，空格确认。';
-  }
+  ) => handleDocumentTreeKeyEvent(
+    items: items,
+    index: index,
+    event: event,
+    itemFocus: _treeFocus[items[index].id],
+    keyboardDragId: _keyboardDragId,
+    keyboardDrop: _keyboardDrop,
+    filtered: _tree.filtered,
+    moving: _tree.moving,
+    creating: widget.creating,
+    canDrop: _tree.canDrop,
+    isExpanded: _tree.isExpanded,
+    onToggle: _tree.toggle,
+    onOpenContextMenu: (item, anchor) => unawaited(_showTreeMenu(item, anchor)),
+    onClearKeyboardDrop: _clearKeyboardDrop,
+    onStartKeyboardDrag: (id) => setState(() => _keyboardDragId = id),
+    onUpdateKeyboardDrop: (intent) => setState(() => _keyboardDrop = intent),
+    onCommitDrop: (drop) => unawaited(_drop(drop)),
+    onRevealItem: (target, {required focus}) =>
+        _showTreeItem(items, target, focus: focus),
+  );
 
   Widget _buildTreeRow(
     List<DocumentTreeItem> items,

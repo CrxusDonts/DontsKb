@@ -8,6 +8,8 @@ import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import 'all_documents_controls.dart';
+import 'all_documents_items.dart';
 import 'document_ui_helpers.dart';
 
 class AllDocumentsView extends StatefulWidget {
@@ -118,90 +120,22 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
     }
   }
 
+  void _toggleSelected(String id, bool checked) {
+    setState(() {
+      if (checked) {
+        selected.add(id);
+      } else {
+        selected.remove(id);
+      }
+    });
+  }
+
   @override
   void dispose() {
     generation++;
     filter.dispose();
     super.dispose();
   }
-
-  Widget _tagPill({
-    required String label,
-    required bool active,
-    required VoidCallback onTap,
-  }) {
-    final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: KbMotion.fastOf(context),
-          curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: active ? kb.segmentThumb : kb.well,
-            borderRadius: kb.borderRadiusFull,
-            border: active ? Border.all(color: kb.rimFlat, width: 0.5) : null,
-            boxShadow: active ? kb.shadowSegment : const <BoxShadow>[],
-          ),
-          child: Text(
-            label,
-            style: kb.uiTextStyle(
-              fontSize: 12.5,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-              color: active ? kb.ink : kb.ink2,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _skeletonList(KbTokens kb) => KbSkeleton(
-    enabled: true,
-    child: KbGlassPanel(
-      radius: kb.radiusPanel,
-      child: Column(
-        children: [
-          for (var i = 0; i < 5; i++)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: i < 4
-                  ? BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: kb.hairline, width: 0.5),
-                      ),
-                    )
-                  : null,
-              child: Row(
-                children: [
-                  Icon(LucideIcons.fileText, size: 17, color: kb.ink2),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('文档标题占位文本', style: kb.uiTextStyle(fontSize: 14)),
-                        const SizedBox(height: 4),
-                        Text(
-                          '个人空间 / 路径占位',
-                          style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    '2026-01-01',
-                    style: kb.tabularTextStyle(fontSize: 12, color: kb.ink3),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -267,243 +201,11 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
     final compact = isCompactViewport(context);
     final bottomClearance =
         WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0;
-
-    Widget row(Map<String, dynamic> item, {required bool showBottomBorder}) {
-      final id = item['id'] as String;
-      final title = item['title'] as String? ?? '';
-      final displayTitle = title.isEmpty ? '无标题' : title;
-      final date = DateTime.tryParse(item['updatedAt'] as String? ?? '')
-          ?.toLocal();
-      final isSelected = selected.contains(id);
-
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Material(
-            color: isSelected ? kb.well : Colors.transparent,
-            child: InkWell(
-              hoverColor: kb.hover,
-              splashFactory: NoSplash.splashFactory,
-              onTap: () => widget.onOpenDocument(id),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 16 : 14,
-                  vertical: compact ? 13 : 11,
-                ),
-                child: Row(
-                  children: [
-                    if (!compact) ...[
-                      Semantics(
-                        label: '选择$displayTitle',
-                        checked: isSelected,
-                        child: ShadCheckbox(
-                          key: ValueKey('all-docs-check-$id'),
-                          value: isSelected,
-                          onChanged: (checked) => setState(() {
-                            if (checked) {
-                              selected.add(id);
-                            } else {
-                              selected.remove(id);
-                            }
-                          }),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    SizedBox(
-                      width: 28,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Icon(
-                          LucideIcons.fileText,
-                          size: 17,
-                          color: isSelected ? kb.amber : kb.ink2,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontWeight: FontWeight.w500,
-                              fontSize: compact ? 15 : 14,
-                              color: kb.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            path(id),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontSize: 12.5,
-                              color: kb.ink2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (date != null) ...[
-                      Text(
-                        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-                        style: kb.tabularTextStyle(
-                          fontSize: 12,
-                          color: kb.ink3,
-                        ),
-                      ),
-                      if (!compact && widget.onPeekDocument != null)
-                        const SizedBox(width: 6),
-                    ],
-                    if (!compact && widget.onPeekDocument != null)
-                      DocumentIconButton(
-                        tooltip: '预览 $displayTitle',
-                        icon: LucideIcons.eye,
-                        size: 28,
-                        iconSize: 15,
-                        onPressed: () => widget.onPeekDocument!(id),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (showBottomBorder)
-            Padding(
-              padding: EdgeInsets.only(left: compact ? 60 : 14),
-              child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
-            ),
-        ],
-      );
-    }
-
-    Widget gridCard(Map<String, dynamic> doc) {
-      final id = '${doc['id']}';
-      final title = '${doc['title'] ?? ''}';
-      final displayTitle = title.isEmpty ? '无标题页面' : title;
-      final isSelected = selected.contains(id);
-      final updatedAt = doc['updatedAt'] as String?;
-      final date = updatedAt == null ? null : DateTime.tryParse(updatedAt);
-      final docPath = path(id);
-
-      return Material(
-        color: isSelected ? kb.well : Colors.transparent,
-        child: InkWell(
-          hoverColor: kb.hover,
-          splashFactory: NoSplash.splashFactory,
-          onTap: () => widget.onOpenDocument(id),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    if (!compact) ...[
-                      Semantics(
-                        label: '选择$displayTitle',
-                        checked: isSelected,
-                        child: ShadCheckbox(
-                          key: ValueKey('all-docs-check-$id'),
-                          value: isSelected,
-                          onChanged: (checked) => setState(() {
-                            if (checked) {
-                              selected.add(id);
-                            } else {
-                              selected.remove(id);
-                            }
-                          }),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Icon(
-                      LucideIcons.fileText,
-                      size: 16,
-                      color: isSelected ? kb.amber : kb.ink2,
-                    ),
-                    const Spacer(),
-                    if (!compact && widget.onPeekDocument != null)
-                      DocumentIconButton(
-                        tooltip: '预览 $displayTitle',
-                        icon: LucideIcons.eye,
-                        size: 26,
-                        iconSize: 14,
-                        onPressed: () => widget.onPeekDocument!(id),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  displayTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    height: 1.35,
-                    color: kb.ink,
-                  ),
-                ),
-                if (docPath.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    docPath,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
-                  ),
-                ],
-                if (date != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-                    style: kb.tabularTextStyle(fontSize: 11.5, color: kb.ink3),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    Widget filterInput() => ShadInput(
-      key: const ValueKey('all-docs-filter'),
-      controller: filter,
-      onChanged: (_) => setState(() {}),
-      placeholder: const Text('按标题或路径筛选…'),
-      decoration: ShadDecoration(
-        color: kb.glass,
-        shadows: kb.shadowGlass,
-        border: ShadBorder.all(
-          radius: kb.borderRadiusFull,
-          color: kb.rimFlat,
-          width: 0.5,
-        ),
-        focusedBorder: ShadBorder.all(
-          radius: kb.borderRadiusFull,
-          color: kb.amber,
-          width: 1,
-        ),
-      ),
-      leading: Padding(
-        padding: const EdgeInsets.only(right: 4),
-        child: Icon(LucideIcons.search, size: 14, color: kb.ink3),
-      ),
-    );
-
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
     final compactDrawerAvailable =
         drawer != null && drawer.isCompact && drawer.hasDrawer;
+
     return ensureKbShadTheme(
       context,
       child: Column(
@@ -603,118 +305,32 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                           ],
                         ),
                         SizedBox(height: compact ? 14 : 20),
-                        if (compact) ...[
-                          filterInput(),
-                          const SizedBox(height: 10),
-                        ],
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (!compact)
-                              SizedBox(width: 260, child: filterInput()),
-                            DocumentSegmentedToggle<bool>(
-                              value: byTitle,
-                              options: const [
-                                (value: false, label: '最近更新', enabled: true),
-                                (value: true, label: '按标题', enabled: true),
-                              ],
-                              onChanged: (next) =>
-                                  setState(() => byTitle = next),
-                            ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                DocumentIconButton(
-                                  onPressed: () => setState(() => grid = false),
-                                  icon: LucideIcons.list,
-                                  active: !grid,
-                                  tooltip: '列表视图',
-                                ),
-                                const SizedBox(width: 4),
-                                DocumentIconButton(
-                                  onPressed: () => setState(() => grid = true),
-                                  icon: LucideIcons.layoutGrid,
-                                  active: grid,
-                                  tooltip: '卡片视图',
-                                ),
-                              ],
-                            ),
-                          ],
+                        AllDocumentsToolbar(
+                          compact: compact,
+                          filter: filter,
+                          byTitle: byTitle,
+                          grid: grid,
+                          tags: tags,
+                          tagId: tagId,
+                          tagsUnavailable: tagsUnavailable,
+                          onFilterChanged: () => setState(() {}),
+                          onByTitleChanged: (next) =>
+                              setState(() => byTitle = next),
+                          onGridChanged: (next) => setState(() => grid = next),
+                          onSelectTag: _selectTag,
+                          onRetryTags: _load,
                         ),
-                        if (tags.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                _tagPill(
-                                  label: '全部',
-                                  active: tagId == null,
-                                  onTap: () => _selectTag(null),
-                                ),
-                                for (final tag in tags)
-                                  _tagPill(
-                                    label: '#${tag['name']}',
-                                    active: tagId == tag['id'],
-                                    onTap: () =>
-                                        _selectTag(tag['id'] as String),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (tagsUnavailable)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: ShadButton.ghost(
-                              size: ShadButtonSize.sm,
-                              onPressed: _load,
-                              child: const Text('标签暂时无法加载，点击重试'),
-                            ),
-                          ),
                         if (selected.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: KbGlassCapsule(
-                              material: KbGlassMaterial.chrome,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 6,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '已选择 ${selected.length} 篇',
-                                    style: kb.tabularTextStyle(
-                                      color: kb.ink2,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ShadButton.ghost(
-                                    size: ShadButtonSize.sm,
-                                    onPressed: () => setState(selected.clear),
-                                    child: const Text('清除'),
-                                  ),
-                                  if (selected.length == 1)
-                                    ShadButton.outline(
-                                      size: ShadButtonSize.sm,
-                                      onPressed: () => widget.onOpenDocument(
-                                        selected.single,
-                                      ),
-                                      child: const Text('打开所选'),
-                                    ),
-                                ],
-                              ),
-                            ),
+                          AllDocumentsSelectionBar(
+                            selectedCount: selected.length,
+                            onClear: () => setState(selected.clear),
+                            onOpenSelected: selected.length == 1
+                                ? () => widget.onOpenDocument(selected.single)
+                                : null,
                           ),
                         const SizedBox(height: 18),
                         if (loading && items.isEmpty)
-                          _skeletonList(kb)
+                          const AllDocumentsSkeletonList()
                         else if (error != null)
                           ShadButton.ghost(
                             size: ShadButtonSize.sm,
@@ -741,9 +357,27 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                             child: Column(
                               children: [
                                 for (var i = 0; i < items.length; i++)
-                                  row(
-                                    items[i],
+                                  AllDocumentsListRow(
+                                    item: items[i],
+                                    docPath: path(items[i]['id'] as String),
+                                    compact: compact,
+                                    isSelected: selected.contains(
+                                      items[i]['id'] as String,
+                                    ),
                                     showBottomBorder: i < items.length - 1,
+                                    onToggleSelected: (checked) =>
+                                        _toggleSelected(
+                                          items[i]['id'] as String,
+                                          checked,
+                                        ),
+                                    onOpen: () => widget.onOpenDocument(
+                                      items[i]['id'] as String,
+                                    ),
+                                    onPeek: widget.onPeekDocument == null
+                                        ? null
+                                        : () => widget.onPeekDocument!(
+                                            items[i]['id'] as String,
+                                          ),
                                   ),
                               ],
                             ),
@@ -765,7 +399,27 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                       width: width,
                                       child: KbGlassPanel(
                                         radius: kb.radiusTile,
-                                        child: gridCard(item),
+                                        child: AllDocumentsGridCard(
+                                          doc: item,
+                                          docPath: path('${item['id']}'),
+                                          compact: compact,
+                                          isSelected: selected.contains(
+                                            '${item['id']}',
+                                          ),
+                                          onToggleSelected: (checked) =>
+                                              _toggleSelected(
+                                                '${item['id']}',
+                                                checked,
+                                              ),
+                                          onOpen: () => widget.onOpenDocument(
+                                            '${item['id']}',
+                                          ),
+                                          onPeek: widget.onPeekDocument == null
+                                              ? null
+                                              : () => widget.onPeekDocument!(
+                                                  '${item['id']}',
+                                                ),
+                                        ),
                                       ),
                                     ),
                                 ],

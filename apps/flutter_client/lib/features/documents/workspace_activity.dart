@@ -9,9 +9,7 @@ import '../../platform/device_time.dart';
 import '../../ui/core/ui_core.dart';
 import 'workspace_activity_controls.dart';
 import 'workspace_activity_data.dart';
-import 'workspace_activity_day_details.dart';
-import 'workspace_activity_heatmap.dart';
-import 'workspace_activity_metrics.dart';
+import 'workspace_activity_sections.dart';
 
 typedef _ActivityResult = ({
   WorkspaceActivitySummary summary,
@@ -340,7 +338,7 @@ class WorkspaceActivityState extends State<WorkspaceActivity>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ActivityHeader(
+              WorkspaceActivityHeader(
                 range: _range,
                 compact: compact,
                 refreshing: _loading && latest != null,
@@ -361,308 +359,45 @@ class WorkspaceActivityState extends State<WorkspaceActivity>
                       onRetry: () => unawaited(refresh()),
                     ),
                   ),
-                _buildContent(context, latest, compact: compact),
+                WorkspaceActivityContent(
+                  api: widget.api,
+                  summary: latest.summary,
+                  timeZone: latest.timeZone,
+                  compact: compact,
+                  skippedDays: _skippedDays,
+                  selectedDay: _selected,
+                  showDay: _showDay,
+                  authorized: widget.authorized,
+                  openItem: widget.openItem,
+                  onToggleDetails: () => setState(() => _showDay = !_showDay),
+                  onSelectDay: (day, nextSkippedDays) {
+                    setState(() {
+                      if (nextSkippedDays != null) {
+                        _skippedDays = nextSkippedDays;
+                      }
+                      _selected = day;
+                      _showDay = false;
+                    });
+                  },
+                  onChangeWindow: (nextSkippedDays) {
+                    setState(() {
+                      _skippedDays = nextSkippedDays;
+                      _selected = null;
+                      _showDay = false;
+                    });
+                  },
+                ),
               ] else if (_error != null)
                 WorkspaceActivityRetry(
                   label: '暂时无法加载工作区活动',
                   onRetry: () => unawaited(refresh()),
                 )
               else
-                _ActivityLoadingSkeleton(compact: compact),
+                WorkspaceActivityLoadingSkeleton(compact: compact),
             ],
           ),
         );
       },
-    );
-  }
-
-  Widget _buildContent(
-    BuildContext context,
-    _ActivityResult result, {
-    required bool compact,
-  }) {
-    final kb = context.kb;
-    final summary = result.summary;
-    final daysPerWindow = compact ? 7 : 30;
-    final maxOffset = summary.to.difference(summary.from).inDays;
-    final skippedDays = _skippedDays.clamp(0, maxOffset);
-    final end = summary.to.subtract(Duration(days: skippedDays));
-    final first = end.subtract(Duration(days: daysPerWindow - 1));
-    final start = first.isBefore(summary.from) ? summary.from : first;
-    final days = [
-      for (int i = 0; i <= end.difference(start).inDays; i++)
-        start.add(Duration(days: i)),
-    ];
-    final selected = days.contains(_selected) ? _selected! : end;
-    final dateLabel = activityDateLabel(
-      selected,
-      includeYear: selected.year != summary.to.year,
-    );
-    void select(DateTime day) {
-      if (selected == day ||
-          day.isBefore(summary.from) ||
-          day.isAfter(summary.to)) {
-        return;
-      }
-      setState(() {
-        if (day.isBefore(start)) _skippedDays = skippedDays + daysPerWindow;
-        if (day.isAfter(end)) {
-          _skippedDays = (skippedDays - daysPerWindow).clamp(0, maxOffset);
-        }
-        _selected = day;
-        _showDay = false;
-      });
-    }
-
-    void changeWindow(int offset) {
-      setState(() {
-        _skippedDays = skippedDays + offset;
-        _selected = null;
-        _showDay = false;
-      });
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (summary.days != null && days.isNotEmpty) ...[
-          WorkspaceActivityHeatmap(
-            compact: compact,
-            currentYear: summary.to.year,
-            days: days,
-            selected: selected,
-            expanded: _showDay,
-            onToggleDetails: () => setState(() => _showDay = !_showDay),
-            countsOn: summary.on,
-            onSelect: select,
-            onPrevious: start.isAfter(summary.from)
-                ? () => changeWindow(daysPerWindow)
-                : null,
-            onNext: skippedDays > 0
-                ? () => changeWindow(-skippedDays.clamp(0, daysPerWindow))
-                : null,
-          ),
-          KbAnimatedDisclosure(
-            expanded: _showDay,
-            child: _showDay
-                ? WorkspaceActivityDayDetails(
-                    key: ValueKey((selected, result.timeZone)),
-                    api: widget.api,
-                    date: selected,
-                    dateLabel: dateLabel,
-                    timeZone: result.timeZone,
-                    authorized: widget.authorized,
-                    openItem: widget.openItem,
-                  )
-                : null,
-          ),
-        ],
-        if (summary.days?.isEmpty == true && summary.modelRequests == 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 2),
-            child: Text(
-              '该范围内暂无活动。',
-              style: kb.uiTextStyle(fontSize: 12.5, color: kb.ink2),
-            ),
-          ),
-        WorkspaceActivityMetrics(summary: summary, compact: compact),
-      ],
-    );
-  }
-}
-
-class _ActivityHeader extends StatelessWidget {
-  const _ActivityHeader({
-    required this.range,
-    required this.compact,
-    required this.refreshing,
-    required this.onChange,
-  });
-
-  final WorkspaceActivityRange range;
-  final bool compact;
-  final bool refreshing;
-  final ValueChanged<WorkspaceActivityRange> onChange;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final title = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            '工作区活动',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: kb.uiTextStyle(
-              fontSize: compact ? 15.5 : 17,
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-              color: kb.ink,
-            ),
-          ),
-        ),
-        if (refreshing) ...[
-          const SizedBox(width: 8),
-          KbSpinner(
-            key: const ValueKey('workspace-activity-refreshing-spinner'),
-            size: 13,
-            color: kb.ink2,
-            label: '正在刷新工作区活动',
-          ),
-        ],
-      ],
-    );
-    final ranges = KbSegmentedControl<WorkspaceActivityRange>(
-      value: range,
-      compact: true,
-      semanticLabel: '活动范围',
-      options: [
-        for (final choice in WorkspaceActivityRange.values)
-          KbSegmentedOption<WorkspaceActivityRange>(
-            key: ValueKey('workspace-activity-range-${choice.query}'),
-            value: choice,
-            label: choice.label,
-          ),
-      ],
-      onChanged: onChange,
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 260 ||
-            MediaQuery.textScalerOf(context).scale(12) > 16) {
-          return Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [title, ranges],
-          );
-        }
-        return Row(
-          children: [
-            Expanded(child: title),
-            ranges,
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _ActivityLoadingSkeleton extends StatelessWidget {
-  const _ActivityLoadingSkeleton({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    Widget metricSkeleton() => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 72,
-          height: 13,
-          decoration: BoxDecoration(
-            color: kb.well,
-            borderRadius: kb.borderRadiusRibbon,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            for (var i = 0; i < 3; i++)
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 11,
-                      decoration: BoxDecoration(
-                        color: kb.well,
-                        borderRadius: kb.borderRadiusRibbon,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      width: 34,
-                      height: compact ? 18 : 22,
-                      decoration: BoxDecoration(
-                        color: kb.well,
-                        borderRadius: kb.borderRadiusRibbon,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-
-    return Semantics(
-      key: const ValueKey('workspace-activity-loading-skeleton'),
-      label: '正在加载工作区活动',
-      liveRegion: true,
-      excludeSemantics: true,
-      child: KbSkeleton(
-        enabled: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                width: 112,
-                height: 14,
-                margin: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: kb.well,
-                  borderRadius: kb.borderRadiusRibbon,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              height: 36,
-              decoration: BoxDecoration(
-                color: kb.well,
-                borderRadius: kb.borderRadiusFull,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              height: compact ? 92 : 98,
-              decoration: BoxDecoration(
-                color: kb.well,
-                borderRadius: kb.borderRadiusTile,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Divider(color: kb.hairline, height: 0.5, thickness: 0.5),
-            const SizedBox(height: 10),
-            if (compact)
-              metricSkeleton()
-            else
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: metricSkeleton()),
-                    VerticalDivider(
-                      color: kb.hairline,
-                      width: 36,
-                      thickness: 0.5,
-                    ),
-                    Expanded(child: metricSkeleton()),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

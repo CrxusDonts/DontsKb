@@ -1,0 +1,231 @@
+import 'dart:convert';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../data/api_client.dart';
+import '../../platform/editor_view.dart';
+import '../../ui/core/ui_core.dart';
+import '../agent/agent_excerpt.dart';
+import 'document_favorite.dart';
+import 'document_session.dart';
+import 'document_top_bar.dart';
+import 'documents_screen_views.dart';
+
+class DocumentSaveAlertBanner extends StatelessWidget {
+  const DocumentSaveAlertBanner({
+    super.key,
+    required this.session,
+    required this.onResolveConflict,
+  });
+
+  final DocumentSession session;
+  final VoidCallback onResolveConflict;
+
+  @override
+  Widget build(BuildContext context) {
+    return DocumentInlineAlert(
+      message: session.status == SaveStatus.conflict
+          ? '服务器版本已改变。当前修改仍保留在窗口中。${session.serverVersion == null ? '' : ' 服务器标题：${session.serverVersion!.title}'}'
+          : '当前修改仍保留。请检查连接后重试。',
+      destructive: session.status != SaveStatus.unknown,
+      actions: [
+        ShadButton.outline(
+          size: ShadButtonSize.sm,
+          onPressed: () => Clipboard.setData(
+            ClipboardData(
+              text: jsonEncode({
+                'title': session.current.title,
+                'content': session.current.content,
+              }),
+            ),
+          ),
+          child: const Text('复制当前内容'),
+        ),
+        if (session.status != SaveStatus.conflict)
+          ShadButton(
+            size: ShadButtonSize.sm,
+            onPressed: () => session.save(),
+            child: const Text('重试'),
+          ),
+        if (session.status == SaveStatus.conflict)
+          ShadButton(
+            size: ShadButtonSize.sm,
+            onPressed: onResolveConflict,
+            child: const Text('查看并解决冲突'),
+          ),
+      ],
+    );
+  }
+}
+
+class DocumentEditorPane extends StatelessWidget {
+  const DocumentEditorPane({
+    super.key,
+    required this.api,
+    required this.documentId,
+    this.initialBlockId,
+    required this.session,
+    required this.editorController,
+    required this.visibleAncestors,
+    required this.focusMode,
+    required this.showTrafficLightSpacer,
+    required this.outlineOpen,
+    required this.compact,
+    required this.favorite,
+    required this.moreMenuController,
+    required this.canFindReplace,
+    required this.onToggleFocusMode,
+    required this.onToggleOutline,
+    required this.onNavigate,
+    required this.onResolveConflict,
+    required this.onOpenAgent,
+    required this.onHistory,
+    required this.onExportPage,
+    required this.onExportMarkdown,
+    required this.onMove,
+    required this.onCopyPageLink,
+    required this.onOpenFindReplace,
+    required this.onShowShortcuts,
+    required this.onAttachments,
+    required this.onBacklinks,
+    required this.onOpenBlog,
+    required this.onTrashCurrent,
+    required this.onComposingChanged,
+    required this.onAvailabilityChanged,
+    required this.onAskAgent,
+    required this.onAskAgentDiagram,
+    required this.onInternalLink,
+    required this.onPeekInternalLink,
+    required this.onCopyBlockLink,
+  });
+
+  final ApiClient api;
+  final String documentId;
+  final String? initialBlockId;
+  final DocumentSession session;
+  final EditorController editorController;
+  final List<Map<String, dynamic>> visibleAncestors;
+  final bool focusMode;
+  final bool showTrafficLightSpacer;
+  final bool outlineOpen;
+  final bool compact;
+  final DocumentFavorite favorite;
+  final ShadPopoverController moreMenuController;
+  final bool canFindReplace;
+  final ValueChanged<bool> onToggleFocusMode;
+  final VoidCallback onToggleOutline;
+  final ValueChanged<String> onNavigate;
+  final VoidCallback onResolveConflict;
+  final VoidCallback onOpenAgent;
+  final VoidCallback onHistory;
+  final VoidCallback onExportPage;
+  final VoidCallback onExportMarkdown;
+  final VoidCallback onMove;
+  final VoidCallback onCopyPageLink;
+  final VoidCallback onOpenFindReplace;
+  final VoidCallback onShowShortcuts;
+  final VoidCallback onAttachments;
+  final VoidCallback onBacklinks;
+  final VoidCallback? onOpenBlog;
+  final VoidCallback onTrashCurrent;
+  final ValueChanged<bool> onComposingChanged;
+  final ValueChanged<bool> onAvailabilityChanged;
+  final ValueChanged<AgentExcerpt>? onAskAgent;
+  final ValueChanged<String>? onAskAgentDiagram;
+  final void Function(String documentId, String? blockId) onInternalLink;
+  final void Function(String documentId, [String? blockId]) onPeekInternalLink;
+  final ValueChanged<String> onCopyBlockLink;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        DocumentTopBar(
+          session: session,
+          visibleAncestors: visibleAncestors,
+          focusMode: focusMode,
+          showTrafficLightSpacer: showTrafficLightSpacer,
+          outlineOpen: outlineOpen,
+          favorite: favorite,
+          moreMenuController: moreMenuController,
+          canFindReplace: canFindReplace,
+          onToggleFocusMode: onToggleFocusMode,
+          onToggleOutline: onToggleOutline,
+          onNavigate: onNavigate,
+          onResolveConflict: onResolveConflict,
+          onOpenAgent: onOpenAgent,
+          onHistory: onHistory,
+          onExportPage: onExportPage,
+          onExportMarkdown: onExportMarkdown,
+          onMove: onMove,
+          onCopyPageLink: onCopyPageLink,
+          onOpenFindReplace: onOpenFindReplace,
+          onShowShortcuts: onShowShortcuts,
+          onAttachments: onAttachments,
+          onBacklinks: onBacklinks,
+          onOpenBlog: onOpenBlog,
+          onTrashCurrent: onTrashCurrent,
+        ),
+        if (session.status == SaveStatus.conflict ||
+            session.status == SaveStatus.unknown ||
+            session.status == SaveStatus.error)
+          DocumentSaveAlertBanner(
+            session: session,
+            onResolveConflict: onResolveConflict,
+          ),
+        Expanded(
+          child: Padding(
+            padding: compact
+                ? const EdgeInsets.fromLTRB(8, 2, 8, 8)
+                : EdgeInsets.fromLTRB(
+                    focusMode ? 16 : 4,
+                    2,
+                    outlineOpen ? 0 : (focusMode ? 16 : 12),
+                    12,
+                  ),
+            // Approach A static non-blurred reading sheet (zero BackdropFilter
+            // or opacity/scale/clip animations over EditorView).
+            child: KbReadingSheet(
+              solid: true,
+              radius: compact
+                  ? context.kb.radiusTile
+                  : context.kb.radiusHeroPanel,
+              child: EditorView(
+                key: ObjectKey(session),
+                documentId: documentId,
+                title: session.current.title,
+                showTitle: true,
+                controller: editorController,
+                initialBlockId: initialBlockId,
+                content: Map<String, dynamic>.from(
+                  session.current.content['editor'] as Map,
+                ),
+                onTitleChanged: (value) => session.change(title: value),
+                onChanged: (value) => session.change(editor: value),
+                onComposingChanged: onComposingChanged,
+                onOpenedBaseline: (baseline) => session.syncEditorBaseline(
+                  title: baseline.title,
+                  editor: baseline.content,
+                ),
+                onAvailabilityChanged: onAvailabilityChanged,
+                onSave: session.save,
+                onAskAgent: onAskAgent,
+                onAskAgentDiagram: onAskAgentDiagram,
+                onInternalLink: onInternalLink,
+                onPeekInternalLink: onPeekInternalLink,
+                referencePreviewApi: api,
+                onCopyBlockLink: onCopyBlockLink,
+                onOpenLink: (uri) =>
+                    launchUrl(uri, mode: LaunchMode.externalApplication),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
