@@ -30,6 +30,7 @@ import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task
 import { ScheduleRunEvent } from '../schedules/schedule-run-event';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import { ConversationForkMenu } from './conversation-fork-menu';
+import { normalizeAgentCitationMarkdown } from './citation-markdown';
 import type { ExecutionApi } from './execution-item';
 import { MarkdownCodeBlock, MarkdownStreamingContext } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
@@ -368,6 +369,18 @@ export const TaskMessage = memo(function TaskMessage({
     () => ({ numbers, materials: usedMaterials, open: openSource }),
     [numbers, usedMaterials, openSource],
   );
+  const displayText = useMemo(() => {
+    if (!text || usedMaterials.length === 0) return text;
+    const verifiedTitles = new Map<string, string>();
+    for (const material of usedMaterials) {
+      if (!verifiedTitles.has(material.id)) {
+        verifiedTitles.set(material.id, describeSource(material).primary);
+      }
+    }
+    return normalizeAgentCitationMarkdown(text, verifiedTitles, {
+      stripTrailingReferenceSection: !active,
+    });
+  }, [text, usedMaterials, active]);
   const deliverableOutputs = useMemo(
     () => (task.workspaceOutputs ?? []).filter(isPrimaryDeliverableOutput),
     [task.workspaceOutputs],
@@ -533,7 +546,7 @@ export const TaskMessage = memo(function TaskMessage({
                 >
                   <MarkdownStreamingContext.Provider value={active}>
                     <CitationContext.Provider value={citationContextValue}>
-                      <TaskAnswerMarkdown text={text} />
+                      <TaskAnswerMarkdown text={displayText} />
                     </CitationContext.Provider>
                   </MarkdownStreamingContext.Provider>
                 </div>

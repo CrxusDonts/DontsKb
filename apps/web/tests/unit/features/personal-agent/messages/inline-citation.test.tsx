@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { InlineCitation } from '../../../../../src/features/personal-agent/cuelark/inline-citation';
+import { normalizeAgentCitationMarkdown } from '../../../../../src/features/personal-agent/messages/citation-markdown';
 import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
@@ -149,5 +150,119 @@ describe('InlineCitation', () => {
     expect(within(dialog).getByText('前端架构共识')).toBeVisible();
     fireEvent.click(within(dialog).getByText('查看冻结原文'));
     expect(within(dialog).getByText('完整摘录内容：版本化 Tiptap JSON 与块级 ID。')).toBeVisible();
+  });
+
+  it('strips redundant trailing pure-link reference lists while keeping commented and reading lists readable', () => {
+    const verifiedTitles = new Map([
+      ['mat-1', 'Google DeepMind Blog'],
+      ['mat-2', 'Gemini API Docs'],
+    ]);
+
+    expect(
+      normalizeAgentCitationMarkdown(
+        '结论见正文[来源](dontskb-material:mat-1)。\n\n**参考依据:**\n\n- [Google DeepMind Blog](dontskb-material:mat-1)\n- [Gemini API Docs](dontskb-material:mat-2)',
+        verifiedTitles,
+      ),
+    ).toBe('结论见正文[来源](dontskb-material:mat-1)。');
+
+    expect(
+      normalizeAgentCitationMarkdown(
+        '结论见正文。\n\n**参考依据：**\n\n- [Google DeepMind 官方博客](dontskb-material:mat-1)：公布三档模型定位\n- [2](dontskb-material:mat-2)：说明 thinking_level',
+        verifiedTitles,
+      ),
+    ).toBe(
+      '结论见正文。\n\n**参考依据：**\n\n- Google DeepMind 官方博客[Google DeepMind 官方博客](dontskb-material:mat-1)：公布三档模型定位\n- Gemini API Docs[2](dontskb-material:mat-2)：说明 thinking_level',
+    );
+
+    expect(
+      normalizeAgentCitationMarkdown(
+        '推荐阅读：\n- [Google DeepMind Blog](dontskb-material:mat-1)\n- [2](dontskb-material:mat-2)',
+        verifiedTitles,
+      ),
+    ).toBe(
+      '推荐阅读：\n- Google DeepMind Blog[Google DeepMind Blog](dontskb-material:mat-1)\n- Gemini API Docs[2](dontskb-material:mat-2)',
+    );
+  });
+
+  it('deduplicates trailing reference bullets in rendered TaskMessage while preserving Sources ordering', () => {
+    const matA = {
+      id: 'mat-a',
+      title: 'Tavily 搜索 · Gemini 4 Pricing',
+      documentId: null,
+      captureId: null,
+      externalSource: 'https://ai.google.dev/pricing',
+      revision: 0,
+      sha256: 'aaa',
+      characters: 120,
+      readCharacters: 120,
+      byteSize: 120,
+      card: {
+        kind: 'web_page' as const,
+        subtitle: 'ai.google.dev',
+        summary: '定价说明',
+        url: 'https://ai.google.dev/pricing',
+        items: [],
+      },
+    };
+    const matB = {
+      id: 'mat-b',
+      title: 'Tavily 网页 · Google DeepMind Blog',
+      documentId: null,
+      captureId: null,
+      externalSource: 'https://deepmind.google/gemini',
+      revision: 0,
+      sha256: 'bbb',
+      characters: 140,
+      readCharacters: 140,
+      byteSize: 140,
+      card: {
+        kind: 'web_page' as const,
+        subtitle: 'deepmind.google',
+        summary: '官方发布说明',
+        url: 'https://deepmind.google/gemini',
+        items: [],
+      },
+    };
+    const task: PersonalTask = {
+      id: 'task-refs',
+      conversationId: 'conv-refs',
+      goal: '对比模型',
+      goalRevision: 1,
+      status: 'completed',
+      modelId: 'm-1',
+      answer:
+        '核心结论如下[来源](dontskb-material:mat-b)。\n\n**参考依据:**\n\n- [Google DeepMind Blog](dontskb-material:mat-b)\n- [Gemini 4 Pricing](dontskb-material:mat-a)',
+      materials: [matA, matB],
+      usedSources: [
+        { sourceTaskId: 'task-refs', material: matA },
+        { sourceTaskId: 'task-refs', material: matB },
+      ],
+      proposals: [],
+      deliveries: [],
+      modelRequests: 1,
+      toolCalls: 2,
+      activeMillis: 1500,
+      historyTurns: 0,
+      historyOmitted: 0,
+      authorization: 1,
+      plan: '',
+      createdAt: '',
+      updatedAt: '',
+    };
+
+    render(
+      <TaskMessage
+        task={task}
+        busy={false}
+        pending={null}
+        save={vi.fn(async () => 'acknowledged' as const)}
+        read={vi.fn(async () => ({ material: matB, offset: 0, text: '', card: matB.card }))}
+      />,
+    );
+
+    const answer = screen.getByLabelText('Agent 回答');
+    expect(within(answer).queryByText(/参考依据/)).not.toBeInTheDocument();
+    expect(within(answer).getAllByRole('button').map(el => el.textContent)).toEqual(['1']);
+    expect(screen.getByRole('button', { name: /本回答引用了 2 份来源/ })).toBeVisible();
   });
 });
