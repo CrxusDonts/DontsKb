@@ -16,7 +16,6 @@ import {
   Copy as CopyIcon,
   Download as DownloadSimpleIcon,
   Workflow as GraphIcon,
-  ListTree,
   Network,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +24,6 @@ import {
   isDontskbRichBlockLanguage,
   type MindMapBlockData,
   type MindMapLayout,
-  mindMapToOutlineBlocks,
   parseMindMapMarkdown,
   RichBlockView,
   richBlockKindLabel,
@@ -65,7 +63,6 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   const [svgUrl, setSvgUrl] = useState<string | null>(null);
   const [sourceDrawer, setSourceDrawer] = useState(false);
   const [viewInteracted, setViewInteracted] = useState(false);
-  const [outlineNotice, setOutlineNotice] = useState<string | null>(null);
   const focusSource = useRef(false);
   const blockRootRef = useRef<HTMLDivElement | null>(null);
 
@@ -73,12 +70,6 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
     () => (isMindMap ? parseMindMapMarkdown(node.textContent) : null),
     [isMindMap, node.textContent],
   );
-
-  useEffect(() => {
-    if (!outlineNotice) return;
-    const timer = setTimeout(() => setOutlineNotice(null), 2500);
-    return () => clearTimeout(timer);
-  }, [outlineNotice]);
 
   const commitMindMapSource = useCallback(
     (nextData: MindMapBlockData) => {
@@ -106,24 +97,6 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
     },
     [parsedMindMap, commitMindMapSource],
   );
-
-  const handleExpandMindMapToOutline = useCallback(() => {
-    const position = getPos();
-    if (!editor.isEditable || typeof position !== 'number' || !parsedMindMap?.ok) return;
-    const current = editor.state.doc.nodeAt(position);
-    if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
-    const outlineBlocks = mindMapToOutlineBlocks(parsedMindMap.data);
-    if (outlineBlocks.length === 0) {
-      setOutlineNotice('先添加分支节点，再展开为正文大纲');
-      return;
-    }
-    const pmNodes = outlineBlocks.map(block => editor.state.schema.nodeFromJSON(block));
-    const insertPos = position + current.nodeSize;
-    const tr = closeHistory(editor.state.tr).insert(insertPos, pmNodes);
-    editor.view.dispatch(tr.scrollIntoView());
-    editor.view.dispatch(closeHistory(editor.state.tr));
-    setOutlineNotice('已展开为正文大纲');
-  }, [editor, getPos, node.attrs.blockId, parsedMindMap]);
 
   const handleExportMindMapSvg = useCallback(async () => {
     if (!parsedMindMap?.ok) return;
@@ -358,30 +331,18 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               </div>
             ) : null}
             {isMindMap && editable && showDiagram && parsedMindMap?.ok ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  aria-label="切换思维导图布局"
-                  title="切换向右大纲或双向发散"
-                  className="hidden gap-1 px-2.5 text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink sm:inline-flex"
-                  onClick={() => handleMindMapLayoutChange(parsedMindMap.data.layout === 'both' ? 'right' : 'both')}
-                >
-                  <ArrowRightLeft size={13} aria-hidden="true" />
-                  <span>{parsedMindMap.data.layout === 'both' ? '双向发散' : '向右大纲'}</span>
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  className="gap-1 px-2.5 text-kb-ink"
-                  onClick={handleExpandMindMapToOutline}
-                >
-                  <ListTree size={13} aria-hidden="true" />
-                  <span>展开为正文大纲</span>
-                </Button>
-              </>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                aria-label="切换思维导图布局"
+                title="切换向右大纲或双向发散"
+                className="hidden gap-1 px-2.5 text-kb-ink-2 hover:bg-kb-hover hover:text-kb-ink sm:inline-flex"
+                onClick={() => handleMindMapLayoutChange(parsedMindMap.data.layout === 'both' ? 'right' : 'both')}
+              >
+                <ArrowRightLeft size={13} aria-hidden="true" />
+                <span>{parsedMindMap.data.layout === 'both' ? '双向发散' : '向右大纲'}</span>
+              </Button>
             ) : null}
             {isMermaid && showDiagram ? (
               <Button
@@ -516,11 +477,6 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
             {copyStatus === 'copied' ? (
               <span className="sr-only" role="status">
                 已复制
-              </span>
-            ) : null}
-            {outlineNotice ? (
-              <span className="text-[11.5px] font-medium text-kb-amber" role="status" aria-live="polite">
-                {outlineNotice}
               </span>
             ) : null}
           </div>

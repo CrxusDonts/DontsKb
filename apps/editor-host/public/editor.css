@@ -34,6 +34,7 @@
   --kb-on-primary: #ffffff;
   --kb-accent: var(--kb-amber);
   --kb-accent-soft: rgb(242 201 122 / 0.22);
+  --kb-selection: rgb(233 180 92 / 0.28);
   --kb-accent-fg: #8c5c14;
 
   --kb-line: var(--kb-hairline);
@@ -129,6 +130,7 @@
   --kb-on-primary: #111113;
   --kb-accent: var(--kb-amber);
   --kb-accent-soft: rgb(233 180 92 / 0.18);
+  --kb-selection: rgb(233 180 92 / 0.36);
   --kb-accent-fg: #f3cb84;
 
   --kb-line: var(--kb-hairline);
@@ -309,7 +311,7 @@ textarea {
   font-weight: 600;
 }
 #doc-title::selection {
-  background: var(--kb-well);
+  background: var(--kb-selection);
   color: var(--kb-ink);
 }
 #doc-title[readonly] {
@@ -397,7 +399,7 @@ textarea {
   caret-color: transparent;
 }
 .tiptap ::selection {
-  background: var(--kb-well);
+  background: var(--kb-selection);
   color: var(--kb-ink);
 }
 .tiptap > * {
@@ -939,7 +941,7 @@ textarea {
 }
 .tiptap .ProseMirror-selectednoderange {
   border-radius: var(--kb-radius-track);
-  background-color: var(--kb-well);
+  background-color: var(--kb-selection);
 }
 .tiptap.ProseMirror-noderangeselection ::selection {
   background: transparent;

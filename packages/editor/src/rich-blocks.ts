@@ -1,6 +1,3 @@
-import type { EditorBlock } from './content-schema';
-import { createBlockId } from './tiptap/block-id';
-
 export const DONTSKB_RICH_BLOCK_LANGUAGES = [
   'dontskb-chart',
   'dontskb-metrics',
@@ -732,79 +729,6 @@ export function serializeMindMapMarkdown(data: MindMapBlockData): string {
 
   visit(data.root, 0);
   return output.join('\n');
-}
-
-function paragraphBlock(text: string, createId: () => string): EditorBlock {
-  return {
-    type: 'paragraph',
-    attrs: { blockId: createId() },
-    content: [{ type: 'text', text }],
-  };
-}
-
-function noteParagraphBlocks(note: string | undefined, createId: () => string): EditorBlock[] {
-  if (!note) return [];
-  const trimmed = note.trim();
-  if (!trimmed) return [];
-  const paragraphs = trimmed
-    .split(/\n{2,}/)
-    .map(part => part.replace(/\n/g, ' ').trim())
-    .filter(Boolean);
-  return paragraphs.map(text => paragraphBlock(text, createId));
-}
-
-function buildNestedBulletList(nodes: MindMapNode[], createId: () => string): EditorBlock {
-  const items: EditorBlock[] = nodes.map(node => {
-    const content: EditorBlock[] = [
-      paragraphBlock(node.text, createId),
-      ...noteParagraphBlocks(node.note, createId),
-    ];
-    if (node.children.length > 0) {
-      content.push(buildNestedBulletList(node.children, createId));
-    }
-    return {
-      type: 'listItem',
-      attrs: { blockId: createId() },
-      content,
-    };
-  });
-  return {
-    type: 'bulletList',
-    attrs: { blockId: createId() },
-    content: items,
-  };
-}
-
-export function mindMapToOutlineBlocks(
-  data: MindMapBlockData,
-  createId: () => string = createBlockId,
-): EditorBlock[] {
-  const blocks: EditorBlock[] = [];
-  blocks.push(...noteParagraphBlocks(data.root.note, createId));
-
-  for (const level1 of data.root.children) {
-    blocks.push({
-      type: 'heading',
-      attrs: { level: 2, blockId: createId() },
-      content: [{ type: 'text', text: level1.text }],
-    });
-    blocks.push(...noteParagraphBlocks(level1.note, createId));
-
-    for (const level2 of level1.children) {
-      blocks.push({
-        type: 'heading',
-        attrs: { level: 3, blockId: createId() },
-        content: [{ type: 'text', text: level2.text }],
-      });
-      blocks.push(...noteParagraphBlocks(level2.note, createId));
-
-      if (level2.children.length > 0) {
-        blocks.push(buildNestedBulletList(level2.children, createId));
-      }
-    }
-  }
-
-  return blocks;
 }
 
 export function parseRichBlock(lang: string, source: string, options?: ParseMindMapOptions): ParsedRichBlock {

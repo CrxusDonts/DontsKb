@@ -432,22 +432,94 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
       SaveStatus.error => KbStatusTone.danger,
     };
     final Widget indicator = switch (session.status) {
-      SaveStatus.saved => Icon(
-        LucideIcons.check,
-        key: const ValueKey(SaveStatus.saved),
-        size: 13.5,
-        color: kb.ink3,
-      ),
-      SaveStatus.dirty => KbBreathingDot(
-        key: const ValueKey(SaveStatus.dirty),
-        color: kb.amber,
-        size: 6.5,
-        breathing: false,
-      ),
-      SaveStatus.saving => KbSpinner(
-        key: const ValueKey(SaveStatus.saving),
-        color: kb.amber,
-      ),
+      SaveStatus.saved =>
+        compact
+            ? Icon(
+                LucideIcons.check,
+                key: const ValueKey(SaveStatus.saved),
+                size: 14,
+                color: kb.success.withValues(alpha: 0.85),
+              )
+            : Row(
+                key: const ValueKey(SaveStatus.saved),
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    LucideIcons.check,
+                    size: 13.5,
+                    color: kb.success.withValues(alpha: 0.85),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: kb.uiTextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: kb.ink2,
+                    ),
+                  ),
+                ],
+              ),
+      SaveStatus.dirty =>
+        compact
+            ? KbBreathingDot(
+                key: const ValueKey(SaveStatus.dirty),
+                color: kb.amber,
+                size: 7,
+                breathing: true,
+              )
+            : Container(
+                key: const ValueKey(SaveStatus.dirty),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: kb.accentSoft,
+                  borderRadius: kb.borderRadiusFull,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    KbBreathingDot(color: kb.amber, size: 6, breathing: true),
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: kb.accentFg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      SaveStatus.saving =>
+        compact
+            ? KbSpinner(
+                key: const ValueKey(SaveStatus.saving),
+                color: kb.amber,
+              )
+            : Container(
+                key: const ValueKey(SaveStatus.saving),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: kb.accentSoft,
+                  borderRadius: kb.borderRadiusFull,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    KbSpinner(color: kb.amber),
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      style: kb.uiTextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: kb.accentFg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
       SaveStatus.conflict ||
       SaveStatus.unknown ||
       SaveStatus.error => KbStatusPill(

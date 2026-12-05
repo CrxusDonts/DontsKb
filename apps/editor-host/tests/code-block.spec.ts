@@ -342,23 +342,16 @@ test('dontskb-mindmap loads mindmap.js on demand, edits node note, switches layo
   });
   expect(afterNote.content.content[0].content[0].text).toContain('> 补充最新监控截图');
 
-  // Switch layout to both and confirm frontmatter serialization
+  // Switch layout to both, confirm frontmatter serialization, and undo cleanly
+  await expect(block.getByRole('button', { name: '展开为正文大纲' })).toHaveCount(0);
   await block.getByRole('button', { name: '切换思维导图布局' }).click();
   await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 42 }));
   const afterLayout = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
   expect(afterLayout.content.content[0].content[0].text).toContain('layout: both');
 
-  // Expand outline below without deleting mindmap and undo in one step
-  await block.getByRole('button', { name: '展开为正文大纲' }).click();
-  await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 43 }));
-  const afterExpand = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
-  expect(afterExpand.content.content[0].type).toBe('codeBlock');
-  expect(afterExpand.content.content[1].type).toBe('heading');
-  expect(afterExpand.content.content[1].attrs.level).toBe(2);
-
   await block.locator('.kb-mm-host').click({ position: { x: 12, y: 12 } });
   await page.keyboard.press('ControlOrMeta+z');
   await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 44 }));
   const afterUndo = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
-  expect(afterUndo.content.content.some((node: { type: string }) => node.type === 'heading')).toBe(false);
+  expect(afterUndo.content.content[0].content[0].text).not.toContain('layout: both');
 });

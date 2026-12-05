@@ -3,7 +3,6 @@ import {
   isDontskbRichBlockLanguage,
   type MindMapBlockData,
   type MindMapLayout,
-  mindMapToOutlineBlocks,
   parseMindMapMarkdown,
   serializeMindMapMarkdown,
 } from '@dontskb/editor/rich-blocks';
@@ -219,12 +218,11 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   const languageLabel = document.createElement('span');
   languageLabel.className = 'native-code-language';
   const layoutToggle = button('向右大纲');
-  const expandOutline = button('展开为正文大纲');
   const viewToggle = button('查看图表');
   const wrapToggle = button('自动换行');
   const copy = button('复制代码');
   const collapse = button('收起代码');
-  toolbar.append(languageSelect.trigger, languageLabel, layoutToggle, expandOutline, viewToggle, wrapToggle, copy, collapse);
+  toolbar.append(languageSelect.trigger, languageLabel, layoutToggle, viewToggle, wrapToggle, copy, collapse);
   const notice = document.createElement('div');
   notice.className = 'native-code-notice';
   notice.contentEditable = 'false';
@@ -440,7 +438,6 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
       layoutToggle.textContent = parsedMindMap.data.layout === 'both' ? '双向发散' : '向右大纲';
       layoutToggle.setAttribute('aria-label', '切换思维导图布局');
     }
-    expandOutline.hidden = !showMindMapActions;
     viewToggle.hidden = !isVisual;
     viewToggle.textContent = previewMode ? '查看源码' : isRich ? '查看视图' : '查看图表';
     viewToggle.setAttribute('aria-label', viewToggle.textContent);
@@ -463,23 +460,6 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     if (!parsed.ok) return;
     const nextLayout: MindMapLayout = parsed.data.layout === 'both' ? 'right' : 'both';
     commitMindMapSource({ ...parsed.data, layout: nextLayout });
-  });
-  expandOutline.addEventListener('click', () => {
-    const position = getPos();
-    const parsed = parseMindMapMarkdown(node.textContent);
-    if (!editor.isEditable || typeof position !== 'number' || !parsed.ok) return;
-    const current = editor.state.doc.nodeAt(position);
-    if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
-    const outlineBlocks = mindMapToOutlineBlocks(parsed.data);
-    if (outlineBlocks.length === 0) {
-      notice.textContent = '先添加分支节点，再展开为正文大纲';
-      return;
-    }
-    const pmNodes = outlineBlocks.map(block => editor.state.schema.nodeFromJSON(block));
-    const tr = closeHistory(editor.state.tr).insert(position + current.nodeSize, pmNodes);
-    editor.view.dispatch(tr.scrollIntoView());
-    editor.view.dispatch(closeHistory(editor.state.tr));
-    notice.textContent = '已展开为正文大纲';
   });
   viewToggle.addEventListener('click', () => {
     if (editor.view.composing) return;

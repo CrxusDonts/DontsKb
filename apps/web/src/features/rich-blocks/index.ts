@@ -16,7 +16,6 @@ export {
   type MindMapBlockData,
   type MindMapLayout,
   type MindMapNode,
-  mindMapToOutlineBlocks,
   type ParsedRichBlock,
   parseMindMapMarkdown,
   parseRichBlock,

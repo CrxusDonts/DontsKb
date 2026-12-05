@@ -20,7 +20,8 @@
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: var(--kb-accent-soft);
+    background: var(--kb-selection);
+    color: inherit;
   }
   @supports (scrollbar-width: thin) {
     * {

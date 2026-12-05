@@ -11,7 +11,7 @@
     hanging-punctuation: first allow-end;
   }
   .document-editor-content ::selection {
-    background: var(--kb-well);
+    background: var(--kb-selection);
     color: var(--kb-ink);
   }
   .document-editor-content > * {
@@ -245,7 +245,7 @@
     scrollbar-color: color-mix(in srgb, var(--kb-scroll-thumb) 55%, transparent) transparent;
   }
   .document-editor-content .code-block pre ::selection {
-    background: var(--kb-accent-soft);
+    background: var(--kb-selection);
     color: var(--kb-code-fg);
   }
   .code-block .hljs-comment,
@@ -475,7 +475,7 @@
   }
   .document-editor-content .ProseMirror-selectednoderange {
     border-radius: 4px;
-    background-color: var(--kb-well);
+    background-color: var(--kb-selection);
   }
   .document-editor-content.ProseMirror-noderangeselection ::selection {
     background: transparent;

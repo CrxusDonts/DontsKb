@@ -76,6 +76,7 @@
   --kb-on-primary: #ffffff;
   --kb-accent: var(--kb-amber);
   --kb-accent-soft: rgb(242 201 122 / 0.22);
+  --kb-selection: rgb(233 180 92 / 0.28);
   --kb-accent-fg: #8c5c14;
   --kb-line: var(--kb-hairline);
   --kb-line-strong: #c8c8c3;
@@ -519,6 +520,7 @@
   --kb-on-primary: #111113;
   --kb-accent: var(--kb-amber);
   --kb-accent-soft: rgb(233 180 92 / 0.18);
+  --kb-selection: rgb(233 180 92 / 0.36);
   --kb-accent-fg: #f3cb84;
   --kb-line: var(--kb-hairline);
   --kb-line-strong: #3f3f46;
@@ -592,6 +594,7 @@
   --color-kb-on-primary: var(--kb-on-primary);
   --color-kb-accent: var(--kb-accent);
   --color-kb-accent-soft: var(--kb-accent-soft);
+  --color-kb-selection: var(--kb-selection);
   --color-kb-accent-fg: var(--kb-accent-fg);
   --color-kb-line: var(--kb-line);
   --color-kb-line-strong: var(--kb-line-strong);

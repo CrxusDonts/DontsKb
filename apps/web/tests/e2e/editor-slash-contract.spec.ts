@@ -88,20 +88,15 @@ test('slash menu inserts interactive dontskb-mindmap, edits nodes/notes, expands
   await expect(block.locator('code')).toContainText('> 补充从空白页写文章的真实卡壳案例');
   expect(await block.getAttribute('data-blockid')).toBe(blockId);
 
-  // Switch back to visual view, toggle layout, and expand to article outline
+  // Switch back to visual view, toggle layout, and verify unified undo
   await block.getByRole('radio', { name: '视图' }).click();
   await expect(rootTopic).toBeVisible({ timeout: 10000 });
+  await expect(block.getByRole('button', { name: '展开为正文大纲' })).toHaveCount(0);
   await block.getByRole('button', { name: '切换思维导图布局' }).click();
   await expect(block.locator('code')).toContainText('layout: both');
 
-  await block.getByRole('button', { name: '展开为正文大纲' }).click();
-  await expect(body.locator('h2', { hasText: '开篇与问题' })).toBeVisible();
-  await expect(body.locator('h3', { hasText: '读者痛点' })).toBeVisible();
-  await expect(body.locator('h1')).toHaveCount(0);
-
-  // Unified undo removes expanded outline in one step and preserves mindmap block
   await block.locator('.kb-mm-host').click({ position: { x: 10, y: 10 } });
   await page.keyboard.press('ControlOrMeta+z');
-  await expect(body.locator('h2', { hasText: '开篇与问题' })).toHaveCount(0);
+  await expect(block.locator('code')).not.toContainText('layout: both');
   await expect(block).toBeVisible();
 });

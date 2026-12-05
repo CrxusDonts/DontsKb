@@ -791,7 +791,9 @@ ThemeData workspaceTheme(Brightness brightness, {KbTokens? palette}) {
     scaffoldBackgroundColor: tokens.canvas,
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: tokens.amber,
-      selectionColor: tokens.accentSoft,
+      selectionColor: tokens.amber.withValues(
+        alpha: brightness == Brightness.dark ? 0.36 : 0.28,
+      ),
       selectionHandleColor: tokens.amber,
     ),
     extensions: <ThemeExtension<dynamic>>[tokens],

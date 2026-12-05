@@ -405,13 +405,18 @@ export function WorkspaceShell({
   }[saveStatus];
   const saveState = (
     <Tooltip content={saveStatusDescription ?? (saveStatus === 'saved' ? '修改已保存到服务器' : saveLabel)}>
-      <span aria-label="保存状态" aria-live="polite" className="inline-flex items-center gap-1.5 text-kb-fg-faint">
+      <span
+        aria-label="保存状态"
+        aria-live="polite"
+        data-save-status={saveStatus}
+        className="inline-flex items-center gap-1.5"
+      >
         {saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error' ? (
           <Badge tone={saveStatus === 'storage-error' ? 'danger' : 'warning'}>
-            {saveStatus === 'conflict' && onSaveStatusClick ? (
+            {(saveStatus === 'conflict' || saveStatus === 'offline') && onSaveStatusClick ? (
               <button
                 type="button"
-                className="cursor-pointer border-0 bg-transparent p-0 text-inherit"
+                className="cursor-pointer border-0 bg-transparent p-0 text-inherit hover:underline"
                 onClick={onSaveStatusClick}
               >
                 {saveLabel}
@@ -421,16 +426,24 @@ export function WorkspaceShell({
             )}
           </Badge>
         ) : (
-          <>
-            {saveStatus === 'saved' ? (
-              <Check aria-hidden="true" className="size-3.5 text-kb-fg-faint/75" />
-            ) : saveStatus === 'saving' ? (
-              <Spinner />
-            ) : (
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-fg-faint" />
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] leading-none font-medium transition-colors',
+              saveStatus === 'saved' ? 'text-kb-ink-2' : 'bg-kb-accent-soft/75 text-kb-accent-fg',
             )}
-            <span className="sr-only">{saveLabel}</span>
-          </>
+          >
+            {saveStatus === 'saved' ? (
+              <Check aria-hidden="true" className="size-3.5 shrink-0 text-kb-success/85" />
+            ) : saveStatus === 'saving' ? (
+              <Spinner className="size-3.5 shrink-0 text-kb-amber" />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="size-1.5 shrink-0 rounded-full bg-kb-amber motion-safe:animate-pulse"
+              />
+            )}
+            <span className="max-sm:sr-only">{saveLabel}</span>
+          </span>
         )}
         {saveStatus === 'storage-error' && onSaveStatusClick && (
           <Button size="sm" variant="ghost" onClick={onSaveStatusClick}>
@@ -678,6 +691,7 @@ export function WorkspaceShell({
                 ) : contentLayout === 'pending' && (activeArea === 'agent' || activeArea === 'blog') ? undefined : (
                   <TopBar
                     seamlessAtTop={documentLayout || contentLayout === 'home'}
+                    hideTitleAtTop={contentLayout === 'home'}
                     scrolled={topBarScrolled}
                     title={
                       documentLayout ? (
@@ -989,7 +1003,7 @@ export function WorkspaceShell({
                         : contentLayout === 'collection'
                           ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
                           : cn(
-                              'writing-canvas kb-reading-sheet box-border mx-auto my-2 sm:my-3 mb-10 w-[calc(100%-16px)] sm:w-[calc(100%-32px)] min-w-0 rounded-kb-panel sm:rounded-kb-hero-panel px-5 py-6 md:px-12 md:py-10',
+                              'writing-canvas kb-reading-sheet box-border mx-auto mt-0.5 sm:mt-1 mb-10 w-[calc(100%-16px)] sm:w-[calc(100%-32px)] min-w-0 rounded-kb-panel sm:rounded-kb-hero-panel px-5 py-6 md:px-12 md:py-10',
                               readingWidth === 'wide' ? 'max-w-[1040px]' : 'max-w-[780px]',
                             )
                   }

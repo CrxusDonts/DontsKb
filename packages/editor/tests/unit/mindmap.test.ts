@@ -1,8 +1,6 @@
 import {
   isDontskbRichBlockLanguage,
-  type MindMapBlockData,
   mindMapBranchSide,
-  mindMapToOutlineBlocks,
   parseMindMapMarkdown,
   parseRichBlock,
   richBlockKindLabel,
@@ -166,56 +164,6 @@ describe('dontskb-mindmap schema & parser', () => {
 
     const hugeSource = `# 根\n${'- a\n'.repeat(20000)}`;
     expect(parseMindMapMarkdown(hugeSource).ok).toBe(false);
-  });
-});
-
-describe('mindMapToOutlineBlocks', () => {
-  it('maps root note, H2, H3, and nested bullet lists without inserting H1', () => {
-    const parsed = parseMindMapMarkdown(
-      [
-        '# 文章标题',
-        '> 导语备注',
-        '## 第一章',
-        '> 第一章引子',
-        '- 小节一',
-        '  > 小节备注',
-        '  - 要点 A',
-        '    > 要点 A 说明',
-        '    - 细节 A1',
-        '  - 要点 B',
-        '## 第二章',
-      ].join('\n'),
-    );
-    expect(parsed.ok).toBe(true);
-    if (!parsed.ok) throw new Error('expected ok');
-
-    const blocks = mindMapToOutlineBlocks(parsed.data);
-    expect(blocks.some(b => b.type === 'heading' && b.attrs?.level === 1)).toBe(false);
-    expect(blocks[0]?.type).toBe('paragraph');
-    expect(blocks[0]?.content?.[0]?.text).toBe('导语备注');
-    expect(blocks[1]?.type).toBe('heading');
-    expect(blocks[1]?.attrs?.level).toBe(2);
-    expect(blocks[2]?.type).toBe('paragraph');
-    expect(blocks[3]?.type).toBe('heading');
-    expect(blocks[3]?.attrs?.level).toBe(3);
-    expect(blocks[4]?.type).toBe('paragraph');
-    expect(blocks[5]?.type).toBe('bulletList');
-    const firstItem = blocks[5]?.content?.[0];
-    expect(firstItem?.type).toBe('listItem');
-    expect(firstItem?.content?.[0]?.content?.[0]?.text).toBe('要点 A');
-    expect(firstItem?.content?.[1]?.content?.[0]?.text).toBe('要点 A 说明');
-    expect(firstItem?.content?.[2]?.type).toBe('bulletList');
-    expect(blocks[6]?.type).toBe('heading');
-    expect(blocks[6]?.attrs?.level).toBe(2);
-  });
-
-  it('returns empty array when only a bare root node exists', () => {
-    const data: MindMapBlockData = {
-      layout: 'right',
-      nodeCount: 1,
-      root: { id: 'root', text: '孤立主题', children: [] },
-    };
-    expect(mindMapToOutlineBlocks(data)).toEqual([]);
   });
 });
 

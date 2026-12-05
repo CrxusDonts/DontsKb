@@ -94,7 +94,7 @@
   scrollbar-color: color-mix(in srgb, var(--kb-scroll-thumb) 55%, transparent) transparent;
 }
 .tiptap .native-code pre ::selection {
-  background: var(--kb-accent-soft);
+  background: var(--kb-selection);
   color: var(--kb-code-fg);
 }
 .tiptap .native-code pre code {
