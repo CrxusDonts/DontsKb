@@ -172,6 +172,8 @@ class SandboxFatalToolTest {
             com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools.class);
     var currentCore = CurrentEngineFixtures.core(fixture.lease, false);
     when(authoring.toolkit(eq(fixture.lease), any(), any(), any(), any())).thenReturn(currentCore);
+    when(authoring.toolkit(eq(fixture.lease), any(), any(), any(), any(), any()))
+        .thenReturn(currentCore);
     var snapshot = CurrentEngineFixtures.snapshot(fixture.lease, true, false);
     RunInput input = fixture.runInput(snapshot);
     var engine =

@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -167,9 +168,11 @@ final class DelegatedReadOnlyToolset {
       candidates.put(unifiedSearch.name(), searchTool);
     }
     if (documentAuthoring != null) {
-      Toolkit docToolkit =
-          documentAuthoring.readOnlyToolkit(
-              lease, () -> !handle.isCancelled() && invocation.control().keepRunning());
+      BooleanSupplier childActive =
+          () -> !handle.isCancelled() && invocation.control().keepRunning();
+      BooleanSupplier vision =
+          invocation.visionSupported() == null ? () -> false : invocation.visionSupported();
+      Toolkit docToolkit = documentAuthoring.readOnlyToolkit(lease, childActive, vision);
       putIfPresent(candidates, docToolkit, AgentToolNames.READ_DOC);
     }
     if (unifiedReadRef != null) {

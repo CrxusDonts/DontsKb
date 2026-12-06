@@ -181,9 +181,11 @@ public class LeaseStream {
           input.policy() == null
               ? ModelExecutionOptions.defaults()
               : input.policy().initialOptions();
+      BooleanSupplier delegateVision = visionSupported == null ? () -> false : visionSupported;
       toolkit.registerAgentTool(
           MeasuredAgentTools.wrap(
-              delegateTasks.tool(lease, snapshot, control, childModel, childOptions)));
+              delegateTasks.tool(
+                  lease, snapshot, control, childModel, childOptions, delegateVision)));
     }
     ModelExecutionOptions fallbackOptions =
         input.policy() == null ? ModelExecutionOptions.defaults() : input.policy().initialOptions();
@@ -300,29 +302,7 @@ public class LeaseStream {
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown) {
     BooleanSupplier active = control::keepRunning;
     Toolkit toolkit = new Toolkit();
-    List<Toolkit> sources = new java.util.ArrayList<>();
-    if (documentAuthoringTools != null) {
-      sources.add(
-          documentAuthoringTools.toolkit(
-              lease, active, snapshot.approvalMode(), snapshot.documentDraft(), session));
-    }
-    BooleanSupplier vision = visionSupported == null ? () -> true : visionSupported;
-    if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
-      sources.add(diagramRenderTool.toolkit(lease, active, session, vision));
-    }
-    if (createCaptureTool != null) {
-      sources.add(createCaptureTool.toolkit(lease, snapshot.approvalMode()));
-    }
-    if (mcpDiscoverTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_DISCOVER)) {
-      sources.add(mcpDiscoverTool.toolkit(lease));
-    }
-    if (mcpCallTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_CALL)) {
-      sources.add(mcpCallTool.toolkit(lease, snapshot.approvalMode(), externalActions));
-    }
-    if (tavilyTools != null) {
-      sources.add(tavilyTools.toolkit(lease, active));
-    }
-    for (Toolkit source : sources) {
+    for (Toolkit source : collectToolSources(lease, active, snapshot, session)) {
       for (String name : source.getToolNames()) {
         toolkit.registerAgentTool(MeasuredAgentTools.wrap(source.getTool(name)));
       }
@@ -359,6 +339,39 @@ public class LeaseStream {
       }
     }
     return toolkit;
+  }
+
+  private List<Toolkit> collectToolSources(
+      RunLease lease, BooleanSupplier active, CapabilitySnapshot snapshot, DemandSandbox session) {
+    List<Toolkit> sources = new java.util.ArrayList<>();
+    BooleanSupplier readDocVision = visionSupported == null ? () -> false : visionSupported;
+    if (documentAuthoringTools != null) {
+      sources.add(
+          documentAuthoringTools.toolkit(
+              lease,
+              active,
+              snapshot.approvalMode(),
+              snapshot.documentDraft(),
+              session,
+              readDocVision));
+    }
+    BooleanSupplier vision = visionSupported == null ? () -> true : visionSupported;
+    if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
+      sources.add(diagramRenderTool.toolkit(lease, active, session, vision));
+    }
+    if (createCaptureTool != null) {
+      sources.add(createCaptureTool.toolkit(lease, snapshot.approvalMode()));
+    }
+    if (mcpDiscoverTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_DISCOVER)) {
+      sources.add(mcpDiscoverTool.toolkit(lease));
+    }
+    if (mcpCallTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_CALL)) {
+      sources.add(mcpCallTool.toolkit(lease, snapshot.approvalMode(), externalActions));
+    }
+    if (tavilyTools != null) {
+      sources.add(tavilyTools.toolkit(lease, active));
+    }
+    return sources;
   }
 
   private void consume(

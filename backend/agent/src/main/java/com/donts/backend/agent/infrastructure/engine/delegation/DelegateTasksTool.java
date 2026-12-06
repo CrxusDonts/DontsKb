@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -119,10 +120,32 @@ public class DelegateTasksTool {
       RunControl control,
       Model model,
       ModelExecutionOptions modelOptions) {
+    return tool(lease, snapshot, control, model, modelOptions, () -> false);
+  }
+
+  /**
+   * 构造父模型可调用的并行委派工具，并透传模型执行超时选项与当前会话视觉能力。
+   *
+   * @param lease 当前父运行租约
+   * @param snapshot 冻结的能力快照
+   * @param control 父运行取消与截止控制
+   * @param model 共享父预算的派生模型实例
+   * @param modelOptions 当前预算周期的模型执行选项
+   * @param visionSupported 当前会话模型是否支持图片输入
+   * @return AgentScope 工具定义
+   */
+  public AgentTool tool(
+      RunLease lease,
+      CapabilitySnapshot snapshot,
+      RunControl control,
+      Model model,
+      ModelExecutionOptions modelOptions,
+      BooleanSupplier visionSupported) {
     ModelExecutionOptions resolvedOptions =
         Objects.requireNonNullElse(modelOptions, ModelExecutionOptions.defaults());
+    BooleanSupplier resolvedVision = visionSupported == null ? () -> false : visionSupported;
     DelegatedInvocation invocation =
-        new DelegatedInvocation(lease, snapshot, control, model, resolvedOptions);
+        new DelegatedInvocation(lease, snapshot, control, model, resolvedOptions, resolvedVision);
     DelegatedOutcomeFinalizer finalizer =
         new DelegatedOutcomeFinalizer(tasks, executionResults, fence);
     DelegatedMeteredToolWrapper meteredWrapper =

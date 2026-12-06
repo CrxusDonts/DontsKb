@@ -141,7 +141,9 @@ final class CurrentEngineFixtures {
   static DocumentAuthoringTools documentAuthoringTools(RunLease lease) {
     var tools = mock(DocumentAuthoringTools.class);
     when(tools.toolkit(eq(lease), any(), any(), any(), any())).thenReturn(new Toolkit());
+    when(tools.toolkit(eq(lease), any(), any(), any(), any(), any())).thenReturn(new Toolkit());
     when(tools.readOnlyToolkit(eq(lease), any())).thenReturn(new Toolkit());
+    when(tools.readOnlyToolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
     return tools;
   }
 
