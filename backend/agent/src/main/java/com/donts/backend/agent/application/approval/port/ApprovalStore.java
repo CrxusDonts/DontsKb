@@ -17,7 +17,7 @@ import java.util.Optional;
 
 /**
  * 强类型审批与用户澄清提案的纯持久化端口；所有业务写入编排由应用层 ProposalDecisions 负责，
- * 本端口仅承担会话行锁、agent_operations 幂等读写、强类型 ProposalContent 编解码、提案状态更新与事件追加。
+ * 本端口仅承担会话行锁、agent_idempotency_operations（approval_action）幂等读写、强类型 ProposalContent 编解码、提案状态更新与事件追加。
  */
 public interface ApprovalStore {
   /**

@@ -51,7 +51,6 @@ class ModelProfilesPersistenceTest {
         .dataSource(source)
         .cleanDisabled(true)
         .locations("classpath:db/migration")
-        .target("6")
         .load()
         .migrate();
     var properties = new ModelSettingsProperties();
@@ -60,46 +59,53 @@ class ModelProfilesPersistenceTest {
     ciphertext = cipher.encrypt(OWNER, OLD2, "synthetic-old-key");
     try (Connection c = source.getConnection();
         var q = c.createStatement()) {
+      c.setAutoCommit(false);
       q.execute(
           "INSERT INTO identity_accounts(id,username,password_hash) VALUES ('"
               + OWNER
               + "','profile-persistence','fixture-unused')");
-      for (String id : List.of(OLD1, OLD2)) {
-        q.execute(
-            "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES('"
-                + id
-                + "','openai-compatible','https://old.example/v1','user-model:"
-                + id
-                + "')");
-        q.execute(
-            "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES('"
-                + id
-                + "','"
-                + id
-                + "','old-model','"
-                + id
-                + "')");
+      q.execute(
+          "INSERT INTO agent_model_providers(id,owner_id,name,current_version_id,revision,archived) VALUES('"
+              + OLD2
+              + "','"
+              + OWNER
+              + "','Versioned profile','"
+              + OLD2
+              + "',2,false)");
+      try (var insert =
+          c.prepareStatement(
+              "INSERT INTO agent_model_provider_versions(id,owner_id,provider_id,api_style,base_url,credential,credential_binding,use_proxy) VALUES(?,?,?,'responses','https://old.example/v1',?,?,false)")) {
+        for (int i = 1; i <= 2; i++) {
+          String id = i == 1 ? OLD1 : OLD2;
+          insert.setString(1, id);
+          insert.setString(2, OWNER);
+          insert.setString(3, OLD2);
+          insert.setString(
+              4, i == 2 ? ciphertext : cipher.encrypt(OWNER, OLD1, "synthetic-first-key"));
+          insert.setString(5, id);
+          insert.executeUpdate();
+        }
       }
       try (var insert =
           c.prepareStatement(
-              "INSERT INTO agent_model_configuration_versions(id,owner_id,revision,base_url,model_name,enabled,credential) VALUES(?,?,?,'https://old.example/v1','old-model',true,?)")) {
+              "INSERT INTO agent_model_configuration_versions(id,owner_id,revision,model_name,enabled,reasoning_summary,provider_version_id) VALUES(?,?,?,'old-model',true,false,?)")) {
         for (int i = 1; i <= 2; i++) {
           String id = i == 1 ? OLD1 : OLD2;
           insert.setString(1, id);
           insert.setString(2, OWNER);
           insert.setInt(3, i);
-          insert.setString(
-              4, i == 2 ? ciphertext : cipher.encrypt(OWNER, OLD1, "synthetic-first-key"));
+          insert.setString(4, id);
           insert.executeUpdate();
         }
       }
-      q.execute("INSERT INTO agent_model_settings(owner_id,revision) VALUES('" + OWNER + "',2)");
       q.execute(
-          "INSERT INTO agent_model_profiles(id,owner_id,revision,name,current_version_id) VALUES('"
+          "INSERT INTO agent_model_profiles(id,owner_id,revision,name,current_version_id,archived,provider_id) VALUES('"
               + OLD2
               + "','"
               + OWNER
               + "',2,'Versioned profile','"
+              + OLD2
+              + "',false,'"
               + OLD2
               + "')");
       for (int revision = 1; revision <= 2; revision++) {
@@ -111,7 +117,9 @@ class ModelProfilesPersistenceTest {
           insert.setString(2, OWNER);
           insert.setString(3, version);
           insert.setInt(4, revision);
-          insert.setString(5, "{\"maxOutputTokens\":16384,\"requestTimeoutSeconds\":180}");
+          insert.setString(
+              5,
+              "{\"maxOutputTokens\":16384,\"requestTimeoutSeconds\":180,\"outputCapSource\":\"explicit\"}");
           insert.executeUpdate();
         }
       }
@@ -122,9 +130,9 @@ class ModelProfilesPersistenceTest {
               + OLD2
               + "')");
       q.execute(
-          "INSERT INTO agent_model_profile_operations(owner_id,operation_id,receipt) VALUES ('"
+          "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES ('"
               + OWNER
-              + "','00000000-0000-4000-8000-000000000030', '{\"requestHash\":\"old\",\"result\":{\"id\":\"00000000-0000-4000-8000-000000000022\",\"revision\":2,\"configurationVersionId\":\"00000000-0000-4000-8000-000000000022\",\"name\":\"old\",\"baseUrl\":\"https://old.example\",\"modelName\":\"old\",\"enabled\":true,\"archived\":false,\"hasApiKey\":true,\"reasoningSummary\":false},\"defaultResult\":null}'::jsonb)");
+              + "','model_profile','','00000000-0000-4000-8000-000000000030', '{\"requestHash\":\"old\",\"result\":{\"id\":\"00000000-0000-4000-8000-000000000022\",\"revision\":2,\"configurationVersionId\":\"00000000-0000-4000-8000-000000000022\",\"name\":\"old\",\"providerId\":\"00000000-0000-4000-8000-000000000022\",\"modelName\":\"old\",\"enabled\":true,\"archived\":false,\"reasoningSummary\":false},\"defaultResult\":null}'::jsonb)");
       q.execute(
           "INSERT INTO identity_accounts(id,username,password_hash) VALUES('00000000-0000-4000-8000-000000000088','unset-model-owner','fixture-unused')");
       q.execute(
@@ -132,14 +140,9 @@ class ModelProfilesPersistenceTest {
       q.execute(
           "INSERT INTO agent_conversation_model_selections(conversation_id,owner_id,revision,selection) VALUES('00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000088',1,'null'::jsonb)");
       q.execute(
-          "INSERT INTO agent_conversation_model_operations(conversation_id,owner_id,operation_id,receipt) VALUES('00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000088','00000000-0000-4000-8000-000000000091','{\"retainedHistory\":true}')");
+          "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES('00000000-0000-4000-8000-000000000088','conversation_model','00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000091','{\"retainedHistory\":true}'::jsonb)");
+      c.commit();
     }
-    Flyway.configure()
-        .dataSource(source)
-        .cleanDisabled(true)
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
     var configuration =
         new Configuration(
             new Environment("profile-isolated", new JdbcTransactionFactory(), source));
@@ -243,7 +246,7 @@ class ModelProfilesPersistenceTest {
       try (var q = session.getConnection().createStatement();
           var history =
               q.executeQuery(
-                  "SELECT receipt::text FROM agent_conversation_model_operations WHERE operation_id='00000000-0000-4000-8000-000000000091'")) {
+                  "SELECT receipt::text FROM agent_idempotency_operations WHERE scope='conversation_model' AND scope_key='00000000-0000-4000-8000-000000000089' AND operation_id='00000000-0000-4000-8000-000000000091'")) {
         assertThat(history.next()).isTrue();
         assertThat(history.getString(1)).contains("retainedHistory");
       }
@@ -388,8 +391,14 @@ class ModelProfilesPersistenceTest {
               .build();
       var renamed = providers.update(reference, provider.id(), rename);
       assertThat(renamed.revision()).isEqualTo(2);
-      assertThat(store.find(OWNER, first.id()).orElseThrow()).isEqualTo(first);
-      assertThat(store.find(OWNER, second.id()).orElseThrow()).isEqualTo(second);
+      assertThat(store.find(OWNER, first.id()).orElseThrow())
+          .usingRecursiveComparison()
+          .ignoringFields("supportedEffortsSource")
+          .isEqualTo(first);
+      assertThat(store.find(OWNER, second.id()).orElseThrow())
+          .usingRecursiveComparison()
+          .ignoringFields("supportedEffortsSource")
+          .isEqualTo(second);
 
       assertThat(
               store

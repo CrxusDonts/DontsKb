@@ -102,14 +102,14 @@ public interface ApprovalMapper {
   boolean pending(String task, long revision);
 
   @Select(
-      "SELECT p.* FROM agent_operations o JOIN agent_proposals p ON p.id=o.proposal_id WHERE o.owner_id=#{owner} AND o.operation_id=#{operation}")
+      "SELECT p.* FROM agent_idempotency_operations o JOIN agent_proposals p ON p.id=o.receipt->>'proposalId' AND p.owner_id=o.owner_id WHERE o.owner_id=#{owner} AND o.scope='approval_action' AND o.scope_key='' AND o.operation_id=#{operation}")
   ProposalRow operation(String owner, String operation);
 
   @Select(
-      "SELECT action || ':' || digest FROM agent_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+      "SELECT fingerprint FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='approval_action' AND scope_key='' AND operation_id=#{operation}")
   String fingerprint(String owner, String operation);
 
   @Insert(
-      "INSERT INTO agent_operations(owner_id,operation_id,proposal_id,action,digest) VALUES(#{owner},#{operation},#{proposal},#{action},#{digest})")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,fingerprint,receipt) VALUES(#{owner},'approval_action','',#{operation},CAST(#{action} AS text) || ':' || CAST(#{digest} AS text),jsonb_build_object('proposalId',CAST(#{proposal} AS text)))")
   void record(String owner, String operation, String proposal, String action, String digest);
 }

@@ -44,15 +44,15 @@ public interface PersonalMemoryMapper {
   int revoke(String owner, String id, long revision, Instant evidenceAt);
 
   @Select(
-      "SELECT result::text FROM agent_memory_operations WHERE owner_id=#{owner} AND operation_id=#{operation} AND fingerprint=#{fingerprint}")
+      "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='memory' AND scope_key='' AND operation_id=#{operation} AND fingerprint=#{fingerprint}")
   String result(String owner, String operation, String fingerprint);
 
   @Select(
-      "SELECT count(*) FROM agent_memory_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+      "SELECT count(*) FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='memory' AND scope_key='' AND operation_id=#{operation}")
   int used(String owner, String operation);
 
   @Insert(
-      "INSERT INTO agent_memory_operations(owner_id,operation_id,fingerprint,result) VALUES(#{owner},#{operation},#{fingerprint},CAST(#{result} AS jsonb))")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,fingerprint,receipt) VALUES(#{owner},'memory','',#{operation},#{fingerprint},CAST(#{result} AS jsonb))")
   void record(String owner, String operation, String fingerprint, String result);
 
   @Select("SELECT enabled,revision FROM agent_memory_settings WHERE owner_id=#{owner}")
@@ -66,7 +66,7 @@ public interface PersonalMemoryMapper {
   int updateSettings(String owner, long revision, boolean enabled);
 
   @Update(
-      "UPDATE agent_memory_operations SET result=CAST(#{result} AS jsonb) WHERE owner_id=#{owner} AND result->>'id'=#{id}")
+      "UPDATE agent_idempotency_operations SET receipt=CAST(#{result} AS jsonb) WHERE owner_id=#{owner} AND scope='memory' AND scope_key='' AND receipt->>'id'=#{id}")
   void redact(String owner, String id, String result);
 
   @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)

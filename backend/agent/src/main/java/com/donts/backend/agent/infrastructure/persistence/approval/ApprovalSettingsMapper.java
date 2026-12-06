@@ -25,11 +25,11 @@ public interface ApprovalSettingsMapper {
   int save(String owner, long revision, String mode);
 
   @Select(
-      "SELECT request_fingerprint, receipt::text AS receipt FROM agent_approval_settings_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+      "SELECT fingerprint AS request_fingerprint, receipt::text AS receipt FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='approval_settings' AND scope_key='' AND operation_id=#{operation}")
   OperationRow operation(String owner, String operation);
 
   @Insert(
-      "INSERT INTO agent_approval_settings_operations(owner_id, operation_id, request_fingerprint, receipt) VALUES(#{owner}, #{operation}, #{fingerprint}, CAST(#{receipt} AS jsonb))")
+      "INSERT INTO agent_idempotency_operations(owner_id, scope, scope_key, operation_id, fingerprint, receipt) VALUES(#{owner}, 'approval_settings', '', #{operation}, #{fingerprint}, CAST(#{receipt} AS jsonb))")
   void record(String owner, String operation, String fingerprint, String receipt);
 
   /**

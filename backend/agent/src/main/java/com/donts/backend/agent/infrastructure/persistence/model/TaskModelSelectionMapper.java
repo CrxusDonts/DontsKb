@@ -31,7 +31,7 @@ public interface TaskModelSelectionMapper {
   String usedSelection(String owner, String conversation, String task, String message);
 
   @Select(
-      "SELECT receipt::text FROM agent_conversation_model_operations WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND operation_id=#{operation}")
+      "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='conversation_model' AND scope_key=#{conversation} AND operation_id=#{operation}")
   String operation(String owner, String conversation, String operation);
 
   @Insert(
@@ -39,7 +39,7 @@ public interface TaskModelSelectionMapper {
   int save(String owner, String conversation, long revision, String selection);
 
   @Insert(
-      "INSERT INTO agent_conversation_model_operations(owner_id,conversation_id,operation_id,receipt) VALUES(#{owner},#{conversation},#{operation},CAST(#{receipt} AS jsonb))")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES(#{owner},'conversation_model',#{conversation},#{operation},CAST(#{receipt} AS jsonb))")
   void record(String owner, String conversation, String operation, String receipt);
 
   @Select("SELECT binding::text FROM agent_model_request_bindings WHERE request_id=#{request}")

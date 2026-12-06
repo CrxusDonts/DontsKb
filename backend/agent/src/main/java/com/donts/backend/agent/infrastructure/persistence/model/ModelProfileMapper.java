@@ -52,7 +52,7 @@ public interface ModelProfileMapper {
   ModelConfiguration configuration(String owner, String version);
 
   @Select(
-      "SELECT receipt::text FROM agent_model_profile_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+      "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='model_profile' AND scope_key='' AND operation_id=#{operation}")
   String operation(String owner, String operation);
 
   @Insert(
@@ -76,7 +76,7 @@ public interface ModelProfileMapper {
   int advance(String owner, long revision);
 
   @Insert(
-      "INSERT INTO agent_model_profile_operations(owner_id,operation_id,receipt) VALUES(#{owner},#{operation},CAST(#{receipt} AS jsonb))")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES(#{owner},'model_profile','',#{operation},CAST(#{receipt} AS jsonb))")
   void record(String owner, String operation, String receipt);
 
   @Update(
@@ -112,14 +112,14 @@ public interface ModelProfileMapper {
   int updateProvider(ModelProviderRecord provider);
 
   @Select(
-      "SELECT request_hash FROM agent_model_provider_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+      "SELECT fingerprint FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='model_provider' AND scope_key='' AND operation_id=#{operation}")
   String providerOperationHash(String owner, String operation);
 
   @Select(
-      "SELECT receipt::text FROM agent_model_provider_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+      "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='model_provider' AND scope_key='' AND operation_id=#{operation}")
   String providerOperationReceipt(String owner, String operation);
 
   @Insert(
-      "INSERT INTO agent_model_provider_operations(owner_id,operation_id,request_hash,receipt) VALUES(#{owner},#{operation},#{hash},CAST(#{receipt} AS jsonb))")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,fingerprint,receipt) VALUES(#{owner},'model_provider','',#{operation},#{hash},CAST(#{receipt} AS jsonb))")
   void recordProviderOperation(String owner, String operation, String hash, String receipt);
 }

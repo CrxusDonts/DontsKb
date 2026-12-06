@@ -139,7 +139,7 @@ class AgentToolServiceSettingsAcceptanceIT {
     assertThat(settings.forTask(other, taskId, TAVILY)).isEmpty();
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM agent_tool_service_operations WHERE receipt::text LIKE '%synthetic-private-service-key%'",
+                "SELECT count(*) FROM agent_idempotency_operations WHERE scope='tool_service' AND receipt::text LIKE '%synthetic-private-service-key%'",
                 Integer.class))
         .isZero();
     tasks.cancel(owner, taskId);

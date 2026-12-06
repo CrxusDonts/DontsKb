@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.execution.memory;
 import com.donts.backend.agent.application.memory.dto.MemoryReviewSource;
 import com.donts.backend.agent.application.memory.port.MemoryReviewProcessor;
 import com.donts.backend.agent.application.memory.port.PreferenceAnalysisException;
+import com.donts.backend.agent.infrastructure.persistence.idempotency.AgentIdempotencyMaintenance;
 import com.donts.backend.agent.infrastructure.persistence.memory.DuplicatePreferenceCleanup;
 import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewClaim;
 import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewQueue;
@@ -35,6 +36,9 @@ public class MemoryReviewWorker implements SmartLifecycle {
   /** 清理已生效的同范围、同原文记忆。 */
   private final DuplicatePreferenceCleanup duplicates;
 
+  /** 按分作用域 TTL 清理已过期的幂等操作回执。 */
+  private final AgentIdempotencyMaintenance idempotency;
+
   /** 调度间隔。 */
   private final MemoryReviewTiming timing;
 
@@ -63,6 +67,7 @@ public class MemoryReviewWorker implements SmartLifecycle {
             queue.prune();
             queue.backfill();
             duplicates.prune();
+            idempotency.pruneExpired();
           }
           if (analysis == null || !analysis.isAlive()) {
             MemoryReviewClaim claim = queue.claim(timing.quietPeriod().toMillis());

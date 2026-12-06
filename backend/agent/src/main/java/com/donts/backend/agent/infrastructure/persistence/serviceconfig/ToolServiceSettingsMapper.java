@@ -30,11 +30,11 @@ public interface ToolServiceSettingsMapper {
   int advance(ToolServiceVersion v, long baseRevision);
 
   @Select(
-      "SELECT receipt::text FROM agent_tool_service_operations WHERE owner_id=#{owner} AND provider=#{provider} AND operation_id=#{operation}")
+      "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='tool_service' AND scope_key=#{provider} AND operation_id=#{operation}")
   String operation(String owner, String provider, String operation);
 
   @Insert(
-      "INSERT INTO agent_tool_service_operations(owner_id,provider,operation_id,receipt) VALUES(#{owner},#{provider},#{operation},CAST(#{receipt} AS jsonb))")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES(#{owner},'tool_service',#{provider},#{operation},CAST(#{receipt} AS jsonb))")
   void record(String owner, String provider, String operation, String receipt);
 
   @Select(

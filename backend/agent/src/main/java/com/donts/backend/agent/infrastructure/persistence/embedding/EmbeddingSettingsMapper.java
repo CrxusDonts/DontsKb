@@ -58,8 +58,12 @@ public interface EmbeddingSettingsMapper {
   @Select(
       """
       SELECT receipt::text
-      FROM agent_embedding_operations
-      WHERE owner_id = #{ownerId} AND operation_id = #{operationId} AND fingerprint = #{fingerprint}
+      FROM agent_idempotency_operations
+      WHERE owner_id = #{ownerId}
+        AND scope = 'embedding_settings'
+        AND scope_key = ''
+        AND operation_id = #{operationId}
+        AND fingerprint = #{fingerprint}
       """)
   String operationReceipt(
       @Param("ownerId") String ownerId,
@@ -69,15 +73,18 @@ public interface EmbeddingSettingsMapper {
   @Select(
       """
       SELECT count(*)
-      FROM agent_embedding_operations
-      WHERE owner_id = #{ownerId} AND operation_id = #{operationId}
+      FROM agent_idempotency_operations
+      WHERE owner_id = #{ownerId}
+        AND scope = 'embedding_settings'
+        AND scope_key = ''
+        AND operation_id = #{operationId}
       """)
   int countOperation(@Param("ownerId") String ownerId, @Param("operationId") String operationId);
 
   @Insert(
       """
-      INSERT INTO agent_embedding_operations(owner_id, operation_id, fingerprint, receipt)
-      VALUES(#{ownerId}, #{operationId}, #{fingerprint}, CAST(#{receiptJson} AS jsonb))
+      INSERT INTO agent_idempotency_operations(owner_id, scope, scope_key, operation_id, fingerprint, receipt)
+      VALUES(#{ownerId}, 'embedding_settings', '', #{operationId}, #{fingerprint}, CAST(#{receiptJson} AS jsonb))
       """)
   void recordOperation(
       @Param("ownerId") String ownerId,

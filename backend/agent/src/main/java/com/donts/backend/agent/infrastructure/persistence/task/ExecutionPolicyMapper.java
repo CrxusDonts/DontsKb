@@ -19,7 +19,7 @@ public interface ExecutionPolicyMapper {
   long revision(String owner);
 
   @Select(
-      "SELECT receipt::text FROM agent_execution_settings_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+      "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='execution_settings' AND scope_key='' AND operation_id=#{operation}")
   String operation(String owner, String operation);
 
   @Update(
@@ -27,7 +27,7 @@ public interface ExecutionPolicyMapper {
   int save(String owner, long revision, String limits);
 
   @Insert(
-      "INSERT INTO agent_execution_settings_operations(owner_id,operation_id,receipt) VALUES(#{owner},#{operation},CAST(#{receipt} AS jsonb))")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES(#{owner},'execution_settings','',#{operation},CAST(#{receipt} AS jsonb))")
   void record(String owner, String operation, String receipt);
 
   @Select("SELECT requested::text FROM agent_execution_settings WHERE owner_id=#{owner}")

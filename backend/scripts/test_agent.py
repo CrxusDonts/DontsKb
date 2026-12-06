@@ -905,7 +905,7 @@ class AgentRuntime(ClientRuntime):
                     for key in ['synthetic-ui-key', 'ui-unsaved-private-key']:
                         for log in self.directory.glob('java*.log'):
                             assert key not in log.read_text()
-                        for table in ['agent_tasks', 'agent_events', 'agent_scope_session_state', 'agent_model_profile_operations', 'agent_conversation_model_operations', 'agent_model_configuration_versions', 'agent_model_provider_versions', 'agent_model_provider_operations']:
+                        for table in ['agent_tasks', 'agent_events', 'agent_scope_session_state', 'agent_idempotency_operations', 'agent_model_configuration_versions', 'agent_model_provider_versions']:
                             assert self.sql(pg, "SELECT count(*) FROM " + table + " t WHERE to_jsonb(t)::text LIKE '%" + key + "%'") == '0'
                 (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realModelVerified':False,'apiStyle':'responses'},ensure_ascii=False,indent=2))
                 return

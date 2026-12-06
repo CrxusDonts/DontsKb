@@ -25,5 +25,5 @@ def exercise(runtime, token, other, pg, checks):
         cleared = {**disabled, 'operationId': str(uuid.uuid4()), 'baseRevision': 2, 'clearCredential': True}
         assert not runtime.call('PUT', path, token, cleared)['credentialConfigured']
     assert runtime.sql(pg, "SELECT count(*) FROM agent_tool_service_versions WHERE credential LIKE '%synthetic-service-key-only%'") == '0'
-    assert runtime.sql(pg, "SELECT count(*) FROM agent_tool_service_operations WHERE receipt::text LIKE '%synthetic-service-key-only%'") == '0'
+    assert runtime.sql(pg, "SELECT count(*) FROM agent_idempotency_operations WHERE scope='tool_service' AND receipt::text LIKE '%synthetic-service-key-only%'") == '0'
     checks.append('real authenticated HTTP/JDBC tool settings: owner isolation, encrypted credentials, CAS, retain/clear and exact replay')

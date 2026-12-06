@@ -91,7 +91,7 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     for key in expected.values():
         assert key not in json.dumps(runtime.snapshot(token, conversation))
         assert runtime.sql(pg, "SELECT count(*) FROM agent_model_provider_versions WHERE credential LIKE '%" + key + "%'") == '0'
-        for table in ['agent_tasks','agent_events','agent_scope_session_state','agent_model_profile_operations']:
+        for table in ['agent_tasks','agent_events','agent_scope_session_state','agent_idempotency_operations']:
             assert runtime.sql(pg, "SELECT count(*) FROM " + table + " t WHERE to_jsonb(t)::text LIKE '%" + key + "%'") == '0'
         for log in runtime.directory.glob('java*.log'):
             assert key not in log.read_text()

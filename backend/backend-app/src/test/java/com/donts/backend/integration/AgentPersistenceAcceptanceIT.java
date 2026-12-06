@@ -2811,7 +2811,7 @@ class AgentPersistenceAcceptanceIT {
         .isEmpty();
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_operations WHERE owner_id=? AND result::text LIKE '%偏好%'",
+                "SELECT count(*) FROM agent_idempotency_operations WHERE owner_id=? AND scope='memory' AND scope_key='' AND receipt::text LIKE '%偏好%'",
                 Integer.class, owner))
         .isZero();
   }
