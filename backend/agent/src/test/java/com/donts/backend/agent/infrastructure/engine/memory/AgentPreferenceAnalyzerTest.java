@@ -98,16 +98,52 @@ class AgentPreferenceAnalyzerTest {
               assertThat(suggestion.action()).isEqualTo(PreferenceSuggestion.Action.CORRECT);
               assertThat(suggestion.memoryId()).isEqualTo(TARGET);
               assertThat(suggestion.revision()).isEqualTo(4);
-              assertThat(suggestion.evidence().quote()).isEqualTo(MESSAGE);
+              assertThat(suggestion.evidence().assertion()).isEqualTo("先写风险");
             });
     assertThat(messages.getValue())
         .extracting(Msg::getRole)
         .containsExactly(MsgRole.SYSTEM, MsgRole.USER);
-    assertThat(messages.getValue().getFirst().getTextContent()).contains("preference_analysis_v1");
+    assertThat(messages.getValue().getFirst().getTextContent()).contains("preference_analysis_v2");
     assertThat(messages.getValue().getLast().getTextContent())
         .contains(MESSAGE, EXISTING.content(), TARGET)
         .doesNotContain(OWNER, CONVERSATION, "profile", "用户没有同意");
     verify(factory).create(OWNER, "v1", new ModelExecutionOptions(null, 2048, 45));
+  }
+
+  @Test
+  void acceptsSaveActionAndPacksLargeActiveMemoryListsWithinBudget() {
+    bindModel();
+    List<PreferenceCandidate> many = new ArrayList<>();
+    for (int i = 0; i < 300; i++) {
+      many.add(
+          new PreferenceCandidate(
+              "00000000-0000-0000-0000-%012d".formatted(i),
+              1,
+              "主题" + i,
+              "博客",
+              "规则正文-" + i + "-" + "详".repeat(450)));
+    }
+    String saveReply =
+        """
+        {"suggestions":[{"action":"SAVE","memoryId":null,"revision":null,"evidence":{"topic":"写作风格","scope":null,"assertion":"写技术文章时避免使用套话。"}}]}
+        """;
+    ArgumentCaptor<List<Msg>> messages = ArgumentCaptor.captor();
+    when(model.stream(messages.capture(), eq(List.of()), isNull()))
+        .thenReturn(Flux.just(reply(saveReply, "completed")));
+
+    List<PreferenceSuggestion> result = analyzer.analyze(SOURCE, MESSAGE, many, List.of());
+    assertThat(result)
+        .singleElement()
+        .satisfies(
+            suggestion -> {
+              assertThat(suggestion.action()).isEqualTo(PreferenceSuggestion.Action.SAVE);
+              assertThat(suggestion.memoryId()).isNull();
+              assertThat(suggestion.revision()).isNull();
+              assertThat(suggestion.evidence().assertion()).isEqualTo("写技术文章时避免使用套话。");
+            });
+    String payload = messages.getValue().getLast().getTextContent();
+    assertThat(payload.length()).isLessThanOrEqualTo(120_000);
+    assertThat(payload).contains("规则正文-0-");
   }
 
   @Test
@@ -129,7 +165,7 @@ class AgentPreferenceAnalyzerTest {
     var source =
         new MemoryReviewSource(
             OWNER, CONVERSATION, SOURCE.taskId(), SOURCE.messageId(), SOURCE.createdAt(), newQuote);
-    var pending = new PendingPreferenceCandidate(key, "月报", "月报", "我偏好在月报开头列风险。");
+    var pending = new PendingPreferenceCandidate(key, "月报", "月报", "月报开头列风险");
     String result =
         """
       {"suggestions":[{"action":"CONFIRM","memoryId":"%s","evidence":{"topic":"月报","scope":"月报","assertion":"先写风险","quote":"我喜欢月报先写风险。"}}]}
@@ -178,7 +214,7 @@ class AgentPreferenceAnalyzerTest {
         "truncated",
         "foreignTarget",
         "staleRevision",
-        "inventedQuote",
+        "secretInAssertion",
         "duplicateTarget",
         "outOfScopeAction",
         "invalidEnvelope",
@@ -195,8 +231,8 @@ class AgentPreferenceAnalyzerTest {
           case "foreignTarget" ->
               Flux.just(reply(CORRECTION.replace(TARGET, "some-other-memory"), "completed"));
           case "staleRevision" -> Flux.just(reply(CORRECTION.replace(":4", ":3"), "completed"));
-          case "inventedQuote" ->
-              Flux.just(reply(CORRECTION.replace(MESSAGE, "我说过另一句话"), "completed"));
+          case "secretInAssertion" ->
+              Flux.just(reply(CORRECTION.replace("先写风险", "api_key=sk-secret-value"), "completed"));
           case "duplicateTarget" ->
               Flux.just(
                   reply(
@@ -301,7 +337,7 @@ class AgentPreferenceAnalyzerTest {
                 assertThat(body.get("tools")).isIn(null, List.of());
                 String wire = JsonUtils.toJson(body);
                 assertThat(wire)
-                    .contains(MESSAGE, "preference_analysis_v1")
+                    .contains(MESSAGE, "preference_analysis_v2")
                     .doesNotContain(OWNER, CONVERSATION, "test-key");
               });
     } finally {

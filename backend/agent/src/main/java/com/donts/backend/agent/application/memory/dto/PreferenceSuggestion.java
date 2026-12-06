@@ -15,8 +15,10 @@ public record PreferenceSuggestion(
   @Getter
   @RequiredArgsConstructor
   public enum Action {
-    /** 与已有记录无匹配，提请核验证据。 */
-    OBSERVE("observe", "观察新偏好"),
+    /** 用户明确要求长期记住的稳定规则，可直接生效保存。 */
+    SAVE("save", "保存明确的长期偏好"),
+    /** 隐式或日常表态中的潜在偏好，先记录待跨任务印证。 */
+    OBSERVE("observe", "观察潜在偏好"),
     /** 重申已生效的同范围偏好。 */
     DUPLICATE("duplicate", "已生效的相同偏好"),
     /** 同方向的独立来源可印证待观察候选。 */

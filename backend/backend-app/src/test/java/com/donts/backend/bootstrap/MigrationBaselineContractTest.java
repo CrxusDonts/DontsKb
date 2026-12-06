@@ -13,6 +13,8 @@ class MigrationBaselineContractTest {
     assertThat(resources)
         .extracting(resource -> resource.getFilename())
         .containsExactlyInAnyOrder(
-            "V1__initial_schema.sql", "V2__conversation_reference_handles.sql");
+            "V1__initial_schema.sql",
+            "V2__conversation_reference_handles.sql",
+            "V3__memory_pending_assertion.sql");
   }
 }

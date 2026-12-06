@@ -15,7 +15,6 @@ import lombok.Builder;
  * @param conversationId 原会话
  * @param taskId 证据所属任务
  * @param userAuthored 来源是否为用户提交的原话
- * @param resumedGoal 默认恢复已存在任务时供范围召回使用的目标
  */
 @Builder
 public record MemoryEvidenceSource(
@@ -23,7 +22,6 @@ public record MemoryEvidenceSource(
     String content,
     Instant createdAt,
     boolean independent,
-    String resumedGoal,
     String ownerId,
     String conversationId,
     String taskId,
@@ -35,15 +33,10 @@ public record MemoryEvidenceSource(
         source.content(),
         source.createdAt(),
         true,
-        null,
         source.ownerId(),
         source.conversationId(),
         source.taskId(),
         true);
-  }
-
-  String recallText() {
-    return resumedGoal == null ? content : resumedGoal;
   }
 
   @Override

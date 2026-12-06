@@ -392,11 +392,10 @@ class UnifiedHarnessTest {
   }
 
   @Test
-  void executionUsesOnlyTheMostRecentFrozenGoalToReadScopedPreferences() {
+  void executionReadsAllActivePersonalMemoriesWithoutScopeKeywordFiltering() {
     var factory = mock(AgentModelFactory.class);
     var memory = mock(PersonalMemoryStore.class);
-    String previousGoal = "请起草团队周报";
-    when(memory.recall(lease, previousGoal)).thenReturn("承接任务偏好样本");
+    when(memory.recall(lease)).thenReturn("承接任务偏好样本");
     when(factory.createBound(any(), any()))
         .thenReturn(
             model(
@@ -410,11 +409,7 @@ class UnifiedHarnessTest {
         HistoryWindow.freeze(
             List.of(
                 new com.donts.backend.agent.domain.task.model.ConversationExchange(
-                    "old", "更早的产品方案", "产品方案"),
-                new com.donts.backend.agent.domain.task.model.ConversationExchange(
-                    "previous", previousGoal, "一份周报"),
-                new com.donts.backend.agent.domain.task.model.ConversationExchange(
-                    "continued", "沿用刚才那份", "周报新版本")));
+                    "previous", "请起草团队周报", "一份周报")));
     var input = runInput(currentSnapshot()).toBuilder().history(history).goal("接着写。").build();
     var engine =
         engine(
@@ -429,7 +424,7 @@ class UnifiedHarnessTest {
                 () -> true,
                 CurrentEngineFixtures.completeDelivery()))
         .isInstanceOf(EngineRunResult.Completed.class);
-    verify(memory).recall(lease, previousGoal);
+    verify(memory).recall(lease);
   }
 
   @Test

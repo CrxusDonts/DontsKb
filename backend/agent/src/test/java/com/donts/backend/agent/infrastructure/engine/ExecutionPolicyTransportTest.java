@@ -99,7 +99,7 @@ class ExecutionPolicyTransportTest {
       var budgets = mock(TaskBudgetStore.class);
       when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
       var memories = mock(PersonalMemoryStore.class);
-      when(memories.recall(lease, null)).thenReturn("偏好中文");
+      when(memories.recall(lease)).thenReturn("偏好中文");
       var middleware =
           new TaskExecutionMiddleware(
               budgets,
@@ -219,7 +219,7 @@ class ExecutionPolicyTransportTest {
       var budgets = mock(TaskBudgetStore.class);
       when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
       var memories = mock(PersonalMemoryStore.class);
-      when(memories.recall(lease, null)).thenReturn("");
+      when(memories.recall(lease)).thenReturn("");
       var middleware =
           new TaskExecutionMiddleware(
               budgets,

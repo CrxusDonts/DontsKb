@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.memory.port;
 import com.donts.backend.agent.application.memory.dto.MemorySettings;
 import com.donts.backend.agent.application.memory.dto.PersonalMemory;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
+import com.donts.backend.agent.application.memory.dto.PreferenceListPage;
 import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
 import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -21,7 +22,9 @@ public interface PersonalMemoryStore {
 
   MemorySettings settings(String owner, String operation, long revision, boolean enabled);
 
-  String recall(RunLease lease, String frozenPreviousGoal);
+  String recall(RunLease lease);
+
+  PreferenceListPage listActive(RunLease lease, String query, int offset, int limit);
 
   PreferenceOutcome observe(RunLease lease, PreferenceEvidence evidence);
 
@@ -32,7 +35,7 @@ public interface PersonalMemoryStore {
   PreferenceReceipt correctReceipt(
       RunLease lease, String id, long revision, PreferenceEvidence evidence);
 
-  PreferenceOutcome forget(RunLease lease, String id, long revision, String quote);
+  PreferenceOutcome forget(RunLease lease, String id, long revision);
 
-  PreferenceReceipt forgetReceipt(RunLease lease, String id, long revision, String quote);
+  PreferenceReceipt forgetReceipt(RunLease lease, String id, long revision);
 }

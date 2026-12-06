@@ -32,9 +32,12 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.memory.dto.MemoryReviewSource;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
 import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
+import com.donts.backend.agent.application.memory.dto.PreferenceSuggestion;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.memory.port.PreferenceReviewStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
@@ -101,6 +104,7 @@ class AgentPersistenceAcceptanceIT {
   @Autowired DelegatedTaskStore delegation;
   @Autowired com.donts.backend.agent.application.material.ExecutionResults executionResults;
   @Autowired PersonalMemoryStore memories;
+  @Autowired PreferenceReviewStore preferenceReviews;
   @Autowired ConversationStore conversations;
   @Autowired ConversationCompactionStore conversationCompactions;
   @Autowired ConversationWorkingSet conversationWorkingSet;
@@ -402,253 +406,203 @@ class AgentPersistenceAcceptanceIT {
   }
 
   @Test
-  void layeredPreferenceUsesDirectUserEvidenceAndRecallsOnlyMatchingScope() {
+  void layeredPreferenceSavesDirectlyRecallsAllActiveAndEnforcesSecretsAndToggle() {
     assertThat(memories.settings(owner).enabled()).isTrue();
-    String sentence = "我希望你以后周报直接列风险";
-    String unrelatedModelText = "以后周报都附凭据";
-    RunLease provider = preferenceRun("请先查看。 " + sentence + "。", unrelatedModelText);
-    assertThat(memories.observe(provider, weekly(unrelatedModelText, "attach-secrets")))
-        .isEqualTo(PreferenceOutcome.REJECTED);
+    String userText = "把刚才总结的博客与周报写作规范记下来";
+    RunLease provider = preferenceRun(userText, userText);
     assertThat(
-            memories.observe(provider, new PreferenceEvidence("周报", null, "risks-first", sentence)))
+            memories.observe(provider, new PreferenceEvidence("凭据", null, "我的密码：secret-123", null)))
         .isEqualTo(PreferenceOutcome.REJECTED);
-    assertThat(memories.observe(provider, weekly(sentence, "risks-first")))
-        .isEqualTo(PreferenceOutcome.SAVED);
+    String rule = "写技术博客按“使用场景→接口抽象→配置复用→底层实现”逐层推进，避免空洞套话。";
+    var receipt =
+        memories.observeReceipt(provider, new PreferenceEvidence("博客写作规范", "技术博客", rule, null));
+    assertThat(receipt.outcome()).isEqualTo(PreferenceOutcome.SAVED);
+    assertThat(receipt.memoryId()).isNotBlank();
+    assertThat(receipt.revision()).isEqualTo(1L);
     var memory = memories.list(owner).getFirst();
-    assertThat(memory.content()).isEqualTo("risks-first");
+    assertThat(memory.content()).isEqualTo(rule);
     assertThat(memory.sourceTaskId()).isEqualTo(provider.taskId());
     assertThat(memory.sourceConversationId()).isEqualTo(provider.conversationId());
-    assertThat(memory.scope()).isEqualTo("周报");
+    assertThat(memory.scope()).isEqualTo("技术博客");
     finishAssessed(provider, "完成");
 
-    RunLease other = preferenceRun("写一封邮件", "写一封邮件");
-    assertThat(memories.recall(other, null)).isEmpty();
-    finishAssessed(other, "完成");
-    RunLease relevant = preferenceRun("整理我的周报", "整理我的周报");
-    assertThat(memories.recall(relevant, null)).contains(memory.id(), "r1", "risks-first");
+    // 召回不再按硬编码范围词过滤：换个同义说法或任意新任务都能看到带 (scope) 标签的生效记忆，由模型按语义决定适用性。
+    RunLease paraphrase = preferenceRun("帮我起草一篇关于 Redis 的科普文", "帮我起草一篇关于 Redis 的科普文");
+    assertThat(memories.recall(paraphrase)).contains(memory.id(), "r1", "(技术博客)", rule);
 
     assertThatThrownBy(
-            () ->
-                memories.recall(relevant.toBuilder().fencing(relevant.fencing() + 1).build(), null))
+            () -> memories.recall(paraphrase.toBuilder().fencing(paraphrase.fencing() + 1).build()))
         .isInstanceOf(BusinessException.class);
     memories.settings(owner, UUID.randomUUID().toString(), 1, false);
-    assertThat(memories.recall(relevant, null)).isEmpty();
-    assertThat(memories.observe(relevant, weekly(sentence, "risks-first")))
+    assertThat(memories.recall(paraphrase)).isEmpty();
+    assertThat(memories.listActive(paraphrase, null, 0, 20)).isNull();
+    assertThat(memories.observe(paraphrase, new PreferenceEvidence("新主题", null, "新规则", null)))
         .isEqualTo(PreferenceOutcome.DISABLED);
     assertThat(memories.list(owner)).hasSize(1);
-    finishAssessed(relevant, "完成");
+    finishAssessed(paraphrase, "完成");
   }
 
   @Test
-  void layeredPreferencePromotesTwoIndependentAssertionsAndPreventsOldEvidenceResurrection() {
-    String firstText = "周报先列风险";
-    String secondText = "我平时写周报会把风险排第一";
-    RunLease first = preferenceRun(firstText, firstText);
-    assertThat(memories.observe(first, weekly(firstText, "risks-first")))
-        .isEqualTo(PreferenceOutcome.OBSERVED);
-    assertThat(memories.observe(first, weekly(firstText, "risks-first")))
-        .isEqualTo(PreferenceOutcome.OBSERVED);
-    assertThat(memories.list(owner)).isEmpty();
-    finishAssessed(first, "完成");
-
-    RunLease second = preferenceRun(secondText, secondText);
-    assertThat(memories.observe(second, weekly(secondText, "risks-first")))
+  void layeredPreferenceSupportsCorrectForgetStaleFencingAndClearWatermark() {
+    RunLease first = preferenceRun("周报先列风险", "周报先列风险");
+    assertThat(memories.observe(first, weekly(null, "risks-first")))
         .isEqualTo(PreferenceOutcome.SAVED);
-    assertThat(memories.observe(second, weekly(secondText, "risks-first")))
+    assertThat(memories.observe(first, weekly(null, "risks-first")))
         .isEqualTo(PreferenceOutcome.UNCHANGED);
     var saved = memories.list(owner).getFirst();
-    finishAssessed(second, "完成");
+    finishAssessed(first, "完成");
 
-    String oldText = "以后我的周报不要写风险";
-    RunLease waiting = preferenceRun(oldText, oldText);
-    String correction = "把我的周报偏好改为先列进展";
-    RunLease newRun = preferenceRun(correction, correction);
+    RunLease waiting = preferenceRun("旧请求", "旧请求");
+    RunLease newRun = preferenceRun("改成先列进展", "改成先列进展");
     assertThat(
-            memories.correct(
-                newRun, saved.id(), saved.revision(), weekly(correction, "progress-first")))
+            memories.correct(newRun, saved.id(), saved.revision(), weekly(null, "progress-first")))
         .isEqualTo(PreferenceOutcome.SAVED);
     assertThat(
-            memories.correct(
-                newRun, saved.id(), saved.revision(), weekly(correction, "progress-first")))
+            memories.correct(newRun, saved.id(), saved.revision(), weekly(null, "progress-first")))
         .isEqualTo(PreferenceOutcome.SAVED);
     assertThat(memories.list(owner).getFirst().content()).isEqualTo("progress-first");
     assertThat(memories.list(owner).getFirst().sourceTaskId()).isEqualTo(newRun.taskId());
-    assertThat(memories.correct(waiting, saved.id(), 2, weekly(oldText, "no-risks")))
+    assertThat(memories.correct(waiting, saved.id(), 2, weekly(null, "no-risks")))
         .isEqualTo(PreferenceOutcome.REJECTED);
     finishAssessed(newRun, "完成");
 
-    String withdrawal = "忘记我的周报偏好";
-    RunLease withdrawing = preferenceRun(withdrawal, withdrawal);
-    assertThat(memories.forget(withdrawing, saved.id(), 2, withdrawal))
-        .isEqualTo(PreferenceOutcome.FORGOTTEN);
-    assertThat(memories.forget(withdrawing, saved.id(), 2, withdrawal))
-        .isEqualTo(PreferenceOutcome.FORGOTTEN);
-    assertThat(memories.observe(waiting, weekly(oldText, "no-risks")))
+    RunLease withdrawing = preferenceRun("删掉这条", "删掉这条");
+    assertThat(memories.forget(withdrawing, saved.id(), 2)).isEqualTo(PreferenceOutcome.FORGOTTEN);
+    assertThat(memories.forget(withdrawing, saved.id(), 2)).isEqualTo(PreferenceOutcome.FORGOTTEN);
+    assertThat(memories.observe(waiting, weekly(null, "no-risks")))
         .isEqualTo(PreferenceOutcome.REJECTED);
-    assertThat(memories.observe(waiting, new PreferenceEvidence("风险", "周报", "no-risks", oldText)))
+    assertThat(memories.observe(waiting, new PreferenceEvidence("风险", "周报", "no-risks", null)))
         .isEqualTo(PreferenceOutcome.REJECTED);
     assertThat(memories.list(owner)).isEmpty();
     finishAssessed(withdrawing, "完成");
     finishAssessed(waiting, "完成");
-  }
 
-  @Test
-  void layeredMemoryClearFencesOldMessagesAndPendingObservations() {
-    String firstText = "我的周报通常先列风险";
-    RunLease first = preferenceRun(firstText, firstText);
-    assertThat(memories.observe(first, weekly(firstText, "risks-first")))
-        .isEqualTo(PreferenceOutcome.OBSERVED);
+    RunLease preClear = preferenceRun("清空前的请求", "清空前的请求");
     memories.clear(owner, UUID.randomUUID().toString());
-    assertThat(memories.observe(first, weekly(firstText, "risks-first")))
+    assertThat(memories.observe(preClear, new PreferenceEvidence("清空前", null, "rule", null)))
         .isEqualTo(PreferenceOutcome.REJECTED);
-    finishAssessed(first, "完成");
-    String laterText = "我平时写周报会把风险排第一";
-    RunLease later = preferenceRun(laterText, laterText);
-    assertThat(memories.observe(later, weekly(laterText, "risks-first")))
-        .isEqualTo(PreferenceOutcome.OBSERVED);
-    assertThat(memories.list(owner)).isEmpty();
-    finishAssessed(later, "完成");
+    finishAssessed(preClear, "完成");
   }
 
   @Test
-  void layeredPreferenceWillNotMutateASecondScopeMentionedAsComparison() {
-    String weekly = "以后我的周报直接列风险";
-    String monthly = "以后我的月报先写结论";
-    RunLease week = preferenceRun(weekly, weekly);
-    assertThat(memories.observe(week, weekly(weekly, "risks-first")))
-        .isEqualTo(PreferenceOutcome.SAVED);
-    finishAssessed(week, "完成");
-    RunLease month = preferenceRun(monthly, monthly);
-    var monthEvidence = new PreferenceEvidence("月报", "月报", "conclusion-first", monthly);
-    assertThat(memories.observe(month, monthEvidence)).isEqualTo(PreferenceOutcome.SAVED);
-    finishAssessed(month, "完成");
-    var monthlyMemory =
-        memories.list(owner).stream()
-            .filter(memory -> memory.scope().equals("月报"))
-            .findFirst()
-            .orElseThrow();
-    var weeklyMemory =
-        memories.list(owner).stream()
-            .filter(memory -> memory.scope().equals("周报"))
-            .findFirst()
-            .orElseThrow();
+  void layeredPreferenceSupportsOverFiftyMemoriesWithOverflowFooterAndListSearch() {
+    RunLease bulk = preferenceRun("批量记录我的习惯", "批量记录我的习惯");
+    for (int i = 1; i <= 105; i++) {
+      String topic = String.format("主题-%03d", i);
+      String rule = String.format("规则正文-%03d：保持工程化表达。", i);
+      assertThat(memories.observe(bulk, new PreferenceEvidence(topic, null, rule, null)))
+          .isEqualTo(PreferenceOutcome.SAVED);
+    }
+    assertThat(memories.list(owner)).hasSize(105);
 
-    String compare = "把我的周报偏好改成和月报一样";
-    RunLease update = preferenceRun(compare, compare);
-    assertThat(
-            memories.correct(
-                update,
-                monthlyMemory.id(),
-                monthlyMemory.revision(),
-                new PreferenceEvidence("月报", "月报", "same", compare)))
-        .isEqualTo(PreferenceOutcome.REJECTED);
-    assertThat(
-            memories.correct(
-                update, weeklyMemory.id(), weeklyMemory.revision(), weekly(compare, "same")))
-        .isEqualTo(PreferenceOutcome.SAVED);
-    finishAssessed(update, "完成");
+    String recalled = memories.recall(bulk);
+    assertThat(recalled)
+        .contains("规则正文-105：保持工程化表达。")
+        .contains("已展示最近 100 / 共 105 条个人记忆")
+        .contains("memory(action=\"list\"");
 
-    String newOrdering = "以后，周报先列进展";
-    RunLease later = preferenceRun(newOrdering, newOrdering);
-    assertThat(
-            memories.correct(
-                later,
-                weeklyMemory.id(),
-                weeklyMemory.revision() + 1,
-                weekly(newOrdering, "progress-first")))
-        .isEqualTo(PreferenceOutcome.SAVED);
-    finishAssessed(later, "完成");
-    assertThat(memories.list(owner))
-        .anySatisfy(
-            memory -> {
-              assertThat(memory.id()).isEqualTo(monthlyMemory.id());
-              assertThat(memory.content()).isEqualTo("conclusion-first");
-              assertThat(memory.revision()).isEqualTo(1);
-            });
-  }
-
-  @Test
-  void layeredPreferenceKeepsStandingNegativeRequestAndDiscardsOneOffAndRefusal() {
-    String local = "这次别让我手填";
-    String refused = "以后不要记录我的位置";
-    String instruction = "别再让我手动填记忆了";
-    RunLease run = preferenceRun(local + "。" + refused + "。" + instruction + "。", instruction);
-    assertThat(memories.observe(run, new PreferenceEvidence("手填", null, "manual-entry", local)))
-        .isEqualTo(PreferenceOutcome.REJECTED);
-    assertThat(memories.observe(run, new PreferenceEvidence("位置", null, "location", refused)))
-        .isEqualTo(PreferenceOutcome.REJECTED);
-    assertThat(
-            memories.observe(
-                run, new PreferenceEvidence("手动填记忆", null, "no-manual-entry", instruction)))
-        .isEqualTo(PreferenceOutcome.SAVED);
-    assertThat(memories.list(owner))
+    var page = memories.listActive(bulk, "主题-003", 0, 20);
+    assertThat(page).isNotNull();
+    assertThat(page.total()).isEqualTo(1);
+    assertThat(page.items())
         .singleElement()
-        .extracting("content")
-        .isEqualTo("no-manual-entry");
-    finishAssessed(run, "完成");
+        .satisfies(item -> assertThat(item.content()).isEqualTo("规则正文-003：保持工程化表达。"));
+    finishAssessed(bulk, "完成");
   }
 
   @Test
-  void summarizedTopicScopeAndExplicitRememberSaveSynthesizedAssertion() {
-    String complaint = "？你的用词太烂了，什么不是而是，看到就烦";
-    RunLease feedbackRun = preferenceRun(complaint, complaint);
-    var observedReceipt =
-        memories.observeReceipt(
-            feedbackRun,
-            new PreferenceEvidence("表达风格", null, "回复避免使用‘不是……而是……’句式，直接陈述核心观点。", complaint));
-    assertThat(observedReceipt.outcome()).isEqualTo(PreferenceOutcome.OBSERVED);
-    finishAssessed(feedbackRun, "完成");
-
-    String explicit = "你记下来吧";
-    RunLease saveRun = preferenceRun(explicit, explicit);
-    String rule = "技术文章与对话保持朴实工程口吻，禁用‘不是……而是……’转折腔，直接切入具体机制与细节。";
-    var savedReceipt =
-        memories.observeReceipt(saveRun, new PreferenceEvidence("写作与表达规范", null, rule, explicit));
-    assertThat(savedReceipt.outcome()).isEqualTo(PreferenceOutcome.SAVED);
-    assertThat(savedReceipt.memoryId()).isNotBlank();
-    assertThat(savedReceipt.revision()).isEqualTo(1L);
-    assertThat(memories.list(owner))
+  void backgroundConsolidationPersistsPendingAssertionAndPromotesAcrossIndependentTasks() {
+    RunLease firstLease = preferenceRun("我觉得文章太啰嗦了", "我觉得文章太啰嗦了");
+    String firstMsgId =
+        jdbc.queryForObject(
+            "SELECT trigger_message_id FROM agent_tasks WHERE id=?",
+            String.class,
+            firstLease.taskId());
+    var firstCreated =
+        jdbc.queryForObject(
+                "SELECT created_at FROM agent_conversation_messages WHERE id=?",
+                java.time.OffsetDateTime.class,
+                firstMsgId)
+            .toInstant();
+    var firstSource =
+        new MemoryReviewSource(
+            owner,
+            firstLease.conversationId(),
+            firstLease.taskId(),
+            firstMsgId,
+            firstCreated,
+            "我觉得文章太啰嗦了");
+    var beforeFirst = preferenceReviews.snapshot(owner);
+    preferenceReviews.apply(
+        firstSource,
+        beforeFirst,
+        List.of(
+            new PreferenceSuggestion(
+                PreferenceSuggestion.Action.OBSERVE,
+                null,
+                null,
+                new PreferenceEvidence("表达简洁", null, "行文保持简洁直接，去除冗余铺垫。", null))));
+    assertThat(memories.list(owner)).isEmpty();
+    var afterObserve = preferenceReviews.snapshot(owner);
+    assertThat(afterObserve.pending())
         .singleElement()
         .satisfies(
-            saved -> {
-              assertThat(saved.id()).isEqualTo(savedReceipt.memoryId());
-              assertThat(saved.content()).isEqualTo(rule);
-              assertThat(saved.scope()).isNull();
+            pending -> {
+              assertThat(pending.topic()).isEqualTo("表达简洁");
+              assertThat(pending.quote()).isEqualTo("行文保持简洁直接，去除冗余铺垫。");
             });
-    finishAssessed(saveRun, "完成");
-  }
-
-  @Test
-  void layeredPreferenceSerializesSimultaneousObservationsForOneTopic() throws Exception {
-    String first = "我以后希望周报先列风险";
-    String second = "我以后希望周报先列进展";
-    RunLease firstLease = preferenceRun(first, first);
-    RunLease secondLease = preferenceRun(second, second);
-    CompletableFuture<PreferenceOutcome> one =
-        CompletableFuture.supplyAsync(() -> memories.observe(firstLease, weekly(first, "risks")));
-    CompletableFuture<PreferenceOutcome> two =
-        CompletableFuture.supplyAsync(
-            () -> memories.observe(secondLease, weekly(second, "progress")));
-    assertThat(List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS)))
-        .containsExactlyInAnyOrder(PreferenceOutcome.SAVED, PreferenceOutcome.UNCHANGED);
-    assertThat(memories.list(owner)).hasSize(1);
     finishAssessed(firstLease, "完成");
+
+    RunLease secondLease = preferenceRun("回答再精炼一点，别绕弯", "回答再精炼一点，别绕弯");
+    String secondMsgId =
+        jdbc.queryForObject(
+            "SELECT trigger_message_id FROM agent_tasks WHERE id=?",
+            String.class,
+            secondLease.taskId());
+    var secondCreated =
+        jdbc.queryForObject(
+                "SELECT created_at FROM agent_conversation_messages WHERE id=?",
+                java.time.OffsetDateTime.class,
+                secondMsgId)
+            .toInstant();
+    var secondSource =
+        new MemoryReviewSource(
+            owner,
+            secondLease.conversationId(),
+            secondLease.taskId(),
+            secondMsgId,
+            secondCreated,
+            "回答再精炼一点，别绕弯");
+    String pendingKey = afterObserve.pending().getFirst().key();
+    preferenceReviews.apply(
+        secondSource,
+        afterObserve,
+        List.of(
+            new PreferenceSuggestion(
+                PreferenceSuggestion.Action.CONFIRM,
+                pendingKey,
+                null,
+                new PreferenceEvidence("简洁", null, "行文保持简洁直接，直奔重点不绕弯。", null))));
+    assertThat(memories.list(owner))
+        .singleElement()
+        .satisfies(saved -> assertThat(saved.content()).isEqualTo("行文保持简洁直接，直奔重点不绕弯。"));
+    assertThat(preferenceReviews.snapshot(owner).pending()).isEmpty();
     finishAssessed(secondLease, "完成");
   }
 
   @Test
-  void layeredPreferenceDoesNotMergeAnExplicitNegationIntoAnOppositeCandidate() {
-    String first = "周报先列风险";
-    RunLease firstLease = preferenceRun(first, first);
-    assertThat(memories.observe(firstLease, weekly(first, "risks-first")))
-        .isEqualTo(PreferenceOutcome.OBSERVED);
+  void layeredPreferenceSerializesSimultaneousObservationsForOneTopic() throws Exception {
+    RunLease firstLease = preferenceRun("周报先列风险", "周报先列风险");
+    RunLease secondLease = preferenceRun("周报先列进展", "周报先列进展");
+    CompletableFuture<PreferenceOutcome> one =
+        CompletableFuture.supplyAsync(() -> memories.observe(firstLease, weekly(null, "risks")));
+    CompletableFuture<PreferenceOutcome> two =
+        CompletableFuture.supplyAsync(
+            () -> memories.observe(secondLease, weekly(null, "progress")));
+    assertThat(List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS)))
+        .containsExactlyInAnyOrder(PreferenceOutcome.SAVED, PreferenceOutcome.UNCHANGED);
+    assertThat(memories.list(owner)).hasSize(1);
     finishAssessed(firstLease, "完成");
-
-    String opposite = "我通常不要周报先列风险";
-    RunLease secondLease = preferenceRun(opposite, opposite);
-    assertThat(memories.observe(secondLease, weekly(opposite, "risks-first")))
-        .isEqualTo(PreferenceOutcome.OBSERVED);
-    assertThat(memories.list(owner)).isEmpty();
     finishAssessed(secondLease, "完成");
   }
 

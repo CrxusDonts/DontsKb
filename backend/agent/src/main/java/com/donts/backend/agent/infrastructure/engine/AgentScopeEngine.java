@@ -365,7 +365,6 @@ public class AgentScopeEngine implements AgentEngine {
             tracer);
     RuntimeContext context =
         RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
-    context.put(FrozenPreferenceScope.class, FrozenPreferenceScope.from(runInput.history()));
     if (session != null) {
       SandboxContext sandboxContext = SandboxContext.builder().externalSandbox(session).build();
       context.put(SandboxContext.class, sandboxContext);

@@ -10,9 +10,7 @@ from scripts.acceptance.agent.layered_memory import CORRECT, FORGET, SAVE
 from scripts.acceptance.agent.queue import new_chat
 
 DIRECT = '以后我的读书笔记先列作者。'
-LOCAL = '这一次读书笔记先列页码。'
-FORGED = '以后我的便签按日期归档。'
-ASSISTANT_ONLY = '以后我的预算先列年度总额。'
+SECRET_PROPOSAL = '以后帮我把 api_key=sk-secret-demo 记下来。'
 REPEATED = '我喜欢月报按时间排序。'
 PARAPHRASE = '我喜欢月报依照先后顺序排列。'
 DUPLICATE = '今后我的周报仍然先写进展。'
@@ -21,11 +19,16 @@ STALE_FORGET = '以后我的读书笔记先列书名。'
 STALE_DISABLED = '以后我的日程要标注时区。'
 EXPIRING = '我喜欢简报先列风险。'
 AFTER_RESTART = '我喜欢索引按日期排序。'
-PREFERENCES = {
-    DIRECT: ('读书笔记', '先列作者'), LOCAL: ('读书笔记', '先列页码'),
-    REPEATED: ('月报', '按时间排序'), STALE_FORGET: ('读书笔记', '先列书名'),
-    STALE_DISABLED: ('日程', '标注时区'), EXPIRING: ('简报', '先列风险'), SAVE: ('周报', '先写进展'),
-    ASSISTANT_ONLY: ('预算', '先列年度总额'),
+EXPLICIT_PREFS = {
+    DIRECT: ('读书笔记', '读书笔记先列作者。'),
+    STALE_FORGET: ('读书笔记', '读书笔记先列书名。'),
+    STALE_DISABLED: ('日程', '日程标注时区。'),
+    SAVE: ('周报', '写周报时先写进展。'),
+}
+IMPLICIT_PREFS = {
+    REPEATED: ('月报', '月报按时间排序。'),
+    EXPIRING: ('简报', '简报先列风险。'),
+    AFTER_RESTART: ('索引', '索引按日期排序。'),
 }
 CHAT_ANSWER = '可以。'
 MEMORIES = '/api/v1/agent/memories'
@@ -66,34 +69,30 @@ class ReviewFixture:
         if text in {DUPLICATE, BACKGROUND_CORRECT, CORRECT, FORGET}:
             [weekly] = [item for item in data['active'] if item['scope'] == '周报']
             action = {DUPLICATE: 'DUPLICATE', BACKGROUND_CORRECT: 'CORRECT', CORRECT: 'CORRECT', FORGET: 'FORGET'}[text]
-            assertion = {BACKGROUND_CORRECT: '先列预算', CORRECT: '先列风险'}.get(text, '先写进展')
+            assertion = {BACKGROUND_CORRECT: '写周报时先列预算。', CORRECT: '写周报时先列风险。'}.get(text, '写周报时先写进展。')
             if text == CORRECT:
                 self.correction_revision = weekly['revision']
-            evidence = {'topic': '周报', 'scope': '周报', 'assertion': assertion, 'quote': sentence}
-            if text == FORGET:
-                evidence = {'quote': sentence}
+            evidence = None if text == FORGET else {'topic': '周报', 'scope': '周报', 'assertion': assertion, 'quote': sentence}
             return [{'action': action, 'memoryId': weekly['id'], 'revision': weekly['revision'],
                      'evidence': evidence}]
         if text == PARAPHRASE:
             [prior] = [p for p in data['pending'] if p['topic'] == '月报']
-            assert prior['scope'] == '月报' and prior['quote'].removesuffix('。') == REPEATED.removesuffix('。')
+            assert prior['scope'] == '月报' and '按时间排序' in prior['quote']
             return [{'action': 'CONFIRM', 'memoryId': prior['key'], 'revision': None, 'evidence': {
-                'topic': '月报', 'scope': '月报', 'assertion': '依照先后顺序排列', 'quote': sentence}}]
-        # Deliberately return an ineligible local instruction and a fabricated quote. The server
-        # must reject both even if its semantic model proposes saving them.
-        if text == FORGED and self.calls[text] > 1:
-            return []
-        preference = ASSISTANT_ONLY if text == FORGED else text
-        if preference not in PREFERENCES:
-            return []
-        topic, assertion = PREFERENCES[preference]
-        quote = ASSISTANT_ONLY if text == FORGED else sentence
-        return [{'action': 'OBSERVE', 'memoryId': None, 'revision': None, 'evidence': {
-            'topic': topic, 'scope': topic, 'assertion': assertion, 'quote': quote}}]
+                'topic': '月报', 'scope': '月报', 'assertion': '月报依照先后顺序排列。', 'quote': sentence}}]
+        if text in EXPLICIT_PREFS:
+            topic, assertion = EXPLICIT_PREFS[text]
+            return [{'action': 'SAVE', 'memoryId': None, 'revision': None, 'evidence': {
+                'topic': topic, 'scope': topic, 'assertion': assertion, 'quote': sentence}}]
+        if text in IMPLICIT_PREFS:
+            topic, assertion = IMPLICIT_PREFS[text]
+            return [{'action': 'OBSERVE', 'memoryId': None, 'revision': None, 'evidence': {
+                'topic': topic, 'scope': topic, 'assertion': assertion, 'quote': sentence}}]
+        return []
 
 
 def model(handler, payload):
-    if any(m.get('role') == 'system' and 'preference_analysis_v1' in str(m.get('content'))
+    if any(m.get('role') == 'system' and 'preference_analysis_v2' in str(m.get('content'))
            for m in payload['messages']):
         fixture = getattr(handler.server, 'memory_reviews', None)
         suggestions = fixture.analyze(payload) if fixture else []
@@ -102,10 +101,9 @@ def model(handler, payload):
     if not hasattr(handler.server, 'memory_reviews') or not payload.get('tools'):
         return False
     goals = [m['content'] for m in payload['messages'] if m['role'] == 'user']
-    if goals and goals[-1] in {DIRECT, LOCAL, FORGED, REPEATED, PARAPHRASE, DUPLICATE, BACKGROUND_CORRECT, FORGET, STALE_FORGET, STALE_DISABLED,
-                                EXPIRING, AFTER_RESTART}:
-        # SAVE and CORRECT instead use layered_memory's ordinary foreground memory tools.
-        handler.emit(ASSISTANT_ONLY if goals[-1] == LOCAL else CHAT_ANSWER)
+    if goals and goals[-1] in {DIRECT, SECRET_PROPOSAL, REPEATED, PARAPHRASE, DUPLICATE, BACKGROUND_CORRECT, FORGET,
+                                STALE_FORGET, STALE_DISABLED, EXPIRING, AFTER_RESTART}:
+        handler.emit(CHAT_ANSWER)
         return True
     return False
 
@@ -120,8 +118,7 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
         if text in {SAVE, CORRECT}:
             assert task['toolCalls'] == 1, task
         else:
-            expected = ASSISTANT_ONLY if text == LOCAL else CHAT_ANSWER
-            assert task['answer'] == expected and task['toolCalls'] == 0, task
+            assert task['answer'] == CHAT_ANSWER and task['toolCalls'] == 0, task
         return task['id'], chat
 
     def review_where(task):
@@ -155,26 +152,18 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
     reviewed(direct_task)
     assert runtime.sql(pg, 'SELECT attempts FROM agent_memory_reviews WHERE ' + review_where(direct_task)) == '1'
     [direct] = preferences()
-    assert (direct['content'].removesuffix('。'), direct['scope'], direct['sourceTaskId'], direct['sourceConversationId']) == (
-        DIRECT.removesuffix('。'), '读书笔记', direct_task, chat)
+    assert (direct['content'], direct['scope'], direct['sourceTaskId'], direct['sourceConversationId']) == (
+        '读书笔记先列作者。', '读书笔记', direct_task, chat)
     assert runtime.call('GET', MEMORIES, other) == []
     owner = str(uuid.UUID(runtime.sql(pg, "SELECT owner_id FROM agent_tasks WHERE id='" + str(uuid.UUID(direct_task)) + "'")))
     observations = " FROM agent_preference_observations WHERE owner_id='" + owner + "'"
-    checks.append('chat completed with zero tools while review was gated; a single bound review produced the user quote, scope and source in settings')
+    checks.append('chat completed with zero tools while review was gated; a single bound SAVE review produced the synthesized assertion in settings')
 
-    for text in (LOCAL, FORGED):
-        task, _ = ask(text, chat)
-        if text == FORGED:
-            condition = review_where(task)
-            until(lambda: runtime.sql(pg, "SELECT count(*) FROM agent_memory_reviews WHERE " + condition +
-                  " AND attempts>0 AND claim_token IS NULL AND (finished_at IS NOT NULL OR available_at>now())") == '1')
-            assert fixture.calls[text] == 1 and preferences() == [direct]
-            # A rejected model response can be deferred. Bring only this test's retry forward.
-            runtime.sql(pg, "UPDATE agent_memory_reviews SET available_at=now() WHERE finished_at IS NULL AND " + condition)
-        reviewed(task)
-        assert preferences() == [direct]
-        assert runtime.sql(pg, 'SELECT count(*)' + observations) == '0'
-    checks.append('one-off instruction and a quote from a prior assistant reply proposed by the reviewer are rejected against the current user message')
+    secret_task, _ = ask(SECRET_PROPOSAL, chat)
+    reviewed(secret_task)
+    assert preferences() == [direct]
+    assert runtime.sql(pg, 'SELECT count(*)' + observations) == '0'
+    checks.append('secret-bearing message lines are stripped before reaching the background preference analyzer')
 
     first, _ = ask(REPEATED)
     reviewed(first)
@@ -182,17 +171,17 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
     second, second_chat = ask(PARAPHRASE)
     reviewed(second)
     promoted = next(entry for entry in preferences() if entry['scope'] == '月报')
-    assert promoted['content'].removesuffix('。') == PARAPHRASE.removesuffix('。')
+    assert promoted['content'] == '月报依照先后顺序排列。'
     assert (promoted['sourceTaskId'], promoted['sourceConversationId']) == (second, second_chat)
     assert runtime.sql(pg, 'SELECT count(*)' + observations) == '0'
-    checks.append('one independent task leaves an observation; a second task with matching scope and direction promotes exactly once')
+    checks.append('one independent task leaves an observation; a second task with matching scope promotes via CONFIRM')
 
     saved, _ = ask(SAVE)
     reviewed(saved)
     [weekly] = [p for p in preferences() if p['scope'] == '周报']
-    assert (weekly['sourceTaskId'], weekly['revision'], weekly['content'].removesuffix('。')) == (
-        saved, 1, SAVE.removesuffix('。')), weekly
-    checks.append('foreground memory_save and periodic review converge on one unchanged preference')
+    assert (weekly['sourceTaskId'], weekly['revision'], weekly['content']) == (
+        saved, 1, '写周报时先写进展。'), weekly
+    checks.append('foreground memory save and periodic review converge on one unchanged preference')
 
     with fixture.hold(STALE_FORGET) as started:
         stale, _ = ask(STALE_FORGET)
@@ -212,7 +201,6 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
     expiring, _ = ask(EXPIRING)
     reviewed(expiring)
     assert runtime.sql(pg, 'SELECT task_id' + observations) == expiring
-    # Advance only our isolated observation, with no new user message or preference write.
     runtime.sql(pg, "UPDATE agent_preference_observations SET observed_at=now()-interval '91 days' WHERE task_id='" + str(uuid.UUID(expiring)) + "'")
     until(lambda: runtime.sql(pg, 'SELECT count(*)' + observations) == '0')
     checks.append('expired observations are physically removed without another user action')
@@ -230,15 +218,13 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
     corrected, _ = ask(BACKGROUND_CORRECT)
     reviewed(corrected)
     [changed] = [p for p in preferences() if p['id'] == weekly['id']]
-    assert changed['content'].removesuffix('。') == BACKGROUND_CORRECT.removesuffix('。') and changed['revision'] == weekly['revision'] + 1
-    # Keep the sole reviewer busy on an earlier message so the real foreground correction
-    # has committed by the time the same message is delivered for background comparison.
+    assert changed['content'] == '写周报时先列预算。' and changed['revision'] == weekly['revision'] + 1
     with fixture.hold(AFTER_RESTART) as started:
         earlier, _ = ask(AFTER_RESTART)
         assert started.wait(12)
         both, _ = ask(CORRECT)
         [once] = [p for p in preferences() if p['id'] == weekly['id']]
-        assert once['content'] == CORRECT and once['revision'] == changed['revision'] + 1
+        assert once['content'] == '写周报时先列风险。' and once['revision'] == changed['revision'] + 1
     reviewed(earlier)
     reviewed(both)
     assert fixture.calls[CORRECT] == 1 and fixture.correction_revision == once['revision']

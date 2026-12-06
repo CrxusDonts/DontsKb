@@ -16,10 +16,10 @@ class PersonalMemoryTest {
     var store =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    org.mockito.Mockito.when(store.recall(LEASE, null)).thenReturn("偏好中文");
+    org.mockito.Mockito.when(store.recall(LEASE)).thenReturn("偏好中文");
     var context =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext(
-            store, LEASE, null);
+            store, LEASE);
     var rules =
         io.agentscope.core.message.Msg.builder()
             .role(io.agentscope.core.message.MsgRole.SYSTEM)
@@ -62,11 +62,11 @@ class PersonalMemoryTest {
     var store =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    org.mockito.Mockito.when(store.recall(LEASE, null)).thenReturn("偏好简洁", "偏好详细", "");
+    org.mockito.Mockito.when(store.recall(LEASE)).thenReturn("偏好简洁", "偏好详细", "");
     var requests = new java.util.ArrayList<java.util.List<io.agentscope.core.message.Msg>>();
     var context =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext(
-            store, LEASE, null);
+            store, LEASE);
     var input =
         java.util.List.of(
             io.agentscope.core.message.Msg.builder()
@@ -85,10 +85,10 @@ class PersonalMemoryTest {
     var store =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    org.mockito.Mockito.when(store.recall(LEASE, null)).thenReturn("偏好中文");
+    org.mockito.Mockito.when(store.recall(LEASE)).thenReturn("偏好中文");
     var memory =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext(
-            store, LEASE, null);
+            store, LEASE);
     var goal =
         io.agentscope.core.message.Msg.builder()
             .role(io.agentscope.core.message.MsgRole.USER)
@@ -116,10 +116,10 @@ class PersonalMemoryTest {
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
     RunLease lease = LEASE.toBuilder().ownerId("owner-a").build();
-    org.mockito.Mockito.when(store.recall(lease, null)).thenReturn("仅甲可见");
+    org.mockito.Mockito.when(store.recall(lease)).thenReturn("仅甲可见");
     try (var workspace =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryWorkspace(
-            store, lease, null)) {
+            store, lease)) {
       var tool = new io.agentscope.harness.agent.tool.MemoryGetTool(workspace);
       var owner = io.agentscope.core.agent.RuntimeContext.builder().userId("owner-a").build();
       var other = io.agentscope.core.agent.RuntimeContext.builder().userId("owner-b").build();
@@ -127,7 +127,7 @@ class PersonalMemoryTest {
       assertThat(tool.memoryGet(other, "MEMORY.md", 1, 100)).startsWith("Error:");
       assertThat(tool.memoryGet(null, "MEMORY.md", 1, 100)).startsWith("Error:");
       assertThat(tool.memoryGet(owner, "memory/other.md", 1, 100)).startsWith("Error:");
-      org.mockito.Mockito.verify(store, org.mockito.Mockito.times(1)).recall(lease, null);
+      org.mockito.Mockito.verify(store, org.mockito.Mockito.times(1)).recall(lease);
     }
   }
 }

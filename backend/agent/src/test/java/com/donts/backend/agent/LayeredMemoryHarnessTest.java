@@ -17,7 +17,9 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.memory.EpisodeMemorySearch;
 import com.donts.backend.agent.application.memory.dto.EpisodeMemoryHit;
+import com.donts.backend.agent.application.memory.dto.PreferenceCandidate;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
+import com.donts.backend.agent.application.memory.dto.PreferenceListPage;
 import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
@@ -126,18 +128,19 @@ class LayeredMemoryHarnessTest {
             .build();
     when(episodes.search(owner, conversation, "周报")).thenReturn(List.of(hit));
     var id = UUID.randomUUID().toString();
-    String saveQuote = "以后周报先列风险。";
-    String correction = "以后周报先列进展。";
-    String withdrawal = "忘记我的周报偏好。";
-    var observed = new PreferenceEvidence("周报", "周报", "先列风险", saveQuote);
-    var corrected = new PreferenceEvidence("周报", "周报", "先列进展", correction);
+    var observed = new PreferenceEvidence("周报", "周报", "先列风险", null);
+    var corrected = new PreferenceEvidence("周报", "周报", "先列进展", null);
     when(preferences.observeReceipt(lease, observed))
         .thenReturn(PreferenceReceipt.saved(id, 1L, "已保存长期记忆并立即生效。"));
+    when(preferences.listActive(lease, "周报", 0, 50))
+        .thenReturn(
+            new PreferenceListPage(
+                1, 0, List.of(new PreferenceCandidate(id, 1L, "周报", "周报", "先列风险"))));
     when(preferences.correctReceipt(lease, id, 1, corrected))
         .thenReturn(PreferenceReceipt.saved(id, 2L, "已更正个人记忆并立即生效。"));
-    when(preferences.forgetReceipt(lease, id, 2, withdrawal))
-        .thenReturn(PreferenceReceipt.forgotten(id, 3L));
-    when(preferences.recall(lease, null)).thenReturn("", "旧偏好 [" + id + " r1]", "刚更正后的样本", "", "");
+    when(preferences.forgetReceipt(lease, id, 2)).thenReturn(PreferenceReceipt.forgotten(id, 3L));
+    when(preferences.recall(lease))
+        .thenReturn("", "旧偏好 [" + id + " r1]", "旧偏好 [" + id + " r1]", "刚更正后的样本", "", "");
 
     var turn = new AtomicInteger();
     var model =
@@ -169,27 +172,22 @@ class LayeredMemoryHarnessTest {
                           .findFirst()
                           .orElseThrow();
                   Map<?, ?> fields = (Map<?, ?>) memorySchema.getParameters().get("properties");
-                  Map<?, ?> quote = (Map<?, ?>) fields.get("quote");
-                  assertThat(String.valueOf(quote.get("description"))).contains("本轮用户原话", "保留原有标点");
-                  assertThat(quote.get("maxLength")).isEqualTo(1024);
+                  assertThat(fields.containsKey("quote")).isFalse();
+                  assertThat(fields.containsKey("offset")).isTrue();
+                  Map<?, ?> assertionField = (Map<?, ?>) fields.get("assertion");
+                  assertThat(assertionField.get("maxLength")).isEqualTo(1000);
                   yield call(
                       "save",
-                      Map.of(
-                          "action",
-                          "save",
-                          "topic",
-                          "周报",
-                          "scope",
-                          "周报",
-                          "assertion",
-                          "先列风险",
-                          "quote",
-                          saveQuote));
+                      Map.of("action", "save", "topic", "周报", "scope", "周报", "assertion", "先列风险"));
                 }
                 case 1 -> {
                   assertThat(outputs).contains("SAVED");
                   assertThat(messages)
                       .anySatisfy(message -> assertThat(message.getTextContent()).contains("旧偏好"));
+                  yield call("list", Map.of("action", "list", "query", "周报"));
+                }
+                case 2 -> {
+                  assertThat(outputs).contains("先列风险");
                   yield call(
                       "correct",
                       Map.of(
@@ -204,24 +202,20 @@ class LayeredMemoryHarnessTest {
                           "scope",
                           "周报",
                           "assertion",
-                          "先列进展",
-                          "quote",
-                          correction));
-                }
-                case 2 -> {
-                  assertThat(outputs).contains("SAVED");
-                  yield call(
-                      "forget",
-                      Map.of("action", "forget", "id", id, "revision", 2, "quote", withdrawal));
+                          "先列进展"));
                 }
                 case 3 -> {
+                  assertThat(outputs).contains("SAVED");
+                  yield call("forget", Map.of("action", "forget", "id", id, "revision", 2));
+                }
+                case 4 -> {
                   assertThat(outputs).contains("FORGOTTEN");
                   assertThat(messages)
                       .noneMatch(
                           message -> String.valueOf(message.getTextContent()).contains("刚更正后的样本"));
                   yield call("recall", Map.of("action", "recall", "query", "周报"));
                 }
-                case 4 -> {
+                case 5 -> {
                   assertThat(outputs)
                       .contains(priorTask.toString(), priorConversation.toString(), "历史交付摘要");
                   yield fixture.text();
@@ -235,33 +229,33 @@ class LayeredMemoryHarnessTest {
           RuntimeContext.builder().userId(owner.toString()).sessionId(lease.runId()).build();
       var events =
           harness
-              .streamEvents(String.join("\n", saveQuote, correction, withdrawal), context)
+              .streamEvents("把刚才总结的周报写作规范记下来", context)
               .collectList()
               .block(Duration.ofSeconds(10));
       assertThat(events)
           .anyMatch(AgentResultEvent.class::isInstance)
           .noneMatch(RequireUserConfirmEvent.class::isInstance);
     }
-    assertThat(turn).hasValue(5);
-    verify(fixture.budgets, times(4))
+    assertThat(turn).hasValue(6);
+    verify(fixture.budgets, times(5))
         .reserveTool(
             eq(lease), eq(AgentToolNames.MEMORY), anyString(), anyString(), eq(false), eq(false));
     verify(preferences).observeReceipt(lease, observed);
+    verify(preferences).listActive(lease, "周报", 0, 50);
     verify(preferences).correctReceipt(lease, id, 1, corrected);
-    verify(preferences).forgetReceipt(lease, id, 2, withdrawal);
-    verify(preferences, times(5)).recall(lease, null);
+    verify(preferences).forgetReceipt(lease, id, 2);
+    verify(preferences, times(6)).recall(lease);
     verify(episodes).search(owner, conversation, "周报");
 
     var items = ArgumentCaptor.forClass(ExecutionItemDetail.class);
-    verify(fixture.history, org.mockito.Mockito.atLeast(8)).toolExecution(any(), items.capture());
+    verify(fixture.history, org.mockito.Mockito.atLeast(10)).toolExecution(any(), items.capture());
     assertThat(
             items.getAllValues().stream()
                 .filter(item -> AgentToolNames.MEMORY.equals(item.item().name())))
-        .hasSize(8)
+        .hasSize(10)
         .allSatisfy(
             item ->
-                assertThat(item.input() + item.output())
-                    .doesNotContain(saveQuote, correction, withdrawal, "历史交付摘要"));
+                assertThat(item.input() + item.output()).doesNotContain("先列风险", "先列进展", "历史交付摘要"));
   }
 
   private static CapabilitySnapshot withMemoryTool(CapabilitySnapshot base) {

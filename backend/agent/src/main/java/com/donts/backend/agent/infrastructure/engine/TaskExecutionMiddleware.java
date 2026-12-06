@@ -163,11 +163,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
               if (policy == null) {
                 return Flux.error(new IllegalStateException("Missing current execution policy"));
               }
-              FrozenPreferenceScope scope =
-                  ctx == null ? null : ctx.get(FrozenPreferenceScope.class);
-              PersonalMemoryContext memory =
-                  new PersonalMemoryContext(
-                      memories, lease, scope == null ? null : scope.previousGoal());
+              PersonalMemoryContext memory = new PersonalMemoryContext(memories, lease);
               // 1. SelectedTaskModel 内部自行完成按请求模型选择、预留与结算，此处仅注入实时个人记忆。
               if (input.model() instanceof SelectedTaskModel) {
                 List<Msg> messages = memory.messages(input.messages());

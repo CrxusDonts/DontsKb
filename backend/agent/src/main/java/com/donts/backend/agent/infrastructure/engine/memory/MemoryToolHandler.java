@@ -15,6 +15,7 @@ import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.memory.EpisodeMemorySearch;
 import com.donts.backend.agent.application.memory.dto.EpisodeMemoryHit;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
+import com.donts.backend.agent.application.memory.dto.PreferenceListPage;
 import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
 import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
@@ -30,7 +31,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
-/** 统一长期记忆与跨会话情景召回工具（{@code memory}）：合并 {@code save}/{@code correct}/{@code forget}/{@code recall} 四动作。 */
+/** 统一长期记忆与跨会话情景召回工具（{@code memory}）：合并 {@code save}/{@code correct}/{@code forget}/{@code list}/{@code recall} 五动作。 */
 @Component
 @RequiredArgsConstructor
 public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, Object> {
@@ -43,11 +44,8 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** 参数名：偏好适用范围。 */
   private static final String FIELD_SCOPE = "scope";
 
-  /** 参数名：偏好方向或取值。 */
+  /** 参数名：偏好规则正文。 */
   private static final String FIELD_ASSERTION = "assertion";
-
-  /** 参数名：本轮用户原话引用。 */
-  private static final String FIELD_QUOTE = "quote";
 
   /** 参数名：偏好 ID。 */
   private static final String FIELD_ID = "id";
@@ -55,8 +53,14 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** 参数名：偏好修订号。 */
   private static final String FIELD_REVISION = "revision";
 
-  /** 参数名：情景检索关键词。 */
+  /** 参数名：检索关键词。 */
   private static final String FIELD_QUERY = "query";
+
+  /** 参数名：分页偏移量。 */
+  private static final String FIELD_OFFSET = "offset";
+
+  /** 参数名：单页返回条数上限。 */
+  private static final String FIELD_LIMIT = "limit";
 
   /** 动作编码：保存新偏好。 */
   private static final String ACTION_SAVE = "save";
@@ -67,6 +71,9 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** 动作编码：撤回已有偏好。 */
   private static final String ACTION_FORGET = "forget";
 
+  /** 动作编码：查阅/搜索全部生效个人记忆。 */
+  private static final String ACTION_LIST = "list";
+
   /** 动作编码：跨会话情景召回。 */
   private static final String ACTION_RECALL = "recall";
 
@@ -76,14 +83,17 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** 适用范围长度上限。 */
   private static final int SCOPE_LIMIT = 100;
 
-  /** 偏好断言长度上限。 */
-  private static final int ASSERTION_LIMIT = 500;
+  /** 偏好规则正文长度上限。 */
+  private static final int ASSERTION_LIMIT = 1000;
 
-  /** 用户原话长度上限。 */
-  private static final int QUOTE_LIMIT = 1024;
-
-  /** 情景查询长度上限。 */
+  /** 检索关键词长度上限。 */
   private static final int QUERY_LIMIT = 256;
+
+  /** list 动作默认单页条数。 */
+  private static final int DEFAULT_LIST_LIMIT = 50;
+
+  /** list 动作单页最大条数。 */
+  private static final int MAX_LIST_LIMIT = 100;
 
   /** 统一记忆工具入参模式。 */
   private static final ToolInputSchema<Input> SCHEMA = buildSchema();
@@ -101,7 +111,7 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
 
   @Override
   public String description() {
-    return "管理用户长期个人偏好与跨会话任务召回：action=save（保存新偏好）、correct（按 id+revision 修正）、forget（按 id+revision 撤回）、recall（按 query 回查其他会话已完成任务）。";
+    return "管理用户长期个人记忆与跨会话任务召回：action=save（保存长期偏好或稳定事实并立即生效，不存一次性指令或密码密钥）、correct（按 id+revision 修正）、forget（按 id+revision 撤回）、list（按需检索或分页查阅全部生效个人记忆）、recall（按 query 回查其他会话已完成任务）。";
   }
 
   @Override
@@ -131,8 +141,9 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
           preferenceOutcome(
               preferences.correctReceipt(lease, input.id(), input.revision(), input.evidence()));
       case ACTION_FORGET ->
-          preferenceOutcome(
-              preferences.forgetReceipt(lease, input.id(), input.revision(), input.quote()));
+          preferenceOutcome(preferences.forgetReceipt(lease, input.id(), input.revision()));
+      case ACTION_LIST ->
+          listOutcome(preferences.listActive(lease, input.query(), input.offset(), input.limit()));
       case ACTION_RECALL -> {
         List<EpisodeMemoryHit> hits =
             episodes.search(
@@ -143,6 +154,22 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
       }
       default -> throw new IllegalArgumentException("不支持的 memory action: " + input.action());
     };
+  }
+
+  private static ToolOutcome<Object> listOutcome(PreferenceListPage page) {
+    if (page == null) {
+      return new ToolOutcome.Failed<>(
+          ToolFailureCategory.PERMISSION_DENIED, "memory_disabled", "账号当前已关闭个人记忆功能。", false, null);
+    }
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("total", page.total());
+    payload.put("offset", page.offset());
+    payload.put("items", page.items());
+    return new ToolOutcome.Succeeded<>(
+        payload,
+        "共检索到 " + page.total() + " 条个人记忆（本次返回 " + page.items().size() + " 条）。",
+        List.of(),
+        Map.of());
   }
 
   private static ToolOutcome<Object> preferenceOutcome(PreferenceReceipt receipt) {
@@ -186,28 +213,27 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
     properties.put(
         FIELD_ACTION,
         described(
-            stringEnum(List.of(ACTION_SAVE, ACTION_CORRECT, ACTION_FORGET, ACTION_RECALL)),
-            "记忆操作类型：save | correct | forget | recall"));
+            stringEnum(
+                List.of(ACTION_SAVE, ACTION_CORRECT, ACTION_FORGET, ACTION_LIST, ACTION_RECALL)),
+            "记忆操作类型：save | correct | forget | list | recall"));
     properties.put(
         FIELD_TOPIC,
-        described(stringRange(2, TOPIC_LIMIT), "简洁主题标签（2–80 字，由你归纳即可，无需与原话逐字一致；save/correct 必填）"));
+        described(stringRange(2, TOPIC_LIMIT), "简洁主题标签（2–80 字，save 必填，correct 可选、省略则沿用原主题）"));
     properties.put(
         FIELD_SCOPE,
-        described(
-            stringRange(1, SCOPE_LIMIT),
-            "可选召回触发词（仅当规则严格限定于特定场景时填单个短词如‘周报’‘博客’；通用写作、表达或回复规范建议省略以全局生效）"));
+        described(stringRange(1, SCOPE_LIMIT), "可选适用场景标签（如‘周报’‘技术博客’，仅作提示给后续对话参考；全局偏好直接省略）"));
     properties.put(
         FIELD_ASSERTION,
         described(
             stringRange(1, ASSERTION_LIMIT),
-            "实际写入长期记忆并展示给用户的清晰规则正文（1–500 字，须完整陈述规则而非‘记下来’；save/correct 必填）"));
+            "实际写入长期记忆并展示给用户的清晰规则正文（1–1000 字，须完整陈述可复用的规则或事实；save/correct 必填）"));
+    properties.put(FIELD_ID, described(stringRange(36, 36), "既有记忆 UUID（correct/forget 必填）"));
+    properties.put(FIELD_REVISION, described(integerMin(1), "既有记忆修订号（correct/forget 必填）"));
     properties.put(
-        FIELD_QUOTE,
-        described(
-            stringRange(1, QUOTE_LIMIT), "本轮用户原话（save/correct/forget 必填，从本轮用户消息原文摘取，保留原有标点）"));
-    properties.put(FIELD_ID, described(stringRange(36, 36), "既有偏好 UUID（correct/forget 必填）"));
-    properties.put(FIELD_REVISION, described(integerMin(1), "既有偏好修订号（correct/forget 必填）"));
-    properties.put(FIELD_QUERY, described(stringRange(1, QUERY_LIMIT), "检索主题或专名关键词（recall 必填）"));
+        FIELD_QUERY,
+        described(stringRange(1, QUERY_LIMIT), "检索关键词（recall 必填；list 可选，省略则按最近更新时间分页列出）"));
+    properties.put(FIELD_OFFSET, described(integerMin(0), "list 分页偏移量（可选，默认 0）"));
+    properties.put(FIELD_LIMIT, described(integerMin(1), "list 单页返回条数（可选，默认 50，最大 100）"));
     Map<String, Object> jsonSchema = object(properties, List.of(FIELD_ACTION));
     return new ToolInputSchema<>() {
       @Override
@@ -229,33 +255,59 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   private static Input decodeInput(Map<String, Object> raw) {
     String action = requiredText(raw, FIELD_ACTION, 20);
     return switch (action) {
-      case ACTION_SAVE -> new Input(action, null, 0L, parseEvidence(raw), null, null);
+      case ACTION_SAVE ->
+          new Input(action, null, 0L, parseSaveEvidence(raw), null, 0, DEFAULT_LIST_LIMIT);
       case ACTION_CORRECT ->
-          new Input(action, parseUuid(raw), parseRevision(raw), parseEvidence(raw), null, null);
-      case ACTION_FORGET ->
           new Input(
               action,
               parseUuid(raw),
               parseRevision(raw),
+              parseCorrectEvidence(raw),
               null,
-              requiredText(raw, FIELD_QUOTE, QUOTE_LIMIT),
-              null);
+              0,
+              DEFAULT_LIST_LIMIT);
+      case ACTION_FORGET ->
+          new Input(action, parseUuid(raw), parseRevision(raw), null, null, 0, DEFAULT_LIST_LIMIT);
+      case ACTION_LIST ->
+          new Input(
+              action,
+              null,
+              0L,
+              null,
+              optionalText(raw, FIELD_QUERY, QUERY_LIMIT),
+              optionalInt(raw, FIELD_OFFSET, 0, 0, 10_000),
+              optionalInt(raw, FIELD_LIMIT, DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT));
       case ACTION_RECALL ->
-          new Input(action, null, 0L, null, null, requiredText(raw, FIELD_QUERY, QUERY_LIMIT));
-      default -> throw new IllegalArgumentException("action 仅支持 save/correct/forget/recall");
+          new Input(
+              action,
+              null,
+              0L,
+              null,
+              requiredText(raw, FIELD_QUERY, QUERY_LIMIT),
+              0,
+              DEFAULT_LIST_LIMIT);
+      default -> throw new IllegalArgumentException("action 仅支持 save/correct/forget/list/recall");
     };
   }
 
-  private static PreferenceEvidence parseEvidence(Map<String, Object> raw) {
+  private static PreferenceEvidence parseSaveEvidence(Map<String, Object> raw) {
     String topic = requiredText(raw, FIELD_TOPIC, TOPIC_LIMIT);
-    if (topic.length() < 2) {
+    if (topic.codePointCount(0, topic.length()) < 2) {
       throw new IllegalArgumentException("topic 至少需要 2 个字符");
     }
-    String scope =
-        raw.get(FIELD_SCOPE) == null ? null : requiredText(raw, FIELD_SCOPE, SCOPE_LIMIT);
+    String scope = optionalText(raw, FIELD_SCOPE, SCOPE_LIMIT);
     String assertion = requiredText(raw, FIELD_ASSERTION, ASSERTION_LIMIT);
-    String quote = requiredText(raw, FIELD_QUOTE, QUOTE_LIMIT);
-    return new PreferenceEvidence(topic, scope, assertion, quote);
+    return new PreferenceEvidence(topic, scope, assertion, null);
+  }
+
+  private static PreferenceEvidence parseCorrectEvidence(Map<String, Object> raw) {
+    String topic = optionalText(raw, FIELD_TOPIC, TOPIC_LIMIT);
+    if (topic != null && topic.codePointCount(0, topic.length()) < 2) {
+      throw new IllegalArgumentException("topic 至少需要 2 个字符");
+    }
+    String scope = optionalText(raw, FIELD_SCOPE, SCOPE_LIMIT);
+    String assertion = requiredText(raw, FIELD_ASSERTION, ASSERTION_LIMIT);
+    return new PreferenceEvidence(topic, scope, assertion, null);
   }
 
   private static String parseUuid(Map<String, Object> raw) {
@@ -271,10 +323,43 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
     return ((Number) version).longValue();
   }
 
+  private static int optionalInt(
+      Map<String, Object> raw, String key, int defaultValue, int min, int max) {
+    Object value = raw.get(key);
+    if (value == null) {
+      return defaultValue;
+    }
+    if (!(value instanceof Integer || value instanceof Long)) {
+      throw new IllegalArgumentException(key + " 必须为整数");
+    }
+    long number = ((Number) value).longValue();
+    if (number < min || number > max) {
+      throw new IllegalArgumentException(key + " 超出允许范围");
+    }
+    return (int) number;
+  }
+
+  private static String optionalText(Map<String, Object> raw, String key, int limit) {
+    Object value = raw.get(key);
+    if (value == null) {
+      return null;
+    }
+    if (!(value instanceof String text)) {
+      throw new IllegalArgumentException(key + " 必须为字符串");
+    }
+    if (StringUtils.isBlank(text)) {
+      return null;
+    }
+    if (text.codePointCount(0, text.length()) > limit) {
+      throw new IllegalArgumentException(key + " 超出允许长度");
+    }
+    return text.strip();
+  }
+
   private static String requiredText(Map<String, Object> raw, String key, int limit) {
     if (!(raw.get(key) instanceof String value)
         || StringUtils.isBlank(value)
-        || value.length() > limit) {
+        || value.codePointCount(0, value.length()) > limit) {
       throw new IllegalArgumentException(key + " 缺失或超出允许长度");
     }
     return value.strip();
@@ -283,18 +368,20 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /**
    * 统一记忆工具解码入参。
    *
-   * @param action 操作类型（save/correct/forget/recall）
-   * @param id 目标偏好 UUID（correct/forget）
-   * @param revision 目标偏好修订号（correct/forget）
-   * @param evidence 偏好证据（save/correct）
-   * @param quote 用户原话（forget）
-   * @param query 情景召回关键词（recall）
+   * @param action 操作类型（save/correct/forget/list/recall）
+   * @param id 目标记忆 UUID（correct/forget）
+   * @param revision 目标记忆修订号（correct/forget）
+   * @param evidence 偏好内容（save/correct）
+   * @param query 检索关键词（recall 必填，list 可选）
+   * @param offset list 分页偏移量
+   * @param limit list 单页最大条数
    */
   public record Input(
       String action,
       String id,
       long revision,
       PreferenceEvidence evidence,
-      String quote,
-      String query) {}
+      String query,
+      int offset,
+      int limit) {}
 }

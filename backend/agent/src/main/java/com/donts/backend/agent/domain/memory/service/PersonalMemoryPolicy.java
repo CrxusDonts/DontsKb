@@ -23,9 +23,18 @@ public final class PersonalMemoryPolicy {
   }
 
   public static boolean accepts(String value) {
+    return isSafeText(value) && value.codePointCount(0, value.length()) <= 1024;
+  }
+
+  /**
+   * 校验文本不含控制空字节、非法代理项与敏感凭据/签名链接（不限制单条记忆长度，供后台长消息清洗复用）。
+   *
+   * @param value 待检文本
+   * @return 不含非法字符与敏感凭据时返回 {@code true}
+   */
+  public static boolean isSafeText(String value) {
     return value != null
         && !value.isBlank()
-        && value.codePointCount(0, value.length()) <= 1024
         && value.codePoints().noneMatch(c -> c == 0 || (c >= 0xD800 && c <= 0xDFFF))
         && !SECRET.matcher(value).find();
   }

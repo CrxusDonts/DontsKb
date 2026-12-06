@@ -6,12 +6,12 @@ import com.donts.backend.agent.application.memory.dto.PreferenceSuggestion;
 import com.donts.backend.agent.application.memory.port.MemoryReviewProcessor;
 import com.donts.backend.agent.application.memory.port.PreferenceAnalyzer;
 import com.donts.backend.agent.application.memory.port.PreferenceReviewStore;
-import com.donts.backend.agent.domain.memory.service.PreferenceEvidencePolicy;
+import com.donts.backend.agent.domain.memory.service.PreferenceTextSanitizer;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 模型只比较可能构成偏好的直接原话；提交时重新核实证据与比较对象。 */
+/** 仅做纯结构清理（去引用块/代码块/凭据行）后交由后台模型纯语义判断是否形成、印证、更正或撤回长期偏好。 */
 @Service
 @RequiredArgsConstructor
 public class PreferenceConsolidation implements MemoryReviewProcessor {
@@ -23,13 +23,13 @@ public class PreferenceConsolidation implements MemoryReviewProcessor {
 
   @Override
   public Runnable prepare(MemoryReviewSource source) {
-    List<String> sentences = PreferenceEvidencePolicy.reviewable(source.content());
-    if (sentences.isEmpty()) {
+    String cleaned = PreferenceTextSanitizer.forReview(source.content());
+    if (cleaned.isEmpty()) {
       return () -> {};
     }
     PreferenceReviewSnapshot before = store.snapshot(source.ownerId());
     List<PreferenceSuggestion> suggestions =
-        analyzer.analyze(source, String.join("\n", sentences), before.active(), before.pending());
+        analyzer.analyze(source, cleaned, before.active(), before.pending());
     return () -> {
       if (!suggestions.isEmpty()) {
         store.apply(source, before, suggestions);

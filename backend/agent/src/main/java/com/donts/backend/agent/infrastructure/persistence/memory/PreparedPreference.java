@@ -9,7 +9,7 @@ package com.donts.backend.agent.infrastructure.persistence.memory;
  * @param normalizedScope 规范化适用范围（用于去重键），可为空
  * @param assertion 将存入长期记忆的清晰规则正文（保留原始大小写与标点）
  * @param normalizedAssertion 规范化断言（用于候选哈希与重复比对）
- * @param quote 从本轮用户原消息中精确匹配到的原始句段
+ * @param quote 可选来源原句（可为空）
  */
 record PreparedPreference(
     String topic,

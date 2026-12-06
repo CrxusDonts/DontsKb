@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.persistence.memory;
 
 import com.donts.backend.agent.application.memory.dto.MemorySettings;
 import com.donts.backend.agent.application.memory.dto.PersonalMemory;
+import com.donts.backend.agent.application.memory.dto.PreferenceCandidate;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import java.time.Instant;
 import java.util.List;
@@ -16,8 +17,15 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface PersonalMemoryMapper {
   @Select(
-      "SELECT id,content,source_conversation_id,revision,created_at,updated_at,revoked_at,source_task_id,scope FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL ORDER BY updated_at,id LIMIT 51")
+      "SELECT id,content,source_conversation_id,revision,created_at,updated_at,revoked_at,source_task_id,scope FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL ORDER BY updated_at DESC,id LIMIT 500")
   List<PersonalMemory> list(String owner);
+
+  @Select(
+      "SELECT id,revision,preference_topic AS topic,scope,content FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL ORDER BY updated_at DESC,id LIMIT 500")
+  List<PreferenceCandidate> listCandidates(String owner);
+
+  @Select("SELECT count(*) FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL")
+  int countActive(String owner);
 
   @Select(
       "SELECT id,content,source_conversation_id,revision,created_at,updated_at,revoked_at,source_task_id,scope FROM agent_memories WHERE owner_id=#{owner} AND id=#{id}")
@@ -62,7 +70,6 @@ public interface PersonalMemoryMapper {
       """
       SELECT message.id,message.content, message.created_at,
              (t.parent_task_id IS NULL AND t.rework_of_task_id IS NULL) AS independent,
-             CASE WHEN message.action='resume' AND message.content='继续执行' THEN t.goal END AS resumed_goal,
              t.owner_id,t.conversation_id,t.id AS task_id,
              (message.request_fingerprint IS NOT NULL AND NOT EXISTS (
                SELECT 1 FROM agent_schedule_occurrences o WHERE o.task_id=t.id)) AS user_authored
@@ -116,9 +123,9 @@ public interface PersonalMemoryMapper {
       """
       SELECT EXISTS(SELECT 1 FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL
         AND scope IS NOT DISTINCT FROM CAST(#{scope} AS varchar)
-        AND rtrim(btrim(content),'。！!；;.')=#{quote})
+        AND rtrim(btrim(content),'。！!；;.')=#{content})
       """)
-  boolean hasSameQuote(String owner, String scope, String quote);
+  boolean hasSameQuote(String owner, String scope, String content);
 
   @Delete(
       "DELETE FROM agent_preference_observations WHERE owner_id=#{owner} AND preference_key=#{key} AND task_id=#{task}")
@@ -192,20 +199,30 @@ public interface PersonalMemoryMapper {
   @Insert(
       """
       INSERT INTO agent_preference_observations(owner_id,preference_key,assertion_hash,task_id,observed_at,
-          source_message_id,preference_topic,scope,quote_start,quote_length)
-      VALUES(#{source.ownerId},#{key},#{assertion},#{source.taskId},#{source.createdAt},
-          #{source.id},#{topic},#{scope},strpos(#{source.content},#{quote}),char_length(#{quote}))
+          source_message_id,preference_topic,scope,assertion,quote_start,quote_length)
+      VALUES(#{source.ownerId},#{key},#{assertionHash},#{source.taskId},#{source.createdAt},
+          #{source.id},#{topic},#{scope},#{assertion},
+          CASE WHEN NULLIF(CAST(#{quote} AS text), '') IS NOT NULL
+                AND strpos(coalesce(CAST(#{source.content} AS text), ''), CAST(#{quote} AS text)) > 0
+               THEN strpos(coalesce(CAST(#{source.content} AS text), ''), CAST(#{quote} AS text))
+               ELSE NULL END,
+          CASE WHEN NULLIF(CAST(#{quote} AS text), '') IS NOT NULL
+                AND strpos(coalesce(CAST(#{source.content} AS text), ''), CAST(#{quote} AS text)) > 0
+               THEN char_length(CAST(#{quote} AS text))
+               ELSE NULL END)
       ON CONFLICT(owner_id,preference_key) DO UPDATE
         SET assertion_hash=excluded.assertion_hash,task_id=excluded.task_id,observed_at=excluded.observed_at,
             source_message_id=excluded.source_message_id,preference_topic=excluded.preference_topic,
-            scope=excluded.scope,quote_start=excluded.quote_start,quote_length=excluded.quote_length
+            scope=excluded.scope,assertion=excluded.assertion,
+            quote_start=excluded.quote_start,quote_length=excluded.quote_length
         WHERE excluded.observed_at >= agent_preference_observations.observed_at
       """)
   void recordEvidence(
       MemoryEvidenceSource source,
       String key,
-      String assertion,
+      String assertionHash,
       String topic,
       String scope,
+      String assertion,
       String quote);
 }

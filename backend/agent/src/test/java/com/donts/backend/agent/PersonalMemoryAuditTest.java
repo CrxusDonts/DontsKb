@@ -29,9 +29,9 @@ class PersonalMemoryAuditTest {
       text.append("[memory-").append(i).append(" r1] ").append(content).append('\n');
     }
     var memories = mock(PersonalMemoryStore.class);
-    when(memories.recall(LEASE, null)).thenReturn(text.toString());
+    when(memories.recall(LEASE)).thenReturn(text.toString());
     var requests = new ArrayList<List<Msg>>();
-    var model = new PersonalMemoryContext(memories, LEASE, null);
+    var model = new PersonalMemoryContext(memories, LEASE);
     var input = List.<Msg>of(new UserMessage("user", "问题"));
     requests.add(model.messages(input));
     assertThat(requests).hasSize(1);
@@ -46,9 +46,9 @@ class PersonalMemoryAuditTest {
   @Test
   void resubscriptionReadsAuthorityAgainSoRevocationNeverLeaksPreviousRequest() {
     var memories = mock(PersonalMemoryStore.class);
-    when(memories.recall(LEASE, null)).thenReturn("已确认偏好", "");
+    when(memories.recall(LEASE)).thenReturn("已确认偏好", "");
     var requests = new ArrayList<List<Msg>>();
-    var model = new PersonalMemoryContext(memories, LEASE, null);
+    var model = new PersonalMemoryContext(memories, LEASE);
     var input = List.<Msg>of(new UserMessage("user", "问题"));
     requests.add(model.messages(input));
     requests.add(model.messages(input));

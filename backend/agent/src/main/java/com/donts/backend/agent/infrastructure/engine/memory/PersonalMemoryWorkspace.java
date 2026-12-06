@@ -14,25 +14,16 @@ public final class PersonalMemoryWorkspace extends WorkspaceManager {
   /** 唯一允许投影的记忆文件。 */
   private static final String MEMORY_FILE = "MEMORY.md";
 
-  /**
-   * 读取已确认的个人记忆。
-   */
+  /** 读取已确认的个人记忆。 */
   private final PersonalMemoryStore memories;
 
-  /**
-   * 从执行租约传入的可信账号标识。
-   */
+  /** 从执行租约传入的可信账号标识。 */
   private final RunLease lease;
 
-  /** 同会话冻结的上轮目标，仅用于作用域读取。 */
-  private final String previousGoal;
-
-  public PersonalMemoryWorkspace(
-      PersonalMemoryStore memories, RunLease lease, String previousGoal) {
+  public PersonalMemoryWorkspace(PersonalMemoryStore memories, RunLease lease) {
     super(Path.of("/dontskb-agent-virtual-memory"), null, null);
     this.memories = memories;
     this.lease = lease;
-    this.previousGoal = previousGoal;
   }
 
   @Override
@@ -43,7 +34,7 @@ public final class PersonalMemoryWorkspace extends WorkspaceManager {
   @Override
   public String readMemoryFileUtf8(RuntimeContext c, String path) {
     return c != null && lease.ownerId().equals(c.getUserId()) && MEMORY_FILE.equals(path)
-        ? memories.recall(lease, previousGoal)
+        ? memories.recall(lease)
         : "";
   }
 

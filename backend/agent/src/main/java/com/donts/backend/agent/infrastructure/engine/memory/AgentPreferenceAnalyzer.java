@@ -9,7 +9,8 @@ import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.model.port.TaskModelSelectionStore;
-import com.donts.backend.agent.domain.memory.service.PreferenceEvidencePolicy;
+import com.donts.backend.agent.domain.memory.service.PersonalMemoryPolicy;
+import com.donts.backend.agent.domain.memory.service.PreferenceTextSanitizer;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.CompleteJsonReply;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
@@ -33,10 +34,25 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
-/** 无工具的后台偏好分析。输入和建议均不具备修改记忆的权限。 */
+/** 无工具的后台偏好语义分析器：按上限预算打包既有记忆与待印证观察，输入和建议均不具备直接修改记忆的权限。 */
 @Component
 @RequiredArgsConstructor
 public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
+  /** 允许进入分析的生效记忆条数上限。 */
+  private static final int MAX_ACTIVE_ITEMS = 500;
+
+  /** 允许进入分析的待印证观察条数上限。 */
+  private static final int MAX_PENDING_ITEMS = 500;
+
+  /** 送往后台模型的 JSON 总字符预算，超预算时保留最近更新条目而不直接报错。 */
+  private static final int MAX_PAYLOAD_CHARS = 120_000;
+
+  /** 单条待印证观察允许占用的预算上限，避免挤占生效记忆对比空间。 */
+  private static final int MAX_PENDING_BUDGET_CHARS = 30_000;
+
+  /** 规则正文最大码点数（与前台工具保持一致）。 */
+  private static final int MAX_ASSERTION_LENGTH = 1000;
+
   /** 与当前会话选择、来源任务及请求绑定核对获准的目标模型。 */
   private final TaskModelSelectionStore selections;
 
@@ -62,14 +78,14 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       List<PreferenceCandidate> active,
       List<PendingPreferenceCandidate> pending) {
     if (StringUtils.isBlank(evidenceText)
-        || evidenceText.length() > 8192
-        || active.size() > 50
-        || pending.size() > 100) {
+        || evidenceText.length() > PreferenceTextSanitizer.MAX_REVIEW_CHARS
+        || active.size() > MAX_ACTIVE_ITEMS
+        || pending.size() > MAX_PENDING_ITEMS) {
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
     }
-    Input input = new Input(evidenceText, List.copyOf(active), List.copyOf(pending));
+    Input input = packWithinBudget(evidenceText, active, pending);
     String payload = JsonUtils.toJson(input);
-    if (payload.length() > 65_536) {
+    if (payload.length() > MAX_PAYLOAD_CHARS) {
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
     }
     Msg system =
@@ -102,7 +118,6 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
     try (Scope ignored = rootSpan.makeCurrent();
         AgentModelGate.Permit permit = gate.acquire().block(DEADLINE)) {
       Objects.requireNonNull(permit);
-      // 等到槽位后才复查可信目的地。来源和配置失效时不向账号默认模型兜底。
       ModelSelection selection =
           selections
               .usedSelection(
@@ -152,18 +167,49 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
     } catch (RuntimeException failed) {
       tracer.failSpan(rootSpan, failed);
-      // 第三方异常和 JSON 错误可能带私有输入；后台作业只接收安全分类。
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
     } finally {
       rootSpan.end();
     }
   }
 
+  private static Input packWithinBudget(
+      String evidenceText,
+      List<PreferenceCandidate> active,
+      List<PendingPreferenceCandidate> pending) {
+    Input full = new Input(evidenceText, List.copyOf(active), List.copyOf(pending));
+    if (JsonUtils.toJson(full).length() <= MAX_PAYLOAD_CHARS) {
+      return full;
+    }
+    int baseChars = JsonUtils.toJson(new Input(evidenceText, List.of(), List.of())).length();
+    int remaining = Math.max(0, MAX_PAYLOAD_CHARS - baseChars - 256);
+    int pendingBudget = Math.min(MAX_PENDING_BUDGET_CHARS, remaining / 4);
+    int activeBudget = remaining - pendingBudget;
+    List<PreferenceCandidate> packedActive = packList(active, activeBudget);
+    List<PendingPreferenceCandidate> packedPending = packList(pending, pendingBudget);
+    return new Input(evidenceText, packedActive, packedPending);
+  }
+
+  private static <T> List<T> packList(List<T> items, int budgetChars) {
+    List<T> selected = new ArrayList<>();
+    int used = 0;
+    for (T item : items) {
+      int cost = JsonUtils.toJson(item).length() + 1;
+      if (used + cost > budgetChars) {
+        break;
+      }
+      selected.add(item);
+      used += cost;
+    }
+    return List.copyOf(selected);
+  }
+
   /**
    * 送往模型的非授权投影。
-   * @param message 当前消息经过来源筛选的完整句子
+   *
+   * @param message 当前消息经过结构清洗后的文本
    * @param active 本人当前生效的偏好
-   * @param pending 本人以前的未决观察
+   * @param pending 本人以前的待印证观察
    */
   private record Input(
       String message, List<PreferenceCandidate> active, List<PendingPreferenceCandidate> pending) {
@@ -174,7 +220,8 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
   }
 
   /**
-   * 模型返回的封闭建议集合。引用必须来自本次投影。
+   * 模型返回的封闭建议集合。引用必须来自本次投影且通过安全校验。
+   *
    * @param suggestions 纯建议，空数组表示成功且无需处理
    */
   private record Reply(List<PreferenceSuggestion> suggestions) {
@@ -184,16 +231,14 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       }
       Set<String> targets = new HashSet<>();
       for (PreferenceSuggestion suggestion : suggestions) {
-        if (suggestion == null
-            || suggestion.action() == null
-            || !validEvidence(input.message(), suggestion)) {
+        if (suggestion == null || suggestion.action() == null || !validEvidence(suggestion)) {
           throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
         }
         String target = suggestion.memoryId();
         Long revision = suggestion.revision();
         boolean known =
             switch (suggestion.action()) {
-              case OBSERVE -> target == null && revision == null;
+              case SAVE, OBSERVE -> target == null && revision == null;
               case CONFIRM ->
                   revision == null
                       && input.pending().stream().anyMatch(p -> p.key().equals(target));
@@ -209,23 +254,26 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
       return List.copyOf(suggestions);
     }
 
-    private boolean validEvidence(String message, PreferenceSuggestion suggestion) {
-      PreferenceEvidence evidence = suggestion.evidence();
-      if (evidence == null
-          || !bounded(evidence.quote(), 1024)
-          || !PreferenceEvidencePolicy.contains(message, evidence.quote())) {
-        return false;
-      }
+    private boolean validEvidence(PreferenceSuggestion suggestion) {
       if (suggestion.action() == PreferenceSuggestion.Action.FORGET) {
         return true;
       }
-      return bounded(evidence.topic(), 80)
-          && bounded(evidence.assertion(), 500)
-          && (evidence.scope() == null || bounded(evidence.scope(), 100));
+      PreferenceEvidence evidence = suggestion.evidence();
+      if (evidence == null) {
+        return false;
+      }
+      return boundedSafe(evidence.topic(), 2, 80)
+          && boundedSafe(evidence.assertion(), 1, MAX_ASSERTION_LENGTH)
+          && (StringUtils.isBlank(evidence.scope()) || boundedSafe(evidence.scope(), 1, 100))
+          && (StringUtils.isBlank(evidence.quote()) || boundedSafe(evidence.quote(), 1, 1024));
     }
 
-    private boolean bounded(String value, int maximum) {
-      return StringUtils.isNotBlank(value) && value.codePointCount(0, value.length()) <= maximum;
+    private boolean boundedSafe(String value, int minimum, int maximum) {
+      if (StringUtils.isBlank(value) || !PersonalMemoryPolicy.accepts(value)) {
+        return false;
+      }
+      int count = value.strip().codePointCount(0, value.strip().length());
+      return count >= minimum && count <= maximum;
     }
   }
 }

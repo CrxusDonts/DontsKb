@@ -17,25 +17,16 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor
 public class PersonalMemoryContext {
-  /**
-   * 读取已确认的个人记忆。
-   */
+  /** 读取已确认的个人记忆。 */
   private final PersonalMemoryStore memories;
 
-  /**
-   * 从执行租约传入的可信账号标识。
-   */
+  /** 从执行租约传入的可信账号标识。 */
   private final RunLease lease;
 
-  /** 同会话冻结的上轮目标，仅用于作用域读取。 */
-  private final String previousGoal;
-
   public List<Msg> messages(List<Msg> messages) {
-    try (PersonalMemoryWorkspace workspace =
-        new PersonalMemoryWorkspace(memories, lease, previousGoal)) {
+    try (PersonalMemoryWorkspace workspace = new PersonalMemoryWorkspace(memories, lease)) {
       MemoryGetTool memoryTool = new MemoryGetTool(workspace);
       RuntimeContext runtimeContext = RuntimeContext.builder().userId(lease.ownerId()).build();
-      // 持久层按租约与预算选择完整条目，原生工具读取该投影。
       String memory = memoryTool.memoryGet(runtimeContext, "MEMORY.md", 1, Integer.MAX_VALUE);
       if (memory.startsWith("Error:") || memory.isBlank()) {
         return messages;
