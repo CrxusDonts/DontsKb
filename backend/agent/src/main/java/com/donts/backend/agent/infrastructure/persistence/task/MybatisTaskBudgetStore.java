@@ -162,7 +162,9 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
       streamSupport.close(lease);
       budgets.setActivity(lease.taskId(), MODEL_ACTIVITY);
     }
-    budgets.insertModelReservation(lease, operationId, epoch, maxOutput);
+    if (budgets.insertModelReservation(lease, operationId, epoch, maxOutput) != 1) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
     TaskView view = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);
     EventPayload payload = new EventPayload(view, null, null);

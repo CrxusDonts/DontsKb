@@ -86,18 +86,6 @@ class ModelProfilesPersistenceTest {
           insert.executeUpdate();
         }
       }
-      try (var insert =
-          c.prepareStatement(
-              "INSERT INTO agent_model_configuration_versions(id,owner_id,revision,model_name,enabled,reasoning_summary,provider_version_id) VALUES(?,?,?,'old-model',true,false,?)")) {
-        for (int i = 1; i <= 2; i++) {
-          String id = i == 1 ? OLD1 : OLD2;
-          insert.setString(1, id);
-          insert.setString(2, OWNER);
-          insert.setInt(3, i);
-          insert.setString(4, id);
-          insert.executeUpdate();
-        }
-      }
       q.execute(
           "INSERT INTO agent_model_profiles(id,owner_id,revision,name,current_version_id,archived,provider_id) VALUES('"
               + OLD2
@@ -112,13 +100,15 @@ class ModelProfilesPersistenceTest {
         String version = revision == 1 ? OLD1 : OLD2;
         try (var insert =
             c.prepareStatement(
-                "INSERT INTO agent_model_profile_versions(profile_id,owner_id,version_id,profile_revision,options,supported_efforts) VALUES(?,?,?,?,?::jsonb,'[]'::jsonb)")) {
-          insert.setString(1, OLD2);
+                "INSERT INTO agent_model_profile_versions(version_id,owner_id,profile_id,profile_revision,configuration_revision,model_name,enabled,reasoning_summary,provider_version_id,options,supported_efforts) VALUES(?,?,?,?,?,'old-model',true,false,?,?::jsonb,'[]'::jsonb)")) {
+          insert.setString(1, version);
           insert.setString(2, OWNER);
-          insert.setString(3, version);
+          insert.setString(3, OLD2);
           insert.setInt(4, revision);
+          insert.setInt(5, revision);
+          insert.setString(6, version);
           insert.setString(
-              5,
+              7,
               "{\"maxOutputTokens\":16384,\"requestTimeoutSeconds\":180,\"outputCapSource\":\"explicit\"}");
           insert.executeUpdate();
         }
@@ -136,9 +126,7 @@ class ModelProfilesPersistenceTest {
       q.execute(
           "INSERT INTO identity_accounts(id,username,password_hash) VALUES('00000000-0000-4000-8000-000000000088','unset-model-owner','fixture-unused')");
       q.execute(
-          "INSERT INTO agent_conversations(id,owner_id,operation_id,title) VALUES('00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000088','00000000-0000-4000-8000-000000000090','Explicit choice')");
-      q.execute(
-          "INSERT INTO agent_conversation_model_selections(conversation_id,owner_id,revision,selection) VALUES('00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000088',1,'null'::jsonb)");
+          "INSERT INTO agent_conversations(id,owner_id,operation_id,title,attributes,model_selection_revision) VALUES('00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000088','00000000-0000-4000-8000-000000000090','Explicit choice','{\"modelSelection\":null}'::jsonb,1)");
       q.execute(
           "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES('00000000-0000-4000-8000-000000000088','conversation_model','00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000091','{\"retainedHistory\":true}'::jsonb)");
       c.commit();

@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -44,7 +45,7 @@ public interface McpMapper {
   void failed(String owner, String id, long revision, String errorCode);
 
   @Update(
-      "UPDATE agent_mcp_connections SET revoked_at=COALESCE(revoked_at,clock_timestamp()),credential=NULL,credential_expires_at=NULL,refresh_credential=NULL,oauth_refresh_nonce=NULL,oauth_refresh_until=NULL WHERE owner_id=#{owner} AND id=#{id}")
+      "UPDATE agent_mcp_connections SET revoked_at=COALESCE(revoked_at,clock_timestamp()),credential=NULL,credential_expires_at=NULL,refresh_credential=NULL,oauth_refresh_nonce=NULL,oauth_refresh_until=NULL,oauth_state_hash=NULL,oauth_state=NULL WHERE owner_id=#{owner} AND id=#{id}")
   void revoke(String owner, String id);
 
   @Select(
@@ -73,8 +74,8 @@ public interface McpMapper {
   int audit(
       RunLease lease, String call, String connection, String tool, String status, String digest);
 
-  @org.apache.ibatis.annotations.Delete(
-      "DELETE FROM agent_mcp_oauth_states WHERE owner_id=#{owner} AND connection_id=#{connection}")
+  @Update(
+      "UPDATE agent_mcp_connections SET oauth_state_hash=NULL,oauth_state=NULL WHERE owner_id=#{owner} AND id=#{connection}")
   void clearOAuth(String owner, String connection);
 
   @Update(
@@ -85,25 +86,28 @@ public interface McpMapper {
       """)
   int advanceOAuth(String owner, String connection, long revision);
 
-  @Insert(
+  @Update(
       """
-      INSERT INTO agent_mcp_oauth_states(state_hash,owner_id,connection_id,session_digest,revision,
-          issuer,token_endpoint,verifier_ciphertext,expires_at)
-      VALUES(#{stateHash},#{ownerId},#{connectionId},#{sessionDigest},#{revision},
-          #{issuer},#{tokenEndpoint},#{verifierCiphertext},#{expiresAt})
+      UPDATE agent_mcp_connections
+      SET oauth_state_hash=#{stateHash},oauth_state=CAST(#{stateJson} AS jsonb)
+      WHERE owner_id=#{owner} AND id=#{connection}
       """)
-  void createOAuth(McpOAuthPending pending);
+  void createOAuth(String owner, String connection, String stateHash, String stateJson);
 
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
   @Select(
       value =
           """
-      UPDATE agent_mcp_oauth_states SET consumed_at=clock_timestamp()
-      WHERE state_hash=#{stateHash} AND consumed_at IS NULL AND expires_at>clock_timestamp()
-      RETURNING state_hash,owner_id,connection_id,session_digest,revision,issuer,token_endpoint,
-          verifier_ciphertext,expires_at
+      UPDATE agent_mcp_connections
+      SET oauth_state=oauth_state || jsonb_build_object('consumedAt', clock_timestamp())
+      WHERE oauth_state_hash=#{stateHash}
+        AND oauth_state IS NOT NULL
+        AND (oauth_state->>'consumedAt') IS NULL
+        AND (oauth_state->>'expiresAt')::timestamptz>clock_timestamp()
+      RETURNING oauth_state_hash AS state_hash,owner_id,id AS connection_id,oauth_state::text AS state_json
       """,
       affectData = true)
-  McpOAuthPending consumeOAuth(String stateHash);
+  OAuthConsumedRow consumeOAuth(String stateHash);
 
   @Update(
       """
@@ -117,14 +121,16 @@ public interface McpMapper {
       """)
   int finishOAuth(McpOAuthPending pending, McpOAuthTokens tokens);
 
-  @org.apache.ibatis.annotations.Delete(
-      "DELETE FROM agent_mcp_oauth_states WHERE state_hash=#{stateHash}")
+  @Update(
+      "UPDATE agent_mcp_connections SET oauth_state_hash=NULL,oauth_state=NULL WHERE oauth_state_hash=#{stateHash}")
   void removeOAuthAttempt(String stateHash);
 
   @Select(
       """
-      SELECT EXISTS(SELECT 1 FROM agent_mcp_oauth_states WHERE owner_id=#{owner}
-          AND connection_id=#{connection} AND expires_at>clock_timestamp())
+      SELECT EXISTS(SELECT 1 FROM agent_mcp_connections WHERE owner_id=#{owner}
+          AND id=#{connection} AND oauth_state_hash IS NOT NULL
+          AND oauth_state IS NOT NULL
+          AND (oauth_state->>'expiresAt')::timestamptz>clock_timestamp())
       """)
   boolean oauthPending(String owner, String connection);
 
@@ -135,11 +141,22 @@ public interface McpMapper {
       WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND auth_mode='oauth'
           AND revoked_at IS NULL AND refresh_credential IS NOT NULL
           AND credential_expires_at<=clock_timestamp()
-          AND NOT EXISTS (SELECT 1 FROM agent_mcp_oauth_states s
-              WHERE s.connection_id=#{id} AND s.expires_at>clock_timestamp())
+          AND (oauth_state_hash IS NULL OR oauth_state IS NULL
+               OR (oauth_state->>'expiresAt')::timestamptz<=clock_timestamp())
           AND (oauth_refresh_until IS NULL OR oauth_refresh_until<=clock_timestamp())
       """)
   int claimRefresh(String owner, String id, long revision, String nonce);
+
+  /**
+   * 原子消费 OAuth state 后返回的连接与状态 JSON 投影。
+   *
+   * @param stateHash 浏览器 state 摘要
+   * @param ownerId 可信账号标识
+   * @param connectionId MCP 连接标识
+   * @param stateJson 强类型 OAuth 状态 JSONB 载荷
+   */
+  record OAuthConsumedRow(
+      String stateHash, String ownerId, String connectionId, String stateJson) {}
 
   @Update(
       """

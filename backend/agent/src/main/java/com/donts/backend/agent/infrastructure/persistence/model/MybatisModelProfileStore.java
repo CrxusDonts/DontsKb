@@ -5,14 +5,20 @@ import com.donts.backend.agent.application.model.port.ModelProfileStore;
 import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.ModelCatalogValue;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
 public class MybatisModelProfileStore implements ModelProfileStore {
+  /** 模型目录分页游标业务有效期（30 分钟）。 */
+  private static final Duration CURSOR_TTL = Duration.ofMinutes(30);
+
   /** mapper 的可信配置或持久化入口。 */
   private final ModelProfileMapper mapper;
 
@@ -95,11 +101,21 @@ public class MybatisModelProfileStore implements ModelProfileStore {
   }
 
   public Optional<ModelCatalogCursor> cursor(String owner, String cursor) {
-    return Optional.ofNullable(mapper.cursor(owner, cursor));
+    String json = mapper.cursorJson(owner, cursor);
+    if (json == null) {
+      return Optional.empty();
+    }
+    ModelCatalogCursorReceipt receipt = JsonUtils.fromJson(json, ModelCatalogCursorReceipt.class);
+    if (receipt.expiresAt() == null || !receipt.expiresAt().isAfter(Instant.now())) {
+      return Optional.empty();
+    }
+    return Optional.of(new ModelCatalogCursor(receipt.catalogRevision(), receipt.afterProfileId()));
   }
 
   public void insertCursor(String owner, String cursor, long revision, String after) {
-    mapper.insertCursor(owner, cursor, revision, after);
+    ModelCatalogCursorReceipt receipt =
+        new ModelCatalogCursorReceipt(revision, after, Instant.now().plus(CURSOR_TTL));
+    mapper.insertCursor(owner, cursor, JsonUtils.toJson(receipt));
   }
 
   public long nextConfigurationRevision(String owner) {
@@ -132,12 +148,12 @@ public class MybatisModelProfileStore implements ModelProfileStore {
     }
   }
 
+  @Transactional
   public void save(
       String owner,
       long catalogRevision,
       ModelProfileView profile,
       ModelConfiguration configuration) {
-    mapper.version(configuration);
     if (profile.revision() == 1) {
       mapper.profile(owner, profile);
     } else {
@@ -148,6 +164,7 @@ public class MybatisModelProfileStore implements ModelProfileStore {
     mapper.profileVersion(
         owner,
         profile,
+        configuration,
         JsonUtils.toJson(profile.options()),
         JsonUtils.toJson(profile.supportedEfforts()));
     if (mapper.advance(owner, catalogRevision) != 1) {

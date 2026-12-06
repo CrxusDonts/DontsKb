@@ -132,7 +132,7 @@ class ConversationReasoningEffortAndCacheIT {
       // 1. 验证部分覆盖索引已创建。
       try (PreparedStatement ps =
               conn.prepareStatement(
-                  "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='idx_agent_model_reservations_task_settled_tokens'");
+                  "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='idx_agent_model_calls_task_settled_tokens'");
           ResultSet rs = ps.executeQuery()) {
         assertThat(rs.next()).isTrue();
         assertThat(rs.getString(1)).contains("INCLUDE (input_tokens, cached_tokens)");
@@ -427,33 +427,12 @@ class ConversationReasoningEffortAndCacheIT {
                 + "','"
                 + taskId
                 + "',1,1,'running',now() + interval '5 minutes')");
-        // 绑定顺序：req1 较早，req2 较晚。
-        stmt.execute(
-            "INSERT INTO agent_model_request_bindings(request_id,owner_id,task_id,run_id,selection_revision,binding,created_at)"
-                + " VALUES('"
-                + req1
-                + "','"
-                + OWNER
-                + "','"
-                + taskId
-                + "','"
-                + runId
-                + "',2,'{}'::jsonb,now() - interval '20 seconds'),"
-                + "('"
-                + req2
-                + "','"
-                + OWNER
-                + "','"
-                + taskId
-                + "','"
-                + runId
-                + "',2,'{}'::jsonb,now() - interval '5 seconds')");
-        // req1: settled, 10000 in / 6000 cached
-        // req2: settled, 20000 in / 15000 cached (latest)
+        // req1: settled, 10000 in / 6000 cached (较早)
+        // req2: settled, 20000 in / 15000 cached (较晚，latest)
         // reqUnsettled: settled=false (in-flight attempt!)
         // reqZeroInput: settled=true, input_tokens=0 (must be ignored!)
         stmt.execute(
-            "INSERT INTO agent_model_reservations(operation_id,owner_id,task_id,run_id,budget_epoch,reserved_output,charged_output,input_tokens,cached_tokens,settled)"
+            "INSERT INTO agent_model_calls(request_id,owner_id,task_id,run_id,selection_revision,binding,budget_epoch,reserved_output,charged_output,input_tokens,cached_tokens,settled,created_at)"
                 + " VALUES('"
                 + req1
                 + "','"
@@ -462,7 +441,7 @@ class ConversationReasoningEffortAndCacheIT {
                 + taskId
                 + "','"
                 + runId
-                + "',1,1024,200,10000,6000,true),"
+                + "',2,'{}'::jsonb,1,1024,200,10000,6000,true,now() - interval '20 seconds'),"
                 + "('"
                 + req2
                 + "','"
@@ -471,7 +450,7 @@ class ConversationReasoningEffortAndCacheIT {
                 + taskId
                 + "','"
                 + runId
-                + "',1,1024,300,20000,15000,true),"
+                + "',2,'{}'::jsonb,1,1024,300,20000,15000,true,now() - interval '5 seconds'),"
                 + "('"
                 + reqUnsettled
                 + "','"
@@ -480,7 +459,7 @@ class ConversationReasoningEffortAndCacheIT {
                 + taskId
                 + "','"
                 + runId
-                + "',1,1024,1024,NULL,NULL,false),"
+                + "',NULL,NULL,1,1024,1024,NULL,NULL,false,now()),"
                 + "('"
                 + reqZeroInput
                 + "','"
@@ -489,7 +468,7 @@ class ConversationReasoningEffortAndCacheIT {
                 + taskId
                 + "','"
                 + runId
-                + "',1,1024,10,0,0,true)");
+                + "',NULL,NULL,1,1024,10,0,0,true,now())");
       }
 
       ConversationPromptCacheUsage aggregated = budgetStore.promptCacheUsage(OWNER, conv.id());

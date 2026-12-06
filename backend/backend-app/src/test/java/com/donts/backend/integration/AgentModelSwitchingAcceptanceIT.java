@@ -573,7 +573,7 @@ class AgentModelSwitchingAcceptanceIT {
                 .build());
     tasks.cancel(owner, original.id());
     jdbc.update(
-        "DELETE FROM agent_conversation_model_selections WHERE owner_id=? AND conversation_id=?",
+        "UPDATE agent_conversations SET attributes=attributes-'modelSelection', model_selection_revision=1 WHERE owner_id=? AND id=?",
         owner,
         conversation);
     profiles.selectDefault(
@@ -598,7 +598,7 @@ class AgentModelSwitchingAcceptanceIT {
                     .isEqualTo(a.configurationVersionId()));
     tasks.cancel(owner, next.id());
     jdbc.update(
-        "DELETE FROM agent_conversation_model_selections WHERE owner_id=? AND conversation_id=?",
+        "UPDATE agent_conversations SET attributes=attributes-'modelSelection', model_selection_revision=1 WHERE owner_id=? AND id=?",
         owner,
         conversation);
     var update =

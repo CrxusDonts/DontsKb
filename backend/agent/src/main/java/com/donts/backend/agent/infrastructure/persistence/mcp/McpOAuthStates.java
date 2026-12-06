@@ -1,8 +1,10 @@
 package com.donts.backend.agent.infrastructure.persistence.mcp;
 
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
+import com.donts.backend.agent.infrastructure.persistence.mcp.McpMapper.OAuthConsumedRow;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,12 +38,38 @@ public class McpOAuthStates {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     mapper.clearOAuth(pending.ownerId(), pending.connectionId());
-    mapper.createOAuth(pending);
+    McpOAuthStateValue state =
+        McpOAuthStateValue.builder()
+            .sessionDigest(pending.sessionDigest())
+            .revision(pending.revision())
+            .issuer(pending.issuer())
+            .tokenEndpoint(pending.tokenEndpoint())
+            .verifierCiphertext(pending.verifierCiphertext())
+            .expiresAt(pending.expiresAt())
+            .consumedAt(null)
+            .build();
+    String stateJson = JsonUtils.toJson(state);
+    mapper.createOAuth(pending.ownerId(), pending.connectionId(), pending.stateHash(), stateJson);
   }
 
   @Transactional
   public McpOAuthPending consume(String stateHash) {
-    return mapper.consumeOAuth(stateHash);
+    OAuthConsumedRow row = mapper.consumeOAuth(stateHash);
+    if (row == null) {
+      return null;
+    }
+    McpOAuthStateValue state = JsonUtils.fromJson(row.stateJson(), McpOAuthStateValue.class);
+    return McpOAuthPending.builder()
+        .stateHash(row.stateHash())
+        .ownerId(row.ownerId())
+        .connectionId(row.connectionId())
+        .sessionDigest(state.sessionDigest())
+        .revision(state.revision())
+        .issuer(state.issuer())
+        .tokenEndpoint(state.tokenEndpoint())
+        .verifierCiphertext(state.verifierCiphertext())
+        .expiresAt(state.expiresAt())
+        .build();
   }
 
   @Transactional

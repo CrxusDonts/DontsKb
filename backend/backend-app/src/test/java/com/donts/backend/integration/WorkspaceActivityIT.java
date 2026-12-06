@@ -374,8 +374,8 @@ class WorkspaceActivityIT {
         epoch);
     sql.update(
         """
-        INSERT INTO agent_model_request_bindings(request_id,owner_id,task_id,run_id,selection_revision,binding,created_at)
-        VALUES (?,?,?,?,1,jsonb_build_object('model',jsonb_build_object('name',?::text),'private',?::text),?)
+        INSERT INTO agent_model_calls(request_id,owner_id,task_id,run_id,selection_revision,binding,budget_epoch,reserved_output,charged_output,input_tokens,cached_tokens,settled,created_at)
+        VALUES (?,?,?,?,1,jsonb_build_object('model',jsonb_build_object('name',?::text),'private',?::text),?,100,?,?,?,?,?)
         """,
         request,
         owner,
@@ -383,20 +383,11 @@ class WorkspaceActivityIT {
         run,
         name,
         PRIVATE,
-        date);
-    sql.update(
-        """
-        INSERT INTO agent_model_reservations(operation_id,owner_id,task_id,run_id,budget_epoch,reserved_output,charged_output,input_tokens,cached_tokens,settled)
-        VALUES (?,?,?,?,?,100,?,?,?,?)
-        """,
-        request,
-        owner,
-        task,
-        run,
         epoch,
         settled ? 7 : 100,
         settled ? 10 : null,
         settled ? 6 : null,
-        settled);
+        settled,
+        date);
   }
 }

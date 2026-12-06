@@ -1,6 +1,5 @@
 package com.donts.backend.agent.infrastructure.persistence.model;
 
-import com.donts.backend.agent.application.model.dto.ModelCatalogCursor;
 import com.donts.backend.agent.application.model.dto.ModelConfiguration;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelProviderRecord;
@@ -21,7 +20,7 @@ public interface ModelProfileMapper {
   int activeCount(String owner);
 
   @Select(
-      "SELECT COALESCE(MAX(revision),0)+1 FROM agent_model_configuration_versions WHERE owner_id=#{owner}")
+      "SELECT COALESCE(MAX(configuration_revision),0)+1 FROM agent_model_profile_versions WHERE owner_id=#{owner}")
   long nextConfigurationRevision(String owner);
 
   @Select(
@@ -29,36 +28,32 @@ public interface ModelProfileMapper {
   String headJson(String owner);
 
   @Select(
-      "SELECT revision,after_profile_id FROM agent_model_catalog_cursors WHERE owner_id=#{owner} AND id=#{cursor} AND expires_at>clock_timestamp()")
-  ModelCatalogCursor cursor(String owner, String cursor);
+      "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='model_catalog_cursor' AND scope_key='' AND operation_id=#{cursor} AND (receipt->>'expiresAt')::timestamptz>clock_timestamp()")
+  String cursorJson(String owner, String cursor);
 
   @Insert(
-      "INSERT INTO agent_model_catalog_cursors(id,owner_id,revision,after_profile_id) VALUES(#{cursor},#{owner},#{revision},#{after})")
-  void insertCursor(String owner, String cursor, long revision, String after);
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES(#{owner},'model_catalog_cursor','',#{cursor},CAST(#{receipt} AS jsonb))")
+  void insertCursor(String owner, String cursor, String receipt);
 
   @Select(
       "SELECT p.id FROM agent_model_profiles p WHERE p.owner_id=#{owner} AND NOT p.archived AND (#{after}::text IS NULL OR p.id>#{after}) ORDER BY p.id LIMIT #{limit}")
   List<String> listIds(String owner, String after, int limit);
 
   @Select(
-      "SELECT jsonb_build_object('id',p.id,'revision',p.revision,'configurationVersionId',v.id,'name',p.name,'providerId',p.provider_id,'modelName',v.model_name,'enabled',v.enabled,'archived',p.archived,'reasoningSummary',v.reasoning_summary,'options',pv.options,'supportedEfforts',pv.supported_efforts,'supportsVision',pv.supports_vision)::text FROM agent_model_profiles p JOIN agent_model_configuration_versions v ON v.id=p.current_version_id AND v.owner_id=p.owner_id JOIN agent_model_profile_versions pv ON pv.version_id=v.id WHERE p.owner_id=#{owner} AND p.id=#{profile}")
+      "SELECT jsonb_build_object('id',p.id,'revision',p.revision,'configurationVersionId',v.version_id,'name',p.name,'providerId',p.provider_id,'modelName',v.model_name,'enabled',v.enabled,'archived',p.archived,'reasoningSummary',v.reasoning_summary,'options',v.options,'supportedEfforts',v.supported_efforts,'supportsVision',v.supports_vision)::text FROM agent_model_profiles p JOIN agent_model_profile_versions v ON v.version_id=p.current_version_id AND v.owner_id=p.owner_id WHERE p.owner_id=#{owner} AND p.id=#{profile}")
   String find(String owner, String profile);
 
   @Select(
-      "SELECT pv_provider.api_style FROM agent_model_profiles p JOIN agent_model_configuration_versions v ON v.id=p.current_version_id AND v.owner_id=p.owner_id JOIN agent_model_provider_versions pv_provider ON pv_provider.id=v.provider_version_id AND pv_provider.owner_id=v.owner_id WHERE p.owner_id=#{owner} AND p.id=#{profile}")
+      "SELECT pv_provider.api_style FROM agent_model_profiles p JOIN agent_model_profile_versions v ON v.version_id=p.current_version_id AND v.owner_id=p.owner_id JOIN agent_model_provider_versions pv_provider ON pv_provider.id=v.provider_version_id AND pv_provider.owner_id=v.owner_id WHERE p.owner_id=#{owner} AND p.id=#{profile}")
   String findApiStyle(String owner, String profile);
 
   @Select(
-      "SELECT v.id,v.owner_id,v.revision,p.base_url,v.model_name,v.enabled,p.credential,v.reasoning_summary,p.api_style,p.use_proxy,v.provider_version_id,p.credential_binding FROM agent_model_configuration_versions v JOIN agent_model_provider_versions p ON p.id=v.provider_version_id AND p.owner_id=v.owner_id WHERE v.owner_id=#{owner} AND v.id=#{version}")
+      "SELECT v.version_id AS id,v.owner_id,v.configuration_revision AS revision,p.base_url,v.model_name,v.enabled,p.credential,v.reasoning_summary,p.api_style,p.use_proxy,v.provider_version_id,p.credential_binding FROM agent_model_profile_versions v JOIN agent_model_provider_versions p ON p.id=v.provider_version_id AND p.owner_id=v.owner_id WHERE v.owner_id=#{owner} AND v.version_id=#{version}")
   ModelConfiguration configuration(String owner, String version);
 
   @Select(
       "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='model_profile' AND scope_key='' AND operation_id=#{operation}")
   String operation(String owner, String operation);
-
-  @Insert(
-      "INSERT INTO agent_model_configuration_versions(id,owner_id,revision,model_name,enabled,reasoning_summary,provider_version_id) VALUES(#{id},#{ownerId},#{revision},#{modelName},#{enabled},#{reasoningSummary},#{providerVersionId})")
-  void version(ModelConfiguration configuration);
 
   @Insert(
       "INSERT INTO agent_model_profiles(id,owner_id,revision,name,current_version_id,archived,provider_id) VALUES(#{profile.id},#{owner},#{profile.revision},#{profile.name},#{profile.configurationVersionId},#{profile.archived},#{profile.providerId})")
@@ -69,8 +64,13 @@ public interface ModelProfileMapper {
   int updateProfile(String owner, ModelProfileView profile);
 
   @Insert(
-      "INSERT INTO agent_model_profile_versions(profile_id,owner_id,version_id,profile_revision,options,supported_efforts,supports_vision) VALUES(#{profile.id},#{owner},#{profile.configurationVersionId},#{profile.revision},CAST(#{options} AS jsonb),CAST(#{efforts} AS jsonb),#{profile.supportsVision})")
-  void profileVersion(String owner, ModelProfileView profile, String options, String efforts);
+      "INSERT INTO agent_model_profile_versions(version_id,owner_id,profile_id,profile_revision,configuration_revision,model_name,enabled,reasoning_summary,provider_version_id,options,supported_efforts,supports_vision) VALUES(#{configuration.id},#{owner},#{profile.id},#{profile.revision},#{configuration.revision},#{configuration.modelName},#{configuration.enabled},#{configuration.reasoningSummary},#{configuration.providerVersionId},CAST(#{options} AS jsonb),CAST(#{efforts} AS jsonb),CAST(#{profile.supportsVision} AS boolean))")
+  void profileVersion(
+      String owner,
+      ModelProfileView profile,
+      ModelConfiguration configuration,
+      String options,
+      String efforts);
 
   @Update(
       "UPDATE agent_account_settings SET revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND setting_type='model_catalog' AND revision=#{revision}")

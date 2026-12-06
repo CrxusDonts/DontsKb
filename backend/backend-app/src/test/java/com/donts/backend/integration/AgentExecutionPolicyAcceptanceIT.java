@@ -139,14 +139,14 @@ class AgentExecutionPolicyAcceptanceIT {
         .isEqualTo(250);
     assertThat(
             jdbc.queryForObject(
-                "SELECT charged_output FROM agent_model_reservations WHERE operation_id=?",
+                "SELECT charged_output FROM agent_model_calls WHERE request_id=?",
                 Integer.class,
                 operation))
         .isEqualTo(250);
     budgets.settleModel(lease, operation, 300, 250, 50);
     assertThat(
             jdbc.queryForObject(
-                "SELECT charged_output FROM agent_model_reservations WHERE operation_id=?",
+                "SELECT charged_output FROM agent_model_calls WHERE request_id=?",
                 Integer.class,
                 operation))
         .isEqualTo(250);
@@ -257,13 +257,13 @@ class AgentExecutionPolicyAcceptanceIT {
       assertThat(successful).isEqualTo(2);
       assertThat(
               jdbc.queryForObject(
-                  "SELECT sum(charged_output) FROM agent_model_reservations WHERE task_id=?",
+                  "SELECT sum(charged_output) FROM agent_model_calls WHERE task_id=? AND reserved_output IS NOT NULL",
                   Integer.class,
                   task.id()))
           .isEqualTo(32_768);
       assertThat(
               jdbc.queryForObject(
-                  "SELECT count(*) FROM agent_model_reservations WHERE task_id=? AND NOT settled",
+                  "SELECT count(*) FROM agent_model_calls WHERE task_id=? AND reserved_output IS NOT NULL AND NOT settled",
                   Integer.class,
                   task.id()))
           .isEqualTo(2);
@@ -318,7 +318,7 @@ class AgentExecutionPolicyAcceptanceIT {
         .isEqualTo(2);
     assertThat(
             jdbc.queryForObject(
-                "SELECT sum(charged_output) FROM agent_model_reservations WHERE task_id=?",
+                "SELECT sum(charged_output) FROM agent_model_calls WHERE task_id=? AND reserved_output IS NOT NULL",
                 Integer.class,
                 task.id()))
         .isEqualTo(16_384);

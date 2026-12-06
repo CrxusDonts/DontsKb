@@ -245,17 +245,8 @@ class AgentMemoryReviewQueueAcceptanceIT {
         task);
     jdbc.update(
         """
-        INSERT INTO agent_model_request_bindings(request_id,owner_id,task_id,run_id,selection_revision,binding)
-        VALUES (?,?,?,?,1,'{}'::jsonb)
-        """,
-        modelRequest,
-        owner,
-        task,
-        run);
-    jdbc.update(
-        """
-        INSERT INTO agent_model_reservations(operation_id,owner_id,task_id,run_id,budget_epoch,reserved_output,charged_output)
-        VALUES (?,?,?,?,1,10,0)
+        INSERT INTO agent_model_calls(request_id,owner_id,task_id,run_id,selection_revision,binding,budget_epoch,reserved_output,charged_output)
+        VALUES (?,?,?,?,1,'{}'::jsonb,1,10,0)
         """,
         modelRequest,
         owner,

@@ -18,6 +18,7 @@ class MigrationBaselineContractTest {
             "V3__memory_pending_assertion.sql",
             "V4__memory_hybrid_embeddings.sql",
             "V5__agent_idempotency_operations.sql",
-            "V6__agent_account_settings_kv.sql");
+            "V6__agent_account_settings_kv.sql",
+            "V7__agent_model_conversation_oauth_consolidation.sql");
   }
 }

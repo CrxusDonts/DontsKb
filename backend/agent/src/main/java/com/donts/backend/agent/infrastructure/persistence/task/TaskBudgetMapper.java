@@ -19,23 +19,34 @@ public interface TaskBudgetMapper {
   ExecutionBudgetRemaining remaining(String owner, String task);
 
   @Select(
-      "SELECT owner_id,task_id,run_id,reserved_output,charged_output,input_tokens,cached_tokens,settled FROM agent_model_reservations WHERE operation_id=#{operation}")
+      "SELECT owner_id,task_id,run_id,reserved_output,charged_output,input_tokens,cached_tokens,settled FROM agent_model_calls WHERE request_id=#{operation} AND reserved_output IS NOT NULL")
   ModelReservationRow modelReservation(String operation);
 
   @Select(
-      "SELECT COALESCE(SUM(charged_output),0) FROM agent_model_reservations WHERE task_id=#{task} AND budget_epoch=#{epoch}")
+      "SELECT COALESCE(SUM(charged_output),0) FROM agent_model_calls WHERE task_id=#{task} AND budget_epoch=#{epoch} AND reserved_output IS NOT NULL")
   long outputUsed(String task, int epoch);
 
   @Insert(
-      "INSERT INTO agent_model_reservations(operation_id,owner_id,task_id,run_id,budget_epoch,reserved_output,charged_output) VALUES(#{operation},#{lease.ownerId},#{lease.taskId},#{lease.runId},#{epoch},#{output},#{output})")
-  void insertModelReservation(
+      """
+      INSERT INTO agent_model_calls(request_id,owner_id,task_id,run_id,budget_epoch,reserved_output,charged_output)
+      VALUES(#{operation},#{lease.ownerId},#{lease.taskId},#{lease.runId},#{epoch},#{output},#{output})
+      ON CONFLICT (request_id) DO UPDATE
+      SET budget_epoch=EXCLUDED.budget_epoch,
+          reserved_output=EXCLUDED.reserved_output,
+          charged_output=EXCLUDED.charged_output
+      WHERE agent_model_calls.owner_id=EXCLUDED.owner_id
+        AND agent_model_calls.task_id=EXCLUDED.task_id
+        AND agent_model_calls.run_id=EXCLUDED.run_id
+        AND agent_model_calls.reserved_output IS NULL
+      """)
+  int insertModelReservation(
       @Param("lease") RunLease lease,
       @Param("operation") String operation,
       @Param("epoch") int epoch,
       @Param("output") int output);
 
   @Update(
-      "UPDATE agent_model_reservations SET charged_output=#{output},input_tokens=#{input},cached_tokens=#{cached},settled=true WHERE operation_id=#{operation} AND owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND run_id=#{lease.runId} AND NOT settled")
+      "UPDATE agent_model_calls SET charged_output=#{output},input_tokens=#{input},cached_tokens=#{cached},settled=true WHERE request_id=#{operation} AND owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND run_id=#{lease.runId} AND reserved_output IS NOT NULL AND NOT settled")
   int settleModel(
       @Param("lease") RunLease lease,
       @Param("operation") String operation,
@@ -73,28 +84,31 @@ public interface TaskBudgetMapper {
         COALESCE(SUM(COALESCE(r.cached_tokens, 0)), 0)::bigint AS cached_tokens,
         (
           SELECT r2.input_tokens::bigint
-          FROM agent_model_reservations r2
+          FROM agent_model_calls r2
           JOIN agent_tasks t2 ON t2.id = r2.task_id
-          LEFT JOIN agent_model_request_bindings b2 ON b2.request_id = r2.operation_id
           WHERE t2.owner_id = #{owner} AND t2.conversation_id = #{conversation}
+            AND r2.reserved_output IS NOT NULL
             AND r2.settled = true AND r2.input_tokens IS NOT NULL AND r2.input_tokens > 0
-          ORDER BY b2.created_at DESC NULLS LAST, r2.operation_id DESC
+          ORDER BY (CASE WHEN r2.binding IS NOT NULL THEN r2.created_at END) DESC NULLS LAST,
+                   r2.created_at DESC, r2.request_id DESC
           LIMIT 1
         ) AS latest_input_tokens,
         (
           SELECT COALESCE(r2.cached_tokens, 0)::bigint
-          FROM agent_model_reservations r2
+          FROM agent_model_calls r2
           JOIN agent_tasks t2 ON t2.id = r2.task_id
-          LEFT JOIN agent_model_request_bindings b2 ON b2.request_id = r2.operation_id
           WHERE t2.owner_id = #{owner} AND t2.conversation_id = #{conversation}
+            AND r2.reserved_output IS NOT NULL
             AND r2.settled = true AND r2.input_tokens IS NOT NULL AND r2.input_tokens > 0
-          ORDER BY b2.created_at DESC NULLS LAST, r2.operation_id DESC
+          ORDER BY (CASE WHEN r2.binding IS NOT NULL THEN r2.created_at END) DESC NULLS LAST,
+                   r2.created_at DESC, r2.request_id DESC
           LIMIT 1
         ) AS latest_cached_tokens
-      FROM agent_model_reservations r
+      FROM agent_model_calls r
       JOIN agent_tasks t ON t.id = r.task_id
       WHERE t.owner_id = #{owner}
         AND t.conversation_id = #{conversation}
+        AND r.reserved_output IS NOT NULL
         AND r.settled = true
         AND r.input_tokens IS NOT NULL
         AND r.input_tokens > 0

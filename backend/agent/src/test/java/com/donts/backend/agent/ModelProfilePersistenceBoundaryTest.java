@@ -26,9 +26,9 @@ class ModelProfilePersistenceBoundaryTest {
             .build();
     var configuration = ModelConfiguration.builder().id("v2").ownerId("owner").build();
     new MybatisModelProfileStore(mapper).save("owner", 1, profile, configuration);
-    verify(mapper).version(configuration);
     verify(mapper).updateProfile("owner", profile);
-    verify(mapper).profileVersion(eq("owner"), eq(profile), anyString(), anyString());
+    verify(mapper)
+        .profileVersion(eq("owner"), eq(profile), eq(configuration), anyString(), anyString());
     verify(mapper).advance("owner", 1);
     verifyNoMoreInteractions(mapper);
   }

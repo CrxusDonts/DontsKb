@@ -10,22 +10,24 @@ public interface TaskModelSelectionMapper {
   String lock(String owner, String conversation);
 
   @Select(
-      "SELECT jsonb_build_object('revision',revision,'selection',selection)::text FROM agent_conversation_model_selections WHERE owner_id=#{owner} AND conversation_id=#{conversation}")
+      "SELECT jsonb_build_object('revision',model_selection_revision,'selection',attributes->'modelSelection')::text FROM agent_conversations WHERE owner_id=#{owner} AND id=#{conversation} AND jsonb_exists(attributes,'modelSelection')")
   String current(String owner, String conversation);
 
   @Select(
       """
-      SELECT s.selection::text
-      FROM agent_conversation_model_selections s
-      JOIN agent_memory_review_sources src ON src.owner_id=s.owner_id AND src.conversation_id=s.conversation_id
-      WHERE s.owner_id=#{owner} AND s.conversation_id=#{conversation}
+      SELECT (c.attributes->'modelSelection')::text
+      FROM agent_conversations c
+      JOIN agent_memory_review_sources src ON src.owner_id=c.owner_id AND src.conversation_id=c.id
+      WHERE c.owner_id=#{owner} AND c.id=#{conversation}
+        AND jsonb_exists(c.attributes,'modelSelection')
         AND src.task_id=#{task} AND src.message_id=#{message}
         AND EXISTS (
-          SELECT 1 FROM agent_model_reservations r
-          JOIN agent_model_request_bindings b ON b.request_id=r.operation_id AND b.task_id=r.task_id AND b.owner_id=r.owner_id
-          WHERE r.task_id=src.task_id AND r.owner_id=src.owner_id AND b.created_at>=src.created_at
-            AND b.binding#>>'{model,id}'=s.selection->>'profileId'
-            AND b.binding#>>'{model,version}'=s.selection->>'expectedModelVersion'
+          SELECT 1 FROM agent_model_calls mc
+          WHERE mc.task_id=src.task_id AND mc.owner_id=src.owner_id
+            AND mc.binding IS NOT NULL AND mc.reserved_output IS NOT NULL
+            AND mc.created_at>=src.created_at
+            AND mc.binding#>>'{model,id}'=c.attributes->'modelSelection'->>'profileId'
+            AND mc.binding#>>'{model,version}'=c.attributes->'modelSelection'->>'expectedModelVersion'
         )
       """)
   String usedSelection(String owner, String conversation, String task, String message);
@@ -34,19 +36,20 @@ public interface TaskModelSelectionMapper {
       "SELECT receipt::text FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='conversation_model' AND scope_key=#{conversation} AND operation_id=#{operation}")
   String operation(String owner, String conversation, String operation);
 
-  @Insert(
-      "INSERT INTO agent_conversation_model_selections(owner_id,conversation_id,revision,selection) VALUES(#{owner},#{conversation},#{revision},CAST(#{selection} AS jsonb)) ON CONFLICT(conversation_id) DO UPDATE SET revision=EXCLUDED.revision,selection=EXCLUDED.selection WHERE agent_conversation_model_selections.owner_id=EXCLUDED.owner_id")
+  @Update(
+      "UPDATE agent_conversations SET model_selection_revision=#{revision},attributes=attributes || jsonb_build_object('modelSelection',CAST(#{selection} AS jsonb)) WHERE owner_id=#{owner} AND id=#{conversation}")
   int save(String owner, String conversation, long revision, String selection);
 
   @Insert(
       "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES(#{owner},'conversation_model',#{conversation},#{operation},CAST(#{receipt} AS jsonb))")
   void record(String owner, String conversation, String operation, String receipt);
 
-  @Select("SELECT binding::text FROM agent_model_request_bindings WHERE request_id=#{request}")
+  @Select(
+      "SELECT binding::text FROM agent_model_calls WHERE request_id=#{request} AND binding IS NOT NULL")
   String binding(String request);
 
   @Insert(
-      "INSERT INTO agent_model_request_bindings(request_id,owner_id,task_id,run_id,selection_revision,binding) VALUES(#{requestId},#{ownerId},#{taskId},#{runId},#{selectionRevision},CAST(#{json} AS jsonb))")
+      "INSERT INTO agent_model_calls(request_id,owner_id,task_id,run_id,selection_revision,binding) VALUES(#{requestId},#{ownerId},#{taskId},#{runId},#{selectionRevision},CAST(#{json} AS jsonb))")
   void insertBinding(
       String requestId,
       String ownerId,

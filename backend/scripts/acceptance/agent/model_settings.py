@@ -36,7 +36,7 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     change = {'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': 'Personal A', 'providerId': service_a, 'modelName': 'personal-a', 'enabled': True, 'reasoningSummary': True, 'reasoningEffort': 'low', 'supportedEfforts': ['low']}
     first = runtime.call('POST', path, token, change)
     assert first['revision'] == 1 and first['providerId'] == service_a and first['reasoningSummary'] is True
-    assert runtime.sql(pg, "SELECT reasoning_summary FROM agent_model_configuration_versions WHERE id='" + first['configurationVersionId'] + "'") == 't'
+    assert runtime.sql(pg, "SELECT reasoning_summary FROM agent_model_profile_versions WHERE version_id='" + first['configurationVersionId'] + "'") == 't'
     assert runtime.call('POST', path, token, change) == first
     assert not runtime.call('GET', path, other)['items']
     assert runtime.call('POST', path, token, {**change, 'modelName': 'changed'}, status=409) == 'operation_conflict'
