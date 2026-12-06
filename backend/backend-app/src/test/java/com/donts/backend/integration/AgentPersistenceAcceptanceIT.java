@@ -855,7 +855,9 @@ class AgentPersistenceAcceptanceIT {
         .isEqualTo(committed);
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM agent_stream_batches WHERE id=?", Integer.class, batchId))
+                "SELECT count(*) FROM agent_idempotency_operations WHERE scope='stream_batch' AND operation_id=?",
+                Integer.class,
+                batchId))
         .isOne();
     var changed =
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
@@ -1176,7 +1178,7 @@ class AgentPersistenceAcceptanceIT {
         .isInstanceOf(BusinessException.class);
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM agent_stream_batches WHERE run_id=?",
+                "SELECT count(*) FROM agent_idempotency_operations WHERE scope='stream_batch' AND scope_key=?",
                 Integer.class,
                 lease.runId()))
         .isZero();

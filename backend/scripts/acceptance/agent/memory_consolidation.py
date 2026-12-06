@@ -156,7 +156,7 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
         '读书笔记先列作者。', '读书笔记', direct_task, chat)
     assert runtime.call('GET', MEMORIES, other) == []
     owner = str(uuid.UUID(runtime.sql(pg, "SELECT owner_id FROM agent_tasks WHERE id='" + str(uuid.UUID(direct_task)) + "'")))
-    observations = " FROM agent_preference_observations WHERE owner_id='" + owner + "'"
+    observations = " FROM agent_memories WHERE owner_id='" + owner + "' AND status='pending'"
     checks.append('chat completed with zero tools while review was gated; a single bound SAVE review produced the synthesized assertion in settings')
 
     secret_task, _ = ask(SECRET_PROPOSAL, chat)
@@ -167,7 +167,7 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
 
     first, _ = ask(REPEATED)
     reviewed(first)
-    assert preferences() == [direct] and runtime.sql(pg, 'SELECT task_id' + observations) == first
+    assert preferences() == [direct] and runtime.sql(pg, 'SELECT source_task_id' + observations) == first
     second, second_chat = ask(PARAPHRASE)
     reviewed(second)
     promoted = next(entry for entry in preferences() if entry['scope'] == '月报')
@@ -200,8 +200,8 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
 
     expiring, _ = ask(EXPIRING)
     reviewed(expiring)
-    assert runtime.sql(pg, 'SELECT task_id' + observations) == expiring
-    runtime.sql(pg, "UPDATE agent_preference_observations SET observed_at=now()-interval '91 days' WHERE task_id='" + str(uuid.UUID(expiring)) + "'")
+    assert runtime.sql(pg, 'SELECT source_task_id' + observations) == expiring
+    runtime.sql(pg, "UPDATE agent_memories SET evidence_at=now()-interval '91 days', created_at=now()-interval '91 days' WHERE status='pending' AND source_task_id='" + str(uuid.UUID(expiring)) + "'")
     until(lambda: runtime.sql(pg, 'SELECT count(*)' + observations) == '0')
     checks.append('expired observations are physically removed without another user action')
 

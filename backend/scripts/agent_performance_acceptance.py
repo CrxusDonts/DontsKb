@@ -65,7 +65,9 @@ def database_metrics(log_text):
         r'LOG:  (?:execute [^:]+|statement): (?:BEGIN|COMMIT|ROLLBACK)(?:;|$)', line)]
     return {'postgres_logged_sql_statements': len(sql),
             'task_projection_statements': sum('substring(t.partial_text' in line or ' AS current_text' in line for line in sql),
-            'stream_batch_insert_statements': sum('INSERT INTO agent_stream_batches' in line for line in sql),
+            'stream_batch_insert_statements': sum(
+                'INSERT INTO agent_idempotency_operations' in line and 'stream_batch' in line
+                for line in sql),
             'event_insert_statements': sum('INSERT INTO agent_events' in line for line in sql),
             'transaction_control_statements': len(statements) - len(sql),
             'commit_statements': sum(bool(re.search(r': COMMIT(?:;|$)', line)) for line in statements),

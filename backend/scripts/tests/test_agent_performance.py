@@ -47,7 +47,7 @@ LOG:  statement: SELECT ignored
 
     def test_batch_metrics_distinguish_appends_from_events(self):
         log = """LOG:  statement: SELECT 'STREAM_PERF_START'
-LOG:  execute S_1: INSERT INTO agent_stream_batches(id) VALUES ('batch')
+LOG:  execute S_1: INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,fingerprint,receipt) VALUES ($1,'stream_batch',$2,$3,$4,CAST($5 AS jsonb))
 LOG:  execute S_2: INSERT INTO agent_events(event_id) VALUES ('event')
 LOG:  statement: SELECT 'STREAM_PERF_END'
 """

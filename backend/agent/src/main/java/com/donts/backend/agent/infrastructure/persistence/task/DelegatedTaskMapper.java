@@ -1,7 +1,10 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.common.json.JsonUtils;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -20,12 +23,6 @@ public interface DelegatedTaskMapper {
           + "error_code,error_message,error_diagnostic,truncated,"
           + "full_result_ref,full_result_chars,started_at,finished_at,"
           + "duration_ms::bigint AS duration_ms FROM agent_delegated_tasks ";
-
-  /** 轨迹步骤的权威投影列，顺序与 {@link DelegatedTaskStepRow} 构造参数一致。 */
-  String STEP_COLUMNS =
-      "SELECT id,step_no,kind,status,title,detail_summary,input_json,output_preview,"
-          + "material_id,duration_ms::bigint AS duration_ms,started_at,finished_at "
-          + "FROM agent_delegated_task_steps ";
 
   @Select(
       COLUMNS
@@ -182,39 +179,57 @@ public interface DelegatedTaskMapper {
 
   @Select(
       """
-      SELECT COALESCE(MAX(step_no),0)+1 FROM agent_delegated_task_steps
-      WHERE delegated_task_id=#{childId}
+      SELECT COALESCE(MAX((elem->>'stepNo')::integer),0)+1
+      FROM agent_delegated_tasks d
+      LEFT JOIN LATERAL jsonb_array_elements(d.steps) elem ON true
+      WHERE d.id=#{childId}
       """)
   int nextStepNo(@Param("childId") String childId);
 
-  @Insert(
+  @Update(
       """
-      INSERT INTO agent_delegated_task_steps(
-          id,delegated_task_id,parent_task_id,owner_id,step_no,kind,status,title,
-          detail_summary,input_json,output_preview,material_id,duration_ms,started_at,finished_at)
-      VALUES(
-          #{step.id},#{childId},#{parentTaskId},#{ownerId},#{step.stepNo},#{step.kind},
-          #{step.status},#{step.title},#{step.detailSummary},#{step.inputJson},
-          #{step.outputPreview},#{step.materialId},#{step.durationMs},
-          #{step.startedAt},#{step.finishedAt})
+      UPDATE agent_delegated_tasks
+      SET steps=steps || jsonb_build_array(CAST(#{stepJson} AS jsonb))
+      WHERE id=#{childId} AND parent_task_id=#{parentTaskId} AND owner_id=#{ownerId}
       """)
-  void insertStep(
+  void appendStep(
       @Param("childId") String childId,
       @Param("parentTaskId") String parentTaskId,
       @Param("ownerId") String ownerId,
-      @Param("step") DelegatedTaskStepRow step);
+      @Param("stepJson") String stepJson);
+
+  /** 将强类型轨迹步骤序列化后原子追加到 {@code agent_delegated_tasks.steps}。 */
+  default void insertStep(
+      String childId, String parentTaskId, String ownerId, DelegatedTaskStepRow step) {
+    appendStep(childId, parentTaskId, ownerId, JsonUtils.toJson(step));
+  }
 
   @Update(
       """
-      UPDATE agent_delegated_task_steps
-      SET status=#{status},
-          detail_summary=COALESCE(#{detailSummary},detail_summary),
-          output_preview=#{outputPreview},
-          material_id=COALESCE(#{materialId},material_id),
-          duration_ms=#{durationMs},
-          finished_at=#{finishedAt}
-      WHERE id=#{stepId} AND delegated_task_id=#{childId} AND parent_task_id=#{parentTaskId}
-        AND owner_id=#{ownerId} AND status='running'
+      UPDATE agent_delegated_tasks
+      SET steps=COALESCE(
+          (SELECT jsonb_agg(
+              CASE
+                  WHEN elem->>'id'=#{stepId} AND elem->>'status'='running' THEN
+                      elem || jsonb_build_object(
+                          'status', CAST(#{status} AS text),
+                          'detailSummary', COALESCE(CAST(#{detailSummary} AS text), elem->>'detailSummary'),
+                          'outputPreview', CAST(#{outputPreview} AS text),
+                          'materialId', COALESCE(CAST(#{materialId} AS text), elem->>'materialId'),
+                          'durationMs', CAST(#{durationMs} AS integer),
+                          'finishedAt', CAST(#{finishedAt} AS timestamptz)
+                      )
+                  ELSE elem
+              END
+              ORDER BY ord
+          ) FROM jsonb_array_elements(steps) WITH ORDINALITY AS t(elem, ord)),
+          '[]'::jsonb
+      )
+      WHERE id=#{childId} AND parent_task_id=#{parentTaskId} AND owner_id=#{ownerId}
+        AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements(steps) e
+            WHERE e->>'id'=#{stepId} AND e->>'status'='running'
+        )
       """)
   int finishStep(
       @Param("childId") String childId,
@@ -230,11 +245,26 @@ public interface DelegatedTaskMapper {
 
   @Update(
       """
-      UPDATE agent_delegated_task_steps
-      SET status=#{status},
-          finished_at=#{finishedAt}
-      WHERE delegated_task_id=#{childId} AND parent_task_id=#{parentTaskId}
-        AND owner_id=#{ownerId} AND status='running'
+      UPDATE agent_delegated_tasks
+      SET steps=COALESCE(
+          (SELECT jsonb_agg(
+              CASE
+                  WHEN elem->>'status'='running' THEN
+                      elem || jsonb_build_object(
+                          'status', CAST(#{status} AS text),
+                          'finishedAt', CAST(#{finishedAt} AS timestamptz)
+                      )
+                  ELSE elem
+              END
+              ORDER BY ord
+          ) FROM jsonb_array_elements(steps) WITH ORDINALITY AS t(elem, ord)),
+          '[]'::jsonb
+      )
+      WHERE id=#{childId} AND parent_task_id=#{parentTaskId} AND owner_id=#{ownerId}
+        AND EXISTS (
+            SELECT 1 FROM jsonb_array_elements(steps) e
+            WHERE e->>'status'='running'
+        )
       """)
   int closeRunningSteps(
       @Param("childId") String childId,
@@ -244,28 +274,40 @@ public interface DelegatedTaskMapper {
       @Param("finishedAt") Instant finishedAt);
 
   @Select(
-      STEP_COLUMNS
-          + """
-      WHERE delegated_task_id=#{childId} AND parent_task_id=#{taskId} AND owner_id=#{ownerId}
-        AND step_no>#{afterStep}
-      ORDER BY step_no ASC
+      """
+      SELECT steps::text FROM agent_delegated_tasks
+      WHERE id=#{childId} AND parent_task_id=#{taskId} AND owner_id=#{ownerId}
       """)
-  List<DelegatedTaskStepRow> stepsAfter(
+  String stepsJson(
       @Param("ownerId") String ownerId,
       @Param("taskId") String taskId,
-      @Param("childId") String childId,
-      @Param("afterStep") int afterStep);
+      @Param("childId") String childId);
+
+  /** 按 {@code stepNo > afterStep} 过滤并按步骤序号升序返回内联轨迹步骤。 */
+  default List<DelegatedTaskStepRow> stepsAfter(
+      String ownerId, String taskId, String childId, int afterStep) {
+    String json = stepsJson(ownerId, taskId, childId);
+    if (json == null || json.isBlank()) {
+      return List.of();
+    }
+    DelegatedTaskStepRow[] decoded = JsonUtils.fromJson(json, DelegatedTaskStepRow[].class);
+    return Arrays.stream(decoded)
+        .filter(step -> step.stepNo() > afterStep)
+        .sorted(Comparator.comparingInt(DelegatedTaskStepRow::stepNo))
+        .toList();
+  }
 
   @Select(
       """
       SELECT m.id,m.title,m.document_id,m.capture_id,m.revision,m.characters
-      FROM agent_delegated_task_steps s
+      FROM agent_delegated_tasks d
+      CROSS JOIN LATERAL jsonb_array_elements(d.steps) s
       JOIN agent_task_materials m
-        ON m.id=s.material_id AND m.owner_id=s.owner_id
-      WHERE s.delegated_task_id=#{childId} AND s.parent_task_id=#{taskId}
-        AND s.owner_id=#{ownerId} AND s.material_id IS NOT NULL
+        ON m.id=(s->>'materialId') AND m.owner_id=d.owner_id
+      WHERE d.id=#{childId} AND d.parent_task_id=#{taskId}
+        AND d.owner_id=#{ownerId} AND NULLIF(s->>'materialId','') IS NOT NULL
       GROUP BY m.id,m.title,m.document_id,m.capture_id,m.revision,m.characters
-      ORDER BY MIN(s.step_no) ASC,m.id ASC
+      ORDER BY MIN((s->>'stepNo')::integer) ASC,m.id ASC
       """)
   List<DelegatedTaskMaterialRow> materials(
       @Param("ownerId") String ownerId,

@@ -73,8 +73,11 @@ public class MybatisTaskStreamStore implements TaskStreamStore {
     // 1. 取得会话锁与轻量流围栏，并按批次号执行幂等登记与连续性校验。
     lockStreamFence(lease);
     String hash = streamBatchHash(batch);
-    if (streams.insertStreamBatch(lease, batch.batchId(), batch.ordinal(), hash) == 0) {
-      StreamBatchRow previous = streams.streamBatch(batch.batchId());
+    StreamBatchReceipt receipt =
+        new StreamBatchReceipt(lease.taskId(), lease.goalRevision(), batch.ordinal());
+    if (streams.insertStreamBatch(lease, batch.batchId(), hash, JsonUtils.toJson(receipt)) == 0) {
+      StreamBatchRow previous =
+          streams.streamBatch(lease.ownerId(), lease.runId(), batch.batchId());
       if (previous == null
           || !previous.ownerId().equals(lease.ownerId())
           || !previous.taskId().equals(lease.taskId())
@@ -86,16 +89,14 @@ public class MybatisTaskStreamStore implements TaskStreamStore {
       }
       return;
     }
-    if (streams.previousStreamOrdinal(lease.runId(), batch.ordinal()) != batch.ordinal() - 1) {
+    if (streams.advanceStreamOrdinal(lease.runId(), batch.ordinal()) != 1) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     // 2. 顺序写入每个片段，文本片段归入当前打开流消息，思考片段计入思考字节上限。
     StreamMessageSupport support = new StreamMessageSupport(streams, events);
-    int ordinal = 0;
     for (DeltaPart part : batch.parts()) {
-      String messageId = PART_TEXT.equals(part.kind()) ? support.current(lease) : null;
-      streams.insertStreamSegment(batch.batchId(), ordinal++, messageId, part.kind(), part.text());
-      if (messageId != null) {
+      if (PART_TEXT.equals(part.kind())) {
+        String messageId = support.current(lease);
         support.appendText(lease, messageId, part.text());
       } else {
         appendThinkingInternal(lease, part.text());

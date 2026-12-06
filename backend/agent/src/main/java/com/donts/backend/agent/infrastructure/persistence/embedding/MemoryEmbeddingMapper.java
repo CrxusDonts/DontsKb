@@ -25,6 +25,7 @@ public interface MemoryEmbeddingMapper {
       LEFT JOIN agent_memory_embeddings e
         ON e.memory_id = m.id AND e.owner_id = m.owner_id
       WHERE m.owner_id = #{ownerId}
+        AND m.status = 'active'
         AND m.revoked_at IS NULL
         AND (
           e.memory_id IS NULL
@@ -128,6 +129,7 @@ public interface MemoryEmbeddingMapper {
       FROM agent_memories m
       WHERE m.id = #{write.memoryId}
         AND m.owner_id = #{write.ownerId}
+        AND m.status = 'active'
         AND m.revoked_at IS NULL
         AND (
           CAST(#{write.sourceUpdatedAt} AS timestamptz) IS NULL
@@ -219,7 +221,7 @@ public interface MemoryEmbeddingMapper {
       USING agent_memories m
       WHERE e.memory_id = m.id
         AND e.owner_id = m.owner_id
-        AND m.revoked_at IS NOT NULL
+        AND (m.status <> 'active' OR m.revoked_at IS NOT NULL)
       """)
   int deleteRevokedMemoryEmbeddings();
 
@@ -228,6 +230,7 @@ public interface MemoryEmbeddingMapper {
       SELECT count(*)
       FROM agent_memories
       WHERE owner_id = #{ownerId}
+        AND status = 'active'
         AND revoked_at IS NULL
       """)
   int countTotalMemories(@Param("ownerId") String ownerId);
@@ -239,6 +242,7 @@ public interface MemoryEmbeddingMapper {
       JOIN agent_memories m
         ON m.id = e.memory_id AND m.owner_id = e.owner_id
       WHERE e.owner_id = #{ownerId}
+        AND m.status = 'active'
         AND m.revoked_at IS NULL
         AND e.embedding_fingerprint = #{fingerprint}
       """)

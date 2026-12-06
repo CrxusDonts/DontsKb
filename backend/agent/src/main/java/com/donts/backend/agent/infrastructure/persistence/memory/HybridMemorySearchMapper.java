@@ -246,7 +246,7 @@ public interface HybridMemorySearchMapper {
                (e.embedding::halfvec(768)) <=> CAST(#{vectorLiteral} AS halfvec(768)) AS distance
         FROM agent_memory_embeddings e
         JOIN agent_memories m
-          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.revoked_at IS NULL
+          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.status = 'active' AND m.revoked_at IS NULL
         WHERE e.owner_id = #{ownerId}
           AND e.embedding_fingerprint = #{fingerprint}
           AND e.embedding_dim = 768
@@ -272,7 +272,7 @@ public interface HybridMemorySearchMapper {
                (e.embedding::halfvec(1024)) <=> CAST(#{vectorLiteral} AS halfvec(1024)) AS distance
         FROM agent_memory_embeddings e
         JOIN agent_memories m
-          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.revoked_at IS NULL
+          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.status = 'active' AND m.revoked_at IS NULL
         WHERE e.owner_id = #{ownerId}
           AND e.embedding_fingerprint = #{fingerprint}
           AND e.embedding_dim = 1024
@@ -298,7 +298,7 @@ public interface HybridMemorySearchMapper {
                (e.embedding::halfvec(1536)) <=> CAST(#{vectorLiteral} AS halfvec(1536)) AS distance
         FROM agent_memory_embeddings e
         JOIN agent_memories m
-          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.revoked_at IS NULL
+          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.status = 'active' AND m.revoked_at IS NULL
         WHERE e.owner_id = #{ownerId}
           AND e.embedding_fingerprint = #{fingerprint}
           AND e.embedding_dim = 1536
@@ -324,7 +324,7 @@ public interface HybridMemorySearchMapper {
                (e.embedding::halfvec(3072)) <=> CAST(#{vectorLiteral} AS halfvec(3072)) AS distance
         FROM agent_memory_embeddings e
         JOIN agent_memories m
-          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.revoked_at IS NULL
+          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.status = 'active' AND m.revoked_at IS NULL
         WHERE e.owner_id = #{ownerId}
           AND e.embedding_fingerprint = #{fingerprint}
           AND e.embedding_dim = 3072
@@ -350,7 +350,7 @@ public interface HybridMemorySearchMapper {
                e.embedding <=> CAST(#{vectorLiteral} AS vector) AS distance
         FROM agent_memory_embeddings e
         JOIN agent_memories m
-          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.revoked_at IS NULL
+          ON m.id = e.memory_id AND m.owner_id = e.owner_id AND m.status = 'active' AND m.revoked_at IS NULL
         WHERE e.owner_id = #{ownerId}
           AND e.embedding_fingerprint = #{fingerprint}
           AND e.embedding_dim = #{dim}

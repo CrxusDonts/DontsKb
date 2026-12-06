@@ -108,7 +108,9 @@ class AgentStreamPerformanceIT {
     assertThat(walBytes.longValueExact()).isGreaterThanOrEqualTo(0);
     int batches =
         jdbc.queryForObject(
-            "SELECT count(*) FROM agent_stream_batches WHERE owner_id=?", Integer.class, owner);
+            "SELECT count(*) FROM agent_idempotency_operations WHERE owner_id=? AND scope='stream_batch'",
+            Integer.class,
+            owner);
     if ("batched".equals(mode)) {
       assertThat(batches).isPositive().isLessThan(4000);
       assertThat((long) batches).isEqualTo(firstA.batches() + firstB.batches());

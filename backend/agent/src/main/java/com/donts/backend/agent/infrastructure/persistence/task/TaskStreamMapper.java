@@ -77,24 +77,21 @@ public interface TaskStreamMapper {
   int closeStreamMessage(String id, long sequence, boolean discard);
 
   @Insert(
-      "INSERT INTO agent_stream_segments(batch_id,part_ordinal,message_id,kind,content) VALUES(#{batch},#{ordinal},#{message},#{kind},#{text})")
-  void insertStreamSegment(String batch, int ordinal, String message, String kind, String text);
-
-  @Insert(
-      "INSERT INTO agent_stream_batches(id,task_id,owner_id,run_id,goal_revision,ordinal,input_sha256) VALUES(#{batchId},#{lease.taskId},#{lease.ownerId},#{lease.runId},#{lease.goalRevision},#{ordinal},#{hash}) ON CONFLICT DO NOTHING")
+      "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,fingerprint,receipt) VALUES(#{lease.ownerId},'stream_batch',#{lease.runId},#{batchId},#{hash},CAST(#{receipt} AS jsonb)) ON CONFLICT(owner_id,scope,scope_key,operation_id) DO NOTHING")
   int insertStreamBatch(
       @Param("lease") RunLease lease,
       @Param("batchId") String batchId,
-      @Param("ordinal") long ordinal,
-      @Param("hash") String hash);
+      @Param("hash") String hash,
+      @Param("receipt") String receipt);
 
   @Select(
-      "SELECT task_id,owner_id,run_id,goal_revision,ordinal,input_sha256 FROM agent_stream_batches WHERE id=#{id}")
-  StreamBatchRow streamBatch(String id);
+      "SELECT receipt->>'taskId' AS task_id,owner_id,scope_key AS run_id,(receipt->>'goalRevision')::bigint AS goal_revision,(receipt->>'ordinal')::bigint AS ordinal,fingerprint AS input_sha256 FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='stream_batch' AND scope_key=#{runId} AND operation_id=#{id}")
+  StreamBatchRow streamBatch(
+      @Param("owner") String owner, @Param("runId") String runId, @Param("id") String id);
 
-  @Select(
-      "SELECT COALESCE(MAX(ordinal),0) FROM agent_stream_batches WHERE run_id=#{run} AND ordinal<#{ordinal}")
-  long previousStreamOrdinal(String run, long ordinal);
+  @Update(
+      "UPDATE agent_runs SET last_stream_ordinal=#{ordinal} WHERE id=#{run} AND last_stream_ordinal=#{ordinal}-1")
+  int advanceStreamOrdinal(@Param("run") String run, @Param("ordinal") long ordinal);
 
   @Update("UPDATE agent_tasks SET thinking_bytes=#{bytes} WHERE id=#{task}")
   void updateThinkingBytes(String task, int bytes);

@@ -5,7 +5,7 @@ import java.time.Instant;
 import lombok.Builder;
 
 /**
- * 派生子任务轨迹步骤持久化行投影；字段顺序与 {@link DelegatedTaskMapper#STEP_COLUMNS} 严格一致。
+ * 派生子任务内联轨迹步骤 JSONB 载荷投影。
  *
  * @param id 步骤 UUID 标识
  * @param stepNo 子任务内单调递增步骤序号

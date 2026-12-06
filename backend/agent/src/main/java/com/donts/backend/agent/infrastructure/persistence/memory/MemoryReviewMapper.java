@@ -103,9 +103,10 @@ public interface MemoryReviewMapper {
 
   @Delete(
       """
-      DELETE FROM agent_preference_observations WHERE (owner_id,preference_key) IN (
-        SELECT owner_id,preference_key FROM agent_preference_observations
-        WHERE observed_at<statement_timestamp()-interval '90 days' LIMIT 128 FOR UPDATE SKIP LOCKED)
+      DELETE FROM agent_memories WHERE id IN (
+        SELECT id FROM agent_memories
+        WHERE status='pending' AND coalesce(evidence_at,created_at)<statement_timestamp()-interval '90 days'
+        LIMIT 128 FOR UPDATE SKIP LOCKED)
       """)
   void pruneObservations();
 }
