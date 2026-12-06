@@ -16,8 +16,11 @@ import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +42,18 @@ final class DeliveryVerdictResolver {
 
   /** 中文顿号列表分隔符。 */
   private static final String LIST_SEPARATOR = "、";
+
+  /** 单条修复指引最多列举的异常引用标识数量上限。 */
+  private static final int MAX_LISTED_CITATIONS = 20;
+
+  /** 修复指引统一句首前缀。 */
+  private static final String REPAIR_PREFIX = "上一答复中有 ";
+
+  /** 合法可引用短句柄示例文案。 */
+  private static final String VALID_HANDLE_EXAMPLES = "m1、d1、c1";
+
+  /** 中文并列连接词。 */
+  private static final String OR_SEPARATOR = " 或 ";
 
   /**
    * 评估执行中阶段的交付进展，并在存在未完分段、缺失必选交付或未核实引用时生成补做指引。
@@ -137,48 +152,162 @@ final class DeliveryVerdictResolver {
 
   private static String citationRepair(
       Set<String> missing, Map<String, String> materialIdToHandle) {
+    ClassifiedCitations classified = classifyMissingCitations(missing, materialIdToHandle);
+    StringBuilder out = new StringBuilder();
+    appendNonCitableRepair(out, classified.nonCitableRefs());
+    appendUnresolvedKnowledgeRepair(out, classified.unresolvedKnowledgeRefs());
+    appendUnknownRepair(out, classified.unknown());
+    appendUnreadRepair(out, classified.unread());
+    appendMalformedRepair(out, classified.malformedCount());
+    return out.toString();
+  }
+
+  private static ClassifiedCitations classifyMissingCitations(
+      Set<String> missing, Map<String, String> materialIdToHandle) {
     Map<String, String> known = materialIdToHandle == null ? Map.of() : materialIdToHandle;
-    List<String> unread = new ArrayList<>();
-    List<String> unknown = new ArrayList<>();
-    for (String id : missing) {
-      String handle = known.get(id);
-      if (handle != null) {
-        unread.add(handle + " (" + id + ")");
-      } else if (MATERIAL_UUID.matcher(id).matches()) {
+    Set<String> unread = new LinkedHashSet<>();
+    Set<String> unknown = new LinkedHashSet<>();
+    Set<String> unresolvedKnowledge = new LinkedHashSet<>();
+    Set<String> nonCitable = new LinkedHashSet<>();
+    int malformedCount = 0;
+
+    for (String raw : missing) {
+      String id = raw == null ? "" : raw.strip();
+      String knownHandle = findKnownHandle(known, id);
+      if (knownHandle != null) {
+        unread.add(knownHandle + " (" + id + ")");
+        continue;
+      }
+      if (MATERIAL_UUID.matcher(id).matches()) {
         if (known.isEmpty()) {
           unread.add(id);
         } else {
           unknown.add(id);
         }
-      } else if (MaterialCitationCanonicalizer.SHORT_HANDLE.matcher(id).matches()) {
-        unknown.add(id);
+        continue;
       }
-    }
-    StringBuilder out = new StringBuilder();
-    if (!unknown.isEmpty()) {
-      List<String> capped = unknown.stream().limit(20).toList();
-      out.append("上一答复中有 ")
-          .append(unknown.size())
-          .append(" 个材料引用标识在本会话中不存在或拼写有误：")
-          .append(String.join(LIST_SEPARATOR, capped))
-          .append("。请直接核对工作集或工具返回的短句柄（如 m1、m2），切勿手改或编造标识；无法核实时删去对应引用。");
-    }
-    if (!unread.isEmpty() || out.isEmpty()) {
-      if (!out.isEmpty()) {
-        out.append('\n');
+      Optional<WorkRefType> refType = WorkRefType.fromHandle(id);
+      if (refType.isPresent()) {
+        String normalized = id.toLowerCase(Locale.ROOT);
+        switch (refType.get()) {
+          case MATERIAL -> unknown.add(normalized);
+          case DOCUMENT, CAPTURE -> unresolvedKnowledge.add(normalized);
+          case OUTPUT, PROPOSAL, TASK -> nonCitable.add(normalized);
+        }
+        continue;
       }
-      List<String> capped = unread.stream().limit(20).toList();
-      String listed = capped.isEmpty() ? "" : "：" + String.join(LIST_SEPARATOR, capped);
-      out.append("上一答复中有 ")
-          .append(unread.isEmpty() ? missing.size() : unread.size())
-          .append(" 个材料引用缺少本轮阅读证据")
-          .append(listed)
-          .append(
-              "。请从工作集或 search(scope=\"references\", refType=\"material\") 取得匹配的 handle，用 read_ref 读取正文。")
-          .append("若已知来源文章或收集卡片，可用 read_doc(documentId) 或 read_ref(captureId) 读取。")
-          .append("按工具或工作集返回的短句柄引用能支持结论的正文。无法核实时，删除对应引用并收窄结论或说明缺口。");
+      malformedCount++;
     }
-    return out.toString();
+    return new ClassifiedCitations(
+        List.copyOf(unread),
+        List.copyOf(unknown),
+        List.copyOf(unresolvedKnowledge),
+        List.copyOf(nonCitable),
+        malformedCount);
+  }
+
+  private static String findKnownHandle(Map<String, String> known, String id) {
+    String exact = known.get(id);
+    if (exact != null) {
+      return exact;
+    }
+    return known.get(id.toLowerCase(Locale.ROOT));
+  }
+
+  private static void appendNonCitableRepair(StringBuilder out, List<String> nonCitable) {
+    if (nonCitable.isEmpty()) {
+      return;
+    }
+    appendRepairLine(out);
+    String listed = joinCapped(nonCitable);
+    out.append(REPAIR_PREFIX)
+        .append(nonCitable.size())
+        .append(" 个引用指向工作区产物、提案或任务句柄（")
+        .append(listed)
+        .append("），它们不是可引用的 ")
+        .append(MaterialCitationCanonicalizer.MATERIAL_SCHEME)
+        .append(" 知识来源链接。请删去 ")
+        .append(MaterialCitationCanonicalizer.MATERIAL_SCHEME)
+        .append(" 链接语法，直接以纯文本提及这些对象即可。");
+  }
+
+  private static void appendUnresolvedKnowledgeRepair(
+      StringBuilder out, List<String> unresolvedKnowledge) {
+    if (unresolvedKnowledge.isEmpty()) {
+      return;
+    }
+    appendRepairLine(out);
+    String listed = joinCapped(unresolvedKnowledge);
+    out.append(REPAIR_PREFIX)
+        .append(unresolvedKnowledge.size())
+        .append(" 个文档或收集卡片引用缺少本会话阅读或编辑证据，或在本会话中不存在：")
+        .append(listed)
+        .append("。请先调用 ")
+        .append(AgentToolNames.READ_DOC)
+        .append(OR_SEPARATOR)
+        .append(AgentToolNames.READ_REF)
+        .append(" 读取正文核实后再引用；若未读取或无需引用，请删除对应链接。");
+  }
+
+  private static void appendUnknownRepair(StringBuilder out, List<String> unknown) {
+    if (unknown.isEmpty()) {
+      return;
+    }
+    appendRepairLine(out);
+    String listed = joinCapped(unknown);
+    out.append(REPAIR_PREFIX)
+        .append(unknown.size())
+        .append(" 个材料引用标识在本会话中不存在或拼写有误：")
+        .append(listed)
+        .append("。请直接核对工作集或工具返回的短句柄（如 ")
+        .append(VALID_HANDLE_EXAMPLES)
+        .append("），切勿手改或编造标识；无法核实时删去对应引用。");
+  }
+
+  private static void appendUnreadRepair(StringBuilder out, List<String> unread) {
+    if (unread.isEmpty()) {
+      return;
+    }
+    appendRepairLine(out);
+    String listed = joinCapped(unread);
+    out.append(REPAIR_PREFIX)
+        .append(unread.size())
+        .append(" 个材料引用缺少本轮阅读证据：")
+        .append(listed)
+        .append("。请从工作集或 search(scope=\"references\", refType=\"material\") 取得匹配的 handle，用 ")
+        .append(AgentToolNames.READ_REF)
+        .append(" 读取正文。若已知来源文章或收集卡片，可用 ")
+        .append(AgentToolNames.READ_DOC)
+        .append("(documentId) 或 ")
+        .append(AgentToolNames.READ_REF)
+        .append("(captureId) 读取。按工具或工作集返回的短句柄引用能支持结论的正文。无法核实时，删除对应引用并收窄结论或说明缺口。");
+  }
+
+  private static void appendMalformedRepair(StringBuilder out, int malformedCount) {
+    if (malformedCount <= 0) {
+      return;
+    }
+    appendRepairLine(out);
+    out.append(REPAIR_PREFIX)
+        .append(malformedCount)
+        .append(" 个材料引用目标格式无效（不是合法的短句柄 ")
+        .append(VALID_HANDLE_EXAMPLES)
+        .append(" 或材料 UUID，出于安全策略不回显原始目标）。请改用工作集或工具返回的有效短句柄，并通过 ")
+        .append(AgentToolNames.READ_DOC)
+        .append(OR_SEPARATOR)
+        .append(AgentToolNames.READ_REF)
+        .append(" 核实正文；无法核实时删去对应引用。");
+  }
+
+  private static void appendRepairLine(StringBuilder out) {
+    if (!out.isEmpty()) {
+      out.append('\n');
+    }
+  }
+
+  private static String joinCapped(List<String> values) {
+    List<String> capped = values.stream().limit(MAX_LISTED_CITATIONS).toList();
+    return String.join(LIST_SEPARATOR, capped);
   }
 
   private static String outstandingWork(AuthoritativeFacts facts, List<DeliveryItem> items) {
@@ -323,4 +452,20 @@ final class DeliveryVerdictResolver {
     }
     return Optional.empty();
   }
+
+  /**
+   * 穷尽归类后的未通过核验引用集合，确保每个异常引用都落入明确分类而不静默丢失。
+   *
+   * @param unread 本会话已知但当前轮次尚未读取的材料标识列表
+   * @param unknown 本会话不存在的材料短句柄（{@code m<n>}）或未知材料 UUID 列表
+   * @param unresolvedKnowledgeRefs 未能解析为已读材料的文档或收集卡片短句柄（{@code d<n>}/{@code c<n>}）列表
+   * @param nonCitableRefs 误写入材料链接的产物、提案或任务短句柄（{@code o<n>}/{@code p<n>}/{@code t<n>}）列表
+   * @param malformedCount 不符合 UUID 或 6 类工作引用短句柄格式的异常目标数量（不回显原始文本以防提示注入）
+   */
+  private record ClassifiedCitations(
+      List<String> unread,
+      List<String> unknown,
+      List<String> unresolvedKnowledgeRefs,
+      List<String> nonCitableRefs,
+      int malformedCount) {}
 }

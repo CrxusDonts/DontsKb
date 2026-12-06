@@ -1,5 +1,7 @@
 package com.donts.backend.agent.application.content;
 
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
+import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
@@ -7,7 +9,9 @@ import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
@@ -35,14 +39,17 @@ public class DocumentMarkdownCompiler {
   private static final int MAX_SANDBOX_MARKDOWN_BYTES = 512 * 1024;
 
   /** 材料链接前缀标识。 */
-  private static final String MATERIAL_SCHEME = "dontskb-material:";
+  private static final String MATERIAL_SCHEME = MaterialCitationCanonicalizer.MATERIAL_SCHEME;
 
   /** 内联代码块语言：drawio。 */
   private static final String LANG_DRAWIO = "drawio";
 
-  /** 非图片材料链接正则：[label](dontskb-material:<handle|uuid>)。 */
+  /** 会话级收集卡片引用查询上限。 */
+  private static final int CAPTURE_REF_LOOKUP_LIMIT = 100;
+
+  /** 非图片材料链接正则：[label](dontskb-material:<handle|uuid>)，与可引用短句柄规则保持一致。 */
   private static final Pattern MATERIAL_LINK =
-      Pattern.compile("(?<!!)\\[([^\\]]+)\\]\\(dontskb-material:([0-9a-fA-F-]+|[mM][0-9]+)\\)");
+      Pattern.compile("(?i)(?<!!)\\[([^\\]]+)\\]\\(dontskb-material:([0-9a-f-]+|[mdc][0-9]+)\\)");
 
   /** 独立行 DrawIO 原生标记：![alt](dontskb-diagram:<sourceAssetId>:<previewAssetId>)。 */
   private static final Pattern DIAGRAM_MARKER =
@@ -171,7 +178,7 @@ public class DocumentMarkdownCompiler {
   }
 
   private String resolveMaterialLinks(RunLease lease, String markdown) {
-    if (!markdown.contains(MATERIAL_SCHEME)) {
+    if (!StringUtils.containsIgnoreCase(markdown, MATERIAL_SCHEME)) {
       return markdown;
     }
     Map<String, String> urlsById = collectMaterialUrls(lease);
@@ -206,17 +213,23 @@ public class DocumentMarkdownCompiler {
 
   private Map<String, String> collectMaterialUrls(RunLease lease) {
     Map<String, String> urlsById = new LinkedHashMap<>();
+    Map<String, String> captureUrlsById = new LinkedHashMap<>();
     List<MaterialView> views = materialStore.materialViews(lease);
     if (views != null) {
       for (MaterialView view : views) {
         String url = extractMaterialUrl(view);
-        if (view.id() != null && url != null) {
-          urlsById.put(view.id().toLowerCase(Locale.ROOT), url);
+        if (url != null) {
+          if (view.id() != null) {
+            urlsById.put(view.id().toLowerCase(Locale.ROOT), url);
+          }
+          if (StringUtils.isNotBlank(view.captureId())) {
+            captureUrlsById.putIfAbsent(view.captureId().toLowerCase(Locale.ROOT), url);
+          }
         }
       }
     }
     addConversationMaterialUrls(lease, urlsById);
-    addShortHandleAliases(lease, urlsById);
+    addShortHandleAliases(lease, urlsById, captureUrlsById);
     return urlsById;
   }
 
@@ -236,23 +249,50 @@ public class DocumentMarkdownCompiler {
     }
   }
 
-  private void addShortHandleAliases(RunLease lease, Map<String, String> urlsById) {
+  private void addShortHandleAliases(
+      RunLease lease, Map<String, String> urlsById, Map<String, String> captureUrlsById) {
     ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
     if (convStore == null || lease.conversationId() == null) {
       return;
     }
     Map<String, String> handles =
         convStore.findMaterialHandleMap(lease.ownerId(), lease.conversationId());
-    for (Map.Entry<String, String> entry : handles.entrySet()) {
-      String url = urlsById.get(entry.getValue().toLowerCase(Locale.ROOT));
-      if (url != null) {
-        urlsById.putIfAbsent(entry.getKey().toLowerCase(Locale.ROOT), url);
+    if (handles != null) {
+      for (Map.Entry<String, String> entry : handles.entrySet()) {
+        String url = urlsById.get(entry.getValue().toLowerCase(Locale.ROOT));
+        if (url != null) {
+          urlsById.putIfAbsent(entry.getKey().toLowerCase(Locale.ROOT), url);
+        }
+      }
+    }
+    List<IndexedWorkRef> captureRefs =
+        convStore.listIndexedReferences(
+            lease.ownerId(),
+            lease.conversationId(),
+            null,
+            WorkRefType.CAPTURE,
+            CAPTURE_REF_LOOKUP_LIMIT);
+    if (captureRefs != null) {
+      for (IndexedWorkRef entry : captureRefs) {
+        if (entry == null
+            || StringUtils.isBlank(entry.handle())
+            || entry.summary() == null
+            || !(entry.summary().ref() instanceof CaptureRef cap)) {
+          continue;
+        }
+        String url =
+            StringUtils.isNotBlank(entry.summary().sourceUrl())
+                ? entry.summary().sourceUrl().strip()
+                : captureUrlsById.get(cap.captureId().toLowerCase(Locale.ROOT));
+        if (url != null) {
+          urlsById.putIfAbsent(entry.handle().strip().toLowerCase(Locale.ROOT), url);
+        }
       }
     }
   }
 
   private static String replaceMaterialLinksInLine(String line, Map<String, String> urlsById) {
-    if (!line.contains(MATERIAL_SCHEME)) {
+    if (!StringUtils.containsIgnoreCase(line, MATERIAL_SCHEME)) {
       return line;
     }
     StringBuilder result = new StringBuilder(line.length());

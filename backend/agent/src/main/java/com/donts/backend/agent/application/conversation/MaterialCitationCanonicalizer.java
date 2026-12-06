@@ -12,20 +12,29 @@ import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * 服务端材料引用边界规范化器：将模型输出的会话短句柄引用（如 {@code dontskb-material:m1}）
- * 确定性展开为权威材料 UUID（{@code dontskb-material:<uuid>}），同时跳过围栏代码块与行内代码段。
+ * 服务端材料引用边界规范化器：将模型输出的可引用会话短句柄（{@code dontskb-material:m<n>} / {@code d<n>} /
+ * {@code c<n>}）确定性展开为权威材料 UUID（{@code dontskb-material:<uuid>}），同时跳过围栏代码块与行内代码段。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MaterialCitationCanonicalizer {
   /** 材料引用协议前缀。 */
   public static final String MATERIAL_SCHEME = "dontskb-material:";
 
-  /** 会话级材料短句柄正则（不区分大小写）。 */
-  public static final Pattern SHORT_HANDLE = Pattern.compile("(?i)m[0-9]+");
+  /** 冻结材料短句柄正则（不区分大小写，仅匹配 {@code m<n>}）。 */
+  public static final Pattern MATERIAL_SHORT_HANDLE = Pattern.compile("(?i)m[0-9]+");
 
-  /** 非代码区中的短句柄材料引用模式：匹配 {@code dontskb-material:m<n>} 且后接非标识字符。 */
+  /** 会话级可引用知识短句柄正则（不区分大小写，覆盖 {@code m<n>}/{@code d<n>}/{@code c<n>}）。 */
+  public static final Pattern SHORT_HANDLE = Pattern.compile("(?i)[mdc][0-9]+");
+
+  /** 全部 6 类会话工作对象短句柄正则（不区分大小写，覆盖 {@code m/d/c/o/p/t}）。 */
+  public static final Pattern WORK_REF_HANDLE = Pattern.compile("(?i)[mdcopt][0-9]+");
+
+  /** 不可作为材料链接引用的工作对象短句柄正则（不区分大小写，覆盖 {@code o/p/t}）。 */
+  public static final Pattern NON_CITABLE_HANDLE = Pattern.compile("(?i)[opt][0-9]+");
+
+  /** 非代码区中的可引用短句柄材料链接模式：匹配 {@code dontskb-material:<m|d|c><n>} 且后接非标识字符。 */
   private static final Pattern SHORT_MATERIAL_LINK =
-      Pattern.compile("(?i)(dontskb-material:)(m[0-9]+)(?![0-9a-zA-Z_-])");
+      Pattern.compile("(?i)(dontskb-material:)([mdc][0-9]+)(?![0-9a-zA-Z_-])");
 
   /** 围栏代码块起始行模式（3 个及以上反引号或波浪线）。 */
   private static final Pattern FENCE_OPEN =
@@ -51,7 +60,7 @@ public final class MaterialCitationCanonicalizer {
     Map<String, String> cache = new ConcurrentHashMap<>();
     cache.putAll(conversations.findMaterialHandleMap(ownerId, conversationId));
     return handle -> {
-      if (handle == null || !SHORT_HANDLE.matcher(handle).matches()) {
+      if (handle == null || !MATERIAL_SHORT_HANDLE.matcher(handle).matches()) {
         return null;
       }
       String key = handle.toLowerCase(Locale.ROOT);
@@ -155,7 +164,7 @@ public final class MaterialCitationCanonicalizer {
     }
     StringBuilder sb = new StringBuilder(chunk.length() + 64);
     do {
-      String handle = matcher.group(2);
+      String handle = matcher.group(2).toLowerCase(Locale.ROOT);
       String materialId = handleToMaterialId.apply(handle);
       String replacement =
           StringUtils.isNotBlank(materialId) ? matcher.group(1) + materialId : matcher.group(0);

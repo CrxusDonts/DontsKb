@@ -242,6 +242,7 @@ public class OpenReference {
       MaterialContent formatted = knowledgeMaterials.freezeReference(lease.ownerId(), ref);
       MaterialView snapshot = formatted.metadata();
       TextSlice slice = sliceUtf16(formatted.body(), offset, limit);
+      knowledgeMaterials.recordOpenedCapture(lease, formatted, offset + slice.text().length());
       CaptureRef currentRef = new CaptureRef(snapshot.captureId(), snapshot.revision());
       return OpenReferenceResult.builder()
           .handle(visible.handle())

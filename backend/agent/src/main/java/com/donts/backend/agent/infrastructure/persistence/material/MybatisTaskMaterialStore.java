@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.persistence.material;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.material.dto.ConversationReadMaterial;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -185,6 +187,27 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
   public Set<String> readMaterialIds(String ownerId, String taskId, long goalRevision) {
     requireTask(ownerId, taskId);
     return Set.copyOf(materials.readMaterialIds(ownerId, taskId, goalRevision));
+  }
+
+  @Override
+  public Optional<ConversationReadMaterial> findConversationReadMaterial(
+      String ownerId, String conversationId, String documentId, String captureId) {
+    if (StringUtils.isBlank(ownerId)
+        || StringUtils.isBlank(conversationId)
+        || (StringUtils.isBlank(documentId) && StringUtils.isBlank(captureId))) {
+      return Optional.empty();
+    }
+    MaterialRow row =
+        materials.findConversationReadMaterial(
+            ownerId,
+            conversationId,
+            StringUtils.stripToNull(documentId),
+            StringUtils.stripToNull(captureId));
+    if (row == null) {
+      return Optional.empty();
+    }
+    MaterialRef ref = new MaterialRef(row.taskId(), row.id(), row.sha256());
+    return Optional.of(new ConversationReadMaterial(ref, row.revision(), row.readCharacters()));
   }
 
   private static String materialCardJson(MaterialContent material) {

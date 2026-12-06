@@ -29,8 +29,6 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.media.DiagramNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
-import com.google.common.base.Utf8;
-import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +39,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
 
 /**
  * 知识文档、收集卡片与外部来源材料的冻结、附件卸载、分页读取与阅读证据回溯服务。
@@ -49,20 +46,8 @@ import org.springframework.util.CollectionUtils;
 @Service
 @RequiredArgsConstructor
 public class KnowledgeMaterials {
-  /**
-   * 收集卡片冻结为单份普通材料时的最大 UTF-8 字节预算，与研究策略上限一致。
-   */
-  private static final int MAX_CAPTURE_MATERIAL_BYTES = 65_536;
-
-  /**
-   * 收集卡片冻结正文截断提示后缀。
-   */
-  private static final String CAPTURE_TRUNCATED_SUFFIX = "\n\n...(内容已截断)";
-
-  /**
-   * 网页正文快照在收集材料中的章节标题前缀。
-   */
-  private static final String SNAPSHOT_SECTION_HEADER = "## 网页正文快照\n";
+  /** 冻结正文触发私有附件卸载的字节阈值（16 KiB）。 */
+  private static final int INLINE_MATERIAL_LIMIT_BYTES = 16384;
 
   /**
    * 知识模块公开的快照读取与正文呈现入口。
@@ -192,139 +177,9 @@ public class KnowledgeMaterials {
   }
 
   private static MaterialContent captureMaterial(Snapshot capture, String text) {
-    String body = buildCaptureBody(capture, text);
+    String body = MaterialBodyFormatter.buildCaptureBody(capture, text);
     MaterialCard card = MaterialCards.capture(capture, text);
     return frozenMaterial(null, capture.id(), capture.title(), capture.revision(), body, card);
-  }
-
-  private static String buildCaptureBody(Snapshot capture, String text) {
-    String sourceUrl = StringUtils.stripToNull(capture.sourceUrl());
-    List<String> tags = nonBlankItems(capture.tags());
-    String summary = StringUtils.stripToNull(capture.summary());
-    String imageCaption = StringUtils.stripToNull(capture.imageCaption());
-    String readableMarkdown = StringUtils.stripToNull(capture.readableMarkdown());
-    List<String> entries = nonBlankItems(capture.entries());
-
-    if (!hasEnrichedCaptureFields(
-        sourceUrl, tags, summary, imageCaption, readableMarkdown, entries)) {
-      String simple = text == null ? "" : text;
-      return truncateUtf8Bytes(simple, MAX_CAPTURE_MATERIAL_BYTES, CAPTURE_TRUNCATED_SUFFIX);
-    }
-
-    List<String> sections =
-        buildCaptureSections(sourceUrl, tags, summary, imageCaption, text, entries);
-    String prefix =
-        truncateUtf8Bytes(
-            String.join("\n\n", sections), MAX_CAPTURE_MATERIAL_BYTES, CAPTURE_TRUNCATED_SUFFIX);
-    if (readableMarkdown == null) {
-      return prefix;
-    }
-    String separator = prefix.isEmpty() ? "" : "\n\n";
-    String header = separator + SNAPSHOT_SECTION_HEADER;
-    int prefixBytes = Utf8.encodedLength(prefix);
-    int headerBytes = Utf8.encodedLength(header);
-    int remainingBytes = MAX_CAPTURE_MATERIAL_BYTES - prefixBytes - headerBytes;
-    if (remainingBytes <= 64) {
-      return prefix;
-    }
-    String boundedSnapshot =
-        truncateUtf8Bytes(readableMarkdown, remainingBytes, CAPTURE_TRUNCATED_SUFFIX);
-    return prefix + header + boundedSnapshot;
-  }
-
-  private static boolean hasEnrichedCaptureFields(
-      String sourceUrl,
-      List<String> tags,
-      String summary,
-      String imageCaption,
-      String readableMarkdown,
-      List<String> entries) {
-    return sourceUrl != null
-        || !tags.isEmpty()
-        || summary != null
-        || imageCaption != null
-        || readableMarkdown != null
-        || !entries.isEmpty();
-  }
-
-  private static List<String> buildCaptureSections(
-      String sourceUrl,
-      List<String> tags,
-      String summary,
-      String imageCaption,
-      String text,
-      List<String> entries) {
-    List<String> sections = new ArrayList<>();
-    List<String> metaLines = new ArrayList<>();
-    if (sourceUrl != null) {
-      metaLines.add("来源链接：" + sourceUrl);
-    }
-    if (!tags.isEmpty()) {
-      metaLines.add("标签：" + String.join("、", tags));
-    }
-    if (!metaLines.isEmpty()) {
-      sections.add(String.join("\n", metaLines));
-    }
-    if (summary != null) {
-      sections.add("## AI 摘要\n" + summary);
-    }
-    if (imageCaption != null) {
-      sections.add("## 图片说明与文字识别\n" + imageCaption);
-    }
-    String rawText = StringUtils.stripToNull(text);
-    if (rawText != null) {
-      sections.add("## 原始内容\n" + rawText);
-    }
-    if (!entries.isEmpty()) {
-      List<String> lines = entries.stream().map(entry -> "- " + entry).toList();
-      sections.add("## 追记\n" + String.join("\n", lines));
-    }
-    return sections;
-  }
-
-  private static List<String> nonBlankItems(List<String> items) {
-    if (CollectionUtils.isEmpty(items)) {
-      return List.of();
-    }
-    List<String> cleaned = new ArrayList<>();
-    for (String item : items) {
-      String stripped = StringUtils.stripToNull(item);
-      if (stripped != null) {
-        cleaned.add(stripped);
-      }
-    }
-    return List.copyOf(cleaned);
-  }
-
-  private static String truncateUtf8Bytes(String value, int maxBytes, String suffix) {
-    if (value == null || maxBytes <= 0) {
-      return "";
-    }
-    if (Utf8.encodedLength(value) <= maxBytes) {
-      return value;
-    }
-    int targetBytes = maxBytes - Utf8.encodedLength(suffix);
-    if (targetBytes <= 0) {
-      return sliceUtf8ByCodePoints(value, maxBytes);
-    }
-    return sliceUtf8ByCodePoints(value, targetBytes) + suffix;
-  }
-
-  private static String sliceUtf8ByCodePoints(String value, int maxBytes) {
-    StringBuilder out = new StringBuilder();
-    int used = 0;
-    for (int offset = 0; offset < value.length(); ) {
-      int cp = value.codePointAt(offset);
-      int charCount = Character.charCount(cp);
-      int cpBytes = Utf8.encodedLength(CharBuffer.wrap(value, offset, offset + charCount));
-      if (used + cpBytes > maxBytes) {
-        break;
-      }
-      out.appendCodePoint(cp);
-      used += cpBytes;
-      offset += charCount;
-    }
-    return out.toString().stripTrailing();
   }
 
   private static MaterialContent frozenMaterial(
@@ -356,29 +211,116 @@ public class KnowledgeMaterials {
   public MaterialContent freeze(RunLease lease, String document) {
     // 1. 优先复用已冻结材料；新材料先取得持久身份，才允许进行外部上传。
     Optional<MaterialContent> existing = tasks.material(lease, document);
-    MaterialContent material;
-    if (existing.isPresent()) {
-      material = existing.get();
-    } else {
-      MaterialContent frozen = freeze(lease.ownerId(), document);
-      material = tasks.saveMaterial(lease, frozen);
+    MaterialContent material =
+        existing.isPresent()
+            ? existing.get()
+            : tasks.saveMaterial(lease, freeze(lease.ownerId(), document));
+    return offloadIfNeeded(lease, document, material, true);
+  }
+
+  /**
+   * 为已经过阅读或编辑核验的文档/收集引用懒冻结任务材料并补齐本轮阅读证据（正文按 64 KiB 安全截断且保证非空）。
+   *
+   * @param lease 当前运行租约
+   * @param ref 已验证归属与阅读/创作证据的文档或收集引用
+   * @return 持久化并记录阅读证据后的冻结材料
+   */
+  public MaterialContent freezeForCitation(RunLease lease, WorkRef ref) {
+    if (lease == null || ref == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    // 2. 超过 16 KiB 的正文按稳定材料 ID 幂等上传，再由存储端复核租约并关联附件。
-    if (material.body() != null && material.metadata().byteSize() > 16384) {
-      AssetUploadApi api = uploads.getIfAvailable();
-      if (api == null) {
-        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-      }
-      AssetView stored =
-          api.uploadOnce(
-              lease.ownerId(),
-              material.metadata().id(),
-              "agent-material-" + material.metadata().id() + ".md",
-              "text/markdown",
-              material.body().getBytes(StandardCharsets.UTF_8));
-      return tasks.materialBlob(lease, document, stored.id());
+    MaterialContent candidate =
+        switch (ref) {
+          case DocumentRef document ->
+              citationDocumentMaterial(lease.ownerId(), document.documentId());
+          case CaptureRef capture -> citationCaptureMaterial(lease.ownerId(), capture.captureId());
+          default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+        };
+    String sourceId = candidate.metadata().sourceId();
+    Optional<MaterialContent> existing = tasks.material(lease, sourceId);
+    MaterialContent material =
+        existing.isPresent() ? existing.get() : tasks.saveMaterial(lease, candidate);
+    material = offloadIfNeeded(lease, sourceId, material, false);
+    if (material != null && material.metadata().characters() > 0) {
+      tasks.recordRead(lease, material.metadata().id(), 0, material.metadata().characters());
     }
     return material;
+  }
+
+  /**
+   * 在通过 {@code read_ref(handle="c<n>")} 成功打开收集卡片后，幂等沉淀冻结材料并登记本轮阅读进度。
+   *
+   * @param lease 当前运行租约
+   * @param formatted 已校验归属与修订的收集卡片材料内容
+   * @param endOffset 本次读取到达的 UTF-16 字符终点
+   */
+  public void recordOpenedCapture(RunLease lease, MaterialContent formatted, int endOffset) {
+    if (lease == null || formatted == null || formatted.metadata() == null) {
+      return;
+    }
+    try {
+      String sourceId = formatted.metadata().sourceId();
+      Optional<MaterialContent> existing = tasks.material(lease, sourceId);
+      MaterialContent saved =
+          existing.isPresent() ? existing.get() : tasks.saveMaterial(lease, formatted);
+      saved = offloadIfNeeded(lease, sourceId, saved, false);
+      if (saved == null || saved.metadata().characters() <= 0) {
+        return;
+      }
+      int recordedEnd = Math.min(Math.max(1, endOffset), saved.metadata().characters());
+      tasks.recordRead(lease, saved.metadata().id(), 0, recordedEnd);
+    } catch (BusinessException failure) {
+      if (failure.getCode() == ErrorCode.AGENT_LEASE_LOST) {
+        throw failure;
+      }
+    }
+  }
+
+  private MaterialContent citationDocumentMaterial(String owner, String documentId) {
+    DocumentSnapshot doc = knowledge.readSnapshot(owner, documentId);
+    String rendered = knowledge.renderMarkdown(doc.content()).markdown();
+    String title = StringUtils.defaultIfBlank(doc.title(), doc.id());
+    String bounded = MaterialBodyFormatter.boundCitationBody(rendered, title);
+    return frozenMaterial(
+        doc.id(),
+        null,
+        title,
+        doc.revision(),
+        bounded,
+        MaterialCards.document(doc.revision(), bounded));
+  }
+
+  private MaterialContent citationCaptureMaterial(String owner, String captureId) {
+    Snapshot capture = captures.read(owner, captureId);
+    String title = StringUtils.defaultIfBlank(capture.title(), capture.id());
+    String body = MaterialBodyFormatter.buildCaptureBody(capture, capture.text());
+    String bounded = MaterialBodyFormatter.boundCitationBody(body, title);
+    MaterialCard card = MaterialCards.capture(capture, capture.text());
+    return frozenMaterial(null, capture.id(), title, capture.revision(), bounded, card);
+  }
+
+  private MaterialContent offloadIfNeeded(
+      RunLease lease, String sourceId, MaterialContent material, boolean requireUploadApi) {
+    if (material == null
+        || material.body() == null
+        || material.metadata().byteSize() <= INLINE_MATERIAL_LIMIT_BYTES) {
+      return material;
+    }
+    AssetUploadApi api = uploads == null ? null : uploads.getIfAvailable();
+    if (api == null) {
+      if (requireUploadApi) {
+        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+      }
+      return material;
+    }
+    AssetView stored =
+        api.uploadOnce(
+            lease.ownerId(),
+            material.metadata().id(),
+            "agent-material-" + material.metadata().id() + ".md",
+            "text/markdown",
+            material.body().getBytes(StandardCharsets.UTF_8));
+    return tasks.materialBlob(lease, sourceId, stored.id());
   }
 
   public MaterialContent external(

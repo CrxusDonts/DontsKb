@@ -27,6 +27,9 @@ import com.donts.backend.agent.application.content.dto.DocumentEditCommand;
 import com.donts.backend.agent.application.content.dto.DocumentEditOp;
 import com.donts.backend.agent.application.content.dto.DocumentWriteCommand;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
+import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialCardKind;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -38,6 +41,8 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.infrastructure.content.source.NativeArtifactSources;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.asset.api.AssetApi;
@@ -692,6 +697,67 @@ class DocumentAuthoringServiceTest {
         (Map<String, Object>)
             toolkit.getTool(AgentToolNames.WRITE_DOC).getParameters().get("properties");
     assertThat(properties).containsKeys("title", "markdown").doesNotContainKey("parentId");
+  }
+
+  @Test
+  void markdownCompilerResolvesCaptureAndUppercaseMaterialShortHandlesToSourceUrls() {
+    String captureId = UUID.randomUUID().toString();
+    MaterialCard webCard =
+        new MaterialCard(
+            MaterialCardKind.WEB_PAGE, "example.com", "摘要", "https://example.com/guide", List.of());
+    MaterialView webMaterial =
+        MaterialView.builder().id(MATERIAL_ID).title("官方指南").card(webCard).build();
+    MaterialCard capCard =
+        new MaterialCard(
+            MaterialCardKind.CAPTURE, "收藏链接", "摘要", "https://example.com/captured", List.of());
+    MaterialView capMaterial =
+        MaterialView.builder()
+            .id(UUID.randomUUID().toString())
+            .captureId(captureId)
+            .title("收藏文章")
+            .card(capCard)
+            .build();
+    when(materialStore.materialViews(LEASE)).thenReturn(List.of(webMaterial, capMaterial));
+
+    ConversationStore convStore = mock(ConversationStore.class);
+    when(convStore.findMaterialHandleMap(LEASE.ownerId(), LEASE.conversationId()))
+        .thenReturn(Map.of("m1", MATERIAL_ID));
+    WorkRefSummary capSummary =
+        WorkRefSummary.builder()
+            .ref(new CaptureRef(captureId, 1L))
+            .title("收藏文章")
+            .versionLabel("r1")
+            .sourceTaskId(LEASE.taskId())
+            .goalRevision(1L)
+            .touchedAt(Instant.EPOCH)
+            .build();
+    when(convStore.listIndexedReferences(
+            LEASE.ownerId(), LEASE.conversationId(), null, WorkRefType.CAPTURE, 100))
+        .thenReturn(List.of(new IndexedWorkRef("row-c2", "c2", capSummary)));
+
+    DocumentMediaResolver mediaResolver =
+        new DocumentMediaResolver(
+            workspaceOutputs,
+            artifactSources,
+            artifactRenderer,
+            providerOf(assetApi),
+            providerOf(assetUploadApi));
+    DocumentMarkdownCompiler compiler =
+        new DocumentMarkdownCompiler(
+            knowledge, materialStore, mediaResolver, providerOf(convStore), null);
+    compiler.compileDocument(
+        LEASE,
+        "op-short-handles",
+        "参考 [指南](dontskb-material:M1) 与 [收藏](dontskb-material:c2)。",
+        null,
+        new java.util.LinkedHashSet<>());
+
+    ArgumentCaptor<String> parsedCaptor = ArgumentCaptor.forClass(String.class);
+    verify(knowledge).parseMarkdown(parsedCaptor.capture(), any());
+    assertThat(parsedCaptor.getValue())
+        .contains("[指南](https://example.com/guide)")
+        .contains("[收藏](https://example.com/captured)")
+        .doesNotContain("dontskb-material:");
   }
 
   private static KnowledgeApi.MarkdownConversion simpleParse(String markdown) {

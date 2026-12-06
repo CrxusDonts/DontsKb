@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.execution;
 import com.donts.backend.agent.application.approval.EditSegments;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.conversation.CitationHandleResolver;
 import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.DeliveryEvidenceCollector.AuthoritativeFacts;
@@ -24,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -59,18 +61,34 @@ public class TaskDelivery {
    */
   private final ObjectProvider<ConversationStore> conversations;
 
+  /**
+   * 可选注入的统一短句柄引用解析器，支持将已核验阅读/创作的 m/d/c 短句柄展开为权威材料 UUID。
+   */
+  private final ObjectProvider<CitationHandleResolver> citationResolvers;
+
   @Autowired
   public TaskDelivery(
       TaskStore tasks,
       ApprovalStore approvals,
       WorkspaceOutputStore workspaceOutputs,
       TaskMaterialStore materials,
-      ObjectProvider<ConversationStore> conversations) {
+      ObjectProvider<ConversationStore> conversations,
+      ObjectProvider<CitationHandleResolver> citationResolvers) {
     this.tasks = tasks;
     this.approvals = approvals;
     this.workspaceOutputs = workspaceOutputs;
     this.materials = materials;
     this.conversations = conversations;
+    this.citationResolvers = citationResolvers;
+  }
+
+  public TaskDelivery(
+      TaskStore tasks,
+      ApprovalStore approvals,
+      WorkspaceOutputStore workspaceOutputs,
+      TaskMaterialStore materials,
+      ObjectProvider<ConversationStore> conversations) {
+    this(tasks, approvals, workspaceOutputs, materials, conversations, null);
   }
 
   public TaskDelivery(
@@ -78,7 +96,7 @@ public class TaskDelivery {
       ApprovalStore approvals,
       WorkspaceOutputStore workspaceOutputs,
       TaskMaterialStore materials) {
-    this(tasks, approvals, workspaceOutputs, materials, null);
+    this(tasks, approvals, workspaceOutputs, materials, null, null);
   }
 
   /**
@@ -105,9 +123,9 @@ public class TaskDelivery {
    * @return 运行中交付评估结论（存在可补做缺口时返回 NEEDS_WORK 及精准指令）
    */
   public DeliveryProgress assessProgress(RunInput input, String candidateAnswer) {
+    String canonical = canonicalize(input, candidateAnswer);
     Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
     AuthoritativeFacts facts = loadFacts(input.lease(), handleToId);
-    String canonical = canonicalize(candidateAnswer, handleToId);
     RequirementBundle bundle =
         DeliveryEvidenceCollector.collect(input, facts, canonical, List.of());
     return DeliveryVerdictResolver.assessProgress(facts, bundle);
@@ -121,10 +139,10 @@ public class TaskDelivery {
    * @return 权威交付评估结论
    */
   public DeliveryAssessment assess(RunInput input, EngineRunResult engineResult) {
+    String candidateAnswer =
+        canonicalize(input, DeliveryVerdictResolver.extractAnswer(engineResult));
     Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
     AuthoritativeFacts facts = loadFacts(input.lease(), handleToId);
-    String candidateAnswer =
-        canonicalize(DeliveryVerdictResolver.extractAnswer(engineResult), handleToId);
     List<DeliveryEvidence> extraEvidence =
         engineResult instanceof EngineRunResult.Completed completed
             ? completed.evidence()
@@ -143,8 +161,19 @@ public class TaskDelivery {
     return map == null ? Map.of() : map;
   }
 
-  private static String canonicalize(String answer, Map<String, String> handleToId) {
-    if (answer == null || handleToId.isEmpty()) {
+  private String canonicalize(RunInput input, String answer) {
+    if (StringUtils.isEmpty(answer)
+        || !StringUtils.containsIgnoreCase(answer, MaterialCitationCanonicalizer.MATERIAL_SCHEME)) {
+      return answer;
+    }
+    CitationHandleResolver resolver =
+        citationResolvers == null ? null : citationResolvers.getIfAvailable();
+    if (resolver != null) {
+      return MaterialCitationCanonicalizer.canonicalizeMarkdown(
+          answer, resolver.liveResolver(input.lease(), input.visibleRefs()));
+    }
+    Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
+    if (handleToId.isEmpty()) {
       return answer;
     }
     return MaterialCitationCanonicalizer.canonicalizeMarkdown(

@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.execution;
 
+import com.donts.backend.agent.application.conversation.CitationHandleResolver;
 import com.donts.backend.agent.application.conversation.CitationRewritingStreamSink;
 import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
@@ -58,6 +59,9 @@ public class TaskRunner {
   /** 可选会话存储端口，用于流式输出边界将短句柄材料引用展开为权威 UUID。 */
   private final ObjectProvider<ConversationStore> conversations;
 
+  /** 可选统一短句柄引用解析器，支持流式展开 m/d/c 短句柄并懒冻结已核验的文档或收集材料。 */
+  private final ObjectProvider<CitationHandleResolver> citationResolvers;
+
   @Autowired
   public TaskRunner(
       TaskStore tasks,
@@ -66,7 +70,8 @@ public class TaskRunner {
       ObjectProvider<DocumentWorkflowRunner> workflows,
       ExecutionIdentity identity,
       LoopProgressGuard loopGuard,
-      ObjectProvider<ConversationStore> conversations) {
+      ObjectProvider<ConversationStore> conversations,
+      ObjectProvider<CitationHandleResolver> citationResolvers) {
     this.tasks = tasks;
     this.delivery = delivery;
     this.engine = engine;
@@ -74,6 +79,18 @@ public class TaskRunner {
     this.identity = identity;
     this.loopGuard = loopGuard;
     this.conversations = conversations;
+    this.citationResolvers = citationResolvers;
+  }
+
+  public TaskRunner(
+      TaskStore tasks,
+      TaskDelivery delivery,
+      AgentEngine engine,
+      ObjectProvider<DocumentWorkflowRunner> workflows,
+      ExecutionIdentity identity,
+      LoopProgressGuard loopGuard,
+      ObjectProvider<ConversationStore> conversations) {
+    this(tasks, delivery, engine, workflows, identity, loopGuard, conversations, null);
   }
 
   public TaskRunner(
@@ -83,7 +100,7 @@ public class TaskRunner {
       ObjectProvider<DocumentWorkflowRunner> workflows,
       ExecutionIdentity identity,
       LoopProgressGuard loopGuard) {
-    this(tasks, delivery, engine, workflows, identity, loopGuard, null);
+    this(tasks, delivery, engine, workflows, identity, loopGuard, null, null);
   }
 
   /**
@@ -114,14 +131,7 @@ public class TaskRunner {
       RunInput executionInput = effectiveInput;
 
       // 2. 按是否携带固定文档工作流路由执行；通用任务通过流式边界装饰器展开短句柄并回调交付缺口核验。
-      ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
-      StreamSink effectiveStream =
-          convStore == null
-              ? stream
-              : new CitationRewritingStreamSink(
-                  stream,
-                  MaterialCitationCanonicalizer.liveResolver(
-                      convStore, lease.ownerId(), lease.conversationId()));
+      StreamSink effectiveStream = wrapCitationStream(stream, executionInput);
       EngineRunResult result;
       if (executionInput.workflow() != null) {
         DocumentWorkflowRunner runner = workflows.getIfAvailable();
@@ -192,6 +202,23 @@ public class TaskRunner {
       // 6. 释放本轮运行在防空转守卫中的内存状态。
       loopGuard.clearRun(lease.taskId(), lease.goalRevision());
     }
+  }
+
+  private StreamSink wrapCitationStream(StreamSink stream, RunInput input) {
+    CitationHandleResolver resolver =
+        citationResolvers == null ? null : citationResolvers.getIfAvailable();
+    if (resolver != null) {
+      return new CitationRewritingStreamSink(
+          stream, resolver.liveResolver(input.lease(), input.visibleRefs()));
+    }
+    ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
+    if (convStore == null) {
+      return stream;
+    }
+    return new CitationRewritingStreamSink(
+        stream,
+        MaterialCitationCanonicalizer.liveResolver(
+            convStore, input.lease().ownerId(), input.lease().conversationId()));
   }
 
   private boolean isSessionActive(RunLease lease) {

@@ -6,8 +6,8 @@ import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * 流式输出边界短句柄展开装饰器：在增量文本流向前端 SSE 之前，实时将跨 chunk 的 {@code dontskb-material:m<n>}
- * 确定性替换为 {@code dontskb-material:<uuid>}，普通正文零滞留、零延迟。
+ * 流式输出边界短句柄展开装饰器：在增量文本流向前端 SSE 之前，实时将跨 chunk 的 {@code dontskb-material:<m|d|c><n>}
+ * 确定性替换为 {@code dontskb-material:<uuid>}，普通正文与非材料句柄（如 {@code o1}/{@code p1}/{@code t1}）零滞留、零延迟。
  */
 public final class CitationRewritingStreamSink implements StreamSink {
   /** 小写材料引用协议前缀。 */
@@ -123,7 +123,7 @@ public final class CitationRewritingStreamSink implements StreamSink {
     String lower = buf.toString().toLowerCase(Locale.ROOT);
     int safeEnd = len;
 
-    // 1. 若尾部是尚未闭合的 dontskb-material:m<digits>，暂存至出现分隔符为止。
+    // 1. 若尾部是尚未闭合的 dontskb-material:<m|d|c><digits>，暂存至出现分隔符为止。
     int lastScheme = lower.lastIndexOf(SCHEME);
     if (lastScheme >= 0) {
       int afterScheme = lastScheme + SCHEME.length();
@@ -147,7 +147,8 @@ public final class CitationRewritingStreamSink implements StreamSink {
     if (start == end) {
       return true;
     }
-    if (lower.charAt(start) != 'm') {
+    char prefix = lower.charAt(start);
+    if (prefix != 'm' && prefix != 'd' && prefix != 'c') {
       return false;
     }
     for (int i = start + 1; i < end; i++) {

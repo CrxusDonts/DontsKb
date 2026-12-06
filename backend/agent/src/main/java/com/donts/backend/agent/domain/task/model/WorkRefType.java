@@ -2,6 +2,10 @@ package com.donts.backend.agent.domain.task.model;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -41,6 +45,9 @@ public enum WorkRefType {
    */
   TASK("task", "会话任务", "t");
 
+  /** 会话级短句柄格式（单字母类型前缀 + 正整数序号，不区分大小写）。 */
+  private static final Pattern SHORT_HANDLE_PATTERN = Pattern.compile("(?i)([a-z])[0-9]+");
+
   /**
    * 数据库、JSON 与公开契约沿用的稳定小写类型编码。
    */
@@ -57,6 +64,18 @@ public enum WorkRefType {
   private final String handlePrefix;
 
   /**
+   * 判断该工作对象类型是否允许作为 {@code dontskb-material:<handle>} 知识来源引用。
+   *
+   * @return 材料、知识文档、收集卡片返回 {@code true}；产物、提案、任务返回 {@code false}
+   */
+  public boolean isCitableAsMaterial() {
+    return switch (this) {
+      case MATERIAL, DOCUMENT, CAPTURE -> true;
+      case OUTPUT, PROPOSAL, TASK -> false;
+    };
+  }
+
+  /**
    * 按稳定编码解析引用类型；未知编码按非法输入拒绝。
    *
    * @param code 引用类型编码
@@ -69,5 +88,28 @@ public enum WorkRefType {
       }
     }
     throw new BusinessException(ErrorCode.INVALID_INPUT);
+  }
+
+  /**
+   * 按会话短句柄前缀（不区分大小写，如 {@code m1}/{@code D3}/{@code o2}）解析工作对象类型。
+   *
+   * @param handle 候选短句柄字符串
+   * @return 匹配的工作对象类型，不合法或未注册前缀返回空
+   */
+  public static Optional<WorkRefType> fromHandle(String handle) {
+    if (handle == null) {
+      return Optional.empty();
+    }
+    Matcher matcher = SHORT_HANDLE_PATTERN.matcher(handle.strip());
+    if (!matcher.matches()) {
+      return Optional.empty();
+    }
+    String prefix = matcher.group(1).toLowerCase(Locale.ROOT);
+    for (WorkRefType type : values()) {
+      if (type.handlePrefix.equals(prefix)) {
+        return Optional.of(type);
+      }
+    }
+    return Optional.empty();
   }
 }

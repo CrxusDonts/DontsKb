@@ -379,6 +379,32 @@ class OpenReferenceTest {
   }
 
   @Test
+  void openCaptureRefPersistsFrozenMaterialAndReadEvidence() {
+    CaptureRef currentRef = new CaptureRef(CAPTURE_UUID, 4L);
+    stubFrozenRefs(List.of(visible("c2", currentRef, CAPTURE_TITLE, "r4")));
+    CaptureAgentApi.Snapshot latest =
+        CaptureAgentApi.Snapshot.builder()
+            .id(CAPTURE_UUID)
+            .title(CAPTURE_TITLE)
+            .text("正文")
+            .revision(4L)
+            .kind("note")
+            .tags(List.of())
+            .entries(List.of())
+            .build();
+    when(captures.read(OWNER_ID, CAPTURE_UUID)).thenReturn(latest);
+    when(taskMaterials.material(eq(lease), eq(MaterialView.CAPTURE_PREFIX + CAPTURE_UUID)))
+        .thenReturn(Optional.empty());
+    when(taskMaterials.saveMaterial(eq(lease), any()))
+        .thenAnswer(inv -> inv.getArgument(1, MaterialContent.class));
+
+    OpenReferenceResult recorded = openReference.open(lease, "c2", 0, 100);
+    assertThat(recorded.content()).isEqualTo("正文");
+    verify(taskMaterials).saveMaterial(eq(lease), any());
+    verify(taskMaterials).recordRead(eq(lease), anyString(), eq(0), eq(2));
+  }
+
+  @Test
   void openOutputRefDispatchesToWorkspaceOutputs() {
     OutputRef ref = new OutputRef(SOURCE_TASK_ID, OUTPUT_ID, 2, "sha-out", "reports/" + Q4_FILE);
     stubFrozenRefs(List.of(visible(HANDLE_O1, ref, Q4_FILE, "v2")));

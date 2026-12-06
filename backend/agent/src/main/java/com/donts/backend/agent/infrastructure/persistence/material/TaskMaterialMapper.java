@@ -50,4 +50,20 @@ public interface TaskMaterialMapper {
   @Select(
       "SELECT material_id FROM agent_task_material_reads WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goalRevision} AND max_read_offset>0")
   List<String> readMaterialIds(String owner, String task, long goalRevision);
+
+  @Select(
+      "SELECT m.id,m.task_id,m.owner_id,m.document_id,m.title,m.revision,m.sha256,m.characters,"
+          + "m.read_characters,m.byte_size,NULL::text AS body,NULL::text AS asset_id,m.capture_id,"
+          + "m.external_source,m.card_json::text AS card_json "
+          + "FROM agent_task_materials m "
+          + "JOIN agent_tasks t ON t.id=m.task_id AND t.owner_id=m.owner_id "
+          + "WHERE m.owner_id=#{owner} AND t.conversation_id=#{conversation} AND m.read_characters>0 "
+          + "AND ((#{documentId}::text IS NOT NULL AND m.document_id=#{documentId}) "
+          + "OR (#{captureId}::text IS NOT NULL AND m.capture_id=#{captureId})) "
+          + "ORDER BY m.last_touched_at DESC,m.id ASC LIMIT 1")
+  MaterialRow findConversationReadMaterial(
+      @Param("owner") String owner,
+      @Param("conversation") String conversation,
+      @Param("documentId") String documentId,
+      @Param("captureId") String captureId);
 }

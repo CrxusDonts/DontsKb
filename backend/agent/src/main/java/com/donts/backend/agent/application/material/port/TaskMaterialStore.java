@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.material.port;
 
+import com.donts.backend.agent.application.material.dto.ConversationReadMaterial;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.RunLease;
@@ -95,4 +96,18 @@ public interface TaskMaterialStore {
    * @return 已读材料标识集合
    */
   Set<String> readMaterialIds(String ownerId, String taskId, long goalRevision);
+
+  /**
+   * 在本人会话范围内按文档或收集卡片来源查找最近一份已具备阅读进度（{@code read_characters > 0}）的冻结材料。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param documentId 来源知识文档标识（与 {@code captureId} 二选一）
+   * @param captureId 来源收集卡片标识（与 {@code documentId} 二选一）
+   * @return 具备阅读证据的冻结材料摘要，未命中返回空
+   */
+  default Optional<ConversationReadMaterial> findConversationReadMaterial(
+      String ownerId, String conversationId, String documentId, String captureId) {
+    return Optional.empty();
+  }
 }
