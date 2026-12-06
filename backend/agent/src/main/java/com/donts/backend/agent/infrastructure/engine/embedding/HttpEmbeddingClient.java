@@ -186,9 +186,13 @@ public class HttpEmbeddingClient implements EmbeddingClient {
 
   private EmbeddingBatchResult embedOpenAi(
       ResolvedEmbeddingConfig config, List<String> texts, Duration timeout) {
+    OutboundProxyConfig proxy = resolveProxyIfEnabled(config);
     String base = stripTrailingSlashes(config.baseUrl());
     String targetUrl =
         base.endsWith(OPENAI_EMBEDDINGS_SUFFIX) ? base : base + OPENAI_EMBEDDINGS_SUFFIX;
+    if (proxy != null && !OutboundProxyConfig.isOfficialOpenAiEndpoint(targetUrl)) {
+      throw new EmbeddingCallException(ERR_INVALID_ENDPOINT);
+    }
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("model", config.modelName());
     payload.put("input", texts);
@@ -201,7 +205,7 @@ public class HttpEmbeddingClient implements EmbeddingClient {
             targetUrl,
             JsonUtils.toJson(payload),
             Map.of("Authorization", "Bearer " + config.apiKey()),
-            null,
+            proxy,
             timeout);
     return parseOpenAiResponse(root, texts.size());
   }

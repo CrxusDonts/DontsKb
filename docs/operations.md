@@ -10,7 +10,7 @@
 
 - **前端边缘托管（Cloudflare Workers + Static Assets）**：[.github/workflows/deploy-web.yml](../.github/workflows/deploy-web.yml) 在 GitHub Actions（`ubuntu-latest`）编译 `@dontskb/web`，并通过固定版本 `wrangler deploy` 部署至 Cloudflare Workers（Worker 名称 `dontskb-web`，路由在 [wrangler.jsonc](../apps/web/wrangler.jsonc) 配置，边缘逻辑与响应头见 [worker/index.ts](../apps/web/worker/index.ts) 与 [_headers](../apps/web/public/_headers)）。边缘直接托管静态 SPA 与 `/assets/*` 长期缓存资源（`/html-runtime-host.html` 保持直出且不叠加外层 CSP），并将 `/api`、`/api/*`、`/health`、`/health/*`、`/blog*` 及 `/robots.txt` 通过 Cloudflare Tunnel 流式回源至 Java 后端；公开博客路径自动剥离用户凭据并归一化 `3xx Location`。
 - **Java 后端部署**：[.github/workflows/deploy-backend.yml](../.github/workflows/deploy-backend.yml) 通过 SSH/scp 将 `deploy/release.py` 交由目标服务器触发部署，不在 Actions runner 编译或传输镜像归档。服务器 `<DEPLOYMENT_ROOT>/source` 使用专用只读 GitHub deploy key 检出指定完整 SHA（拒绝脏工作树），在 Docker 内完成多阶段构建（博客前端资源、JDK 25/Maven 与 Java 25 JRE 均在构建/运行容器内），默认绑定宿主回环 `127.0.0.1:18080`。
-- **出站 HTTPS 代理 Worker**：[ops/cf-proxy](../ops/cf-proxy/wrangler.jsonc) 独立部署为 `dontskb-proxy`，按账号配置为非模型外部请求及可选 Gemini 服务商提供受控转发。
+- **出站 HTTPS 代理 Worker**：[ops/cf-proxy](../ops/cf-proxy/wrangler.jsonc) 独立部署为 `dontskb-proxy`，按账号配置为非模型外部请求、可选 Gemini 服务商及官方 OpenAI（`api.openai.com`）提供受控转发；官方 OpenAI 出口可通过可选 Secret `OPENAI_UPSTREAM_ORIGIN` 转发至部署在美西 Cloud Run 的 [ops/gcp-openai-proxy](../ops/gcp-openai-proxy/README.md)。
 
 ### Secrets 与发布纪律
 
@@ -37,12 +37,13 @@ Caddy 将 `/api/*`、`/health/*`、博客页面、预览、资源与 `/robots.tx
 
 [ops/cf-proxy/src/index.ts](../ops/cf-proxy/src/index.ts) 提供与 `dontskb-web` 隔离的出站 HTTPS 代理 Worker（配置见 [ops/cf-proxy/wrangler.jsonc](../ops/cf-proxy/wrangler.jsonc)）：
 
-- **路由与发布**：Worker 名称为 `dontskb-proxy`，关闭 `workers.dev`，绑定自定义域名并开启全量结构化日志。发布前先执行 `node --test tests/tooling/cf-proxy.test.mjs`，获得授权后在 `ops/cf-proxy` 执行 `wrangler secret put PROXY_AUTH_TOKEN` 与 `npx --yes wrangler@4.166.0 deploy`。
+- **路由与发布**：Worker 名称为 `dontskb-proxy`，关闭 `workers.dev`，绑定自定义域名并开启全量结构化日志。发布前先执行 `node --test tests/tooling/cf-proxy.test.mjs`，获得授权后在 `ops/cf-proxy` 执行 `wrangler secret put PROXY_AUTH_TOKEN`（如需为官方 OpenAI 接入美西 Cloud Run 出口，额外执行 `wrangler secret put OPENAI_UPSTREAM_ORIGIN`，不写入仓库）与 `npx --yes wrangler@4.166.0 deploy`。
 - **接口与安全契约**：
   - `GET`/`HEAD /health`：返回 `200 {"status":"UP"}` 与 `Cache-Control: no-store`（其余方法返回 `405`）。
   - `GET`/`HEAD /fetch?url=<https-url>`：通过 `Authorization: Bearer <PROXY_AUTH_TOKEN>`（SHA-256 + `crypto.subtle.timingSafeEqual` 常量时间校验）鉴权，服务于技能 URL/归档抓取与收集网页快照/封面图抓取；手动跟随最多 3 跳 `https:` 重定向，剥离 `Authorization`/`Cookie`/`CF-*`，强制 `32 MiB` 流式响应限额。
-  - `GET`/`HEAD`/`POST`/`PUT`/`PATCH`/`DELETE /proxy?url=<https-url>`：通过独立请求头 `X-Proxy-Authorization: Bearer <PROXY_AUTH_TOKEN>` 鉴权，避免与上游 `Authorization` 冲突，服务于 E2B 控制面/运行面、Tavily、非回环 `https://` MCP 及显式开启代理的 Gemini 服务商；转发前剥离代理鉴权头与 `Cookie`/`CF-*`/`X-Forwarded-*`，保留上游 API 请求头，采用 `redirect: 'manual'` 禁止自动重定向，对请求体与响应体均实施 `32 MiB` 上限并屏蔽 `Set-Cookie`/`Server`/`CF-Ray`。
-- **SSRF 与适用边界**：`/fetch` 与 `/proxy` 均仅允许 `https:` 协议，拒绝含 userinfo 的 URL、回环/私网/链路本地/CGNAT/组播/ULA/IPv6 过渡前缀地址、`localhost`/`*.local`/`*.internal`/`*.invalid`、单标签主机名与自有站点域名。Responses 模型直连、R2/S3 存储及本地 `http://` 测试回环地址不经该代理。
+  - `GET`/`HEAD`/`POST`/`PUT`/`PATCH`/`DELETE /proxy?url=<https-url>`：通过独立请求头 `X-Proxy-Authorization: Bearer <PROXY_AUTH_TOKEN>` 鉴权，避免与上游 `Authorization` 冲突，服务于 E2B 控制面/运行面、Tavily、非回环 `https://` MCP、显式开启代理的 Gemini 服务商及官方 OpenAI Embedding；转发前剥离代理鉴权头与 `Cookie`/`CF-*`/`X-Forwarded-*`，保留上游 API 请求头，采用 `redirect: 'manual'` 禁止自动重定向，对请求体与响应体均实施 `32 MiB` 上限并屏蔽 `Set-Cookie`/`Server`/`CF-Ray`。当且仅当目标主机精确为 `api.openai.com`（HTTPS 默认端口）且配置了 `OPENAI_UPSTREAM_ORIGIN` 时，自动改道 Cloud Run 美西出口（[ops/gcp-openai-proxy](../ops/gcp-openai-proxy/README.md)）并复用 `X-Proxy-Authorization` 鉴权。
+  - `GET`/`HEAD`/`POST`/`PUT`/`PATCH`/`DELETE /openai/*`：专供官方 OpenAI SDK（如 `OpenAIResponsesChatModel`）路径中继；与 `/proxy` 共享相同的 `X-Proxy-Authorization` 常量时间校验、来源头剥离、32 MiB 限额与 SSE 零缓冲透传，目标固定约束在官方 `api.openai.com`（配置 `OPENAI_UPSTREAM_ORIGIN` 时改道美西 Cloud Run，未配置时回退直连 `https://api.openai.com`）。
+- **SSRF 与适用边界**：`/fetch` 与 `/proxy` 均仅允许 `https:` 协议，拒绝含 userinfo 的 URL、回环/私网/链路本地/CGNAT/组播/ULA/IPv6 过渡前缀地址、`localhost`/`*.local`/`*.internal`/`*.invalid`、单标签主机名与自有站点域名。非官方 `api.openai.com` 的其他 Responses 兼容服务商、R2/S3 存储及本地 `http://` 测试回环地址不经该代理。
 
 <a id="authentication-lifecycle"></a>
 ## 认证生命周期

@@ -101,6 +101,7 @@ test('ops/cf-proxy/wrangler.jsonc matches production Worker deployment contract'
   assert.deepEqual(config.observability, { enabled: true, head_sampling_rate: 1 });
   assert.deepEqual(config.routes, [{ pattern: 'proxy.ddonts.com', custom_domain: true }]);
   assert.equal(config.vars?.PROXY_AUTH_TOKEN, undefined);
+  assert.equal(config.vars?.OPENAI_UPSTREAM_ORIGIN, undefined);
 });
 
 test('GET and HEAD /health return 200 UP with Cache-Control: no-store without auth', async () => {
@@ -826,4 +827,234 @@ test('/proxy enforces SSRF, does NOT auto-follow redirects, caps request/respons
   assert.equal(parsedLog.method, 'POST');
   assert.equal(parsedLog.host, 'api.e2b.app');
   assert.doesNotMatch(logged[0], /secret-query|test-proxy-auth-token/);
+});
+
+test('/proxy routes only official api.openai.com to OPENAI_UPSTREAM_ORIGIN and never other OpenAI-style hosts', async () => {
+  const upstreamOrigin = 'https://egress.example.run.app';
+  const envWithUpstream = { PROXY_AUTH_TOKEN: VALID_TOKEN, OPENAI_UPSTREAM_ORIGIN: upstreamOrigin };
+
+  let forwarded = null;
+  const openAiRes = await handleRequest(
+    makeRelayRequest('https://api.openai.com/v1/embeddings?trace=1', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer sk-openai-secret',
+        'Content-Type': 'application/json',
+        'CF-IPCountry': 'CN',
+        'X-Forwarded-For': '203.0.113.10',
+      },
+      body: '{"model":"text-embedding-3-small","input":["hi"]}',
+    }),
+    envWithUpstream,
+    async input => {
+      forwarded = input instanceof Request ? input : new Request(input);
+      return new Response('{"data":[]}', {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Request-Id': 'req-openai-1',
+          'OpenAI-Processing-Ms': '12',
+          'OpenAI-Version': '2020-10-01',
+          'Set-Cookie': 'cf_bm=drop-me',
+        },
+      });
+    },
+  );
+  assert.equal(openAiRes.status, 200);
+  assert.ok(forwarded);
+  assert.equal(forwarded.url, `${upstreamOrigin}/v1/embeddings?trace=1`);
+  assert.equal(forwarded.headers.get('x-proxy-authorization'), `Bearer ${VALID_TOKEN}`);
+  assert.equal(forwarded.headers.get('authorization'), 'Bearer sk-openai-secret');
+  assert.equal(forwarded.headers.get('cf-ipcountry'), null);
+  assert.equal(forwarded.headers.get('x-forwarded-for'), null);
+  assert.equal(openAiRes.headers.get('x-request-id'), 'req-openai-1');
+  assert.equal(openAiRes.headers.get('openai-processing-ms'), '12');
+  assert.equal(openAiRes.headers.get('openai-version'), '2020-10-01');
+  assert.equal(openAiRes.headers.get('set-cookie'), null);
+
+  // OpenAI-compatible / third-party hosts and non-443 ports must NEVER route to OPENAI_UPSTREAM_ORIGIN
+  // and must NEVER receive X-Proxy-Authorization.
+  for (const target of [
+    'https://openrouter.ai/api/v1/responses',
+    'https://api.deepseek.com/v1/chat/completions',
+    'https://api.openai.com.evil.example/v1/models',
+    'https://api.openai.com:8443/v1/models',
+  ]) {
+    let seen = null;
+    const res = await handleRequest(
+      makeRelayRequest(target, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-third-party' },
+        body: '{}',
+      }),
+      envWithUpstream,
+      async input => {
+        seen = input instanceof Request ? input : new Request(input);
+        return new Response('ok', { status: 200 });
+      },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(seen.url, target);
+    assert.equal(seen.headers.get('x-proxy-authorization'), null);
+    assert.equal(seen.headers.get('authorization'), 'Bearer sk-third-party');
+  }
+});
+
+test('/openai/* relays official OpenAI paths to OPENAI_UPSTREAM_ORIGIN with SSE streaming, auth, validation, and redacted logs', async () => {
+  const upstreamOrigin = 'https://egress.example.run.app';
+  const envWithUpstream = { PROXY_AUTH_TOKEN: VALID_TOKEN, OPENAI_UPSTREAM_ORIGIN: `${upstreamOrigin}/` };
+
+  // Missing or wrong X-Proxy-Authorization returns 401 without calling upstream.
+  let calls = 0;
+  const unexpectedFetch = async () => {
+    calls++;
+    return new Response('unexpected');
+  };
+  const noAuth = await handleRequest(
+    new Request('https://proxy.ddonts.com/openai/v1/models', { method: 'GET' }),
+    envWithUpstream,
+    unexpectedFetch,
+  );
+  assert.equal(noAuth.status, 401);
+
+  const optionsRes = await handleRequest(
+    new Request('https://proxy.ddonts.com/openai/v1/responses', {
+      method: 'OPTIONS',
+      headers: { 'X-Proxy-Authorization': `Bearer ${VALID_TOKEN}` },
+    }),
+    envWithUpstream,
+    unexpectedFetch,
+  );
+  assert.equal(optionsRes.status, 405);
+
+  // Protocol-relative path smuggling must be rejected with 400.
+  const smuggle = await handleRequest(
+    new Request('https://proxy.ddonts.com/openai//evil.example/v1/models', {
+      method: 'GET',
+      headers: { 'X-Proxy-Authorization': `Bearer ${VALID_TOKEN}` },
+    }),
+    envWithUpstream,
+    unexpectedFetch,
+  );
+  assert.equal(smuggle.status, 400);
+
+  // Misconfigured OPENAI_UPSTREAM_ORIGIN fails closed with 503.
+  for (const badOrigin of [
+    'http://egress.example.run.app',
+    'https://127.0.0.1',
+    'https://proxy.ddonts.com',
+    'https://egress.example.run.app/with-path',
+    'https://egress.example.run.app?a=1',
+  ]) {
+    const badRes = await handleRequest(
+      new Request('https://proxy.ddonts.com/openai/v1/models', {
+        method: 'GET',
+        headers: { 'X-Proxy-Authorization': `Bearer ${VALID_TOKEN}` },
+      }),
+      { PROXY_AUTH_TOKEN: VALID_TOKEN, OPENAI_UPSTREAM_ORIGIN: badOrigin },
+      unexpectedFetch,
+    );
+    assert.equal(badRes.status, 503, `Expected 503 for bad OPENAI_UPSTREAM_ORIGIN ${badOrigin}`);
+    assert.equal((await badRes.json()).error, 'proxy_not_configured');
+  }
+  assert.equal(calls, 0);
+
+  // Streaming SSE through /openai/v1/responses preserves chunks without buffering and forwards auth to Cloud Run.
+  let capturedReq = null;
+  let releaseSecond;
+  const gate = new Promise(resolve => {
+    releaseSecond = resolve;
+  });
+  const sseRes = await handleRequest(
+    new Request('https://proxy.ddonts.com/openai/v1/responses?stream=true', {
+      method: 'POST',
+      headers: {
+        'X-Proxy-Authorization': `Bearer ${VALID_TOKEN}`,
+        Authorization: 'Bearer sk-openai-live',
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': '203.0.113.5',
+      },
+      body: '{"model":"gpt-5.4","stream":true}',
+    }),
+    envWithUpstream,
+    async input => {
+      capturedReq = input instanceof Request ? input : new Request(input);
+      const body = new ReadableStream({
+        async start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: {"delta":"a"}\n\n'));
+          await gate;
+          controller.enqueue(new TextEncoder().encode('data: {"delta":"b"}\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'X-Accel-Buffering': 'no',
+          'X-Request-Id': 'req-sse-1',
+        },
+      });
+    },
+  );
+  assert.equal(sseRes.status, 200);
+  assert.equal(capturedReq.url, `${upstreamOrigin}/v1/responses?stream=true`);
+  assert.equal(capturedReq.headers.get('x-proxy-authorization'), `Bearer ${VALID_TOKEN}`);
+  assert.equal(capturedReq.headers.get('authorization'), 'Bearer sk-openai-live');
+  assert.equal(capturedReq.headers.get('cf-connecting-ip'), null);
+  assert.equal(sseRes.headers.get('x-accel-buffering'), 'no');
+  assert.equal(sseRes.headers.get('x-request-id'), 'req-sse-1');
+
+  const reader = sseRes.body.getReader();
+  const decoder = new TextDecoder();
+  assert.equal(decoder.decode((await reader.read()).value), 'data: {"delta":"a"}\n\n');
+  releaseSecond();
+  assert.equal(decoder.decode((await reader.read()).value), 'data: {"delta":"b"}\n\n');
+  assert.equal((await reader.read()).done, true);
+
+  // Without OPENAI_UPSTREAM_ORIGIN, /openai/* falls back directly to https://api.openai.com without X-Proxy-Authorization.
+  let directReq = null;
+  const directRes = await handleRequest(
+    new Request('https://proxy.ddonts.com/openai/v1/models', {
+      method: 'GET',
+      headers: {
+        'X-Proxy-Authorization': `Bearer ${VALID_TOKEN}`,
+        Authorization: 'Bearer sk-direct',
+      },
+    }),
+    ENV,
+    async input => {
+      directReq = input instanceof Request ? input : new Request(input);
+      return new Response('{"data":[]}', { status: 200 });
+    },
+  );
+  assert.equal(directRes.status, 200);
+  assert.equal(directReq.url, 'https://api.openai.com/v1/models');
+  assert.equal(directReq.headers.get('x-proxy-authorization'), null);
+  assert.equal(directReq.headers.get('authorization'), 'Bearer sk-direct');
+
+  // Error logs must NEVER leak OPENAI_UPSTREAM_ORIGIN hostname.
+  const logged = [];
+  const origError = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    const errRes = await handleRequest(
+      new Request('https://proxy.ddonts.com/openai/v1/responses', {
+        method: 'POST',
+        headers: { 'X-Proxy-Authorization': `Bearer ${VALID_TOKEN}` },
+        body: '{}',
+      }),
+      envWithUpstream,
+      async () => {
+        throw new Error('upstream reset');
+      },
+    );
+    assert.equal(errRes.status, 502);
+  } finally {
+    console.error = origError;
+  }
+  assert.equal(logged.length, 1);
+  const logEntry = JSON.parse(logged[0]);
+  assert.equal(logEntry.host, 'api.openai.com');
+  assert.doesNotMatch(logged[0], /egress\.example\.run\.app|test-proxy-auth-token/);
 });

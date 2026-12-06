@@ -10,6 +10,18 @@ import 'agent_ui_kit.dart';
 
 const _googleBase = 'https://generativelanguage.googleapis.com';
 
+bool _isOfficialOpenAiUrl(String rawUrl) {
+  final uri = Uri.tryParse(rawUrl.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'https') {
+    return false;
+  }
+  final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+  return host == 'api.openai.com' && (!uri.hasPort || uri.port == 443);
+}
+
+bool _supportsOutboundProxy(String style, String rawUrl) =>
+    style == 'gemini' || (style == 'responses' && _isOfficialOpenAiUrl(rawUrl));
+
 class AgentModelProviderEditor extends StatefulWidget {
   const AgentModelProviderEditor({super.key, required this.api, this.provider});
 
@@ -81,13 +93,14 @@ class _AgentModelProviderEditorState extends State<AgentModelProviderEditor> {
         setState(() => error = problem);
         return;
       }
+      final canUseProxy = _supportsOutboundProxy(style, url);
       pending = {
         'operationId': const Uuid().v4(),
         'baseRevision': provider?['revision'] ?? 0,
         'name': name.text.trim(),
         'apiStyle': style,
         'baseUrl': url,
-        'useProxy': useProxy,
+        'useProxy': canUseProxy && useProxy,
         if (key.isNotEmpty) 'apiKey': key,
       };
     }
@@ -167,10 +180,12 @@ class _AgentModelProviderEditorState extends State<AgentModelProviderEditor> {
                               endpoint.text = _googleBase;
                             }
                             if (v == 'responses') {
-                              useProxy = false;
                               if (endpoint.text == _googleBase) {
                                 endpoint.clear();
                               }
+                            }
+                            if (!_supportsOutboundProxy(v, endpoint.text)) {
+                              useProxy = false;
                             }
                           });
                         }
@@ -181,6 +196,13 @@ class _AgentModelProviderEditorState extends State<AgentModelProviderEditor> {
                   controller: endpoint,
                   enabled: editable,
                   maxLength: 2048,
+                  onChanged: (value) {
+                    setState(() {
+                      if (!_supportsOutboundProxy(style, value)) {
+                        useProxy = false;
+                      }
+                    });
+                  },
                   decoration: InputDecoration(
                     labelText: 'API 基础地址',
                     hintText: style == 'gemini'
@@ -202,7 +224,7 @@ class _AgentModelProviderEditorState extends State<AgentModelProviderEditor> {
                         : '留空沿用当前密钥。变更端点或协议时须重新填写。',
                   ),
                 ),
-                if (style == 'gemini')
+                if (_supportsOutboundProxy(style, endpoint.text))
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('通过 Cloudflare 出站代理'),

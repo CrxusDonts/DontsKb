@@ -1,6 +1,7 @@
 {
   // Outbound HTTPS proxy Worker for controlled server-side fetching.
   // Provision shared Bearer secret via: wrangler secret put PROXY_AUTH_TOKEN
+  // Optional US egress origin for official api.openai.com via: wrangler secret put OPENAI_UPSTREAM_ORIGIN
   "name": "dontskb-proxy",
   "main": "./src/index.ts",
   "compatibility_date": "2026-11-21",

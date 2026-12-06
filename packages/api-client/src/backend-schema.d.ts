@@ -5043,7 +5043,7 @@ export interface components {
             /** @enum {string} */
             apiStyle: "responses" | "gemini";
             baseUrl: string;
-            /** @description 仅 Gemini 可启用账号出站代理 */
+            /** @description 仅 Gemini 或官方 OpenAI（api.openai.com）可启用账号出站代理 */
             useProxy: boolean;
             hasApiKey: boolean;
             archived: boolean;
@@ -5063,7 +5063,7 @@ export interface components {
             baseUrl: string;
             /** @description 新建或切换端点、协议时必须提供 */
             apiKey?: string | null;
-            /** @description 仅 Gemini 可启用账号出站代理 */
+            /** @description 仅 Gemini 或官方 OpenAI（api.openai.com）可启用账号出站代理 */
             useProxy: boolean;
         };
         AgentModelProfile: {

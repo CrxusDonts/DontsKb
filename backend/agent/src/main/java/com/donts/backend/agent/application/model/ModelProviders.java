@@ -7,6 +7,7 @@ import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.net.OutboundProxyConfig;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.net.URI;
 import java.util.*;
@@ -322,8 +323,7 @@ public class ModelProviders {
         || c.name().codePoints().anyMatch(Character::isISOControl)
         || c.apiStyle() == null
         || !Set.of("responses", GEMINI).contains(c.apiStyle())
-        || c.useProxy() == null
-        || c.useProxy() && !GEMINI.equals(c.apiStyle())) {
+        || c.useProxy() == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
   }
@@ -366,9 +366,18 @@ public class ModelProviders {
           || uri.getPath().replaceAll("/+$", "").endsWith("/responses")) {
         throw new IllegalArgumentException();
       }
+      if (Boolean.TRUE.equals(c.useProxy()) && !supportsOutboundProxy(c.apiStyle(), uri)) {
+        throw new IllegalArgumentException();
+      }
     } catch (RuntimeException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+  }
+
+  /** 仅允许 Gemini 原生服务商与官方 OpenAI（{@code api.openai.com}）启用账号出站代理。 */
+  private static boolean supportsOutboundProxy(String apiStyle, URI uri) {
+    return GEMINI.equals(apiStyle)
+        || ("responses".equals(apiStyle) && OutboundProxyConfig.isOfficialOpenAiUri(uri));
   }
 
   private static String normalize(String value) {

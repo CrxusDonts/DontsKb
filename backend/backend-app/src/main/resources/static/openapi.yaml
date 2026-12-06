@@ -12508,7 +12508,7 @@ components:
         name: {type: string, maxLength: 80}
         apiStyle: {type: string, enum: [responses, gemini]}
         baseUrl: {type: string, maxLength: 2048}
-        useProxy: {type: boolean, description: 仅 Gemini 可启用账号出站代理}
+        useProxy: {type: boolean, description: 仅 Gemini 或官方 OpenAI（api.openai.com）可启用账号出站代理}
         hasApiKey: {type: boolean}
         archived: {type: boolean}
     AgentModelProviderCatalog:
@@ -12529,7 +12529,7 @@ components:
         apiStyle: {type: string, enum: [responses, gemini]}
         baseUrl: {type: string, minLength: 1, maxLength: 2048}
         apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true, description: 新建或切换端点、协议时必须提供}
-        useProxy: {type: boolean, description: 仅 Gemini 可启用账号出站代理}
+        useProxy: {type: boolean, description: 仅 Gemini 或官方 OpenAI（api.openai.com）可启用账号出站代理}
     AgentModelProfile:
       type: object
       additionalProperties: false

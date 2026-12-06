@@ -118,6 +118,29 @@ class EmbeddingConfigResolverTest {
         resolver.resolveProvider(OWNER_ID, GEMINI_PROVIDER_ID, "gemini-embedding-001", null);
     assertThat(geminiNoProxy.useProxy()).isFalse();
     assertThat(geminiNoProxy.requestedDimensions()).isNull();
+
+    // Official OpenAI (api.openai.com) inherits useProxy=true; other OpenAI-style hosts stay false.
+    ModelProviderRecord officialOpenAiWithProxy =
+        ModelProviderRecord.builder()
+            .id(OPENAI_PROVIDER_ID)
+            .ownerId(OWNER_ID)
+            .name("OpenAI Official")
+            .apiStyle("responses")
+            .baseUrl("https://api.openai.com/v1/")
+            .credential("enc-openai")
+            .credentialBinding("bind-openai")
+            .currentVersionId("ver-openai-2")
+            .revision(2)
+            .useProxy(true)
+            .archived(false)
+            .build();
+    when(modelProfiles.provider(OWNER_ID, OPENAI_PROVIDER_ID))
+        .thenReturn(Optional.of(officialOpenAiWithProxy));
+    ResolvedEmbeddingConfig officialOpenAi =
+        resolver.resolveProvider(OWNER_ID, OPENAI_PROVIDER_ID, "text-embedding-3-small", 1536);
+    assertThat(officialOpenAi.apiStyle()).isEqualTo(EmbeddingApiStyle.OPENAI);
+    assertThat(officialOpenAi.baseUrl()).isEqualTo("https://api.openai.com/v1");
+    assertThat(officialOpenAi.useProxy()).isTrue();
   }
 
   @Test

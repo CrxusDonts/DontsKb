@@ -1,6 +1,10 @@
 export interface ProxyEnv {
   PROXY_AUTH_TOKEN?: string;
+  OPENAI_UPSTREAM_ORIGIN?: string;
 }
+
+const OPENAI_API_HOST = 'api.openai.com';
+const OPENAI_PATH_PREFIX = '/openai';
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -40,6 +44,10 @@ const SAFE_RELAY_RESPONSE_HEADERS = [
   'connect-content-encoding',
   'connect-accept-encoding',
   'retry-after',
+  'x-request-id',
+  'openai-processing-ms',
+  'openai-version',
+  'x-accel-buffering',
 ];
 
 // Matches ASCII control characters and whitespace anywhere in target URLs or headers.
@@ -628,24 +636,93 @@ async function handleFetchProxy(
   );
 }
 
-async function handleApiRelayProxy(
+function isOfficialOpenAiTarget(targetUrl: URL): boolean {
+  const host = targetUrl.hostname.toLowerCase().replace(/\.$/, '');
+  return targetUrl.protocol === 'https:' && host === OPENAI_API_HOST && (targetUrl.port === '' || targetUrl.port === '443');
+}
+
+function resolveOpenAiUpstreamOrigin(
+  env: ProxyEnv,
+  requestHostname: string,
+  method: string,
+): { ok: true; origin: URL | null } | { ok: false; response: Response } {
+  const rawOrigin = env.OPENAI_UPSTREAM_ORIGIN;
+  if (typeof rawOrigin !== 'string' || rawOrigin.trim().length === 0) {
+    return { ok: true, origin: null };
+  }
+  const validation = validateTargetUrl(rawOrigin.trim(), null, requestHostname);
+  if (
+    !validation.ok ||
+    validation.url.pathname !== '/' ||
+    validation.url.search !== '' ||
+    validation.url.hash !== ''
+  ) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        503,
+        { error: 'proxy_not_configured', message: 'OpenAI upstream origin configuration is invalid.' },
+        method,
+      ),
+    };
+  }
+  return { ok: true, origin: validation.url };
+}
+
+function validateOpenAiPathTarget(
   request: Request,
   requestUrl: URL,
+): { ok: true; url: URL } | { ok: false; response: Response } {
+  const suffix = requestUrl.pathname.slice(OPENAI_PATH_PREFIX.length);
+  const upstreamPath = suffix.length > 0 ? suffix : '/';
+  if (
+    !upstreamPath.startsWith('/') ||
+    upstreamPath.startsWith('//') ||
+    UNSAFE_TEXT_CHARS.test(upstreamPath) ||
+    UNSAFE_TEXT_CHARS.test(requestUrl.search)
+  ) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        400,
+        { error: 'invalid_url', message: 'OpenAI proxy path is invalid.' },
+        request.method,
+      ),
+    };
+  }
+  let targetUrl: URL;
+  try {
+    targetUrl = new URL(`${upstreamPath}${requestUrl.search}`, `https://${OPENAI_API_HOST}`);
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponse(
+        400,
+        { error: 'invalid_url', message: 'OpenAI proxy path is malformed.' },
+        request.method,
+      ),
+    };
+  }
+  if (!isOfficialOpenAiTarget(targetUrl)) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        400,
+        { error: 'invalid_url', message: 'OpenAI proxy path must stay on api.openai.com.' },
+        request.method,
+      ),
+    };
+  }
+  return { ok: true, url: targetUrl };
+}
+
+async function relayToValidatedTarget(
+  request: Request,
+  requestUrl: URL,
+  targetUrl: URL,
   env: ProxyEnv,
   upstreamFetch: FetchLike,
 ): Promise<Response> {
-  const authError = await authorizeProxyRequest(request, env, 'x-proxy-authorization');
-  if (authError) {
-    await request.body?.cancel();
-    return authError;
-  }
-
-  const targetResult = validateSingleTargetParam(request, requestUrl);
-  if (!targetResult.ok) {
-    await request.body?.cancel();
-    return targetResult.response;
-  }
-
   const requestContentLength = parseContentLength(request.headers.get('content-length'));
   if (requestContentLength !== null && requestContentLength > MAX_PROXY_BODY_BYTES) {
     await request.body?.cancel();
@@ -659,7 +736,24 @@ async function handleApiRelayProxy(
     );
   }
 
+  let fetchUrl = targetUrl;
+  let attachUpstreamProxyAuth = false;
+  if (isOfficialOpenAiTarget(targetUrl)) {
+    const upstreamOrigin = resolveOpenAiUpstreamOrigin(env, requestUrl.hostname, request.method);
+    if (!upstreamOrigin.ok) {
+      await request.body?.cancel();
+      return upstreamOrigin.response;
+    }
+    if (upstreamOrigin.origin !== null) {
+      fetchUrl = new URL(`${targetUrl.pathname}${targetUrl.search}`, upstreamOrigin.origin);
+      attachUpstreamProxyAuth = true;
+    }
+  }
+
   const upstreamHeaders = buildRelayRequestHeaders(request.headers);
+  if (attachUpstreamProxyAuth) {
+    upstreamHeaders.set('X-Proxy-Authorization', `Bearer ${env.PROXY_AUTH_TOKEN!.trim()}`);
+  }
   const requestInit: RequestInit & { duplex?: 'half' } = {
     method: request.method,
     headers: upstreamHeaders,
@@ -680,7 +774,7 @@ async function handleApiRelayProxy(
 
   let upstreamResponse: Response;
   try {
-    upstreamResponse = await upstreamFetch(new Request(targetResult.url.toString(), requestInit));
+    upstreamResponse = await upstreamFetch(new Request(fetchUrl.toString(), requestInit));
   } catch (error) {
     if (requestOverflow) {
       return jsonResponse(
@@ -696,7 +790,7 @@ async function handleApiRelayProxy(
       JSON.stringify({
         event: 'outbound_proxy_relay_failed',
         method: request.method,
-        host: targetResult.url.hostname,
+        host: targetUrl.hostname,
         error: errorMessage(error),
       }),
     );
@@ -738,6 +832,48 @@ async function handleApiRelayProxy(
   });
 }
 
+async function handleApiRelayProxy(
+  request: Request,
+  requestUrl: URL,
+  env: ProxyEnv,
+  upstreamFetch: FetchLike,
+): Promise<Response> {
+  const authError = await authorizeProxyRequest(request, env, 'x-proxy-authorization');
+  if (authError) {
+    await request.body?.cancel();
+    return authError;
+  }
+
+  const targetResult = validateSingleTargetParam(request, requestUrl);
+  if (!targetResult.ok) {
+    await request.body?.cancel();
+    return targetResult.response;
+  }
+
+  return relayToValidatedTarget(request, requestUrl, targetResult.url, env, upstreamFetch);
+}
+
+async function handleOpenAiPathProxy(
+  request: Request,
+  requestUrl: URL,
+  env: ProxyEnv,
+  upstreamFetch: FetchLike,
+): Promise<Response> {
+  const authError = await authorizeProxyRequest(request, env, 'x-proxy-authorization');
+  if (authError) {
+    await request.body?.cancel();
+    return authError;
+  }
+
+  const targetResult = validateOpenAiPathTarget(request, requestUrl);
+  if (!targetResult.ok) {
+    await request.body?.cancel();
+    return targetResult.response;
+  }
+
+  return relayToValidatedTarget(request, requestUrl, targetResult.url, env, upstreamFetch);
+}
+
 export async function handleRequest(
   request: Request,
   env: ProxyEnv = {},
@@ -776,6 +912,17 @@ export async function handleRequest(
       );
     }
     return handleApiRelayProxy(request, requestUrl, env, upstreamFetch);
+  }
+  if (requestUrl.pathname === OPENAI_PATH_PREFIX || requestUrl.pathname.startsWith(`${OPENAI_PATH_PREFIX}/`)) {
+    if (!RELAY_ALLOWED_METHODS.has(request.method)) {
+      return jsonResponse(
+        405,
+        { error: 'method_not_allowed', message: 'Only GET, HEAD, POST, PUT, PATCH and DELETE methods are supported.' },
+        request.method,
+        { Allow: 'GET, HEAD, POST, PUT, PATCH, DELETE' },
+      );
+    }
+    return handleOpenAiPathProxy(request, requestUrl, env, upstreamFetch);
   }
 
   return jsonResponse(404, { error: 'not_found', message: 'Endpoint not found.' }, request.method);

@@ -18,6 +18,7 @@ import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.io.IOException;
 import java.net.Proxy;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -127,18 +128,8 @@ public class AgentModelFactory {
       OutboundProxyResolver proxyResolver,
       ModelRequestObservation observation) {
     if (ModelReasoningEffortPolicy.API_STYLE_RESPONSES.equals(config.apiStyle())) {
-      if (config.useProxy()) {
-        throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
-      }
-      return buildResponsesModel(
-          config.baseUrl(),
-          config.modelName(),
-          apiKey,
-          config.reasoningSummary(),
-          maxOutputTokens,
-          reasoningEffort,
-          temperature,
-          timeout);
+      return buildResponsesModelForConfig(
+          config, apiKey, maxOutputTokens, reasoningEffort, temperature, timeout, proxyResolver);
     }
     if (!ModelReasoningEffortPolicy.API_STYLE_GEMINI.equals(config.apiStyle())) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
@@ -238,6 +229,40 @@ public class AgentModelFactory {
         .build();
   }
 
+  private static OpenAIResponsesChatModel buildResponsesModelForConfig(
+      ModelConfiguration config,
+      String apiKey,
+      int maxOutputTokens,
+      String reasoningEffort,
+      Double temperature,
+      Duration timeout,
+      OutboundProxyResolver proxyResolver) {
+    String effectiveBaseUrl = config.baseUrl();
+    Map<String, String> additionalHeaders = Map.of();
+    if (config.useProxy()) {
+      if (!OutboundProxyConfig.isOfficialOpenAiEndpoint(config.baseUrl())) {
+        throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+      }
+      OutboundProxyConfig proxy =
+          proxyResolver
+              .resolve(config.ownerId())
+              .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE));
+      URI targetUri = URI.create(config.baseUrl().strip());
+      effectiveBaseUrl = proxy.openaiUri(targetUri.getRawPath()).toString();
+      additionalHeaders = Map.of(OutboundProxyConfig.PROXY_AUTH_HEADER, proxy.bearerHeaderValue());
+    }
+    return buildResponsesModel(
+        effectiveBaseUrl,
+        config.modelName(),
+        apiKey,
+        config.reasoningSummary(),
+        maxOutputTokens,
+        reasoningEffort,
+        temperature,
+        timeout,
+        additionalHeaders);
+  }
+
   /**
    * 构建使用官方 Responses 公开 Builder 的无状态流式模型。
    *
@@ -260,6 +285,28 @@ public class AgentModelFactory {
       String reasoningEffort,
       Double temperature,
       Duration timeout) {
+    return buildResponsesModel(
+        baseUrl,
+        modelName,
+        apiKey,
+        reasoningSummary,
+        maxOutputTokens,
+        reasoningEffort,
+        temperature,
+        timeout,
+        Map.of());
+  }
+
+  private static OpenAIResponsesChatModel buildResponsesModel(
+      String baseUrl,
+      String modelName,
+      String apiKey,
+      boolean reasoningSummary,
+      int maxOutputTokens,
+      String reasoningEffort,
+      Double temperature,
+      Duration timeout,
+      Map<String, String> additionalHeaders) {
     ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(timeout).build();
     GenerateOptions.Builder optionBuilder =
         GenerateOptions.builder().maxTokens(maxOutputTokens).executionConfig(execution);
@@ -281,6 +328,9 @@ public class AgentModelFactory {
     GenerateOptions configured = GenerateOptions.mergeOptions(connection, options);
     OpenAIResponsesChatModel.Builder modelBuilder =
         OpenAIResponsesChatModel.builder().generateOptions(configured).modelName(modelName);
+    if (additionalHeaders != null && !additionalHeaders.isEmpty()) {
+      modelBuilder.additionalHeaders(additionalHeaders);
+    }
     return modelBuilder.build();
   }
 }

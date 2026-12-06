@@ -3,6 +3,7 @@ package com.donts.backend.common.net;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 /**
  * 已校验并规范化的出站 HTTP 代理配置，屏蔽敏感代理令牌输出。
@@ -11,14 +12,20 @@ import java.nio.charset.StandardCharsets;
  * @param bearerToken 访问代理所需的 Bearer 访问密钥
  */
 public record OutboundProxyConfig(String endpointUrl, String bearerToken) {
-  /** 通用 API 转发端点 `/proxy` 使用的独立代理鉴权请求头（避免与上游 Authorization 冲突）。 */
+  /** 通用 API 转发端点 {@code /proxy} 使用的独立代理鉴权请求头（避免与上游 Authorization 冲突）。 */
   public static final String PROXY_AUTH_HEADER = "X-Proxy-Authorization";
 
-  /** 网页与归档抓取端点 `/fetch` 的查询前缀。 */
+  /** 官方 OpenAI API 精确主机名（仅官方域名允许走专用 OpenAI 出站代理，不含兼容风格第三方地址）。 */
+  public static final String OPENAI_API_HOST = "api.openai.com";
+
+  /** 网页与归档抓取端点 {@code /fetch} 的查询前缀。 */
   private static final String FETCH_PATH_PREFIX = "/fetch?url=";
 
-  /** 通用 HTTPS API 转发端点 `/proxy` 的查询前缀。 */
+  /** 通用 HTTPS API 转发端点 {@code /proxy} 的查询前缀。 */
   private static final String PROXY_PATH_PREFIX = "/proxy?url=";
+
+  /** 官方 OpenAI 路径中继端点 {@code /openai} 前缀（适配 OpenAI SDK 基础地址拼接）。 */
+  private static final String OPENAI_PATH_PREFIX = "/openai";
 
   /** 校验代理端点格式与令牌合法性并规范化存储值。 */
   public OutboundProxyConfig {
@@ -31,6 +38,35 @@ public record OutboundProxyConfig(String endpointUrl, String bearerToken) {
       throw new IllegalArgumentException("Outbound proxy bearer token contains control characters");
     }
     bearerToken = stripped;
+  }
+
+  /** 判断指定端点是否为官方 OpenAI HTTPS 入口（精确主机名 {@code api.openai.com} 且默认 443 端口）。 */
+  public static boolean isOfficialOpenAiEndpoint(String rawUrl) {
+    if (rawUrl == null || rawUrl.isBlank()) {
+      return false;
+    }
+    try {
+      return isOfficialOpenAiUri(URI.create(rawUrl.strip()));
+    } catch (IllegalArgumentException invalid) {
+      return false;
+    }
+  }
+
+  /** 判断指定 URI 是否为官方 OpenAI HTTPS 入口（精确主机名 {@code api.openai.com} 且默认 443 端口）。 */
+  public static boolean isOfficialOpenAiUri(URI uri) {
+    if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) {
+      return false;
+    }
+    String rawHost = uri.getHost();
+    if (rawHost == null || rawHost.isBlank()) {
+      return false;
+    }
+    String normalizedHost = rawHost.toLowerCase(Locale.ROOT);
+    if (normalizedHost.endsWith(".")) {
+      normalizedHost = normalizedHost.substring(0, normalizedHost.length() - 1);
+    }
+    int port = uri.getPort();
+    return OPENAI_API_HOST.equals(normalizedHost) && (port == -1 || port == 443);
   }
 
   /** 返回规范化后的代理根 URI。 */
@@ -53,9 +89,24 @@ public record OutboundProxyConfig(String endpointUrl, String bearerToken) {
     return buildTargetUri(FETCH_PATH_PREFIX, targetUrl);
   }
 
-  /** 构造通过 {@code /proxy} 端点转发非模型外部 HTTPS API 请求的完整代理请求 URI。 */
+  /** 构造通过 {@code /proxy} 端点转发外部 HTTPS API 请求的完整代理请求 URI。 */
   public URI proxyUri(String targetUrl) {
     return buildTargetUri(PROXY_PATH_PREFIX, targetUrl);
+  }
+
+  /** 构造通过 {@code /openai} 路径中继官方 OpenAI API 的代理基础 URI。 */
+  public URI openaiUri(String rawPath) {
+    String normalizedPath = rawPath == null ? "" : rawPath.strip().replaceAll("/+$", "");
+    if (!normalizedPath.isEmpty() && !normalizedPath.startsWith("/")) {
+      normalizedPath = "/" + normalizedPath;
+    }
+    if (normalizedPath.startsWith("//")
+        || normalizedPath
+            .codePoints()
+            .anyMatch(c -> Character.isISOControl(c) || Character.isWhitespace(c))) {
+      throw new IllegalArgumentException("OpenAI proxy path is invalid");
+    }
+    return URI.create(endpointUrl + OPENAI_PATH_PREFIX + normalizedPath);
   }
 
   private URI buildTargetUri(String pathAndQueryPrefix, String targetUrl) {

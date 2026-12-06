@@ -124,6 +124,42 @@ class HttpEmbeddingClientTest {
         withoutDims, List.of("single"), EmbeddingTaskType.RETRIEVAL_QUERY, Duration.ofSeconds(5));
     Map<?, ?> payload2 = JsonUtils.fromJson(captured.get(1).body(), Map.class);
     assertThat(payload2.containsKey("dimensions")).isFalse();
+
+    // Official OpenAI (api.openai.com) with useProxy=true forwards through /proxy?url=...
+    server.createContext(
+        "/proxy",
+        exchange -> {
+          captured.add(capture(exchange));
+          respondJson(
+              exchange,
+              200,
+              JsonUtils.toJson(
+                  Map.of(
+                      "data",
+                      List.of(Map.of("index", 0, "embedding", rawVector(64, 3.0, 4.0, 0.0))))));
+        });
+    when(proxyResolver.resolve(OWNER_ID))
+        .thenReturn(Optional.of(new OutboundProxyConfig(baseUrl(), PROXY_TOKEN)));
+    ResolvedEmbeddingConfig proxiedOpenAi = openAiConfig("https://api.openai.com/v1", true, null);
+    EmbeddingBatchResult proxiedResult =
+        client.embed(
+            proxiedOpenAi,
+            List.of("proxied openai"),
+            EmbeddingTaskType.RETRIEVAL_QUERY,
+            Duration.ofSeconds(5));
+    assertThat(proxiedResult.dimensions()).isEqualTo(64);
+    CapturedRequest proxiedReq = captured.get(2);
+    assertThat(proxiedReq.path()).isEqualTo("/proxy");
+    assertThat(proxiedReq.rawQuery())
+        .isEqualTo("url=https%3A%2F%2Fapi.openai.com%2Fv1%2Fembeddings");
+    assertThat(proxiedReq.proxyAuthorization()).isEqualTo("Bearer " + PROXY_TOKEN);
+    assertThat(proxiedReq.authorization()).isEqualTo("Bearer " + SECRET_KEY);
+
+    // Non-OpenAI compatible host with useProxy=true fails closed.
+    ResolvedEmbeddingConfig proxiedOpenRouter =
+        openAiConfig("https://openrouter.ai/api/v1", true, null);
+    assertCallFailsSafely(
+        proxiedOpenRouter, List.of("blocked"), Duration.ofSeconds(5), "invalid_endpoint");
   }
 
   @Test
@@ -425,6 +461,11 @@ class HttpEmbeddingClientTest {
   }
 
   private ResolvedEmbeddingConfig openAiConfig(String baseUrl, Integer dimensions) {
+    return openAiConfig(baseUrl, false, dimensions);
+  }
+
+  private ResolvedEmbeddingConfig openAiConfig(
+      String baseUrl, boolean useProxy, Integer dimensions) {
     return ResolvedEmbeddingConfig.builder()
         .ownerId(OWNER_ID)
         .providerId(PROVIDER_ID)
@@ -432,7 +473,7 @@ class HttpEmbeddingClientTest {
         .apiStyle(EmbeddingApiStyle.OPENAI)
         .baseUrl(baseUrl)
         .apiKey(SECRET_KEY)
-        .useProxy(false)
+        .useProxy(useProxy)
         .modelName("text-embedding-3-small")
         .requestedDimensions(dimensions)
         .build();

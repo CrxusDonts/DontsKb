@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.model.port.ModelCredentials;
 import com.donts.backend.agent.application.model.port.ModelProfileStore;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.net.OutboundProxyConfig;
 import com.donts.backend.common.net.OutboundTargetPolicy;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -90,7 +91,11 @@ public class EmbeddingConfigResolver {
     if (StringUtils.isBlank(apiKey)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    boolean useProxy = apiStyle == EmbeddingApiStyle.GEMINI && provider.useProxy();
+    boolean useProxy =
+        provider.useProxy()
+            && (apiStyle == EmbeddingApiStyle.GEMINI
+                || (apiStyle == EmbeddingApiStyle.OPENAI
+                    && OutboundProxyConfig.isOfficialOpenAiEndpoint(normalizedUrl)));
     return ResolvedEmbeddingConfig.builder()
         .ownerId(ownerId)
         .providerId(provider.id())

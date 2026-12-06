@@ -594,6 +594,45 @@ it('creates a Gemini provider using its native endpoint and explicit proxy choic
   expect(JSON.stringify(localStorage)).not.toContain('synthetic-secret');
 });
 
+it('shows outbound proxy switch for official api.openai.com Responses provider and hides it for OpenAI-compatible hosts', async () => {
+  const createProvider = vi.fn().mockResolvedValue(provider);
+  setup({ createProvider });
+  fireEvent.click(await screen.findByRole('button', { name: '添加服务商' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'OpenAI Official' } });
+
+  // OpenAI-compatible third-party host does not expose the outbound proxy toggle.
+  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://openrouter.ai/api/v1' } });
+  expect(screen.queryByRole('switch', { name: '使用出站代理' })).not.toBeInTheDocument();
+
+  // Official api.openai.com unlocks the toggle.
+  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://api.openai.com/v1' } });
+  const proxySwitch = screen.getByRole('switch', { name: '使用出站代理' });
+  expect(proxySwitch).toBeVisible();
+  fireEvent.click(proxySwitch);
+
+  // Switching away from api.openai.com hides and resets useProxy so stale state cannot leak.
+  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://api.deepseek.com/v1' } });
+  expect(screen.queryByRole('switch', { name: '使用出站代理' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://api.openai.com/v1' } });
+  const reappearedSwitch = screen.getByRole('switch', { name: '使用出站代理' });
+  expect(reappearedSwitch).not.toBeChecked();
+  fireEvent.click(reappearedSwitch);
+
+  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-synthetic' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存服务商' }));
+  await waitFor(() =>
+    expect(createProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'OpenAI Official',
+        apiStyle: 'responses',
+        baseUrl: 'https://api.openai.com/v1',
+        useProxy: true,
+        apiKey: 'sk-synthetic',
+      }),
+    ),
+  );
+});
+
 it('restores an unconfirmed provider save without storing its key', async () => {
   const createProvider = vi.fn().mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce(provider);
   const first = setup({ createProvider });

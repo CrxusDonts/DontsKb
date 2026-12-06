@@ -37,6 +37,8 @@ class ModelSettingsApi extends ApiClient {
   bool loseFirstResponse = false;
   bool staleProvidersOnce = false;
   final savedProviders = <Map<String, dynamic>>[];
+  String expectedProviderApiKey = 'fixture-only';
+  String expectedProviderBaseUrl = 'https://generativelanguage.googleapis.com';
   bool externalUpdate = false;
   final mutations = <Map<String, dynamic>>[];
   Map<String, dynamic>? archive;
@@ -138,11 +140,11 @@ class ModelSettingsApi extends ApiClient {
   }) async {
     if (path == agentModelProvidersPath) {
       final input = Map<String, dynamic>.from(data as Map);
-      expect(input.remove('apiKey'), 'fixture-only');
-      expect(input['baseUrl'], 'https://generativelanguage.googleapis.com');
+      expect(input.remove('apiKey'), expectedProviderApiKey);
+      expect(input['baseUrl'], expectedProviderBaseUrl);
       final provider = {
         ...input,
-        'id': 'gemini',
+        'id': input['apiStyle'] == 'gemini' ? 'gemini' : 'openai',
         'revision': 1,
         'archived': false,
         'hasApiKey': true,
@@ -265,6 +267,60 @@ void main() {
             .data,
         '当前模型不支持思考强度配置',
       );
+    },
+  );
+
+  testWidgets(
+    'shows outbound proxy switch for official api.openai.com Responses provider and hides it for compatible hosts',
+    (tester) async {
+      final api = ModelSettingsApi()
+        ..expectedProviderApiKey = 'sk-synthetic'
+        ..expectedProviderBaseUrl = 'https://api.openai.com/v1';
+      await modelSettings(tester, api);
+      await press(tester, find.text('添加服务商'));
+      await tester.enterText(field('服务商名称'), 'OpenAI Official');
+
+      // OpenAI-compatible third-party host does not show the outbound proxy toggle.
+      await tester.enterText(
+        field('API 基础地址'),
+        'https://openrouter.ai/api/v1',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('通过 Cloudflare 出站代理'), findsNothing);
+
+      // Official api.openai.com unlocks the toggle.
+      await tester.enterText(
+        field('API 基础地址'),
+        'https://api.openai.com/v1',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('通过 Cloudflare 出站代理'), findsOneWidget);
+      await press(tester, find.text('通过 Cloudflare 出站代理'));
+
+      // Switching away resets useProxy so stale state cannot leak.
+      await tester.enterText(
+        field('API 基础地址'),
+        'https://api.deepseek.com/v1',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('通过 Cloudflare 出站代理'), findsNothing);
+
+      await tester.enterText(
+        field('API 基础地址'),
+        'https://api.openai.com/v1',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+      await press(tester, find.text('通过 Cloudflare 出站代理'));
+
+      await tester.enterText(field('API Key'), 'sk-synthetic');
+      await press(tester, find.text('保存服务商'));
+      expect(api.savedProviders.single['apiStyle'], 'responses');
+      expect(api.savedProviders.single['baseUrl'], 'https://api.openai.com/v1');
+      expect(api.savedProviders.single['useProxy'], true);
     },
   );
 

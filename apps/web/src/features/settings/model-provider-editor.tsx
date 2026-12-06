@@ -31,6 +31,20 @@ export function readProviderIntents(scope: string): ProviderIntent[] {
 }
 const GEMINI_URL = 'https://generativelanguage.googleapis.com';
 
+function isOfficialOpenAiUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+    return parsed.protocol === 'https:' && host === 'api.openai.com' && (parsed.port === '' || parsed.port === '443');
+  } catch {
+    return false;
+  }
+}
+
+function supportsOutboundProxy(apiStyle: 'responses' | 'gemini', baseUrl: string): boolean {
+  return apiStyle === 'gemini' || (apiStyle === 'responses' && isOfficialOpenAiUrl(baseUrl));
+}
+
 export function ModelProviderEditor({
   api,
   provider,
@@ -58,6 +72,7 @@ export function ModelProviderEditor({
   const [pending, setPending] = useState<AgentModelProviderMutation | null>(
     recovery ? { ...recovery.body, apiKey: null } : null,
   );
+  const canUseProxy = supportsOutboundProxy(apiStyle, baseUrl);
   const needsKey =
     !!recovery?.requiresKey || !provider?.hasApiKey || provider.baseUrl !== baseUrl || provider.apiStyle !== apiStyle;
   async function save() {
@@ -75,7 +90,7 @@ export function ModelProviderEditor({
           apiStyle,
           baseUrl,
           apiKey: apiKey || null,
-          useProxy: apiStyle === 'gemini' && useProxy,
+          useProxy: canUseProxy && useProxy,
         };
     try {
       const { apiKey: secret, ...safeBody } = body;
@@ -140,9 +155,10 @@ export function ModelProviderEditor({
             disabled={busy || !!pending}
             onValueChange={value => {
               const style = value as 'responses' | 'gemini';
+              const nextUrl = !baseUrl || baseUrl === GEMINI_URL ? (style === 'gemini' ? GEMINI_URL : '') : baseUrl;
               setApiStyle(style);
-              if (style === 'responses') setUseProxy(false);
-              if (!baseUrl || baseUrl === GEMINI_URL) setBaseUrl(style === 'gemini' ? GEMINI_URL : '');
+              if (nextUrl !== baseUrl) setBaseUrl(nextUrl);
+              if (!supportsOutboundProxy(style, nextUrl)) setUseProxy(false);
             }}
           >
             <SelectTrigger id="provider-style" aria-label="响应协议" className="w-full">
@@ -167,7 +183,11 @@ export function ModelProviderEditor({
             maxLength={2048}
             value={baseUrl}
             disabled={busy || !!pending}
-            onChange={e => setBaseUrl(e.target.value)}
+            onChange={e => {
+              const nextUrl = e.target.value;
+              setBaseUrl(nextUrl);
+              if (!supportsOutboundProxy(apiStyle, nextUrl)) setUseProxy(false);
+            }}
           />
         </SettingsRow>
         <SettingsRow
@@ -186,7 +206,7 @@ export function ModelProviderEditor({
             onChange={e => setApiKey(e.target.value)}
           />
         </SettingsRow>
-        {apiStyle === 'gemini' && (
+        {canUseProxy && (
           <SettingsRow
             label="使用出站代理"
             description="开启后，模型密钥和对话内容会发送给自托管代理。"

@@ -828,6 +828,106 @@ class AgentModelFactoryTest {
     }
   }
 
+  @Test
+  void routesOfficialOpenAiResponsesThroughProxyAndRejectsNonOfficialOpenAiWithUseProxy()
+      throws Exception {
+    HttpServer proxyServer = server();
+    var path = new AtomicReference<String>();
+    var proxyAuth = new AtomicReference<String>();
+    var upstreamAuth = new AtomicReference<String>();
+    proxyServer.createContext(
+        "/openai/v1/responses",
+        exchange -> {
+          path.set(exchange.getRequestURI().toString());
+          proxyAuth.set(exchange.getRequestHeaders().getFirst("X-Proxy-Authorization"));
+          upstreamAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+          String body =
+              event(
+                      "response.output_text.delta",
+                      Map.of(
+                          "delta",
+                          "proxied-ok",
+                          "item_id",
+                          "msg_1",
+                          "output_index",
+                          0,
+                          "content_index",
+                          0))
+                  + terminal("completed", List.of());
+          byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+          exchange.sendResponseHeaders(200, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+    proxyServer.start();
+    try {
+      var proxy =
+          new com.donts.backend.common.net.OutboundProxyConfig(
+              "http://127.0.0.1:" + proxyServer.getAddress().getPort(), "worker-secret");
+      var openAiConfig =
+          com.donts.backend.agent.application.model.dto.ModelConfiguration.builder()
+              .id("model-1")
+              .ownerId("owner-1")
+              .revision(1L)
+              .apiStyle("responses")
+              .baseUrl("https://api.openai.com/v1")
+              .modelName("gpt-5.4")
+              .enabled(true)
+              .useProxy(true)
+              .reasoningSummary(false)
+              .providerVersionId("pv-1")
+              .credentialBinding("bind-1")
+              .build();
+      Model model =
+          com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory.buildModel(
+              openAiConfig,
+              "sk-openai-synthetic",
+              256,
+              null,
+              null,
+              Duration.ofSeconds(5),
+              owner -> Optional.of(proxy));
+      var chunks =
+          model.stream(messages(), List.of(), null).collectList().block(Duration.ofSeconds(5));
+      assertThat(chunks).isNotEmpty();
+      assertThat(chunks.getLast().getFinishReason()).isEqualTo("completed");
+      assertThat(path.get()).isEqualTo("/openai/v1/responses");
+      assertThat(proxyAuth.get()).isEqualTo("Bearer worker-secret");
+      assertThat(upstreamAuth.get()).isEqualTo("Bearer sk-openai-synthetic");
+
+      // Missing account proxy config fails closed.
+      assertThatThrownBy(
+              () ->
+                  com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory.buildModel(
+                      openAiConfig,
+                      "sk-openai-synthetic",
+                      256,
+                      null,
+                      null,
+                      Duration.ofSeconds(5),
+                      owner -> Optional.empty()))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+
+      // Non-OpenAI OpenAI-compatible host with useProxy=true fails closed (defense in depth).
+      var openRouterConfig =
+          openAiConfig.toBuilder().baseUrl("https://openrouter.ai/api/v1").build();
+      assertThatThrownBy(
+              () ->
+                  com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory.buildModel(
+                      openRouterConfig,
+                      "sk-openrouter",
+                      256,
+                      null,
+                      null,
+                      Duration.ofSeconds(5),
+                      owner -> Optional.of(proxy)))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    } finally {
+      proxyServer.stop(0);
+    }
+  }
+
   @Configuration(proxyBeanMethods = false)
   @EnableConfigurationProperties(AgentModelProperties.class)
   static class BindingConfiguration {}

@@ -12,7 +12,7 @@ import lombok.Builder;
  * @param apiStyle 规范化后的 Embedding 协议类型
  * @param baseUrl 规范化后的基础地址（无末尾斜杠）
  * @param apiKey 已解密的上游密钥
- * @param useProxy Gemini 协议下是否经账号出站代理转发
+ * @param useProxy Gemini 或官方 OpenAI（{@code api.openai.com}）协议下是否经账号出站代理转发
  * @param modelName 向量模型 ID
  * @param requestedDimensions 可选期望输出维度
  */
