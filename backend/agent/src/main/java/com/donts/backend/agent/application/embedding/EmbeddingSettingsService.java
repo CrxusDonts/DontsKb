@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.embedding.dto.EmbeddingTaskType;
 import com.donts.backend.agent.application.embedding.dto.EmbeddingTestResult;
 import com.donts.backend.agent.application.embedding.dto.ResolvedEmbeddingConfig;
 import com.donts.backend.agent.application.embedding.port.EmbeddingClient;
+import com.donts.backend.agent.application.embedding.port.EmbeddingIndexWakeup;
 import com.donts.backend.agent.application.embedding.port.EmbeddingProgressReader;
 import com.donts.backend.agent.application.embedding.port.EmbeddingSettingsStore;
 import com.donts.backend.agent.application.model.dto.ModelProviderRecord;
@@ -75,6 +76,9 @@ public class EmbeddingSettingsService {
   /** 可选索引进度只读查询器。 */
   private final EmbeddingProgressReader progressReader;
 
+  /** 可选后台向量化 Worker 唤醒通知器。 */
+  private final EmbeddingIndexWakeup indexWakeup;
+
   /** Spring 容器自动装配构造器。 */
   @Autowired
   public EmbeddingSettingsService(
@@ -84,7 +88,8 @@ public class EmbeddingSettingsService {
       EmbeddingClient embeddingClient,
       EmbeddingStatusRegistry statusRegistry,
       ExecutionIdentity identity,
-      ObjectProvider<EmbeddingProgressReader> progressReaderProvider) {
+      ObjectProvider<EmbeddingProgressReader> progressReaderProvider,
+      ObjectProvider<EmbeddingIndexWakeup> indexWakeupProvider) {
     this(
         settingsStore,
         modelProfiles,
@@ -92,7 +97,8 @@ public class EmbeddingSettingsService {
         embeddingClient,
         statusRegistry,
         identity,
-        progressReaderProvider == null ? null : progressReaderProvider.getIfAvailable());
+        progressReaderProvider == null ? null : progressReaderProvider.getIfAvailable(),
+        indexWakeupProvider == null ? null : indexWakeupProvider.getIfAvailable());
   }
 
   /** 显式依赖构造器，便于单元测试直接装配。 */
@@ -104,6 +110,27 @@ public class EmbeddingSettingsService {
       EmbeddingStatusRegistry statusRegistry,
       ExecutionIdentity identity,
       EmbeddingProgressReader progressReader) {
+    this(
+        settingsStore,
+        modelProfiles,
+        configResolver,
+        embeddingClient,
+        statusRegistry,
+        identity,
+        progressReader,
+        null);
+  }
+
+  /** 显式全依赖构造器，支持注入后台向量化唤醒钩子。 */
+  public EmbeddingSettingsService(
+      EmbeddingSettingsStore settingsStore,
+      ModelProfileStore modelProfiles,
+      EmbeddingConfigResolver configResolver,
+      EmbeddingClient embeddingClient,
+      EmbeddingStatusRegistry statusRegistry,
+      ExecutionIdentity identity,
+      EmbeddingProgressReader progressReader,
+      EmbeddingIndexWakeup indexWakeup) {
     this.settingsStore = settingsStore;
     this.modelProfiles = modelProfiles;
     this.configResolver = configResolver;
@@ -111,6 +138,7 @@ public class EmbeddingSettingsService {
     this.statusRegistry = statusRegistry;
     this.identity = identity;
     this.progressReader = progressReader;
+    this.indexWakeup = indexWakeup;
   }
 
   /** 读取当前账号语义检索配置、引用服务商可用性与后台索引进度。 */
@@ -188,6 +216,9 @@ public class EmbeddingSettingsService {
             .orElseThrow(() -> new BusinessException(ErrorCode.REVISION_CONFLICT));
     EmbeddingSettingsView view = buildView(ownerId, current);
     settingsStore.recordOperation(ownerId, operationId, fingerprint, JsonUtils.toJson(view));
+    if (command.enabled() && indexWakeup != null) {
+      indexWakeup.requestWakeup();
+    }
     return view;
   }
 
@@ -205,6 +236,9 @@ public class EmbeddingSettingsService {
           embeddingClient.embed(config, PING_TEXT, EmbeddingTaskType.RETRIEVAL_QUERY, TEST_TIMEOUT);
       long latencyMs = Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
       statusRegistry.recordSuccess(ownerId, config, result.dimensions());
+      if (indexWakeup != null) {
+        indexWakeup.requestWakeup();
+      }
       return new EmbeddingTestResult(true, result.dimensions(), latencyMs, null);
     } catch (EmbeddingCallException failure) {
       long latencyMs = Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
