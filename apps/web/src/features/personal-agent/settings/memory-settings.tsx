@@ -1,4 +1,5 @@
 import { BackendApiError } from '@dontskb/api-client';
+import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -6,15 +7,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Input } from '@dontskb/ui/kit/input';
 import { Switch } from '@dontskb/ui/kit/switch';
 import { Textarea } from '@dontskb/ui/kit/textarea';
-import { useEffect, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
+import { embeddingStatusBadge, formatMemoryEmbeddingSummary } from '../../settings/model-embedding-row';
 import { SettingsRow } from '../../settings/settings-layout';
 import { AgentInternalLink } from '../navigation';
-import type { PersonalAgentApi } from '../personal-agent-api';
+import type { AgentEmbeddingSettings, PersonalAgentApi } from '../personal-agent-api';
 import { definitelyRejected } from '../runtime/operation-outcome';
 import { AgentSettingsSurface } from './agent-settings-surface';
+
+const MEMORY_CAPACITY_LIMIT = 500;
 
 type Memory = Awaited<ReturnType<PersonalAgentApi['memories']>>[number];
 type Intent = {
@@ -25,10 +31,32 @@ type Intent = {
   content?: string;
   enabled?: boolean;
 };
-export function MemorySettingsPanel({ api, scope }: { api: PersonalAgentApi; scope: string }) {
+
+function matchesMemoryQuery(memory: Memory, query: string): boolean {
+  const normalized = query.trim().normalize('NFKC').toLocaleLowerCase();
+  if (!normalized) return true;
+  const topic = (memory as { topic?: string | null }).topic ?? '';
+  const corpus = `${topic} ${memory.scope ?? ''} ${memory.content}`.normalize('NFKC').toLocaleLowerCase();
+  return normalized.split(/\s+/).every(term => corpus.includes(term));
+}
+
+export function MemorySettingsPanel({
+  api,
+  scope,
+  isActive = true,
+  onOpenModelSettings,
+}: {
+  api: PersonalAgentApi;
+  scope: string;
+  isActive?: boolean | undefined;
+  onOpenModelSettings?: (() => void) | undefined;
+}) {
   const key = JSON.stringify(['dontskb:memory-intent:v2', scope]);
   const [rows, setRows] = useState<Memory[]>([]),
     [settings, setSettings] = useState({ enabled: true, revision: 1 });
+  const [embedding, setEmbedding] = useState<AgentEmbeddingSettings | null>(null);
+  const [embeddingError, setEmbeddingError] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [text, setText] = useState(''),
     [selected, setSelected] = useState<Memory | null>(null),
     [error, setError] = useState(''),
@@ -80,6 +108,33 @@ export function MemorySettingsPanel({ api, scope }: { api: PersonalAgentApi; sco
       mounted.current = false;
     };
   }, [api]);
+  const hasEmbeddingApi = typeof api.embeddingSettings === 'function';
+  useEffect(() => {
+    if (!hasEmbeddingApi || !isActive) return;
+    const controller = new AbortController();
+    let active = true;
+    void api
+      .embeddingSettings(controller.signal)
+      .then(data => {
+        if (!active || controller.signal.aborted) return;
+        setEmbedding(data);
+        setEmbeddingError(false);
+      })
+      .catch(() => {
+        if (!active || controller.signal.aborted) return;
+        setEmbeddingError(true);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [api, hasEmbeddingApi, isActive]);
+  const trimmedSearch = searchQuery.trim();
+  const filteredRows = useMemo(
+    () => (trimmedSearch ? rows.filter(row => matchesMemoryQuery(row, trimmedSearch)) : rows),
+    [rows, trimmedSearch],
+  );
+  const embeddingBadge = embedding ? embeddingStatusBadge(embedding.status.state) : null;
   async function perform(intent: Intent) {
     if (busy || (pending && pending.operationId !== intent.operationId)) return;
     setBusy(true);
@@ -206,6 +261,28 @@ export function MemorySettingsPanel({ api, scope }: { api: PersonalAgentApi; sco
           </div>
         }
       />
+      {(hasEmbeddingApi || onOpenModelSettings) && (
+        <SettingsRow
+          label="语义检索"
+          description={
+            embedding
+              ? formatMemoryEmbeddingSummary(embedding)
+              : embeddingError
+                ? '暂未能读取语义检索状态'
+                : '正在读取语义检索状态…'
+          }
+          control={
+            <div className="flex flex-wrap items-center gap-2">
+              {embeddingBadge && <Badge tone={embeddingBadge.tone}>{embeddingBadge.label}</Badge>}
+              {onOpenModelSettings && (
+                <Button type="button" variant="ghost" size="sm" onClick={onOpenModelSettings}>
+                  前往模型服务 →
+                </Button>
+              )}
+            </div>
+          }
+        />
+      )}
       {!ready && !error && <SettingsListSkeleton label="正在读取记忆" />}
       {!ready && error && (
         <SettingsRow
@@ -223,10 +300,61 @@ export function MemorySettingsPanel({ api, scope }: { api: PersonalAgentApi; sco
           }
         />
       )}
+      {ready && (
+        <div
+          data-settings-row=""
+          className="relative flex flex-wrap items-center justify-between gap-2.5 px-[18px] py-3 after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[18px] after:h-[0.5px] after:bg-kb-hairline last:after:hidden"
+        >
+          <div className="relative min-w-[200px] flex-1">
+            <Search
+              size={14}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-kb-ink-3"
+            />
+            <Input
+              type="search"
+              aria-label="搜索记忆"
+              value={searchQuery}
+              placeholder="搜索记忆主题、场景或内容…"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="h-8 rounded-full border-[0.5px] border-kb-field-border bg-kb-well/65 pl-8 pr-7 text-[12.5px] shadow-none"
+              onChange={event => setSearchQuery(event.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="清空记忆搜索"
+                onClick={() => setSearchQuery('')}
+                className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-kb-ink-3 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <span className="shrink-0 text-[12px] tabular-nums text-kb-ink-2">
+            {trimmedSearch
+              ? `筛选结果 ${filteredRows.length} / 总计 ${rows.length} / ${MEMORY_CAPACITY_LIMIT} 条`
+              : `${rows.length} / ${MEMORY_CAPACITY_LIMIT} 条`}
+          </span>
+        </div>
+      )}
       {ready && !rows.length && (
         <SettingsRow label="还没有记忆" description="直接在聊天里告诉 Agent，例如“以后写周报时先列风险”。" />
       )}
-      {rows.map(m => (
+      {ready && rows.length > 0 && filteredRows.length === 0 && (
+        <SettingsRow
+          label="未找到匹配的记忆"
+          description="试试更换关键词或清空搜索条件。"
+          control={
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSearchQuery('')}>
+              清空搜索
+            </Button>
+          }
+        />
+      )}
+      {filteredRows.map(m => (
         <SettingsRow
           key={m.id}
           label={m.content}

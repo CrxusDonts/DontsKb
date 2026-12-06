@@ -2,8 +2,12 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
+import { getPlatform } from '../../platform/runtime';
 import { useContentArrival } from '../../ui/use-content-arrival';
+import { authenticatedFetch } from '../auth/auth-client';
+import { createPersonalAgentApi } from '../personal-agent/personal-agent-api';
 import { PersonalAgentSettings } from '../personal-agent/settings/agent-settings-page';
 import { useShellSidebarButton } from '../shell/app-shell';
 import { TrashBrowser } from '../trash/trash-browser';
@@ -12,7 +16,7 @@ import { ConnectionsSettings } from './connections-settings';
 import { DataSettings } from './data-settings';
 import { DeviceSessionsSection } from './device-sessions';
 import { ModelSettingsSection } from './model-settings';
-import { settingsCategories } from './settings-categories';
+import { type SettingsSlug, settingsCategories } from './settings-categories';
 import { SettingsSectionHeader } from './settings-layout';
 import { SettingsNavigation, type SettingsSection } from './settings-navigation';
 import { SettingsPreferences } from './settings-preferences';
@@ -35,8 +39,18 @@ function SettingsContent({
   onSelectSection: (name: SettingsSection) => void;
 }) {
   const navigate = useNavigate();
+  const client = useBackendClient();
+  const origin = getPlatform().apiOrigin;
+  const personalAgentApi = useMemo(() => createPersonalAgentApi(client, authenticatedFetch, origin), [client, origin]);
   const sidebarButton = useShellSidebarButton();
   const content = useContentArrival<HTMLElement>(section);
+  const handleNavigateCategory = useCallback(
+    (slug: SettingsSlug) => {
+      const target = settingsCategories.find(item => item.slug === slug);
+      if (target) onSelectSection(target.label);
+    },
+    [onSelectSection],
+  );
   const [visitedSections, setVisitedSections] = useState<ReadonlySet<SettingsSection>>(() => new Set([section]));
   useEffect(() => {
     setVisitedSections(prev => (prev.has(section) ? prev : new Set([...prev, section])));
@@ -96,7 +110,11 @@ function SettingsContent({
                 aria-hidden={section !== 'Agent' || undefined}
                 inert={section !== 'Agent'}
               >
-                <PersonalAgentSettings tab={agentTab === 'memory' || agentTab === 'skills' ? agentTab : undefined} />
+                <PersonalAgentSettings
+                  tab={agentTab === 'memory' || agentTab === 'skills' ? agentTab : undefined}
+                  isActive={section === 'Agent'}
+                  onNavigateCategory={handleNavigateCategory}
+                />
               </div>
             )}
             {hasVisited('连接与授权') && (
@@ -114,7 +132,7 @@ function SettingsContent({
                 aria-hidden={section !== '模型服务' || undefined}
                 inert={section !== '模型服务'}
               >
-                <ModelSettingsSection />
+                <ModelSettingsSection personalAgentApi={personalAgentApi} />
               </div>
             )}
             {hasVisited('通用') && (

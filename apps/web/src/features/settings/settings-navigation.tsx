@@ -24,8 +24,8 @@ const CATEGORY_GROUPS: ReadonlyArray<{ title: string; slugs: readonly SettingsSl
 
 const SEARCH_KEYWORDS: Record<SettingsSlug, string> = {
   general: '外观 主题 浅色 暗色 跟随系统 正文字体 无衬线 衬线 正文宽度 标准 宽 阅读 排版',
-  agent: '长期记忆 记忆 技能 skill github 执行限制 轮数',
-  models: 'model 模型 服务商 responses api key base url 默认模型 推理 视觉',
+  agent: '长期记忆 记忆 语义检索 技能 skill github 执行限制 轮数 审批 安全',
+  models: 'model 模型 服务商 responses gemini api key base url 默认模型 向量模型 embedding 语义检索 推理 视觉',
   connections: '连接 授权 tavily 搜索 e2b 沙箱 出站代理 proxy worker mcp 收集授权',
   data: '导入 导出 markdown html zip 备份 迁移 附件',
   devices: '设备 会话 cli 浏览器扩展 browser extension token 撤销',

@@ -1,11 +1,12 @@
-import { Button } from '@dontskb/ui/kit/button';
-import { Brain, Cpu, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
+import { Brain, ShieldCheck, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
 import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
+import type { SettingsSlug } from '../../settings/settings-categories';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { AgentSkillsSettings } from '../skills/agent-skills-settings';
@@ -14,7 +15,17 @@ import { ExecutionSettingsPanel } from './execution-settings';
 import { createExecutionSettingsApi } from './execution-settings-api';
 import { MemorySettingsPanel } from './memory-settings';
 
-export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | undefined }) {
+export type PersonalAgentSettingsTab = 'memory' | 'skills' | 'execution';
+
+export function PersonalAgentSettings({
+  tab,
+  isActive = true,
+  onNavigateCategory,
+}: {
+  tab?: PersonalAgentSettingsTab | undefined;
+  isActive?: boolean | undefined;
+  onNavigateCategory?: ((slug: SettingsSlug) => void) | undefined;
+}) {
   const client = useBackendClient();
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
@@ -22,12 +33,12 @@ export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | und
   const executionApi = useMemo(() => createExecutionSettingsApi(client), [client]);
   const skillsApi = useMemo(() => createAgentSkillsApi(client, authenticatedFetch, origin), [client, origin]);
   const scope = JSON.stringify([origin, owner]);
-  const memoryRef = useRef<HTMLDivElement>(null);
-  const skills = useRef<HTMLDivElement>(null);
-  const executionRef = useRef<HTMLDivElement>(null);
+  const [activeTab, setActiveTab] = useState<PersonalAgentSettingsTab>(tab ?? 'memory');
+
   useEffect(() => {
-    if (tab === 'skills') skills.current?.scrollIntoView?.({ block: 'start' });
-  }, [tab, owner]);
+    if (tab) setActiveTab(tab);
+  }, [tab]);
+
   if (!owner) {
     return (
       <div className="kb-glass-panel rounded-kb-panel">
@@ -35,50 +46,53 @@ export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | und
       </div>
     );
   }
+
   return (
-    <>
-      <nav aria-label="Agent 分区跳转" className="mb-5 flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="kb-glass-chrome h-8 rounded-full border-0 px-3 text-xs text-kb-ink-2 hover:text-kb-ink"
-          onClick={() => memoryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
-        >
-          <Brain size={13} aria-hidden="true" />
+    <Tabs
+      value={activeTab}
+      onValueChange={value => setActiveTab(value as PersonalAgentSettingsTab)}
+      className="gap-4"
+    >
+      <TabsList
+        variant="underline"
+        aria-label="Agent 设置分区"
+        className="w-full flex-nowrap justify-start gap-1 overflow-x-auto"
+      >
+        <TabsTrigger value="memory" className="px-3.5 py-2">
+          <Brain size={14} aria-hidden="true" />
           长期记忆
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="kb-glass-chrome h-8 rounded-full border-0 px-3 text-xs text-kb-ink-2 hover:text-kb-ink"
-          onClick={() => skills.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
-        >
-          <Sparkles size={13} aria-hidden="true" />
+        </TabsTrigger>
+        <TabsTrigger value="skills" className="px-3.5 py-2">
+          <Sparkles size={14} aria-hidden="true" />
           技能
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="kb-glass-chrome h-8 rounded-full border-0 px-3 text-xs text-kb-ink-2 hover:text-kb-ink"
-          onClick={() => executionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
-        >
-          <Cpu size={13} aria-hidden="true" />
-          执行限制
-        </Button>
-      </nav>
-      <div ref={memoryRef}>
-        <MemorySettingsPanel key={scope} api={api} scope={scope} />
-      </div>
-      <div ref={skills}>
-        <AgentSkillsSettings key={`skills:${scope}`} api={skillsApi} scope={scope} />
-      </div>
-      <div ref={executionRef}>
-        <ExecutionSettingsPanel key={`execution:${scope}`} api={executionApi} scope={scope} />
-      </div>
-      <ApprovalSettingsPanel key={`approval:${scope}`} api={api} scope={scope} />
-    </>
+        </TabsTrigger>
+        <TabsTrigger value="execution" className="px-3.5 py-2">
+          <ShieldCheck size={14} aria-hidden="true" />
+          执行与安全
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="memory">
+        {activeTab === 'memory' && (
+          <MemorySettingsPanel
+            key={scope}
+            api={api}
+            scope={scope}
+            isActive={isActive}
+            onOpenModelSettings={onNavigateCategory ? () => onNavigateCategory('models') : undefined}
+          />
+        )}
+      </TabsContent>
+      <TabsContent value="skills">
+        {activeTab === 'skills' && <AgentSkillsSettings key={`skills:${scope}`} api={skillsApi} scope={scope} />}
+      </TabsContent>
+      <TabsContent value="execution">
+        {activeTab === 'execution' && (
+          <>
+            <ApprovalSettingsPanel key={`approval:${scope}`} api={api} scope={scope} />
+            <ExecutionSettingsPanel key={`execution:${scope}`} api={executionApi} scope={scope} />
+          </>
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }

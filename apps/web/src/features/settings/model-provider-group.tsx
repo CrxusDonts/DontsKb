@@ -14,6 +14,7 @@ export function ModelProviderGroup({
   models,
   catalog,
   recoveries,
+  embeddingProviderId,
   disabled,
   onAddModel,
   onEditProvider,
@@ -27,6 +28,7 @@ export function ModelProviderGroup({
   models: ModelProfile[];
   catalog: ModelCatalog;
   recoveries: ProfileSaveIntent[];
+  embeddingProviderId?: string | null | undefined;
   disabled: boolean;
   onAddModel: () => void;
   onEditProvider: () => void;
@@ -36,11 +38,26 @@ export function ModelProviderGroup({
   onEditProfile: (profile: ModelProfile) => void;
   onRequestArchiveProfile: (profile: ModelProfile) => void;
 }) {
+  const usedByEmbedding = Boolean(embeddingProviderId && embeddingProviderId === provider.id);
+  const archiveButton = (
+    <IconButton
+      label={`移除服务商 ${provider.name}`}
+      size="sm"
+      icon={<Trash2 aria-hidden="true" />}
+      disabled={disabled || usedByEmbedding}
+      onClick={onArchiveProvider}
+    />
+  );
   return (
     <SettingsGroup
       title={`${provider.name} · ${provider.baseUrl}`}
       description={`${provider.apiStyle === 'gemini' ? 'Gemini' : 'Responses'}${provider.useProxy ? ' · 出站代理' : ''}`}
-      badge={<Badge tone="neutral">{models.length} 个模型</Badge>}
+      badge={
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="neutral">{models.length} 个模型</Badge>
+          {usedByEmbedding && <Badge tone="primary">向量检索使用中</Badge>}
+        </div>
+      }
       actions={
         <>
           <Button size="sm" variant="primary" disabled={disabled} onClick={onAddModel}>
@@ -53,13 +70,13 @@ export function ModelProviderGroup({
             icon={<Pencil aria-hidden="true" />}
             onClick={onEditProvider}
           />
-          <IconButton
-            label={`移除服务商 ${provider.name}`}
-            size="sm"
-            icon={<Trash2 aria-hidden="true" />}
-            disabled={disabled}
-            onClick={onArchiveProvider}
-          />
+          {usedByEmbedding ? (
+            <Tooltip content="当前正被向量检索使用，请先在上方默认模型中切换或关闭语义检索后再移除">
+              <span className="inline-flex">{archiveButton}</span>
+            </Tooltip>
+          ) : (
+            archiveButton
+          )}
         </>
       }
     >

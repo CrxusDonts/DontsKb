@@ -89,6 +89,43 @@ it('posts unified conversation messages with typed WorkRefs and queries conversa
       initialReasoningEffort: 'high',
     },
   });
+
+  await api.embeddingSettings(controller.signal);
+  expect(GET).toHaveBeenCalledWith('/api/v1/agent/embedding-settings', {
+    signal: controller.signal,
+  });
+
+  await api.updateEmbeddingSettings({
+    operationId: 'op-embed-1',
+    baseRevision: 1,
+    enabled: true,
+    providerId: '11111111-1111-4111-8111-111111111111',
+    modelName: 'gemini-embedding-001',
+    dimensions: 1536,
+  });
+  expect(PUT).toHaveBeenCalledWith('/api/v1/agent/embedding-settings', {
+    body: {
+      operationId: 'op-embed-1',
+      baseRevision: 1,
+      enabled: true,
+      providerId: '11111111-1111-4111-8111-111111111111',
+      modelName: 'gemini-embedding-001',
+      dimensions: 1536,
+    },
+  });
+
+  await api.testEmbeddingSettings({
+    providerId: '11111111-1111-4111-8111-111111111111',
+    modelName: 'gemini-embedding-001',
+    dimensions: null,
+  });
+  expect(POST).toHaveBeenCalledWith('/api/v1/agent/embedding-settings/test', {
+    body: {
+      providerId: '11111111-1111-4111-8111-111111111111',
+      modelName: 'gemini-embedding-001',
+      dimensions: null,
+    },
+  });
 });
 
 it('aborts compactConversation after the 105s timeout guard', async () => {

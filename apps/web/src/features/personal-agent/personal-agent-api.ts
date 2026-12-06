@@ -313,6 +313,15 @@ export function createPersonalAgentApi(
         await client.PUT('/api/v1/agent/memory-settings', { body: { operationId, baseRevision, enabled } }),
       );
     },
+    async embeddingSettings(signal?: AbortSignal) {
+      return backendData(await client.GET('/api/v1/agent/embedding-settings', { signal: signal ?? null }));
+    },
+    async updateEmbeddingSettings(body: BackendComponents['schemas']['AgentEmbeddingSettingsMutation']) {
+      return backendData(await client.PUT('/api/v1/agent/embedding-settings', { body }));
+    },
+    async testEmbeddingSettings(body: BackendComponents['schemas']['AgentEmbeddingTestRequest']) {
+      return backendData(await client.POST('/api/v1/agent/embedding-settings/test', { body }));
+    },
     async correctMemory(id: string, baseRevision: number, content: string, operationId: string) {
       return backendData(
         await client.PATCH('/api/v1/agent/memories/{id}', {
@@ -460,3 +469,11 @@ export function createPersonalAgentApi(
   };
 }
 export type PersonalAgentApi = ReturnType<typeof createPersonalAgentApi>;
+export type AgentEmbeddingSettings = BackendComponents['schemas']['AgentEmbeddingSettingsView'];
+export type AgentEmbeddingSettingsMutation = BackendComponents['schemas']['AgentEmbeddingSettingsMutation'];
+export type AgentEmbeddingTestRequest = BackendComponents['schemas']['AgentEmbeddingTestRequest'];
+export type AgentEmbeddingTestResponse = BackendComponents['schemas']['AgentEmbeddingTestResponse'];
+export type AgentEmbeddingApi = Pick<
+  PersonalAgentApi,
+  'embeddingSettings' | 'updateEmbeddingSettings' | 'testEmbeddingSettings'
+>;

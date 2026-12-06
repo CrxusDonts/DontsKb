@@ -8,7 +8,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { confirmAction } from '../../ui/confirm-action';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
+import type { AgentEmbeddingApi } from '../personal-agent/personal-agent-api';
 import { readAllModelCatalog } from './model-catalog-snapshot';
+import { ModelEmbeddingRow } from './model-embedding-row';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
 import { ModelProfileEditor } from './model-profile-editor';
 import { type ProfileSaveIntent, readProfileIntents } from './model-profile-intent';
@@ -32,7 +34,15 @@ type Intent =
   | { kind: 'provider-archive'; id: string; body: ModelArchiveMutation }
   | { kind: 'update'; id: string; body: ModelProfileMutation };
 
-export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfilesApi; scope?: string }) {
+export function ModelProfilesPanel({
+  api,
+  embeddingApi,
+  scope = 'test',
+}: {
+  api: ModelProfilesApi;
+  embeddingApi?: AgentEmbeddingApi | undefined;
+  scope?: string;
+}) {
   const intentKey = `dontskb:model-profiles-intent:v1:${scope}`;
   const readIntent = (): Intent | null => {
     try {
@@ -50,6 +60,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
   };
   const cache = useQueryClient();
   const [providers, setProviders] = useState<AgentModelProvider[]>([]);
+  const [embeddingProviderId, setEmbeddingProviderId] = useState<string | null>(null);
   const [providerRecovery, setProviderRecovery] = useState<ProviderIntent | null>(null);
   const providerRecoveries = readProviderIntents(scope);
   const [providerEditor, setProviderEditor] = useState<AgentModelProvider | 'new' | null>(null);
@@ -172,7 +183,9 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         clearModelIntent(intentKey, intent.body.operationId);
         setPending(readIntent());
         setError(
-          intent.kind === 'provider-archive' ? '无法移除服务商，请先移除其所有模型。' : '操作未保存，请检查模型状态。',
+          intent.kind === 'provider-archive'
+            ? '无法移除服务商，请先移除其所有模型，并确认未在向量检索中使用。'
+            : '操作未保存，请检查模型状态。',
         );
       } else setError('操作结果尚未确认，重试将沿用同一操作。');
     } finally {
@@ -296,19 +309,33 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         <SettingsGroup
           title="默认模型"
           icon={<Sparkles size={15} />}
-          description="只影响新会话；已有会话保留自己的选择。"
+          description="为对话与语义检索分配默认模型，共同复用下方服务商的连接与凭据。"
         >
           <SettingsRow
-            label={currentDefault}
+            label="对话模型"
             description={
               defaultProfile
-                ? `当前默认模型标识：${defaultProfile.modelName}`
+                ? `${defaultProfile.name} · ${defaultProfile.modelName}（只影响新会话；已有会话保留自己的选择）`
                 : catalog.items.length > 0
                   ? '尚未指定个人默认模型，可在下方模型列表中点击「设为默认」。'
                   : '添加模型后即可将其设为新会话的默认模型。'
             }
-            control={defaultProfile ? <Badge tone="primary">默认</Badge> : undefined}
+            control={
+              defaultProfile ? (
+                <Badge tone="primary">默认</Badge>
+              ) : (
+                <Badge tone="neutral">{currentDefault}</Badge>
+              )
+            }
           />
+          {embeddingApi && typeof embeddingApi.embeddingSettings === 'function' && (
+            <ModelEmbeddingRow
+              api={embeddingApi}
+              providers={providers}
+              onActiveProviderChange={setEmbeddingProviderId}
+              onAddProvider={() => setProviderEditor('new')}
+            />
+          )}
         </SettingsGroup>
         <div className="mb-4 flex items-center justify-between gap-2 px-[18px]">
           <div>
@@ -327,6 +354,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
               models={catalog.items.filter(profile => profile.providerId === provider.id)}
               catalog={catalog}
               recoveries={recoveries}
+              embeddingProviderId={embeddingProviderId}
               disabled={busy || !!pending}
               onAddModel={() => {
                 setProviderForModel(provider.id);
