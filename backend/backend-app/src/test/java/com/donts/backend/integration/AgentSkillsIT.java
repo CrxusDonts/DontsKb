@@ -550,11 +550,11 @@ class AgentSkillsIT extends BackendTestSupport {
                 .statusCode())
         .isEqualTo(409);
 
-    // 核验数据库 agent_task_capabilities 已冻结 pinned 技能与 load_skill
+    // 核验数据库 agent_tasks.attributes->'capabilities' 已冻结 pinned 技能与 load_skill
     try (Connection conn = database();
         PreparedStatement ps =
             conn.prepareStatement(
-                "SELECT snapshot::text FROM agent_task_capabilities WHERE task_id = ?")) {
+                "SELECT (attributes->'capabilities')::text FROM agent_tasks WHERE id = ?")) {
       ps.setString(1, taskId);
       try (ResultSet rs = ps.executeQuery()) {
         assertThat(rs.next()).isTrue();

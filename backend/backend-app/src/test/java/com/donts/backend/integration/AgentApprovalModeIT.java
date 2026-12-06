@@ -301,9 +301,7 @@ class AgentApprovalModeIT {
     dispatch.poll();
     String scheduledTaskId =
         jdbc.queryForObject(
-            "SELECT task_id FROM agent_schedule_occurrences WHERE schedule_id=?",
-            String.class,
-            scheduleId);
+            "SELECT id FROM agent_tasks WHERE schedule_id=?", String.class, scheduleId);
     assertThat(capabilities.find(owner, scheduledTaskId).orElseThrow().approvalMode())
         .isEqualTo(ApprovalMode.BYPASS);
 

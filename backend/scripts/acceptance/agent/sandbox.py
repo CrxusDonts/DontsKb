@@ -174,7 +174,7 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
             conversation=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
             task = runtime.submit(token, conversation, 'SANDBOX_WAIT ' + label)
             remote=until(lambda:runtime.sql(pg,"SELECT payload->>'remoteId' FROM agent_sandbox_runs WHERE task_id='"+task['id']+"' AND status='running'"),timeout=60)
-            until(lambda:runtime.sql(pg,"SELECT count(*) FROM agent_sandbox_commands WHERE task_id='"+task['id']+"' AND state='dispatched'")=='1',timeout=45)
+            until(lambda:runtime.sql(pg,"SELECT count(*) FROM agent_tool_calls WHERE task_id='"+task['id']+"' AND call_kind='sandbox_command' AND status='dispatched'")=='1',timeout=45)
             return conversation,task,remote
         restore_conv=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
         restore_task = runtime.submit(token, restore_conv, 'SANDBOX_RESTORE 删除helper.py、重命名requirements.txt并保存marker后等待显式继续。')

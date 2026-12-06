@@ -25,6 +25,6 @@ public interface CaptureGrantMapper {
   void revoke(String owner, String id);
 
   @Select(
-      "SELECT g.id FROM agent_capture_grants g JOIN agent_tasks t ON t.id=#{task} WHERE g.owner_id=#{owner} AND g.conversation_id=t.conversation_id AND g.session_digest=#{session} AND g.created_at<=t.created_at AND NOT EXISTS (SELECT 1 FROM agent_schedule_occurrences o WHERE o.task_id=t.id) AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp() ORDER BY g.created_at DESC LIMIT 1 FOR UPDATE OF g")
+      "SELECT g.id FROM agent_capture_grants g JOIN agent_tasks t ON t.id=#{task} WHERE g.owner_id=#{owner} AND g.conversation_id=t.conversation_id AND g.session_digest=#{session} AND g.created_at<=t.created_at AND t.schedule_id IS NULL AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp() ORDER BY g.created_at DESC LIMIT 1 FOR UPDATE OF g")
   String active(String owner, String task, String session);
 }

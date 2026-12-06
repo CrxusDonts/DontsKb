@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface SandboxMapper {
   @Update(
-      "UPDATE agent_task_sandbox SET activated=true, template_id=COALESCE(template_id,#{template}) WHERE task_id=#{task} AND owner_id=#{owner}")
+      "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{sandbox}',(attributes->'sandbox')||jsonb_build_object('activated',true,'templateId',COALESCE(attributes->'sandbox'->>'templateId',CAST(#{template} AS text))),true) WHERE id=#{task} AND owner_id=#{owner} AND jsonb_exists(attributes,'sandbox')")
   int activate(String owner, String task, String template);
 
   @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
@@ -22,15 +22,16 @@ public interface SandboxMapper {
       "SELECT GREATEST(0,agent_budget_limit(t.id,'millis')-COALESCE((SELECT SUM(CASE WHEN r.status='running' AND r.fencing=t.fence THEN GREATEST(r.active_millis,EXTRACT(EPOCH FROM(clock_timestamp()-r.started_at))*1000)::bigint ELSE r.active_millis END) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0)) FROM agent_tasks t WHERE t.id=#{task} AND t.owner_id=#{owner}")
   Long remainingMillis(String owner, String task);
 
-  @Insert(
-      "INSERT INTO agent_task_sandbox(task_id,owner_id,options,template_id) VALUES(#{task},#{owner},CAST(#{options} AS jsonb),#{template})")
-  void admit(String owner, String task, String options, String template);
+  @Update(
+      "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{sandbox}',jsonb_build_object('options',CAST(#{options} AS jsonb),'templateId',CAST(#{template} AS text),'activated',false),true) WHERE id=#{task} AND owner_id=#{owner} AND NOT jsonb_exists(attributes,'sandbox')")
+  int admit(String owner, String task, String options, String template);
 
   @Select(
-      "SELECT options::text FROM agent_task_sandbox WHERE task_id=#{task} AND owner_id=#{owner}")
+      "SELECT (attributes->'sandbox'->'options')::text FROM agent_tasks WHERE id=#{task} AND owner_id=#{owner}")
   String options(String owner, String task);
 
-  @Select("SELECT template_id FROM agent_task_sandbox WHERE task_id=#{task} AND owner_id=#{owner}")
+  @Select(
+      "SELECT attributes->'sandbox'->>'templateId' FROM agent_tasks WHERE id=#{task} AND owner_id=#{owner}")
   String template(String owner, String task);
 
   @Select("SELECT budget_epoch FROM agent_tasks WHERE id=#{task} AND owner_id=#{owner}")

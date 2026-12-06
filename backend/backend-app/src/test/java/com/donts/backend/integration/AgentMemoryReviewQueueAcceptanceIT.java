@@ -165,8 +165,9 @@ class AgentMemoryReviewQueueAcceptanceIT {
         task);
     jdbc.update(
         """
-        INSERT INTO agent_schedule_occurrences(task_id,schedule_id,scheduled_for)
-        SELECT id,?,now() FROM agent_tasks WHERE trigger_message_id=?
+        UPDATE agent_tasks
+        SET schedule_id=?, scheduled_for=now()
+        WHERE trigger_message_id=?
         """,
         scheduleId,
         scheduled);

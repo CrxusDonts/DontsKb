@@ -63,10 +63,10 @@ public interface ConversationWorkingSetMapper {
       @Param("revision") long revision);
 
   @Select(
-      "SELECT snapshot::text FROM agent_task_context_snapshots WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goal}")
+      "SELECT context_snapshot::text FROM agent_task_revisions WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goal} AND context_snapshot IS NOT NULL")
   String frozen(String owner, String task, long goal);
 
   @Insert(
-      "INSERT INTO agent_task_context_snapshots(owner_id,task_id,goal_revision,snapshot) VALUES(#{owner},#{task},#{goal},CAST(#{json} AS jsonb)) ON CONFLICT(owner_id,task_id,goal_revision) DO NOTHING")
+      "INSERT INTO agent_task_revisions(owner_id,task_id,goal_revision,context_snapshot) VALUES(#{owner},#{task},#{goal},CAST(#{json} AS jsonb)) ON CONFLICT(task_id,goal_revision) DO UPDATE SET context_snapshot=COALESCE(agent_task_revisions.context_snapshot,EXCLUDED.context_snapshot),updated_at=now() WHERE agent_task_revisions.owner_id=EXCLUDED.owner_id")
   void freeze(String owner, String task, long goal, String json);
 }

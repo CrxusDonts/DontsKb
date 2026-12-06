@@ -664,9 +664,8 @@ class UnifiedAgentIT extends BackendTestSupport {
                   var query =
                       connection.prepareStatement(
                           """
-              SELECT t.status FROM agent_schedule_occurrences o
-              JOIN agent_schedules s ON s.id=o.schedule_id
-              JOIN agent_tasks t ON t.id=o.task_id AND t.conversation_id=s.conversation_id
+              SELECT t.status FROM agent_tasks t
+              JOIN agent_schedules s ON s.id=t.schedule_id AND t.conversation_id=s.conversation_id
               WHERE s.created_by_task_id=?
               """)) {
                 query.setString(1, creator);
@@ -693,7 +692,7 @@ class UnifiedAgentIT extends BackendTestSupport {
             payload -> {
               assertThat(payload.path("tools").toString()).contains("manage_schedule");
               assertThat(payload.path("input").toString() + payload.path("instructions").toString())
-                  .contains("发起本次任务的设备时区为 Asia/Shanghai");
+                  .contains("设备时区为 Asia/Shanghai");
             });
 
     // 从已经执行过工具的回答另开，原定时任务和调度执行记录仍只属于来源会话。
@@ -1471,7 +1470,6 @@ class UnifiedAgentIT extends BackendTestSupport {
       }
       for (String[] droppedColumn :
           List.of(
-              new String[] {"agent_task_capabilities", "legacy"},
               new String[] {"agent_tasks", "rubric"},
               new String[] {"agent_tasks", "requested_kind"},
               new String[] {"agent_tasks", "partial_text"},

@@ -35,11 +35,11 @@ public interface ExecutionPolicyMapper {
       "SELECT value::text FROM agent_account_settings WHERE owner_id=#{owner} AND setting_type='execution'")
   String requested(String owner);
 
-  @Insert(
-      "INSERT INTO agent_execution_policies(owner_id,task_id,budget_epoch,snapshot) VALUES(#{owner},#{task},#{epoch},CAST(#{snapshot} AS jsonb))")
-  void insert(String owner, String task, int epoch, String snapshot);
+  @Update(
+      "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{executionPolicies}',COALESCE(attributes->'executionPolicies','{}'::jsonb)||jsonb_build_object(CAST(#{epoch} AS text),CAST(#{snapshot} AS jsonb)),true) WHERE owner_id=#{owner} AND id=#{task} AND NOT jsonb_exists(COALESCE(attributes->'executionPolicies','{}'::jsonb),CAST(#{epoch} AS text))")
+  int insert(String owner, String task, int epoch, String snapshot);
 
   @Select(
-      "SELECT snapshot::text FROM agent_execution_policies WHERE owner_id=#{owner} AND task_id=#{task} AND budget_epoch=#{epoch}")
+      "SELECT (attributes->'executionPolicies'->CAST(#{epoch} AS text))::text FROM agent_tasks WHERE owner_id=#{owner} AND id=#{task}")
   String find(String owner, String task, int epoch);
 }

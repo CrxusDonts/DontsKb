@@ -63,9 +63,9 @@ public interface DelegatedTaskMapper {
 
   @Select(
       """
-      SELECT fingerprint,child_ids::text AS child_ids FROM agent_delegation_calls
-      WHERE parent_task_id=#{lease.taskId} AND owner_id=#{lease.ownerId}
-        AND goal_revision=#{lease.goalRevision} AND call_id=#{callId}
+      SELECT input_hash AS fingerprint,payload::text AS child_ids FROM agent_tool_calls
+      WHERE task_id=#{lease.taskId} AND owner_id=#{lease.ownerId}
+        AND goal_revision=#{lease.goalRevision} AND call_kind='delegation' AND call_id=#{callId}
       """)
   DelegationCall call(@Param("lease") RunLease lease, @Param("callId") String callId);
 
@@ -86,9 +86,9 @@ public interface DelegatedTaskMapper {
 
   @Insert(
       """
-      INSERT INTO agent_delegation_calls(parent_task_id,owner_id,goal_revision,call_id,fingerprint,child_ids)
-      VALUES(#{lease.taskId},#{lease.ownerId},#{lease.goalRevision},#{callId},#{fingerprint},
-          CAST(#{childIds} AS jsonb))
+      INSERT INTO agent_tool_calls(id,owner_id,task_id,run_id,goal_revision,call_kind,call_id,input_hash,payload)
+      VALUES(gen_random_uuid()::text,#{lease.ownerId},#{lease.taskId},#{lease.runId},
+          #{lease.goalRevision},'delegation',#{callId},#{fingerprint},CAST(#{childIds} AS jsonb))
       """)
   void record(
       @Param("lease") RunLease lease,

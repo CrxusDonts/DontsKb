@@ -50,8 +50,14 @@ public class MybatisExecutionPolicyStore implements ExecutionPolicyStore {
   }
 
   public void insert(ExecutionPolicySnapshot snapshot) {
-    mapper.insert(
-        snapshot.ownerId(), snapshot.taskId(), snapshot.budgetEpoch(), JsonUtils.toJson(snapshot));
+    if (mapper.insert(
+            snapshot.ownerId(),
+            snapshot.taskId(),
+            snapshot.budgetEpoch(),
+            JsonUtils.toJson(snapshot))
+        != 1) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
   }
 
   public Optional<ExecutionPolicySnapshot> find(String owner, String task, int epoch) {

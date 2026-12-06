@@ -740,16 +740,18 @@ class AgentPersistenceAcceptanceIT {
     String oldConversation = conversation();
     TaskView old = submit(oldConversation, UUID.randomUUID().toString(), "missing capability");
     jdbc.update(
-        "DELETE FROM agent_task_capabilities WHERE task_id=? AND owner_id=?", old.id(), owner);
+        "UPDATE agent_tasks SET attributes = attributes - 'capabilities' WHERE id=? AND owner_id=?",
+        old.id(),
+        owner);
     TaskView noPolicy = submit(oldConversation, UUID.randomUUID().toString(), "missing policy");
     jdbc.update(
-        "DELETE FROM agent_execution_policies WHERE task_id=? AND owner_id=?",
+        "UPDATE agent_tasks SET attributes = attributes - 'executionPolicies' WHERE id=? AND owner_id=?",
         noPolicy.id(),
         owner);
     TaskView invalidPolicy =
         submit(oldConversation, UUID.randomUUID().toString(), "invalid policy");
     jdbc.update(
-        "UPDATE agent_execution_policies SET snapshot=jsonb_set(snapshot,'{initialOptions}','null'::jsonb) WHERE task_id=? AND owner_id=?",
+        "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{executionPolicies,1,initialOptions}','null'::jsonb) WHERE id=? AND owner_id=?",
         invalidPolicy.id(),
         owner);
     TaskView current = submit(oldConversation, UUID.randomUUID().toString(), "current task");
@@ -1681,7 +1683,7 @@ class AgentPersistenceAcceptanceIT {
             });
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM agent_task_results WHERE task_id=?",
+                "SELECT count(*) FROM agent_task_revisions WHERE task_id=? AND result_kind IS NOT NULL",
                 Integer.class,
                 task.id()))
         .isZero();
@@ -1756,7 +1758,7 @@ class AgentPersistenceAcceptanceIT {
         .containsExactly("message_closed", "result");
     assertThat(
             jdbc.queryForObject(
-                "SELECT completion_check->>'policy' FROM agent_task_results WHERE task_id=?",
+                "SELECT completion_check->>'policy' FROM agent_task_revisions WHERE task_id=? AND result_kind IS NOT NULL",
                 String.class,
                 lease.taskId()))
         .isEqualTo("delivery_assessment_v2");
@@ -1818,19 +1820,19 @@ class AgentPersistenceAcceptanceIT {
     jdbc.execute(
         "CREATE FUNCTION agent_test_reject_result() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test only'; END $$");
     jdbc.execute(
-        "CREATE TRIGGER agent_test_reject_result BEFORE INSERT ON agent_task_results FOR EACH ROW EXECUTE FUNCTION agent_test_reject_result()");
+        "CREATE TRIGGER agent_test_reject_result BEFORE INSERT OR UPDATE ON agent_task_revisions FOR EACH ROW EXECUTE FUNCTION agent_test_reject_result()");
     try {
       assertThatThrownBy(() -> finishAssessed(next, "回答")).isInstanceOf(RuntimeException.class);
       assertThat(conversations.snapshot(owner, c2).tasks().getFirst().status())
           .isEqualTo("running");
       assertThat(
               jdbc.queryForObject(
-                  "SELECT count(*) FROM agent_task_results WHERE task_id=?",
+                  "SELECT count(*) FROM agent_task_revisions WHERE task_id=? AND result_kind IS NOT NULL",
                   Integer.class,
                   next.taskId()))
           .isZero();
     } finally {
-      jdbc.execute("DROP TRIGGER agent_test_reject_result ON agent_task_results");
+      jdbc.execute("DROP TRIGGER agent_test_reject_result ON agent_task_revisions");
       jdbc.execute("DROP FUNCTION agent_test_reject_result()");
       tasks.finish(next, null, "test_finished");
     }
@@ -2905,7 +2907,9 @@ class AgentPersistenceAcceptanceIT {
     assertThat(saved.answer()).isEqualTo("新版权威回答");
     assertThat(
             jdbc.queryForObject(
-                "SELECT body FROM agent_task_results WHERE task_id=?", String.class, task.id()))
+                "SELECT result_body FROM agent_task_revisions WHERE task_id=? AND result_kind IS NOT NULL",
+                String.class,
+                task.id()))
         .isEqualTo("新版权威回答");
   }
 

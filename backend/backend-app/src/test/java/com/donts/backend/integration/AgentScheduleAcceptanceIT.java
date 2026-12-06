@@ -289,9 +289,9 @@ class AgentScheduleAcceptanceIT {
     // 制造事务最后一步的失败，覆盖消息与任务均已写入后的真实 PostgreSQL 回滚。
     String constraint = "fail_schedule_" + UUID.randomUUID().toString().replace("-", "");
     jdbc.execute(
-        "alter table agent_schedule_occurrences add constraint "
+        "alter table agent_tasks add constraint "
             + constraint
-            + " check (schedule_id <> '"
+            + " check (schedule_id IS NULL OR schedule_id <> '"
             + UUID.fromString(broken.id())
             + "')");
     try {
@@ -317,21 +317,19 @@ class AgentScheduleAcceptanceIT {
           .containsEntry("version", 2L);
       assertThat(
               jdbc.queryForObject(
-                  "select count(*) from agent_schedule_occurrences where schedule_id=?",
+                  "select count(*) from agent_tasks where schedule_id=?",
                   Integer.class,
                   recurring.id()))
           .isEqualTo(1);
     } finally {
-      jdbc.execute("alter table agent_schedule_occurrences drop constraint " + constraint);
+      jdbc.execute("alter table agent_tasks drop constraint " + constraint);
     }
     jdbc.update("update agent_schedules set retry_after=now() where id=?", broken.id());
     dispatch.poll();
     assertThat(conversations.snapshot(owner, conversation).tasks()).hasSize(3);
     assertThat(
             jdbc.queryForObject(
-                "select count(*) from agent_schedule_occurrences where schedule_id=?",
-                Integer.class,
-                broken.id()))
+                "select count(*) from agent_tasks where schedule_id=?", Integer.class, broken.id()))
         .isEqualTo(1);
     finish(tasks.claim().orElseThrow());
     finish(tasks.claim().orElseThrow());

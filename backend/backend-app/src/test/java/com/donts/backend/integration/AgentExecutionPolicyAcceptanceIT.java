@@ -85,7 +85,9 @@ class AgentExecutionPolicyAcceptanceIT {
     assertThat(
             jdbc.queryForObject("SELECT agent_budget_limit(?, 'millis')", Integer.class, task.id()))
         .isEqualTo(3_600_000);
-    jdbc.update("DELETE FROM agent_execution_policies WHERE task_id=?", task.id());
+    jdbc.update(
+        "UPDATE agent_tasks SET attributes = attributes - 'executionPolicies' WHERE id=?",
+        task.id());
     assertThat(
             jdbc.queryForObject("SELECT agent_budget_limit(?, 'model')", Integer.class, task.id()))
         .isEqualTo(12);
@@ -191,7 +193,7 @@ class AgentExecutionPolicyAcceptanceIT {
         .isEqualTo(3);
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM agent_tool_attempts WHERE task_id=?",
+                "SELECT count(*) FROM agent_tool_calls WHERE task_id=? AND call_kind='tool_attempt'",
                 Integer.class,
                 task.id()))
         .isEqualTo(3);
@@ -224,7 +226,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 .executionInputs(ExecutionInputs.empty())
                 .build());
     jdbc.update(
-        "UPDATE agent_execution_policies SET snapshot=jsonb_set(snapshot,'{limits,outputTokens}','32768') WHERE task_id=?",
+        "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{executionPolicies,1,limits,outputTokens}','32768') WHERE id=?",
         task.id());
     var lease = tasks.claim().orElseThrow();
     var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
@@ -419,7 +421,9 @@ class AgentExecutionPolicyAcceptanceIT {
                 .goal("旧额度")
                 .executionInputs(ExecutionInputs.empty())
                 .build());
-    jdbc.update("DELETE FROM agent_execution_policies WHERE task_id=?", task.id());
+    jdbc.update(
+        "UPDATE agent_tasks SET attributes = attributes - 'executionPolicies' WHERE id=?",
+        task.id());
     assertThat(conversations.snapshot(owner, conversation).tasks())
         .extracting("id")
         .contains(task.id());

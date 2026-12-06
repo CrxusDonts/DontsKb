@@ -59,7 +59,7 @@ public interface TaskBudgetMapper {
   int reserveModelRun(String run);
 
   @Insert(
-      "INSERT INTO agent_tool_attempts(id,task_id,owner_id,run_id,goal_revision,call_id,tool_name,input_hash,charged) VALUES(#{id},#{lease.taskId},#{lease.ownerId},#{lease.runId},#{lease.goalRevision},#{call},#{tool},#{hash},#{charged})")
+      "INSERT INTO agent_tool_calls(id,task_id,owner_id,run_id,goal_revision,call_kind,call_id,tool_name,input_hash,charged) VALUES(#{id},#{lease.taskId},#{lease.ownerId},#{lease.runId},#{lease.goalRevision},'tool_attempt',#{call},#{tool},#{hash},#{charged})")
   void insertToolAttempt(
       @Param("lease") RunLease lease,
       @Param("id") String id,

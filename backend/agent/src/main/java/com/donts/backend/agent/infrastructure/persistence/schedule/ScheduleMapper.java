@@ -16,8 +16,8 @@ public interface ScheduleMapper {
   /** 列表和总数共享相同的账户、计划及投递边界。 */
   String RUNS_FROM =
       """
-      FROM agent_schedules s JOIN agent_schedule_occurrences o ON o.schedule_id=s.id
-      JOIN agent_tasks t ON t.id=o.task_id AND t.owner_id=s.owner_id AND t.conversation_id=s.conversation_id
+      FROM agent_schedules s
+      JOIN agent_tasks t ON t.schedule_id=s.id AND t.owner_id=s.owner_id AND t.conversation_id=s.conversation_id
       JOIN agent_conversations c ON c.id=s.conversation_id AND c.owner_id=s.owner_id
       WHERE s.owner_id=#{owner} AND (CAST(#{scheduleId} AS text) IS NULL OR s.id=#{scheduleId})
       """;
@@ -37,11 +37,11 @@ public interface ScheduleMapper {
   @Select(
       """
       SELECT s.id AS schedule_id,s.created_by_task_id,s.conversation_id,c.title AS conversation_title,
-        t.id AS task_id,o.scheduled_for,t.original_goal AS instruction,t.status,
+        t.id AS task_id,t.scheduled_for,t.original_goal AS instruction,t.status,
         left(COALESCE(NULLIF(t.answer,''),t.blocker),300) AS result_summary
       """
           + RUNS_FROM
-          + " ORDER BY o.scheduled_for DESC,o.task_id LIMIT #{limit} OFFSET #{offset}")
+          + " ORDER BY t.scheduled_for DESC,t.id LIMIT #{limit} OFFSET #{offset}")
   List<ScheduleRun> runs(String owner, String scheduleId, int offset, int limit);
 
   @Select("SELECT count(*) " + RUNS_FROM)
@@ -58,7 +58,7 @@ public interface ScheduleMapper {
           AND r.status='running' AND t.fence=#{fencing} AND r.fencing=#{fencing}
           AND t.goal_revision=#{goalRevision} AND r.goal_revision=#{goalRevision}
           AND r.lease_until>clock_timestamp()
-          AND NOT EXISTS (SELECT 1 FROM agent_schedule_occurrences s WHERE s.task_id=t.id))
+          AND t.schedule_id IS NULL)
       """)
   boolean writableTask(RunLease lease);
 
@@ -92,11 +92,11 @@ public interface ScheduleMapper {
   void update(String owner, String conversation, AgentSchedule schedule, String newDigest);
 
   @Select(
-      "SELECT fingerprint,result::text AS result FROM agent_schedule_calls WHERE task_id=#{task} AND goal_revision=#{revision} AND call_id=#{callId}")
+      "SELECT input_hash AS fingerprint,payload::text AS result FROM agent_tool_calls WHERE task_id=#{task} AND goal_revision=#{revision} AND call_kind='schedule' AND call_id=#{callId}")
   ScheduleReceipt receipt(String task, long revision, String callId);
 
   @Insert(
-      "INSERT INTO agent_schedule_calls(task_id,goal_revision,call_id,fingerprint,result) VALUES(#{task},#{revision},#{callId},#{fingerprint},CAST(#{result} AS jsonb))")
+      "INSERT INTO agent_tool_calls(id,owner_id,task_id,goal_revision,call_kind,call_id,input_hash,payload) SELECT gen_random_uuid()::text,t.owner_id,t.id,#{revision},'schedule',#{callId},#{fingerprint},CAST(#{result} AS jsonb) FROM agent_tasks t WHERE t.id=#{task}")
   void saveReceipt(String task, long revision, String callId, String fingerprint, String result);
 
   @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)

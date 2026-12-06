@@ -61,7 +61,9 @@ public class MybatisSandboxStore implements SandboxStore {
 
   @Override
   public void admit(String owner, String task, ExecutionInputs options, String template) {
-    mapper.admit(owner, task, JsonUtils.toJson(options), template);
+    if (mapper.admit(owner, task, JsonUtils.toJson(options), template) != 1) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
   }
 
   @Override

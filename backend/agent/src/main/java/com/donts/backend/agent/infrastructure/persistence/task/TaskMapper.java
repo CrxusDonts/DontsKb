@@ -27,8 +27,14 @@ public interface TaskMapper {
    * 仅领取当前 V2 能力快照与当前预算周期策略完整的排队任务。
    */
   String CURRENT_ELIGIBLE =
-      " AND EXISTS(SELECT 1 FROM agent_task_capabilities cap WHERE cap.task_id=t.id AND cap.owner_id=t.owner_id AND cap.snapshot->>'schemaVersion'='2')"
-          + " AND EXISTS(SELECT 1 FROM agent_execution_policies ep WHERE ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch AND jsonb_typeof(ep.snapshot->'limits')='object' AND jsonb_typeof(ep.snapshot->'initialOptions')='object' AND COALESCE(ep.snapshot->>'modelId','')<>'' AND COALESCE(ep.snapshot->>'modelVersion','')<>'' AND ep.snapshot->>'ownerId'=t.owner_id AND ep.snapshot->>'taskId'=t.id AND ep.snapshot->>'budgetEpoch'=t.budget_epoch::text)";
+      " AND t.attributes->'capabilities'->>'schemaVersion'='2'"
+          + " AND jsonb_typeof(t.attributes->'executionPolicies'->(t.budget_epoch::text)->'limits')='object'"
+          + " AND jsonb_typeof(t.attributes->'executionPolicies'->(t.budget_epoch::text)->'initialOptions')='object'"
+          + " AND COALESCE(t.attributes->'executionPolicies'->(t.budget_epoch::text)->>'modelId','')<>''"
+          + " AND COALESCE(t.attributes->'executionPolicies'->(t.budget_epoch::text)->>'modelVersion','')<>''"
+          + " AND t.attributes->'executionPolicies'->(t.budget_epoch::text)->>'ownerId'=t.owner_id"
+          + " AND t.attributes->'executionPolicies'->(t.budget_epoch::text)->>'taskId'=t.id"
+          + " AND t.attributes->'executionPolicies'->(t.budget_epoch::text)->>'budgetEpoch'=t.budget_epoch::text";
 
   /**
    * 权威任务读取投影，合并累计预算、材料、提案、逐项交付与工作区产物摘要。
@@ -44,13 +50,13 @@ public interface TaskMapper {
           + "t.rework_of_task_id,t.queue_text_only,t.queue_disposition,"
           + "COALESCE(t.activated_skills,'[]'::jsonb)::text AS activated_skills_json,"
           + "t.created_at,t.updated_at,"
-          + " s.id AS schedule_id,s.created_by_task_id AS schedule_creator_task_id,o.scheduled_for,"
-          + " ep.snapshot::text AS execution_policy_json,"
-          + " (CASE WHEN ep.task_id IS NOT NULL THEN jsonb_build_object("
+          + " s.id AS schedule_id,s.created_by_task_id AS schedule_creator_task_id,t.scheduled_for,"
+          + " (t.attributes->'executionPolicies'->(t.budget_epoch::text))::text AS execution_policy_json,"
+          + " (CASE WHEN (t.attributes->'executionPolicies'->(t.budget_epoch::text)) IS NOT NULL THEN jsonb_build_object("
           + "'modelCharges',runs.epoch_model_requests,"
           + "'modelAttempts',mr.model_attempts,"
           + "'toolCharges',runs.epoch_tool_calls,"
-          + "'toolAttempts',(SELECT count(*) FROM agent_tool_attempts a JOIN agent_runs r ON r.id=a.run_id WHERE a.task_id=t.id AND r.budget_epoch=t.budget_epoch),"
+          + "'toolAttempts',(SELECT count(*) FROM agent_tool_calls a JOIN agent_runs r ON r.id=a.run_id WHERE a.task_id=t.id AND a.call_kind='tool_attempt' AND r.budget_epoch=t.budget_epoch),"
           + "'outputTokensUsed',mr.output_used,"
           + "'outputTokensReserved',mr.output_reserved,"
           + "'outputUsageUnknownAttempts',mr.unknown_attempts,"
@@ -86,16 +92,13 @@ public interface TaskMapper {
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',d.id,'goal',d.goal,'role',d.role,'status',d.status,'summary',d.summary,'currentActivity',d.current_activity,'iterationCount',d.iteration_count,'maxIterations',d.max_iterations,'toolCallCount',d.tool_call_count,'traceVersion',d.trace_version,'durationMs',d.duration_ms,'errorCode',d.error_code,'errorMessage',d.error_message,'truncated',d.truncated,'fullResultChars',d.full_result_chars,'startedAt',d.started_at,'finishedAt',d.finished_at) ORDER BY d.ordinal) FROM agent_delegated_tasks d WHERE d.parent_task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS delegated_tasks_json,"
           + " (CASE WHEN sandbox.status IS NOT NULL THEN jsonb_build_object('status',COALESCE(sandbox.status,'not_started'),'outcome',sandbox.payload->>'outcome','deadline',sandbox.deadline,'executionStatus',COALESCE(sandbox.payload->>'executionStatus','not_run'),'resumable',false,'allowInternet',COALESCE(sandbox.allow_internet,false),'idleUntil',sandbox.idle_until) ELSE NULL END)::text AS sandbox_json,"
           + " (CASE WHEN sandbox.status IS NOT NULL THEN (SELECT c.temporary_object_id FROM agent_workspace_checkpoints c WHERE c.task_id=t.id AND c.owner_id=t.owner_id AND c.goal_revision=t.goal_revision AND c.state='saved' AND c.expires_at>now() ORDER BY c.created_at DESC,c.id DESC LIMIT 1) ELSE NULL END) AS sandbox_temporary_object_id,"
-          + " COALESCE(ts.options->'inputAssetIds','[]'::jsonb)::text AS input_asset_ids_json,"
+          + " COALESCE(t.attributes->'sandbox'->'options'->'inputAssetIds','[]'::jsonb)::text AS input_asset_ids_json,"
           + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',wo.id,'relativePath',wo.relative_path,'workspacePath',wo.workspace_path,'fileName',wo.file_name,'role',wo.role,'contentType',wo.content_type,'size',wo.size,'sha256',wo.sha256,'assetId',wo.asset_id,'sourceKind',wo.source_kind,'version',wo.version,'parentOutputId',wo.parent_output_id,'createdAt',wo.created_at,'updatedAt',wo.updated_at) ORDER BY CASE WHEN wo.role='output' THEN 0 ELSE 1 END,wo.updated_at DESC,wo.relative_path ASC) FROM agent_workspace_outputs wo WHERE wo.task_id=t.id AND wo.owner_id=t.owner_id AND wo.goal_revision=t.goal_revision),'[]'::jsonb)::text AS workspace_outputs_json"
           + " FROM agent_tasks t"
-          + " LEFT JOIN agent_schedule_occurrences o ON o.task_id=t.id"
-          + " LEFT JOIN agent_schedules s ON s.id=o.schedule_id AND s.owner_id=t.owner_id AND s.conversation_id=t.conversation_id"
-          + " LEFT JOIN agent_execution_policies ep ON ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch"
-          + " LEFT JOIN agent_task_sandbox ts ON ts.task_id=t.id AND ts.owner_id=t.owner_id"
+          + " LEFT JOIN agent_schedules s ON s.id=t.schedule_id AND s.owner_id=t.owner_id AND s.conversation_id=t.conversation_id"
           + " LEFT JOIN LATERAL (SELECT r.id FROM agent_runs r WHERE r.task_id=t.id AND r.fencing=t.fence AND r.status='running' ORDER BY r.started_at DESC LIMIT 1) active_run ON true"
           + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(r.model_requests) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_model_requests, COALESCE(SUM(r.tool_calls) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_tool_calls, COALESCE(SUM(r.active_millis) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_active_millis, COALESCE(SUM(r.model_requests),0) AS total_model_requests, COALESCE(SUM(r.active_millis),0) AS total_active_millis, COALESCE(SUM(r.tool_calls),0) AS total_tool_calls, COALESCE(MAX(jsonb_array_length(r.context_json)) FILTER (WHERE r.fencing=t.fence),0) AS history_turns, COALESCE(MAX(r.context_omitted) FILTER (WHERE r.fencing=t.fence),0) AS history_omitted FROM agent_runs r WHERE r.task_id=t.id) runs ON true"
-          + " LEFT JOIN LATERAL (SELECT COUNT(*) AS model_attempts, COALESCE(SUM(m.charged_output) FILTER (WHERE m.settled),0) AS output_used, COALESCE(SUM(m.charged_output) FILTER (WHERE NOT m.settled),0) AS output_reserved, COUNT(*) FILTER (WHERE NOT m.settled) AS unknown_attempts, SUM(m.input_tokens) FILTER (WHERE m.settled) AS input_tokens, SUM(m.cached_tokens) FILTER (WHERE m.settled) AS cached_tokens, (SELECT m2.input_tokens FROM agent_model_calls m2 WHERE ep.task_id IS NOT NULL AND m2.task_id=t.id AND m2.budget_epoch=t.budget_epoch AND m2.reserved_output IS NOT NULL AND m2.settled AND m2.input_tokens IS NOT NULL ORDER BY (CASE WHEN m2.binding IS NOT NULL THEN m2.created_at END) DESC NULLS LAST,m2.created_at DESC,m2.request_id DESC LIMIT 1) AS latest_input_tokens FROM agent_model_calls m WHERE ep.task_id IS NOT NULL AND m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND m.reserved_output IS NOT NULL) mr ON true"
+          + " LEFT JOIN LATERAL (SELECT COUNT(*) AS model_attempts, COALESCE(SUM(m.charged_output) FILTER (WHERE m.settled),0) AS output_used, COALESCE(SUM(m.charged_output) FILTER (WHERE NOT m.settled),0) AS output_reserved, COUNT(*) FILTER (WHERE NOT m.settled) AS unknown_attempts, SUM(m.input_tokens) FILTER (WHERE m.settled) AS input_tokens, SUM(m.cached_tokens) FILTER (WHERE m.settled) AS cached_tokens, (SELECT m2.input_tokens FROM agent_model_calls m2 WHERE (t.attributes->'executionPolicies'->(t.budget_epoch::text)) IS NOT NULL AND m2.task_id=t.id AND m2.budget_epoch=t.budget_epoch AND m2.reserved_output IS NOT NULL AND m2.settled AND m2.input_tokens IS NOT NULL ORDER BY (CASE WHEN m2.binding IS NOT NULL THEN m2.created_at END) DESC NULLS LAST,m2.created_at DESC,m2.request_id DESC LIMIT 1) AS latest_input_tokens FROM agent_model_calls m WHERE (t.attributes->'executionPolicies'->(t.budget_epoch::text)) IS NOT NULL AND m.task_id=t.id AND m.budget_epoch=t.budget_epoch AND m.reserved_output IS NOT NULL) mr ON true"
           + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(x.verification_millis),0) AS verification_millis, COALESCE(SUM(x.verification_requests),0) AS verification_requests FROM agent_external_operations x WHERE x.task_id=t.id) ext ON true"
           + " LEFT JOIN LATERAL (SELECT sm.id,sm.content FROM agent_stream_messages sm WHERE sm.task_id=t.id AND sm.goal_revision=t.goal_revision AND sm.closed_sequence IS NULL ORDER BY sm.ordinal DESC LIMIT 1) open_sm ON true"
           + " LEFT JOIN LATERAL (SELECT s.status,s.deadline,s.payload,s.allow_internet,s.idle_until FROM agent_sandbox_runs s WHERE s.task_id=t.id ORDER BY s.created_at DESC,s.id DESC LIMIT 1) sandbox ON true ";
@@ -173,8 +176,8 @@ public interface TaskMapper {
           + "CAST(#{sourceRefJson} AS jsonb),#{reworkOfTaskId},#{queueTextOnly})")
   void insertTask(TaskRow row);
 
-  @Insert(
-      "INSERT INTO agent_schedule_occurrences(schedule_id,scheduled_for,task_id) VALUES(#{schedule},#{scheduledFor},#{task})")
+  @Update(
+      "UPDATE agent_tasks SET schedule_id=#{schedule},scheduled_for=#{scheduledFor} WHERE id=#{task}")
   void insertOccurrence(String schedule, Instant scheduledFor, String task);
 
   @Update(
@@ -276,7 +279,15 @@ public interface TaskMapper {
   void finishRun(String run, String status);
 
   @Insert(
-      "INSERT INTO agent_task_results(task_id,goal_revision,kind,body,completion_check) VALUES(#{task},#{revision},'answer',#{answer},CAST(#{check} AS jsonb))")
+      "INSERT INTO agent_task_revisions(task_id,goal_revision,owner_id,result_kind,result_body,completion_check)"
+          + " SELECT t.id,#{revision},t.owner_id,'answer',#{answer},CAST(#{check} AS jsonb)"
+          + " FROM agent_tasks t WHERE t.id=#{task}"
+          + " ON CONFLICT(task_id,goal_revision) DO UPDATE SET"
+          + " result_kind=EXCLUDED.result_kind,"
+          + " result_body=EXCLUDED.result_body,"
+          + " completion_check=EXCLUDED.completion_check,"
+          + " updated_at=now()"
+          + " WHERE agent_task_revisions.result_kind IS NULL")
   void insertTaskResult(String task, long revision, String answer, String check);
 
   @Select(

@@ -38,10 +38,10 @@ public interface ToolServiceSettingsMapper {
   void record(String owner, String provider, String operation, String receipt);
 
   @Select(
-      "SELECT version_id FROM agent_task_tool_services WHERE owner_id=#{owner} AND task_id=#{task} AND provider=#{provider}")
+      "SELECT attributes->'toolServices'->>#{provider} FROM agent_tasks WHERE owner_id=#{owner} AND id=#{task}")
   String taskVersion(String owner, String task, String provider);
 
-  @Insert(
-      "INSERT INTO agent_task_tool_services(owner_id,task_id,provider,version_id) VALUES(#{owner},#{task},#{provider},#{version}) ON CONFLICT(task_id,provider) DO NOTHING")
+  @Update(
+      "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{toolServices}',COALESCE(attributes->'toolServices','{}'::jsonb)||jsonb_build_object(CAST(#{provider} AS text),to_jsonb(CAST(#{version} AS text))),true) WHERE owner_id=#{owner} AND id=#{task} AND NOT jsonb_exists(COALESCE(attributes->'toolServices','{}'::jsonb),CAST(#{provider} AS text))")
   void bind(String owner, String task, String provider, String version);
 }

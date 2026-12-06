@@ -77,8 +77,7 @@ public interface PersonalMemoryMapper {
       SELECT message.id,message.content, message.created_at,
              (t.parent_task_id IS NULL AND t.rework_of_task_id IS NULL) AS independent,
              t.owner_id,t.conversation_id,t.id AS task_id,
-             (message.request_fingerprint IS NOT NULL AND NOT EXISTS (
-               SELECT 1 FROM agent_schedule_occurrences o WHERE o.task_id=t.id)) AS user_authored
+             (message.request_fingerprint IS NOT NULL AND t.schedule_id IS NULL) AS user_authored
       FROM agent_tasks t
       JOIN agent_runs r ON r.task_id=t.id
       LEFT JOIN LATERAL (

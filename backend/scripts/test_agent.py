@@ -1291,7 +1291,7 @@ class AgentRuntime(ClientRuntime):
             queried = self.task(token, research_conversation, mcp_task['id'], 'completed')
             mcp_grant = self.call('GET', grants_url, token)[0]
             assert any(m.get('externalSource') == 'mcp:' + connection['id'] + '/lookup' for m in queried['materials'])
-            assert self.sql(pg, "SELECT status FROM agent_mcp_calls WHERE task_id='" + mcp_task['id'] + "'") == 'succeeded'
+            assert self.sql(pg, "SELECT status FROM agent_tool_calls WHERE task_id='" + mcp_task['id'] + "' AND call_kind='mcp'") == 'succeeded'
             self.call('DELETE', '/api/v1/agent/connection-grants/' + mcp_grant['id'], token)
             self.call('GET', grants_url, other, status=404)
             self.call('DELETE', '/api/v1/agent/connections/' + connection['id'], token)

@@ -1,18 +1,18 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import java.util.List;
-import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface CapabilityMapper {
-  @Insert(
-      "INSERT INTO agent_task_capabilities(task_id,owner_id,snapshot) VALUES(#{taskId},#{ownerId},CAST(#{snapshot} AS jsonb)) ON CONFLICT(task_id) DO NOTHING")
+  @Update(
+      "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{capabilities}',CAST(#{snapshot} AS jsonb),true) WHERE owner_id=#{ownerId} AND id=#{taskId} AND NOT jsonb_exists(attributes,'capabilities')")
   int insert(String ownerId, String taskId, String snapshot);
 
   @Select(
-      "SELECT snapshot::text FROM agent_task_capabilities WHERE owner_id=#{ownerId} AND task_id=#{taskId}")
+      "SELECT (attributes->'capabilities')::text FROM agent_tasks WHERE owner_id=#{ownerId} AND id=#{taskId} AND jsonb_exists(attributes,'capabilities')")
   String find(String ownerId, String taskId);
 
   @Select(

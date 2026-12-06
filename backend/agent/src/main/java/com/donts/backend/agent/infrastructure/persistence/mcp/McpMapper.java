@@ -62,15 +62,15 @@ public interface McpMapper {
   List<McpScope> scopes(String owner, String task, String session);
 
   @Insert(
-      "INSERT INTO agent_mcp_calls(id,task_id,run_id,owner_id,goal_revision,call_id,connection_id,tool_name,status,input_hash) VALUES(#{id},#{lease.taskId},#{lease.runId},#{lease.ownerId},#{lease.goalRevision},#{call},#{connection},#{tool},'started',#{hash}) ON CONFLICT(task_id,goal_revision,call_id) DO NOTHING")
+      "INSERT INTO agent_tool_calls(id,task_id,run_id,owner_id,goal_revision,call_kind,call_id,target_id,tool_name,status,input_hash) VALUES(#{id},#{lease.taskId},#{lease.runId},#{lease.ownerId},#{lease.goalRevision},'mcp',#{call},#{connection},#{tool},'started',#{hash}) ON CONFLICT(task_id,goal_revision,call_kind,call_id) WHERE call_kind<>'tool_attempt' DO NOTHING")
   void begin(String id, RunLease lease, String call, String connection, String tool, String hash);
 
   @Select(
-      "SELECT input_hash FROM agent_mcp_calls WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_id=#{call}")
+      "SELECT input_hash FROM agent_tool_calls WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_kind='mcp' AND call_id=#{call}")
   String callHash(RunLease lease, String call);
 
   @Update(
-      "UPDATE agent_mcp_calls SET status=#{status},result_hash=#{digest},updated_at=clock_timestamp() WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_id=#{call} AND connection_id=#{connection} AND tool_name=#{tool}")
+      "UPDATE agent_tool_calls SET status=#{status},result_hash=#{digest},updated_at=clock_timestamp() WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_kind='mcp' AND call_id=#{call} AND target_id=#{connection} AND tool_name=#{tool}")
   int audit(
       RunLease lease, String call, String connection, String tool, String status, String digest);
 
