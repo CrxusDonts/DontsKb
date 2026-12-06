@@ -35,23 +35,31 @@ public final class PreferenceEvidencePolicy {
               + "(?:网页|文章|来源|附件|工具|模型|助手|他|她|对方).{0,8}(?:说|写道|显示|提到|要求我|原文|引用)|"
               + "(?:the (?:webpage|article|attachment|tool|assistant)|they|he|she) (?:says?|said|wrote|quotes?|asks?))");
 
-  /** 限定于当前任务或一次交付的表达。 */
+  /** 限定于当前任务或一次交付的表达（不含“刚才”，因“刚才”常指代刚刚总结的待记忆内容）。 */
   private static final Pattern LOCAL =
       Pattern.compile(
           "(?i)(?:这(?:次|回|篇|条|份|个任务|个项目|一?版|期)|本(?:次|篇|轮|期|文|项目|任务)|"
-              + "此次|仅限|仅此|只在这里|刚才|(?:开会|会议|任务|项目)(?:结束|完成)以后|"
+              + "此次|仅限|仅此|只在这里|(?:开会|会议|任务|项目)(?:结束|完成)以后|"
               + "(?<!\\p{L})(?:this|current|the next) (?:time|task|article|report|version|project|draft|reply)|"
               + "after (?:the |this )?(?:meeting|current task)|just for|for now|one[- ]time)");
 
-  /** 表明后续复用或显式记住的用户表达。 */
+  /** 显式限定仅一次生效的排他词，即使搭配“记下来”也不应写入长期记忆。 */
+  private static final Pattern STRICT_ONE_OFF =
+      Pattern.compile("(?i)(?:仅限|仅此|只在这里|只这一次|just for|for now|one[- ]time)");
+
+  /** 明确要求立刻记住或写入记忆的动词表达（可安全指向“刚才/这条/这份/这篇/这次总结”等待记忆对象）。 */
+  private static final Pattern EXPLICIT_REMEMBER =
+      Pattern.compile(
+          "(?i)(?:(?:请\\s*)?(?:帮我)?(?:记下来|记一下|记录下来|记住(?:这个|这点|这条|这些|吧|哈)?|存(?:到|进|入)记忆|写入记忆)|"
+              + "记住(?:我|以后|今后|往后|每次|一律)|"
+              + "(?:please )?remember (?:that )?(?:i (?:prefer|like|want)|my |to |this\\b|that\\b|it\\b|what\\b)|"
+              + "\\b(?:note (?:this|that) down|save (?:this|that)(?: to memory)?)\\b)");
+
+  /** 表明后续长期复用的时间/频度表达。 */
   private static final Pattern FUTURE =
       Pattern.compile(
           "(?i)(?:以后|今后|将来|往后|长期|惯例|从今(?:天)?起|从现在起|每次|一律|"
-              + "(?:请\\s*)?(?:帮我)?(?:记下来|记一下|记录下来|记住(?:这个|这点|这条|这些|吧|哈)?|存(?:到|进|入)记忆|写入记忆)|"
               + "(?:from now on|going forward|in future|always|every time)\\b|"
-              + "(?:please )?remember (?:that )?(?:i (?:prefer|like|want)|my |to |this\\b|that\\b|it\\b)|"
-              + "\\b(?:note (?:this|that) down|save (?:this|that)(?: to memory)?)\\b|"
-              + "记住(?:我|以后|今后|往后|每次|一律)|"
               + "^(?:请\\s*)?(?:别再|不要再|不必再|never again|stop asking))");
 
   /** 可用于独立任务复核的一般偏好与明确表达风格反馈信号。 */
@@ -338,10 +346,22 @@ public final class PreferenceEvidencePolicy {
 
   public static Observation observation(String quote, String scope) {
     String clean = normalizedSentence(quote);
-    if (clean.isEmpty() || !direct(clean) || correction(clean) || forget(clean)) {
+    if (clean.isEmpty() || correction(clean) || forget(clean)) {
       return Observation.INELIGIBLE;
     }
-    String plain = outsideQuotes(clean);
+    String plain = outsideQuotes(clean).strip();
+    if (question(clean, plain)
+        || HYPOTHETICAL.matcher(plain).find()
+        || NEGATED_AUTHORIZATION.matcher(plain).find()) {
+      return Observation.INELIGIBLE;
+    }
+    // 明确说“记下来/记住/存入记忆”时，“刚才/这条/这份/这篇/这次总结”指代待保存对象而非一次性范围。
+    if (EXPLICIT_REMEMBER.matcher(plain).find() && !STRICT_ONE_OFF.matcher(plain).find()) {
+      return Observation.EXPLICIT;
+    }
+    if (isLocalOnly(plain)) {
+      return Observation.INELIGIBLE;
+    }
     if (FUTURE.matcher(plain).find()) {
       return Observation.EXPLICIT;
     }
@@ -379,9 +399,7 @@ public final class PreferenceEvidencePolicy {
       return false;
     }
     String plain = outsideQuotes(clean).strip();
-    return !question(clean, plain)
-        && !LOCAL.matcher(plain.replace("这条记忆", "该记忆")).find()
-        && FORGET.matcher(command(plain)).find();
+    return !question(clean, plain) && !isLocalOnly(plain) && FORGET.matcher(command(plain)).find();
   }
 
   public static String targetPhrase(String quote) {
@@ -422,7 +440,11 @@ public final class PreferenceEvidencePolicy {
     return !question(quote, plain)
         && !HYPOTHETICAL.matcher(plain).find()
         && !NEGATED_AUTHORIZATION.matcher(plain).find()
-        && !LOCAL.matcher(plain.replace("这条记忆", "该记忆")).find();
+        && !isLocalOnly(plain);
+  }
+
+  private static boolean isLocalOnly(String plain) {
+    return LOCAL.matcher(plain.replace("这条记忆", "该记忆")).find();
   }
 
   private static String command(String plain) {

@@ -193,7 +193,9 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
         described(stringRange(2, TOPIC_LIMIT), "简洁主题标签（2–80 字，由你归纳即可，无需与原话逐字一致；save/correct 必填）"));
     properties.put(
         FIELD_SCOPE,
-        described(stringRange(1, SCOPE_LIMIT), "仅在偏好限定于特定场景时填写简短词（如周报、邮件）；通用写作、表达或对话偏好请省略"));
+        described(
+            stringRange(1, SCOPE_LIMIT),
+            "可选召回触发词（仅当规则严格限定于特定场景时填单个短词如‘周报’‘博客’；通用写作、表达或回复规范建议省略以全局生效）"));
     properties.put(
         FIELD_ASSERTION,
         described(

@@ -11,6 +11,9 @@ class PreferenceRecallScopeTest {
     assertThat(PreferenceRecallScope.matches("月底请写周报", null, "周报", "memory-id")).isTrue();
     assertThat(PreferenceRecallScope.matches("忘记 memory-id。", null, "周报", "memory-id")).isTrue();
     assertThat(PreferenceRecallScope.matches(null, null, null, "memory-id")).isTrue();
+    assertThat(PreferenceRecallScope.matches("帮我写一篇博客聊架构", null, "技术博客", "memory-id")).isTrue();
+    assertThat(PreferenceRecallScope.matches("帮我改写这篇文章", null, "技术博客与文章", "memory-id")).isTrue();
+    assertThat(PreferenceRecallScope.matches("写一封邮件", null, "周报", "memory-id")).isFalse();
   }
 
   @Test

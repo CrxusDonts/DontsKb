@@ -107,7 +107,17 @@ class PreferenceEvidencePolicyTest {
         .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
     assertThat(PreferenceEvidencePolicy.observation("帮我记一下", null))
         .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
+    assertThat(PreferenceEvidencePolicy.observation("把刚才总结的博客写作规范记下来", "技术博客"))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
+    assertThat(PreferenceEvidencePolicy.observation("把这次总结的写作规范记住", null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
+    assertThat(PreferenceEvidencePolicy.observation("把这条规则存进记忆", null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
+    assertThat(PreferenceEvidencePolicy.observation("以后按刚才说的风格写", null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
     assertThat(PreferenceEvidencePolicy.observation("不要记下来", null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.INELIGIBLE);
+    assertThat(PreferenceEvidencePolicy.observation("仅限这次记下来", null))
         .isEqualTo(PreferenceEvidencePolicy.Observation.INELIGIBLE);
   }
 }
