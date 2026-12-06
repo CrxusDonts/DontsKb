@@ -9,6 +9,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
+import 'agent_skill_api.dart';
 import 'agent_skill_document.dart';
 import 'agent_ui_kit.dart';
 
@@ -79,6 +80,7 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
 
   String _failure(Object error) {
     if (error is! ApiException) return '操作未确认，请重新读取技能后重试。';
+    if (isUpstreamTimeoutError(error)) return upstreamTimeoutMessage;
     return switch (error.code) {
       'operation_conflict' => '已存在同名技能，请先处理重名技能。',
       'payload_too_large' => '文件或解压后的技能超过体积上限。',

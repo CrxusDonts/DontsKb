@@ -9,6 +9,7 @@ import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/settings/settings_screen.dart';
+import 'package:dontskb_client/features/agent/agent_skill_api.dart';
 import 'package:dontskb_client/features/agent/agent_skill_import.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
@@ -367,14 +368,20 @@ void main() {
       final zipDetail = agentMap(
         await session.api.get('/api/v1/agent/skills/${zipSkill['id']}'),
       );
+      final manifestFile = agentList(zipDetail['files']).single;
+      expect(manifestFile['path'], 'references/guide.md');
       expect(
-        agentList(zipDetail['files']).single['path'],
+        manifestFile['size'],
+        utf8.encode('Synthetic reference text.').length,
+      );
+      expect(manifestFile['sha256'], isA<String>());
+      expect(manifestFile.containsKey('content'), isFalse);
+      final lazyFile = await session.api.getSkillFile(
+        zipSkill['id'] as String,
         'references/guide.md',
       );
-      expect(
-        agentList(zipDetail['files']).single['content'],
-        'Synthetic reference text.',
-      );
+      expect(lazyFile.path, 'references/guide.md');
+      expect(lazyFile.content, 'Synthetic reference text.');
       connectionId = connection['id'] as String;
       expect(connection['credentialConfigured'], isTrue);
       expect(connection.containsKey('credential'), isFalse);

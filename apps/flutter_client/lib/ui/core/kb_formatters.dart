@@ -128,6 +128,22 @@ String kbFormatChineseDuration(int millis) {
 String kbFormatStepDuration(int millis) =>
     millis < 100 ? '${millis}ms' : '${(millis / 1000).toStringAsFixed(1)}s';
 
+/// Formats a byte count using binary units (`B`, `KiB`, `MiB`).
+String kbFormatBinaryBytes(int bytes) {
+  final safe = bytes < 0 ? 0 : bytes;
+  if (safe < 1024) return '$safe B';
+  if (safe < 1024 * 1024) {
+    final kib = safe / 1024;
+    final formatted = kib >= 100
+        ? '${kib.round()}'
+        : _trimSingleDecimalZero(kib);
+    return '$formatted KiB';
+  }
+  final mib = safe / (1024 * 1024);
+  final formatted = mib >= 100 ? '${mib.round()}' : _trimSingleDecimalZero(mib);
+  return '$formatted MiB';
+}
+
 /// Encodes raw bytes into lowercase hexadecimal.
 String kbBytesToHex(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();

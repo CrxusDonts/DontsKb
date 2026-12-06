@@ -172,4 +172,131 @@ void main() {
       );
     },
   );
+
+  test(
+    'maps 504/524 non-JSON HTML and upstream_timeout envelopes cleanly',
+    () async {
+      for (final status in [504, 524]) {
+        final dio = Dio();
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) => handler.resolve(
+              Response<Object?>(
+                requestOptions: options,
+                statusCode: status,
+                headers: Headers.fromMap({
+                  'content-type': ['text/html; charset=utf-8'],
+                }),
+                data: '<!DOCTYPE html><html><title>$status</title></html>',
+              ),
+            ),
+          ),
+        );
+        final api = ApiClient(
+          origin: Uri.parse('https://kb.invalid'),
+          dio: dio,
+        );
+        await expectLater(
+          api.put('/api/v1/agent/skills/s1', data: {}),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'status', status)
+                .having((e) => e.code, 'code', upstreamTimeoutCode)
+                .having((e) => e.message, 'message', upstreamTimeoutMessage),
+          ),
+        );
+      }
+
+      final workerDio = Dio();
+      workerDio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.resolve(
+            Response<Object?>(
+              requestOptions: options,
+              statusCode: 504,
+              data: <String, Object?>{
+                'code': upstreamTimeoutCode,
+                'desc': upstreamTimeoutMessage,
+                'data': null,
+              },
+            ),
+          ),
+        ),
+      );
+      final workerApi = ApiClient(
+        origin: Uri.parse('https://kb.invalid'),
+        dio: workerDio,
+      );
+      await expectLater(
+        workerApi.get('/api/v1/agent/skills/s1'),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'status', 504)
+              .having((e) => e.code, 'code', upstreamTimeoutCode)
+              .having((e) => e.message, 'message', upstreamTimeoutMessage),
+        ),
+      );
+
+      final malformed524Dio = Dio();
+      malformed524Dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.reject(
+            DioException(
+              requestOptions: options,
+              response: Response<Object?>(
+                requestOptions: options,
+                statusCode: 524,
+                data: '<html>524: A timeout occurred</html>',
+              ),
+              type: DioExceptionType.unknown,
+              error: const FormatException('Unexpected character <'),
+            ),
+          ),
+        ),
+      );
+      final malformedApi = ApiClient(
+        origin: Uri.parse('https://kb.invalid'),
+        dio: malformed524Dio,
+      );
+      await expectLater(
+        malformedApi.put('/api/v1/agent/skills/s1', data: {}),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'status', 524)
+              .having((e) => e.code, 'code', upstreamTimeoutCode)
+              .having((e) => e.message, 'message', upstreamTimeoutMessage),
+        ),
+      );
+
+      final emptyDescDio = Dio();
+      emptyDescDio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.resolve(
+            Response<Object?>(
+              requestOptions: options,
+              statusCode: 504,
+              data: <String, Object?>{
+                'code': upstreamTimeoutCode,
+                'desc': '   ',
+                'data': null,
+              },
+            ),
+          ),
+        ),
+      );
+      final emptyDescApi = ApiClient(
+        origin: Uri.parse('https://kb.invalid'),
+        dio: emptyDescDio,
+      );
+      await expectLater(
+        emptyDescApi.get('/api/v1/agent/skills/s1'),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'status', 504)
+              .having((e) => e.code, 'code', upstreamTimeoutCode)
+              .having((e) => e.message, 'message', upstreamTimeoutMessage),
+        ),
+      );
+    },
+  );
 }

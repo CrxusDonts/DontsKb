@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -180,7 +182,18 @@ class ConnectionSettingsApi extends SettingsApi {
 class SkillSettingsApi extends SettingsApi {
   Map<String, dynamic>? saved;
   Map<String, dynamic>? update;
+  final fileContents = <String, String>{};
+  final fetchedFilePaths = <String>[];
   bool deleted = false;
+
+  List<Map<String, dynamic>> _manifest() => <Map<String, dynamic>>[
+    for (final entry in fileContents.entries)
+      <String, dynamic>{
+        'path': entry.key,
+        'size': utf8.encode(entry.value).length,
+        'sha256': 'a' * 64,
+      },
+  ];
 
   @override
   Future<Object?> get(
@@ -192,6 +205,17 @@ class SkillSettingsApi extends SettingsApi {
       return [?saved];
     }
     if (path == '/api/v1/agent/skills/user-skill') return saved;
+    if (path == '/api/v1/agent/skills/user-skill/files') {
+      final filePath = query?['path'] as String;
+      fetchedFilePaths.add(filePath);
+      final content = fileContents[filePath]!;
+      return <String, dynamic>{
+        'path': filePath,
+        'content': content,
+        'size': utf8.encode(content).length,
+        'sha256': 'a' * 64,
+      };
+    }
     return super.get(path, query: query, cancelToken: cancelToken);
   }
 
@@ -209,15 +233,20 @@ class SkillSettingsApi extends SettingsApi {
     expect(body['files'], [
       {'path': 'references/guide.md', 'content': '参考说明'},
     ]);
+    fileContents
+      ..clear()
+      ..['references/guide.md'] = '参考说明';
     return saved = {
-      ...body,
       'id': 'user-skill',
       'name': 'review-notes',
       'description': '检查文章引用',
+      'skillMd': body['skillMd'],
+      'enabled': body['enabled'],
       'builtin': false,
       'sourceKind': 'manual',
       'revision': 7,
-      'fileCount': 1,
+      'fileCount': fileContents.length,
+      'files': _manifest(),
     };
   }
 
@@ -229,9 +258,17 @@ class SkillSettingsApi extends SettingsApi {
     CancelToken? cancelToken,
   }) async {
     expect(path, '/api/v1/agent/skills/user-skill');
-    update = data as Map<String, dynamic>;
+    update = Map<String, dynamic>.from(data as Map);
     expect(update!['baseRevision'], 7);
-    return saved = {...saved!, ...update!, 'description': '新简介', 'revision': 8};
+    expect(update!.containsKey('files'), isFalse);
+    return saved = {
+      ...saved!,
+      'skillMd': update!['skillMd'],
+      'description': '新简介',
+      'revision': 8,
+      'fileCount': fileContents.length,
+      'files': _manifest(),
+    };
   }
 
   @override
@@ -244,6 +281,7 @@ class SkillSettingsApi extends SettingsApi {
     expect(path, '/api/v1/agent/skills/user-skill');
     deleted = true;
     saved = null;
+    fileContents.clear();
     return null;
   }
 }
@@ -474,12 +512,14 @@ void main() {
 
     await press('review-notes');
     expect(find.text('检查正文中的引用'), findsOneWidget);
+    expect(api.fetchedFilePaths, isEmpty);
     await tester.enterText(field('技能简介'), '新简介');
     await press('保存技能');
     expect(api.update!['skillMd'], contains('新简介'));
-    expect(api.update!['files'], [
-      {'path': 'references/guide.md', 'content': '参考说明'},
-    ]);
+    expect(api.update!.containsKey('files'), isFalse);
+    expect(api.update!.containsKey('fileUpserts'), isFalse);
+    expect(api.update!.containsKey('fileDeletes'), isFalse);
+    expect(api.fetchedFilePaths, isEmpty);
     expect(find.textContaining('新简介'), findsOneWidget);
 
     await tester.tap(find.byTooltip('删除 review-notes'));

@@ -1,16 +1,15 @@
-import 'dart:convert';
-
+import 'package:dio/dio.dart';
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
-import 'agent_protocol.dart';
+import 'agent_skill_api.dart';
 import 'agent_skill_document.dart';
+import 'agent_skill_editor_tabs.dart';
 import 'agent_ui_kit.dart';
 
 class AgentSkillEditor extends StatefulWidget {
@@ -30,7 +29,16 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
   final _path = TextEditingController();
   final _content = TextEditingController();
   final _filter = TextEditingController();
-  final _files = <String, String>{};
+  late final _budgetListenable = Listenable.merge(<Listenable>[
+    _name,
+    _description,
+    _instructions,
+    _source,
+  ]);
+  final _manifest = <String, AgentSkillFileSummary>{};
+  final _loadedFiles = <String, String>{};
+  final _dirtyFiles = <String, String>{};
+  final _deletedPaths = <String>{};
   String _extra = '';
   String? _selected;
   Uri? _sourceLink;
@@ -38,7 +46,13 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
   String? _error;
   bool _loading = false, _saving = false, _raw = false, _showFiles = false;
   bool _revisionConflict = false;
-  late bool _readOnly = widget.skill?['builtin'] == true;
+  bool _fileLoading = false;
+  String? _fileError;
+  int _fileRequestToken = 0;
+  CancelToken? _fileCancelToken;
+  late bool _readOnly =
+      widget.skill?['builtin'] == true || widget.skill?['builtIn'] == true;
+
   String? get _id => widget.skill?['id'] as String?;
   bool get _ready => _id == null || _revision != null;
   SkillFields get _fields => (
@@ -46,6 +60,11 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
     description: _description.text,
     body: _instructions.text,
     extra: _extra,
+  );
+  List<String> get _activePaths => activeSkillFilePaths(
+    manifest: _manifest,
+    dirtyFiles: _dirtyFiles,
+    deletedPaths: _deletedPaths,
   );
 
   @override
@@ -56,6 +75,7 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
 
   @override
   void dispose() {
+    _cancelPendingFileLoad();
     for (final controller in [
       _name,
       _description,
@@ -70,6 +90,12 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
     super.dispose();
   }
 
+  void _cancelPendingFileLoad() {
+    _fileRequestToken++;
+    _fileCancelToken?.cancel('superseded');
+    _fileCancelToken = null;
+  }
+
   void _fillFields(SkillFields fields) {
     _name.text = fields.name;
     _description.text = fields.description;
@@ -77,54 +103,57 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
     _extra = fields.extra;
   }
 
+  String _currentSkillMd() => _raw ? _source.text : composeSkillMd(_fields);
+
+  int _currentTotalBytes([String? markdown]) => computeSkillBundleBytes(
+    skillMd: markdown ?? _currentSkillMd(),
+    manifest: _manifest,
+    dirtyFiles: _dirtyFiles,
+    deletedPaths: _deletedPaths,
+  );
+
   Future<void> _load() async {
+    _cancelPendingFileLoad();
     setState(() {
       _loading = true;
       _error = null;
+      _fileLoading = false;
+      _fileError = null;
     });
+    String? fileToLoad;
     try {
-      final data = agentMap(await widget.api.get(agentSkillPath(_id!)));
-      final source = data['skillMd'];
-      final revision = data['revision'];
-      final files = agentList(data['files']);
-      if (source is! String ||
-          revision is! int ||
-          files.any(
-            (file) => file['path'] is! String || file['content'] is! String,
-          )) {
-        throw const FormatException('技能响应无效');
-      }
-      final fields = parseSkillFields(source);
-      final reference = data['sourceRef'];
-      final link = reference is String ? Uri.tryParse(reference) : null;
+      final detail = await widget.api.getSkillDetail(_id!);
+      final fields = parseSkillFields(detail.skillMd);
       if (!mounted) return;
       setState(() {
-        _revision = revision;
+        _revision = detail.revision;
         _revisionConflict = false;
-        _readOnly = _readOnly || data['builtin'] == true;
-        _source.text = source;
-        _sourceLink =
-            link?.scheme == 'https' &&
-                link!.host.isNotEmpty &&
-                link.userInfo.isEmpty
-            ? link
-            : null;
+        _readOnly = _readOnly || detail.builtin;
+        _source.text = detail.skillMd;
+        _sourceLink = detail.sourceLink;
         _raw = _readOnly || fields == null;
         if (fields != null) _fillFields(fields);
-        _files
+        _manifest
           ..clear()
-          ..addEntries(
-            files.map(
-              (file) =>
-                  MapEntry(file['path'] as String, file['content'] as String),
-            ),
-          );
-        _selectFile(_files.keys.firstOrNull);
+          ..addEntries(detail.files.map((file) => MapEntry(file.path, file)));
+        _loadedFiles.clear();
+        _dirtyFiles.clear();
+        _deletedPaths.clear();
+        _selected = _activePaths.firstOrNull;
+        _content.text = '';
+        _fileLoading = false;
+        _fileError = null;
       });
-    } on Exception {
-      if (mounted) setState(() => _error = '无法读取技能，请重试。');
+      if (_showFiles && _selected != null) {
+        fileToLoad = _selected;
+      }
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = skillLoadErrorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+    if (fileToLoad != null && mounted) {
+      await _ensureFileLoaded(fileToLoad);
     }
   }
 
@@ -146,53 +175,209 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
     });
   }
 
-  void _selectFile(String? path) {
-    _selected = path;
-    _content.text = _files[path] ?? '';
+  void _switchTab(bool showFiles) {
+    if (showFiles == _showFiles) return;
+    setState(() {
+      _showFiles = showFiles;
+      if (showFiles) {
+        final active = _activePaths;
+        if (_selected == null || !active.contains(_selected)) {
+          _selected = active.firstOrNull;
+        }
+      }
+    });
+    if (showFiles && _selected != null) {
+      _ensureFileLoaded(_selected!);
+    }
+  }
+
+  void _selectFile(String? path, {bool fetchIfNeeded = true}) {
+    _cancelPendingFileLoad();
+    setState(() {
+      _selected = path;
+      _fileLoading = false;
+      _fileError = null;
+      if (path == null) {
+        _content.text = '';
+      } else if (_dirtyFiles.containsKey(path)) {
+        _content.text = _dirtyFiles[path]!;
+      } else if (_loadedFiles.containsKey(path)) {
+        _content.text = _loadedFiles[path]!;
+      } else {
+        _content.text = '';
+      }
+    });
+    if (fetchIfNeeded && path != null) {
+      _ensureFileLoaded(path);
+    }
+  }
+
+  Future<void> _ensureFileLoaded(String path, {bool force = false}) async {
+    final id = _id;
+    if (id == null) return;
+    if (!force &&
+        (_dirtyFiles.containsKey(path) || _loadedFiles.containsKey(path))) {
+      final cached = _dirtyFiles[path] ?? _loadedFiles[path]!;
+      if (_selected == path &&
+          (_content.text != cached || _fileLoading || _fileError != null)) {
+        setState(() {
+          _fileLoading = false;
+          _fileError = null;
+          _content.text = cached;
+        });
+      }
+      return;
+    }
+    if (!_manifest.containsKey(path) || _deletedPaths.contains(path)) return;
+    if (!force &&
+        _fileLoading &&
+        _selected == path &&
+        _fileCancelToken != null) {
+      return;
+    }
+    _cancelPendingFileLoad();
+    final token = _fileRequestToken;
+    final cancelToken = CancelToken();
+    _fileCancelToken = cancelToken;
+    setState(() {
+      _fileLoading = true;
+      _fileError = null;
+      _content.text = '';
+    });
+    try {
+      final file = await widget.api.getSkillFile(
+        id,
+        path,
+        cancelToken: cancelToken,
+      );
+      if (!mounted ||
+          token != _fileRequestToken ||
+          _selected != path ||
+          _deletedPaths.contains(path) ||
+          !_manifest.containsKey(path)) {
+        return;
+      }
+      setState(() {
+        _loadedFiles[path] = file.content;
+        _fileLoading = false;
+        _fileError = null;
+        _content.text = _dirtyFiles[path] ?? file.content;
+      });
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) return;
+      if (!mounted || token != _fileRequestToken || _selected != path) return;
+      setState(() {
+        _fileLoading = false;
+        _fileError = skillFileLoadErrorMessage(error);
+      });
+    } on Exception catch (error) {
+      if (!mounted || token != _fileRequestToken || _selected != path) return;
+      setState(() {
+        _fileLoading = false;
+        _fileError = skillFileLoadErrorMessage(error);
+      });
+    } finally {
+      if (identical(_fileCancelToken, cancelToken)) {
+        _fileCancelToken = null;
+      }
+    }
   }
 
   void _addFile() {
     final path = _path.text.trim();
-    final problem = _files.length >= maxSkillFiles
+    final active = _activePaths;
+    final problem = active.length >= maxSkillFiles
         ? '最多支持 $maxSkillFiles 个附带文件。'
-        : skillFilePathError(path, _files.keys);
+        : skillFilePathError(path, active);
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+    _cancelPendingFileLoad();
     setState(() {
-      _error = problem;
-      if (problem != null) return;
-      _files[path] = '';
+      _error = null;
+      _deletedPaths.remove(path);
+      _loadedFiles.remove(path);
+      _dirtyFiles[path] = '';
       _path.clear();
       _filter.clear();
-      _selectFile(path);
+      _selected = path;
+      _fileLoading = false;
+      _fileError = null;
+      _content.text = '';
     });
+  }
+
+  void _onFileContentChanged(String value) {
+    final path = _selected;
+    if (path == null || _fileLoading || _fileError != null) return;
+    setState(() {
+      if (_manifest.containsKey(path) &&
+          !_deletedPaths.contains(path) &&
+          _loadedFiles.containsKey(path) &&
+          _loadedFiles[path] == value) {
+        _dirtyFiles.remove(path);
+      } else {
+        _dirtyFiles[path] = value;
+      }
+    });
+  }
+
+  void _removeSelectedFile() {
+    final path = _selected;
+    if (path == null) return;
+    _cancelPendingFileLoad();
+    setState(() {
+      _error = null;
+      _dirtyFiles.remove(path);
+      _loadedFiles.remove(path);
+      if (_manifest.containsKey(path)) {
+        _deletedPaths.add(path);
+      }
+      final next = _activePaths.firstOrNull;
+      _selected = next;
+      _fileLoading = false;
+      _fileError = null;
+      _content.text = next == null
+          ? ''
+          : (_dirtyFiles[next] ?? _loadedFiles[next] ?? '');
+    });
+    if (_showFiles && _selected != null) {
+      _ensureFileLoaded(_selected!);
+    }
+  }
+
+  String? _validateBeforeSave(String markdown) {
+    final fields = _raw ? parseSkillFields(markdown) : _fields;
+    if (fields != null) {
+      final problem = skillFieldError(fields);
+      if (problem != null) return problem;
+    }
+    if (markdown.trim().isEmpty ||
+        skillUtf8ByteLength(markdown) > maxSkillFileBytes) {
+      return 'SKILL.md 须非空且不超过 512 KiB。';
+    }
+    if (_activePaths.length > maxSkillFiles) {
+      return '最多支持 $maxSkillFiles 个附带文件。';
+    }
+    for (final entry in _dirtyFiles.entries) {
+      if (_deletedPaths.contains(entry.key)) continue;
+      if (skillUtf8ByteLength(entry.value) > maxSkillFileBytes) {
+        return '「${entry.key}」超过 512 KiB。';
+      }
+    }
+    if (_currentTotalBytes(markdown) > maxSkillTotalBytes) {
+      return '技能总大小超过 10 MiB。';
+    }
+    return null;
   }
 
   Future<void> _save() async {
     if (_readOnly || _saving || _loading || !_ready) return;
-    final markdown = _raw ? _source.text : composeSkillMd(_fields);
-    final markdownBytes = utf8.encode(markdown).length;
-    final fields = _raw ? parseSkillFields(markdown) : _fields;
-    if (fields != null) {
-      final problem = skillFieldError(fields);
-      if (problem != null) {
-        setState(() => _error = problem);
-        return;
-      }
-    }
-    if (markdown.trim().isEmpty || markdownBytes > maxSkillFileBytes) {
-      setState(() => _error = 'SKILL.md 须非空且不超过 512 KiB。');
-      return;
-    }
-    var total = markdownBytes;
-    for (final file in _files.entries) {
-      final size = utf8.encode(file.value).length;
-      if (size > maxSkillFileBytes) {
-        setState(() => _error = '「${file.key}」超过 512 KiB。');
-        return;
-      }
-      total += size;
-    }
-    if (total > maxSkillTotalBytes) {
-      setState(() => _error = '技能总大小超过 10 MiB。');
+    final markdown = _currentSkillMd();
+    final validationError = _validateBeforeSave(markdown);
+    if (validationError != null) {
+      setState(() => _error = validationError);
       return;
     }
     setState(() {
@@ -200,31 +385,41 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
       _error = null;
     });
     final id = _id;
-    final data = {
-      'skillMd': markdown,
-      'files': [
-        for (final file in _files.entries)
-          {'path': file.key, 'content': file.value},
-      ],
-      if (id == null) 'enabled': true else 'baseRevision': _revision,
-    };
     try {
       if (id == null) {
-        await widget.api.post(agentSkillsPath, data: data);
+        await widget.api.createSkill(
+          skillMd: markdown,
+          files: <AgentSkillFileInput>[
+            for (final entry in _dirtyFiles.entries)
+              AgentSkillFileInput(path: entry.key, content: entry.value),
+          ],
+          enabled: true,
+        );
       } else {
-        await widget.api.put(agentSkillPath(id), data: data);
+        final fileUpserts = <AgentSkillFileInput>[
+          for (final entry in _dirtyFiles.entries)
+            if (!_deletedPaths.contains(entry.key))
+              AgentSkillFileInput(path: entry.key, content: entry.value),
+        ];
+        final fileDeletes = <String>[
+          for (final path in _deletedPaths)
+            if (_manifest.containsKey(path) && !_dirtyFiles.containsKey(path))
+              path,
+        ];
+        await widget.api.updateSkill(
+          id,
+          baseRevision: _revision!,
+          skillMd: markdown,
+          fileUpserts: fileUpserts.isEmpty ? null : fileUpserts,
+          fileDeletes: fileDeletes.isEmpty ? null : fileDeletes,
+        );
       }
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (failure) {
       if (!mounted) return;
       setState(() {
         _revisionConflict = failure.code == 'revision_conflict';
-        _error = switch (failure.code) {
-          'revision_conflict' => '技能已被其他窗口更新。重新载入会放弃本次编辑。',
-          'operation_conflict' => '已存在同名技能，请更换名称。',
-          'payload_too_large' => '技能内容超过体积上限。',
-          _ => failure.message,
-        };
+        _error = skillSaveErrorMessage(failure);
       });
     } on Exception {
       if (mounted) setState(() => _error = '保存结果未确认，请重新读取后重试。');
@@ -233,196 +428,10 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
     }
   }
 
-  Widget _field(
-    TextEditingController controller,
-    String label, {
-    int lines = 1,
-    bool mono = false,
-  }) {
-    final kb = context.kb;
-    final multiline = lines > 1;
-    final outline = multiline
-        ? OutlineInputBorder(
-            borderRadius: kb.borderRadiusTile,
-            borderSide: BorderSide(color: kb.hairline, width: 0.5),
-          )
-        : null;
-    final focusedOutline = multiline
-        ? OutlineInputBorder(
-            borderRadius: kb.borderRadiusTile,
-            borderSide: BorderSide(color: kb.amber, width: 1.2),
-          )
-        : null;
-    return TextField(
-      controller: controller,
-      readOnly: _readOnly || _saving,
-      minLines: lines,
-      maxLines: lines == 1 ? 1 : null,
-      style: mono
-          ? kb.monoTextStyle(fontSize: 12.5, height: 1.55, color: kb.fg)
-          : kb.uiTextStyle(fontSize: 13.5, height: 1.5, color: kb.fg),
-      decoration: InputDecoration(
-        labelText: label,
-        border: outline,
-        enabledBorder: outline,
-        focusedBorder: focusedOutline,
-      ),
-    );
-  }
-
-  List<Widget> _mainTab() => <Widget>[
-    if (!_readOnly)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: ShadTabs<bool>(
-          value: _raw,
-          onChanged: (value) {
-            if (!_saving) _mode(value);
-          },
-          tabs: const <ShadTab<bool>>[
-            ShadTab<bool>(value: false, child: Text('表单')),
-            ShadTab<bool>(value: true, child: Text('源码')),
-          ],
-        ),
-      ),
-    const SizedBox(height: 12),
-    if (_raw) ...<Widget>[
-      _field(_source, 'SKILL.md 源码', lines: 8, mono: true),
-      const SizedBox(height: 6),
-      Align(
-        alignment: Alignment.centerRight,
-        child: ShadButton.outline(
-          size: ShadButtonSize.sm,
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: _source.text));
-            showKbToast(context, '已复制源码');
-          },
-          leading: const Icon(LucideIcons.copy, size: 13),
-          child: const Text('复制源码'),
-        ),
-      ),
-    ] else ...<Widget>[
-      _field(_name, '技能名称'),
-      const SizedBox(height: 12),
-      _field(_description, '技能简介', lines: 2),
-      const SizedBox(height: 12),
-      _field(_instructions, '使用说明', lines: 5),
-    ],
-  ];
-
-  List<Widget> _filesTab() {
-    final filter = _filter.text.trim().toLowerCase();
-    final visible = _files.keys
-        .where((path) => path.toLowerCase().contains(filter))
-        .toList();
-    return <Widget>[
-      if (!_readOnly)
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: TextField(
-                controller: _path,
-                enabled: !_saving,
-                decoration: const InputDecoration(
-                  labelText: '文件路径',
-                  hintText: 'references/guide.md',
-                ),
-                onSubmitted: (_) => _addFile(),
-              ),
-            ),
-            const SizedBox(width: 8),
-            ShadButton.outline(
-              size: ShadButtonSize.sm,
-              onPressed: _saving ? null : _addFile,
-              child: const Text('添加文件'),
-            ),
-          ],
-        ),
-      if (_files.isEmpty)
-        const KbEmptyState(icon: LucideIcons.fileCode, title: '暂无附带文件')
-      else ...<Widget>[
-        const SizedBox(height: 10),
-        if (_files.length > 1) ...<Widget>[
-          TextField(
-            controller: _filter,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: '筛选附带文件'),
-          ),
-          const SizedBox(height: 10),
-        ],
-        if (visible.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              '没有匹配的附带文件',
-              style: context.kb.uiTextStyle(
-                fontSize: 12.5,
-                color: context.kb.fgMuted,
-              ),
-            ),
-          )
-        else ...<Widget>[
-          KbSelect<String>(
-            key: ValueKey((_selected, filter)),
-            label: '附带文件',
-            value: visible.contains(_selected) ? _selected : null,
-            enabled: !_saving,
-            options: <KbSelectOption<String>>[
-              for (final path in visible)
-                KbSelectOption<String>(value: path, label: path),
-            ],
-            onChanged: _saving
-                ? null
-                : (path) => setState(() => _selectFile(path)),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _content,
-            readOnly: _readOnly || _saving,
-            minLines: 6,
-            maxLines: null,
-            onChanged: (value) {
-              if (_selected case final path?) _files[path] = value;
-            },
-            decoration: InputDecoration(
-              labelText: '文件内容',
-              border: OutlineInputBorder(
-                borderRadius: context.kb.borderRadiusTile,
-                borderSide: BorderSide(color: context.kb.hairline, width: 0.5),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: context.kb.borderRadiusTile,
-                borderSide: BorderSide(color: context.kb.hairline, width: 0.5),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: context.kb.borderRadiusTile,
-                borderSide: BorderSide(color: context.kb.amber, width: 1.2),
-              ),
-            ),
-          ),
-        ],
-        if (!_readOnly) ...<Widget>[
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: ShadButton.ghost(
-              size: ShadButtonSize.sm,
-              onPressed: _saving
-                  ? null
-                  : () => setState(() {
-                      _files.remove(_selected);
-                      _selectFile(_files.keys.firstOrNull);
-                    }),
-              child: const Text('移除附带文件'),
-            ),
-          ),
-        ],
-      ],
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
+    final activePaths = _activePaths;
+    final selected = _selected;
     return ensureKbShadTheme(
       context,
       child: PopScope(
@@ -458,14 +467,13 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
                       children: <Widget>[
                         ShadTabs<bool>(
                           value: _showFiles,
-                          onChanged: (value) =>
-                              setState(() => _showFiles = value),
+                          onChanged: _switchTab,
                           tabs: <ShadTab<bool>>[
                             const ShadTab<bool>(
                               value: false,
                               child: Text('技能内容'),
                             ),
-                            if (!_readOnly || _files.isNotEmpty)
+                            if (!_readOnly || activePaths.isNotEmpty)
                               const ShadTab<bool>(
                                 value: true,
                                 child: Text('附带文件'),
@@ -487,8 +495,57 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    AgentSkillBudgetSummary(
+                      listenable: _budgetListenable,
+                      totalBytesBuilder: _currentTotalBytes,
+                      fileCount: activePaths.length,
+                    ),
                     const SizedBox(height: 12),
-                    ...(_showFiles ? _filesTab() : _mainTab()),
+                    if (_showFiles)
+                      AgentSkillFilesTab(
+                        pathController: _path,
+                        filterController: _filter,
+                        contentController: _content,
+                        activePaths: activePaths,
+                        selectedPath: selected,
+                        selectedFileBytes: selected == null
+                            ? null
+                            : activeSkillFileSize(
+                                selected,
+                                manifest: _manifest,
+                                dirtyFiles: _dirtyFiles,
+                                deletedPaths: _deletedPaths,
+                              ),
+                        selectedIsDirty:
+                            selected != null &&
+                            _dirtyFiles.containsKey(selected),
+                        readOnly: _readOnly,
+                        saving: _saving,
+                        fileLoading: _fileLoading,
+                        fileError: _fileError,
+                        onAddFile: _addFile,
+                        onFilterChanged: () => setState(() {}),
+                        onSelectFile: (path) => _selectFile(path),
+                        onContentChanged: _onFileContentChanged,
+                        onRetryLoadFile: () {
+                          if (_selected case final path?) {
+                            _ensureFileLoaded(path, force: true);
+                          }
+                        },
+                        onRemoveSelectedFile: _removeSelectedFile,
+                      )
+                    else
+                      AgentSkillMainTab(
+                        nameController: _name,
+                        descriptionController: _description,
+                        instructionsController: _instructions,
+                        sourceController: _source,
+                        readOnly: _readOnly,
+                        saving: _saving,
+                        raw: _raw,
+                        onModeChanged: _mode,
+                      ),
                   ],
                   if (_error case final message?)
                     KbBanner(

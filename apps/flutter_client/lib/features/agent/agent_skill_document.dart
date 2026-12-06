@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../ui/core/kb_formatters.dart';
+
 const agentSkillsPath = '/api/v1/agent/skills';
 const maxSkillFileBytes = 512 * 1024;
 const maxSkillZipBytes = 6 * 1024 * 1024;
@@ -8,6 +10,12 @@ const maxSkillFiles = 500;
 
 String agentSkillPath(String id) =>
     '$agentSkillsPath/${Uri.encodeComponent(id)}';
+
+String agentSkillFilesPath(String id) => '${agentSkillPath(id)}/files';
+
+int skillUtf8ByteLength(String text) => utf8.encode(text).length;
+
+String formatSkillBytes(int bytes) => kbFormatBinaryBytes(bytes);
 
 typedef SkillFields = ({
   String name,

@@ -3,6 +3,9 @@ import 'dart:typed_data' show BytesBuilder;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+const upstreamTimeoutCode = 'upstream_timeout';
+const upstreamTimeoutMessage = '服务器响应超时，请稍后刷新确认结果后重试';
+
 class ApiException implements Exception {
   const ApiException({required this.message, this.code, this.statusCode});
 
@@ -314,24 +317,35 @@ class ApiClient {
       );
     } on DioException catch (error) {
       if (CancelToken.isCancel(error)) rethrow;
-      throw ApiException(
-        message: '无法连接服务器，请检查网络后重试。',
-        statusCode: error.response?.statusCode,
-      );
+      final status = error.response?.statusCode;
+      if (_isUpstreamTimeoutStatus(status)) {
+        throw _responseError(status, error.response?.data, token);
+      }
+      throw ApiException(message: '无法连接服务器，请检查网络后重试。', statusCode: status);
     }
   }
 
   ApiException _responseError(int? status, Object? data, String? token) {
     if (status == 401 && token != null) _onUnauthorized?.call(token);
-    return ApiException(
-      statusCode: status,
-      code: data is Map && data['code'] is String
-          ? data['code'] as String
-          : null,
-      message: data is Map && data['desc'] is String
-          ? data['desc'] as String
-          : '服务器请求失败${status == null ? '。' : '（$status）。'}',
-    );
+    final rawCode = _nonEmptyText(data is Map ? data['code'] : null);
+    final rawDesc = _nonEmptyText(data is Map ? data['desc'] : null);
+    final isTimeout = _isUpstreamTimeoutStatus(status);
+    final code = rawCode ?? (isTimeout ? upstreamTimeoutCode : null);
+    final message =
+        rawDesc ??
+        (isTimeout || code == upstreamTimeoutCode
+            ? upstreamTimeoutMessage
+            : '服务器请求失败${status == null ? '。' : '（$status）。'}');
+    return ApiException(statusCode: status, code: code, message: message);
+  }
+
+  static bool _isUpstreamTimeoutStatus(int? status) =>
+      status == 504 || status == 524;
+
+  static String? _nonEmptyText(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   static bool _successful(int? status) =>
