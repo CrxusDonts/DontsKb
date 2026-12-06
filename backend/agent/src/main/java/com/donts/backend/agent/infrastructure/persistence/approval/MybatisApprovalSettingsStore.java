@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.approval.port.ApprovalSettingsStore;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalSettingsMapper.OperationRow;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalSettingsMapper.SettingsRow;
+import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.ApprovalValue;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -25,13 +26,15 @@ public class MybatisApprovalSettingsStore implements ApprovalSettingsStore {
     if (row == null || row.revision() == 0L) {
       return Optional.empty();
     }
+    ApprovalValue value = JsonUtils.fromJson(row.valueJson(), ApprovalValue.class);
     return Optional.of(
-        new ApprovalSettingsView(row.defaultMode(), row.revision(), row.updatedAt()));
+        new ApprovalSettingsView(value.defaultMode(), row.revision(), row.updatedAt()));
   }
 
   @Override
   public long lock(String ownerId) {
-    mapper.initialize(ownerId);
+    String initialJson = JsonUtils.toJson(new ApprovalValue(ApprovalMode.DEFAULT.getCode()));
+    mapper.initialize(ownerId, initialJson);
     return mapper.lock(ownerId);
   }
 
@@ -50,11 +53,13 @@ public class MybatisApprovalSettingsStore implements ApprovalSettingsStore {
 
   @Override
   public ApprovalSettingsView save(String ownerId, long expectedRevision, ApprovalMode mode) {
-    if (mapper.save(ownerId, expectedRevision, mode.getCode()) != 1) {
+    String valueJson = JsonUtils.toJson(new ApprovalValue(mode.getCode()));
+    if (mapper.save(ownerId, expectedRevision, valueJson) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
     SettingsRow row = mapper.find(ownerId);
-    return new ApprovalSettingsView(row.defaultMode(), row.revision(), row.updatedAt());
+    ApprovalValue value = JsonUtils.fromJson(row.valueJson(), ApprovalValue.class);
+    return new ApprovalSettingsView(value.defaultMode(), row.revision(), row.updatedAt());
   }
 
   @Override

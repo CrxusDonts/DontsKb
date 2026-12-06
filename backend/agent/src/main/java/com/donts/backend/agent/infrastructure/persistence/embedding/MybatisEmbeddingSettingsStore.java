@@ -2,6 +2,9 @@ package com.donts.backend.agent.infrastructure.persistence.embedding;
 
 import com.donts.backend.agent.application.embedding.dto.EmbeddingSettingsRecord;
 import com.donts.backend.agent.application.embedding.port.EmbeddingSettingsStore;
+import com.donts.backend.agent.infrastructure.persistence.embedding.EmbeddingSettingsMapper.SettingsRow;
+import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.EmbeddingValue;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.OwnerLockApi;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +34,22 @@ public class MybatisEmbeddingSettingsStore implements EmbeddingSettingsStore {
 
   @Override
   public Optional<EmbeddingSettingsRecord> find(String ownerId) {
-    return Optional.ofNullable(mapper.find(ownerId));
+    SettingsRow row = mapper.find(ownerId);
+    if (row == null) {
+      return Optional.empty();
+    }
+    EmbeddingValue value = JsonUtils.fromJson(row.valueJson(), EmbeddingValue.class);
+    EmbeddingSettingsRecord record =
+        EmbeddingSettingsRecord.builder()
+            .ownerId(row.ownerId())
+            .enabled(value.enabled())
+            .providerId(value.providerId())
+            .modelName(value.modelName())
+            .dimensions(value.dimensions())
+            .revision(row.revision())
+            .updatedAt(row.updatedAt())
+            .build();
+    return Optional.of(record);
   }
 
   @Override
@@ -46,7 +64,8 @@ public class MybatisEmbeddingSettingsStore implements EmbeddingSettingsStore {
 
   @Override
   public void initialize(String ownerId) {
-    mapper.initialize(ownerId);
+    String initialJson = JsonUtils.toJson(new EmbeddingValue(false, null, null, null));
+    mapper.initialize(ownerId, initialJson);
   }
 
   @Override
@@ -57,7 +76,9 @@ public class MybatisEmbeddingSettingsStore implements EmbeddingSettingsStore {
       String providerId,
       String modelName,
       Integer dimensions) {
-    return mapper.update(ownerId, baseRevision, enabled, providerId, modelName, dimensions);
+    String valueJson =
+        JsonUtils.toJson(new EmbeddingValue(enabled, providerId, modelName, dimensions));
+    return mapper.update(ownerId, baseRevision, valueJson);
   }
 
   @Override

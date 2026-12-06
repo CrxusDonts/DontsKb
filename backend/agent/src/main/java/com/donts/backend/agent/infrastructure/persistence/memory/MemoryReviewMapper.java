@@ -1,8 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.memory;
 
 import com.donts.backend.agent.application.memory.dto.MemoryReviewSource;
-import java.time.Instant;
-import java.util.List;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -110,44 +108,4 @@ public interface MemoryReviewMapper {
         WHERE observed_at<statement_timestamp()-interval '90 days' LIMIT 128 FOR UPDATE SKIP LOCKED)
       """)
   void pruneObservations();
-
-  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-  @Select(
-      "SELECT after_owner,cutoff FROM agent_memory_review_backfill WHERE NOT completed FOR UPDATE"
-          + " SKIP LOCKED")
-  MemoryReviewBackfill backfill();
-
-  @Select(
-      """
-      SELECT DISTINCT owner_id FROM agent_conversations
-      WHERE owner_id>#{afterOwner} AND created_at<=#{cutoff}
-        AND updated_at>=CAST(#{cutoff} AS timestamptz)-interval '90 days'
-      ORDER BY owner_id LIMIT 8
-      """)
-  List<String> nextOwners(MemoryReviewBackfill cursor);
-
-  @Insert(
-      """
-      WITH recent AS MATERIALIZED (
-        SELECT m.id FROM (
-          SELECT id FROM agent_conversations WHERE owner_id=#{owner}
-            AND updated_at>=CAST(#{cutoff} AS timestamptz)-interval '90 days' AND created_at<=#{cutoff}
-          ORDER BY updated_at DESC,id LIMIT 16
-        ) c CROSS JOIN LATERAL (
-          SELECT id FROM agent_conversation_messages WHERE owner_id=#{owner} AND conversation_id=c.id
-            AND created_at<=#{cutoff} AND created_at>=CAST(#{cutoff} AS timestamptz)-interval '90 days'
-          ORDER BY created_at DESC,id DESC LIMIT 32
-        ) m
-      )
-      INSERT INTO agent_memory_reviews(message_id,owner_id,source_created_at)
-      SELECT s.message_id,s.owner_id,s.created_at FROM recent r JOIN agent_memory_review_sources s ON s.message_id=r.id
-      ORDER BY s.created_at DESC,s.message_id DESC LIMIT 32
-      ON CONFLICT(message_id) DO NOTHING
-      """)
-  void backfillOwner(String owner, Instant cutoff);
-
-  @Update(
-      "UPDATE agent_memory_review_backfill SET after_owner=#{cursor},completed=#{done} WHERE"
-          + " singleton")
-  void advanceBackfill(String cursor, boolean done);
 }

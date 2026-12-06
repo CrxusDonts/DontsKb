@@ -124,11 +124,11 @@ class ModelProfilesPersistenceTest {
         }
       }
       q.execute(
-          "INSERT INTO agent_model_catalogs(owner_id,revision,default_source,default_profile_id) VALUES('"
+          "INSERT INTO agent_account_settings(owner_id,setting_type,value,revision) VALUES('"
               + OWNER
-              + "',0,'personal','"
+              + "','model_catalog',jsonb_build_object('defaultSource','personal','defaultProfileId','"
               + OLD2
-              + "')");
+              + "'),0)");
       q.execute(
           "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,receipt) VALUES ('"
               + OWNER
@@ -332,9 +332,9 @@ class ModelProfilesPersistenceTest {
       try (var q = connection.createStatement();
           var r =
               q.executeQuery(
-                  "SELECT default_profile_id FROM agent_model_catalogs WHERE owner_id='"
+                  "SELECT value->>'defaultProfileId' FROM agent_account_settings WHERE owner_id='"
                       + OWNER
-                      + "'")) {
+                      + "' AND setting_type='model_catalog'")) {
         assertThat(r.next()).isTrue();
         assertThat(r.getString(1)).isEqualTo(OLD2);
       }

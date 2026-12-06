@@ -1,7 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.model;
 
 import com.donts.backend.agent.application.model.dto.ModelCatalogCursor;
-import com.donts.backend.agent.application.model.dto.ModelCatalogHead;
 import com.donts.backend.agent.application.model.dto.ModelConfiguration;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelProviderRecord;
@@ -10,10 +9,12 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ModelProfileMapper {
-  @Insert("INSERT INTO agent_model_catalogs(owner_id) VALUES(#{owner}) ON CONFLICT DO NOTHING")
+  @Insert(
+      "INSERT INTO agent_account_settings(owner_id,setting_type,value,revision) VALUES(#{owner},'model_catalog','{\"defaultSource\":null,\"defaultProfileId\":null}'::jsonb,0) ON CONFLICT(owner_id,setting_type) DO NOTHING")
   void initializeCatalog(String owner);
 
-  @Select("SELECT revision FROM agent_model_catalogs WHERE owner_id=#{owner} FOR UPDATE")
+  @Select(
+      "SELECT revision FROM agent_account_settings WHERE owner_id=#{owner} AND setting_type='model_catalog' FOR UPDATE")
   long lockCatalog(String owner);
 
   @Select("SELECT count(*) FROM agent_model_profiles WHERE owner_id=#{owner} AND NOT archived")
@@ -24,8 +25,8 @@ public interface ModelProfileMapper {
   long nextConfigurationRevision(String owner);
 
   @Select(
-      "SELECT default_source AS source,default_profile_id AS profile_id FROM agent_model_catalogs WHERE owner_id=#{owner}")
-  ModelCatalogHead head(String owner);
+      "SELECT value::text FROM agent_account_settings WHERE owner_id=#{owner} AND setting_type='model_catalog'")
+  String headJson(String owner);
 
   @Select(
       "SELECT revision,after_profile_id FROM agent_model_catalog_cursors WHERE owner_id=#{owner} AND id=#{cursor} AND expires_at>clock_timestamp()")
@@ -72,7 +73,7 @@ public interface ModelProfileMapper {
   void profileVersion(String owner, ModelProfileView profile, String options, String efforts);
 
   @Update(
-      "UPDATE agent_model_catalogs SET revision=revision+1 WHERE owner_id=#{owner} AND revision=#{revision}")
+      "UPDATE agent_account_settings SET revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND setting_type='model_catalog' AND revision=#{revision}")
   int advance(String owner, long revision);
 
   @Insert(
@@ -80,8 +81,8 @@ public interface ModelProfileMapper {
   void record(String owner, String operation, String receipt);
 
   @Update(
-      "UPDATE agent_model_catalogs SET default_source=#{source},default_profile_id=#{profile},revision=revision+1 WHERE owner_id=#{owner} AND revision=#{revision}")
-  int selectDefault(String owner, String source, String profile, long revision);
+      "UPDATE agent_account_settings SET value=CAST(#{valueJson} AS jsonb),revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND setting_type='model_catalog' AND revision=#{revision}")
+  int selectDefault(String owner, String valueJson, long revision);
 
   @Update(
       "UPDATE agent_model_profiles SET archived=true,revision=revision+1 WHERE owner_id=#{owner} AND id=#{profile.id} AND revision=#{profile.revision} AND NOT archived")

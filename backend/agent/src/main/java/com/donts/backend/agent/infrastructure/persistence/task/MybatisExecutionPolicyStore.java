@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionSettingsReceipt;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
+import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.ExecutionValue;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -22,7 +23,8 @@ public class MybatisExecutionPolicyStore implements ExecutionPolicyStore {
   }
 
   public long lock(String owner) {
-    mapper.initialize(owner, JsonUtils.toJson(ExecutionLimits.defaults()));
+    String defaultsJson = JsonUtils.toJson(new ExecutionValue(ExecutionLimits.defaults()));
+    mapper.initialize(owner, defaultsJson);
     return mapper.lock(owner);
   }
 
@@ -32,7 +34,8 @@ public class MybatisExecutionPolicyStore implements ExecutionPolicyStore {
   }
 
   public void save(String owner, long revision, ExecutionLimits limits) {
-    if (mapper.save(owner, revision, JsonUtils.toJson(limits)) != 1) {
+    String valueJson = JsonUtils.toJson(new ExecutionValue(limits));
+    if (mapper.save(owner, revision, valueJson) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
   }
@@ -43,7 +46,7 @@ public class MybatisExecutionPolicyStore implements ExecutionPolicyStore {
 
   public Optional<ExecutionLimits> requested(String owner) {
     return Optional.ofNullable(mapper.requested(owner))
-        .map(json -> JsonUtils.fromJson(json, ExecutionLimits.class));
+        .map(json -> JsonUtils.fromJson(json, ExecutionValue.class).requested());
   }
 
   public void insert(ExecutionPolicySnapshot snapshot) {

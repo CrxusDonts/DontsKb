@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.persistence.model;
 
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.ModelProfileStore;
+import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.ModelCatalogValue;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.List;
@@ -79,8 +80,12 @@ public class MybatisModelProfileStore implements ModelProfileStore {
   }
 
   public ModelCatalogHead head(String owner) {
-    ModelCatalogHead head = mapper.head(owner);
-    return head == null ? new ModelCatalogHead(null, null) : head;
+    String json = mapper.headJson(owner);
+    if (json == null) {
+      return new ModelCatalogHead(null, null);
+    }
+    ModelCatalogValue value = JsonUtils.fromJson(json, ModelCatalogValue.class);
+    return new ModelCatalogHead(value.defaultSource(), value.defaultProfileId());
   }
 
   public List<ModelProfileView> list(String owner, String after, int limit) {
@@ -155,7 +160,9 @@ public class MybatisModelProfileStore implements ModelProfileStore {
   }
 
   public void selectDefault(String owner, ModelSelection selection, long revision) {
-    if (mapper.selectDefault(owner, selection.source(), selection.profileId(), revision) != 1) {
+    String valueJson =
+        JsonUtils.toJson(new ModelCatalogValue(selection.source(), selection.profileId()));
+    if (mapper.selectDefault(owner, valueJson, revision) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
   }
@@ -165,10 +172,14 @@ public class MybatisModelProfileStore implements ModelProfileStore {
     if (mapper.archive(owner, profile) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
-    int changed =
-        replacement == null
-            ? mapper.advance(owner, revision)
-            : mapper.selectDefault(owner, replacement.source(), replacement.profileId(), revision);
+    int changed;
+    if (replacement == null) {
+      changed = mapper.advance(owner, revision);
+    } else {
+      String valueJson =
+          JsonUtils.toJson(new ModelCatalogValue(replacement.source(), replacement.profileId()));
+      changed = mapper.selectDefault(owner, valueJson, revision);
+    }
     if (changed != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }

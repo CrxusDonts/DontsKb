@@ -55,14 +55,16 @@ public interface PersonalMemoryMapper {
       "INSERT INTO agent_idempotency_operations(owner_id,scope,scope_key,operation_id,fingerprint,receipt) VALUES(#{owner},'memory','',#{operation},#{fingerprint},CAST(#{result} AS jsonb))")
   void record(String owner, String operation, String fingerprint, String result);
 
-  @Select("SELECT enabled,revision FROM agent_memory_settings WHERE owner_id=#{owner}")
+  @Select(
+      "SELECT COALESCE((value->>'enabled')::boolean,true) AS enabled,revision FROM agent_account_settings WHERE owner_id=#{owner} AND setting_type='memory'")
   MemorySettings settings(String owner);
 
-  @Insert("INSERT INTO agent_memory_settings(owner_id) VALUES(#{owner}) ON CONFLICT DO NOTHING")
+  @Insert(
+      "INSERT INTO agent_account_settings(owner_id,setting_type,value,revision) VALUES(#{owner},'memory','{\"enabled\":true,\"evidenceAfter\":null,\"evidenceMessageId\":null}'::jsonb,1) ON CONFLICT(owner_id,setting_type) DO NOTHING")
   void initialize(String owner);
 
   @Update(
-      "UPDATE agent_memory_settings SET enabled=#{enabled},revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND revision=#{revision}")
+      "UPDATE agent_account_settings SET value=jsonb_set(value,'{enabled}',to_jsonb(CAST(#{enabled} AS boolean)),true),revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND setting_type='memory' AND revision=#{revision}")
   int updateSettings(String owner, long revision, boolean enabled);
 
   @Update(
@@ -168,11 +170,18 @@ public interface PersonalMemoryMapper {
       String scope);
 
   @Select(
-      "SELECT evidence_after,evidence_message_id FROM agent_memory_settings WHERE owner_id=#{owner}")
+      "SELECT (value->>'evidenceAfter')::timestamptz AS evidence_after,value->>'evidenceMessageId' AS evidence_message_id FROM agent_account_settings WHERE owner_id=#{owner} AND setting_type='memory'")
   MemoryEvidenceWatermark evidenceWatermark(String owner);
 
   @Update(
-      "UPDATE agent_memory_settings SET evidence_after=coalesce(#{after},clock_timestamp()),evidence_message_id=#{message} WHERE owner_id=#{owner}")
+      """
+      UPDATE agent_account_settings
+      SET value=value || jsonb_build_object(
+            'evidenceAfter', coalesce(CAST(#{after} AS timestamptz), clock_timestamp()),
+            'evidenceMessageId', CAST(#{message} AS text)),
+          updated_at=clock_timestamp()
+      WHERE owner_id=#{owner} AND setting_type='memory'
+      """)
   void invalidateEvidence(String owner, String message, Instant after);
 
   @Delete(

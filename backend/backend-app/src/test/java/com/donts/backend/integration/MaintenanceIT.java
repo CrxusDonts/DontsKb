@@ -349,7 +349,7 @@ class MaintenanceIT extends BackendTestSupport {
         Statement stmt = appConn.createStatement();
         ResultSet rs =
             stmt.executeQuery(
-                "SELECT to_regclass('public.agent_embedding_settings') IS NOT NULL"
+                "SELECT to_regclass('public.agent_account_settings') IS NOT NULL"
                     + " AND to_regclass('public.agent_memory_embeddings') IS NOT NULL"
                     + " AND to_regclass('public.agent_episode_embeddings') IS NOT NULL")) {
       rs.next();

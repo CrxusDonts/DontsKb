@@ -31,8 +31,8 @@ public interface PreferenceReviewMapper {
   @Select(
       """
       SELECT m.owner_id FROM agent_memories m
-      LEFT JOIN agent_memory_settings s ON s.owner_id=m.owner_id
-      WHERE m.revoked_at IS NULL AND coalesce(s.enabled,true)
+      LEFT JOIN agent_account_settings s ON s.owner_id=m.owner_id AND s.setting_type='memory'
+      WHERE m.revoked_at IS NULL AND coalesce((s.value->>'enabled')::boolean,true)
       GROUP BY m.owner_id,m.scope,md5(btrim(m.content)),btrim(m.content)
       HAVING count(*)>1 AND min(m.revision)=1
       ORDER BY m.owner_id LIMIT 1

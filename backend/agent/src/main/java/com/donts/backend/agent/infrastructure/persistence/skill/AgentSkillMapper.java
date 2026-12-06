@@ -100,12 +100,31 @@ public interface AgentSkillMapper {
   @Delete("DELETE FROM agent_skills WHERE owner_id=#{ownerId} AND id=#{id}")
   int delete(String ownerId, String id);
 
-  @Select("SELECT skill_id, enabled FROM agent_skill_preferences WHERE owner_id=#{ownerId}")
-  List<AgentSkillPreferenceRow> findPreferences(String ownerId);
+  @Select(
+      "SELECT value::text FROM agent_account_settings WHERE owner_id=#{ownerId} AND setting_type='skill_preferences'")
+  String findPreferencesJson(String ownerId);
 
   @Insert(
-      "INSERT INTO agent_skill_preferences(owner_id, skill_id, enabled, updated_at) "
-          + "VALUES(#{ownerId}, #{skillId}, #{enabled}, #{updatedAt}) "
-          + "ON CONFLICT (owner_id, skill_id) DO UPDATE SET enabled=EXCLUDED.enabled, updated_at=EXCLUDED.updated_at")
+      """
+      INSERT INTO agent_account_settings(owner_id, setting_type, value, revision, updated_at)
+      VALUES(
+        #{ownerId},
+        'skill_preferences',
+        jsonb_build_object('overrides', jsonb_build_object(CAST(#{skillId} AS text), CAST(#{enabled} AS boolean))),
+        1,
+        #{updatedAt}
+      )
+      ON CONFLICT (owner_id, setting_type) DO UPDATE
+      SET value = jsonb_set(
+            CASE WHEN jsonb_typeof(agent_account_settings.value->'overrides') = 'object'
+                 THEN agent_account_settings.value
+                 ELSE '{"overrides":{}}'::jsonb END,
+            ARRAY['overrides', CAST(#{skillId} AS text)],
+            to_jsonb(CAST(#{enabled} AS boolean)),
+            true
+          ),
+          revision = agent_account_settings.revision + 1,
+          updated_at = EXCLUDED.updated_at
+      """)
   void upsertPreference(String ownerId, String skillId, boolean enabled, Instant updatedAt);
 }

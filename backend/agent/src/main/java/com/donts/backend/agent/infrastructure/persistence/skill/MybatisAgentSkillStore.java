@@ -3,13 +3,13 @@ package com.donts.backend.agent.infrastructure.persistence.skill;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
 import com.donts.backend.agent.application.skill.port.AgentSkillStore;
+import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.SkillPreferencesValue;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.OwnerLockApi;
 import com.google.common.base.Utf8;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -136,11 +136,11 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
 
   @Override
   public Map<String, Boolean> findPreferences(String ownerId) {
-    Map<String, Boolean> preferences = new LinkedHashMap<>();
-    for (AgentSkillPreferenceRow row : mapper.findPreferences(ownerId)) {
-      preferences.put(row.skillId(), row.enabled());
+    String json = mapper.findPreferencesJson(ownerId);
+    if (json == null) {
+      return Map.of();
     }
-    return Map.copyOf(preferences);
+    return JsonUtils.fromJson(json, SkillPreferencesValue.class).overrides();
   }
 
   @Override

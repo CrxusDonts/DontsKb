@@ -91,13 +91,15 @@ class AgentMemoryReviewQueueAcceptanceIT {
         .isEqualTo("回顾测试");
     assertThat(queue.source(reclaimed)).isEqualTo(original);
     jdbc.update(
-        "INSERT INTO agent_memory_settings(owner_id,evidence_after,evidence_message_id) VALUES"
-            + " (?,clock_timestamp(),?)",
+        "INSERT INTO agent_account_settings(owner_id,setting_type,value,revision) VALUES"
+            + " (?,'memory',jsonb_build_object('enabled',true,'evidenceAfter',clock_timestamp(),'evidenceMessageId',CAST(? AS text)),1)",
         owner,
         first);
     assertThat(queue.source(reclaimed)).isEqualTo(original);
     jdbc.update(
-        "UPDATE agent_memory_settings SET evidence_message_id=NULL WHERE owner_id=?", owner);
+        "UPDATE agent_account_settings SET value=jsonb_set(value,'{evidenceMessageId}','null'::jsonb,true)"
+            + " WHERE owner_id=? AND setting_type='memory'",
+        owner);
     queue.complete(reclaimed, original, () -> stale.set(true));
     assertThat(stale).isFalse();
     assertThat(completed(first)).isTrue();
@@ -168,20 +170,6 @@ class AgentMemoryReviewQueueAcceptanceIT {
         """,
         scheduleId,
         scheduled);
-    transactions.executeWithoutResult(
-        probe -> {
-          jdbc.update(
-              "UPDATE agent_memory_review_backfill SET"
-                  + " after_owner=?,cutoff=clock_timestamp(),completed=false",
-              owner.substring(0, owner.length() - 1));
-          queue.backfill();
-          assertThat(count(first)).isOne();
-          assertThat(count(directed)).isOne();
-          assertThat(count(synthetic)).isZero();
-          assertThat(count(branched)).isZero();
-          assertThat(count(scheduled)).isZero();
-          probe.setRollbackOnly();
-        });
     for (String message : new String[] {first, directed, synthetic, branched, scheduled}) {
       queue.enqueue(owner, message);
     }

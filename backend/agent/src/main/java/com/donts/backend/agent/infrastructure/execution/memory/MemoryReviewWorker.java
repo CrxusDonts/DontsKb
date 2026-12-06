@@ -65,7 +65,6 @@ public class MemoryReviewWorker implements SmartLifecycle {
           if (System.nanoTime() - nextMaintenance >= 0) {
             nextMaintenance = System.nanoTime() + timing.maintenanceInterval().toNanos();
             queue.prune();
-            queue.backfill();
             duplicates.prune();
             idempotency.pruneExpired();
           }

@@ -179,14 +179,14 @@ class AgentSkillsIT extends BackendTestSupport {
         PreparedStatement ps =
             conn.prepareStatement(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema='public' "
-                    + "AND table_name IN ('agent_skills','agent_skill_preferences','agent_code_artifacts')")) {
+                    + "AND table_name IN ('agent_skills','agent_account_settings','agent_skill_preferences','agent_code_artifacts')")) {
       List<String> tables = new ArrayList<>();
       try (ResultSet rs = ps.executeQuery()) {
         while (rs.next()) {
           tables.add(rs.getString(1));
         }
       }
-      assertThat(tables).containsExactlyInAnyOrder("agent_skills", "agent_skill_preferences");
+      assertThat(tables).containsExactlyInAnyOrder("agent_skills", "agent_account_settings");
     }
     try (Connection conn = database();
         PreparedStatement ps =

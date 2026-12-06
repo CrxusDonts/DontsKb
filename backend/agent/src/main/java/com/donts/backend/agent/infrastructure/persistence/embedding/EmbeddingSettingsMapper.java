@@ -1,6 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.embedding;
 
-import com.donts.backend.agent.application.embedding.dto.EmbeddingSettingsRecord;
+import java.time.Instant;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -13,47 +13,55 @@ import org.apache.ibatis.annotations.Update;
 public interface EmbeddingSettingsMapper {
   @Select(
       """
-      SELECT owner_id, enabled, provider_id, model_name, dimensions, revision, updated_at
-      FROM agent_embedding_settings
-      WHERE owner_id = #{ownerId}
+      SELECT owner_id, value::text AS value_json, revision, updated_at
+      FROM agent_account_settings
+      WHERE owner_id = #{ownerId} AND setting_type = 'embedding'
       """)
-  EmbeddingSettingsRecord find(@Param("ownerId") String ownerId);
+  SettingsRow find(@Param("ownerId") String ownerId);
 
   @Select(
-      "SELECT owner_id FROM agent_embedding_settings WHERE enabled = true ORDER BY updated_at DESC")
+      """
+      SELECT owner_id
+      FROM agent_account_settings
+      WHERE setting_type = 'embedding' AND (value->>'enabled')::boolean = true
+      ORDER BY updated_at DESC
+      """)
   List<String> listEnabledOwners();
 
   @Select(
       """
       SELECT count(*)
-      FROM agent_embedding_settings
-      WHERE owner_id = #{ownerId} AND enabled = true AND provider_id = #{providerId}
+      FROM agent_account_settings
+      WHERE owner_id = #{ownerId}
+        AND setting_type = 'embedding'
+        AND (value->>'enabled')::boolean = true
+        AND value->>'providerId' = #{providerId}
       """)
   int countActiveProviderUsage(
       @Param("ownerId") String ownerId, @Param("providerId") String providerId);
 
   @Insert(
-      "INSERT INTO agent_embedding_settings(owner_id) VALUES(#{ownerId}) ON CONFLICT DO NOTHING")
-  void initialize(@Param("ownerId") String ownerId);
+      """
+      INSERT INTO agent_account_settings(owner_id, setting_type, value, revision)
+      VALUES(#{ownerId}, 'embedding', CAST(#{valueJson} AS jsonb), 1)
+      ON CONFLICT (owner_id, setting_type) DO NOTHING
+      """)
+  void initialize(@Param("ownerId") String ownerId, @Param("valueJson") String valueJson);
 
   @Update(
       """
-      UPDATE agent_embedding_settings
-      SET enabled = #{enabled},
-          provider_id = CAST(#{providerId} AS varchar(36)),
-          model_name = CAST(#{modelName} AS varchar(200)),
-          dimensions = CAST(#{dimensions} AS integer),
+      UPDATE agent_account_settings
+      SET value = CAST(#{valueJson} AS jsonb),
           revision = revision + 1,
           updated_at = clock_timestamp()
-      WHERE owner_id = #{ownerId} AND revision = #{baseRevision}
+      WHERE owner_id = #{ownerId}
+        AND setting_type = 'embedding'
+        AND revision = #{baseRevision}
       """)
   int update(
       @Param("ownerId") String ownerId,
       @Param("baseRevision") long baseRevision,
-      @Param("enabled") boolean enabled,
-      @Param("providerId") String providerId,
-      @Param("modelName") String modelName,
-      @Param("dimensions") Integer dimensions);
+      @Param("valueJson") String valueJson);
 
   @Select(
       """
@@ -91,4 +99,14 @@ public interface EmbeddingSettingsMapper {
       @Param("operationId") String operationId,
       @Param("fingerprint") String fingerprint,
       @Param("receiptJson") String receiptJson);
+
+  /**
+   * 语义检索配置行投影。
+   *
+   * @param ownerId 所属账号标识
+   * @param valueJson 强类型配置 JSONB 载荷
+   * @param revision 乐观锁版本号
+   * @param updatedAt 最近更新时间
+   */
+  record SettingsRow(String ownerId, String valueJson, long revision, Instant updatedAt) {}
 }

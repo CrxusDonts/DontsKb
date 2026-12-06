@@ -13,10 +13,11 @@ interface EpisodeMemoryMapper {
       SELECT EXISTS(
         SELECT 1
         FROM agent_conversations c
-        LEFT JOIN agent_memory_settings s ON s.owner_id = c.owner_id
+        LEFT JOIN agent_account_settings s
+          ON s.owner_id = c.owner_id AND s.setting_type = 'memory'
         WHERE c.owner_id = #{owner}
           AND c.id = #{conversation}
-          AND coalesce(s.enabled, true)
+          AND coalesce((s.value->>'enabled')::boolean, true)
       )
       """)
   boolean isAllowed(@Param("owner") String owner, @Param("conversation") String conversation);

@@ -100,7 +100,8 @@ class AgentEpisodeMemoryAcceptanceIT {
     assertThat(search.search(owner, current, "lost lighthouse")).isEmpty();
 
     jdbc.update(
-        "INSERT INTO agent_memory_settings(owner_id, enabled) VALUES (?, false)", owner.toString());
+        "INSERT INTO agent_account_settings(owner_id, setting_type, value, revision) VALUES (?, 'memory', '{\"enabled\":false,\"evidenceAfter\":null,\"evidenceMessageId\":null}'::jsonb, 1)",
+        owner.toString());
     assertThat(search.search(owner, current, "回滚演练")).isEmpty();
   }
 

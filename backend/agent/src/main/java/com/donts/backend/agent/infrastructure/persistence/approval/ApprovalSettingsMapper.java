@@ -10,19 +10,20 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface ApprovalSettingsMapper {
   @Select(
-      "SELECT owner_id, default_mode, revision, updated_at FROM agent_approval_settings WHERE owner_id=#{owner}")
+      "SELECT owner_id, value::text AS value_json, revision, updated_at FROM agent_account_settings WHERE owner_id=#{owner} AND setting_type='approval'")
   SettingsRow find(String owner);
 
   @Insert(
-      "INSERT INTO agent_approval_settings(owner_id, default_mode, revision) VALUES(#{owner}, 'default', 0) ON CONFLICT (owner_id) DO NOTHING")
-  void initialize(String owner);
+      "INSERT INTO agent_account_settings(owner_id, setting_type, value, revision) VALUES(#{owner}, 'approval', CAST(#{valueJson} AS jsonb), 0) ON CONFLICT (owner_id, setting_type) DO NOTHING")
+  void initialize(String owner, String valueJson);
 
-  @Select("SELECT revision FROM agent_approval_settings WHERE owner_id=#{owner} FOR UPDATE")
+  @Select(
+      "SELECT revision FROM agent_account_settings WHERE owner_id=#{owner} AND setting_type='approval' FOR UPDATE")
   long lock(String owner);
 
   @Update(
-      "UPDATE agent_approval_settings SET default_mode=#{mode}, revision=revision+1, updated_at=clock_timestamp() WHERE owner_id=#{owner} AND revision=#{revision}")
-  int save(String owner, long revision, String mode);
+      "UPDATE agent_account_settings SET value=CAST(#{valueJson} AS jsonb), revision=revision+1, updated_at=clock_timestamp() WHERE owner_id=#{owner} AND setting_type='approval' AND revision=#{revision}")
+  int save(String owner, long revision, String valueJson);
 
   @Select(
       "SELECT fingerprint AS request_fingerprint, receipt::text AS receipt FROM agent_idempotency_operations WHERE owner_id=#{owner} AND scope='approval_settings' AND scope_key='' AND operation_id=#{operation}")
@@ -36,11 +37,11 @@ public interface ApprovalSettingsMapper {
    * 设置行投影。
    *
    * @param ownerId 账号标识
-   * @param defaultMode 默认审批模式编码
+   * @param valueJson 审批设置 JSONB 载荷
    * @param revision 乐观锁版本号
    * @param updatedAt 最近更新时间
    */
-  record SettingsRow(String ownerId, String defaultMode, long revision, Instant updatedAt) {}
+  record SettingsRow(String ownerId, String valueJson, long revision, Instant updatedAt) {}
 
   /**
    * 幂等操作记录投影。

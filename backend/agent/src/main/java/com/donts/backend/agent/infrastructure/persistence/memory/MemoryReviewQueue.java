@@ -3,7 +3,6 @@ package com.donts.backend.agent.infrastructure.persistence.memory;
 import com.donts.backend.agent.application.memory.dto.MemoryReviewSource;
 import com.donts.backend.agent.application.memory.port.MemoryReviewSubmissions;
 import com.donts.backend.identity.api.OwnerLockApi;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,20 +56,6 @@ public class MemoryReviewQueue implements MemoryReviewSubmissions {
 
   public void defer(MemoryReviewClaim claim, String reason) {
     mapper.defer(claim, reason);
-  }
-
-  @Transactional
-  public void backfill() {
-    MemoryReviewBackfill cursor = mapper.backfill();
-    if (cursor == null) {
-      return;
-    }
-    List<String> owners = mapper.nextOwners(cursor);
-    for (String owner : owners) {
-      mapper.backfillOwner(owner, cursor.cutoff());
-    }
-    mapper.advanceBackfill(
-        owners.isEmpty() ? cursor.afterOwner() : owners.getLast(), owners.size() < 8);
   }
 
   public void prune() {
