@@ -152,4 +152,12 @@ public record SkillMountTarget(
         + source
         + "]";
   }
+
+  /** 覆盖 Builder 文本表示，避免日志或异常信息泄露预签名 URL、SKILL.md 正文或压缩包字节。 */
+  public static class SkillMountTargetBuilder {
+    @Override
+    public String toString() {
+      return "SkillMountTargetBuilder[REDACTED]";
+    }
+  }
 }

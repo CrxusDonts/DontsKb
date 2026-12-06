@@ -3,7 +3,7 @@
 [首页](../../README.md) / [后端文档](README.md) / 架构与决策
 
 > [!NOTE]
-> 服务端 HTTP 公开契约以 [OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml) 为唯一事实源（共 157 条路径、188 个操作，运行时通过 `GET /openapi.yaml` 公开，无 Swagger UI）。`backend/docs/contracts/` 下的四个分域 `.yaml` 仅保留为历史拆分片段，不再作为独立契约源。
+> 服务端 HTTP 公开契约以 [OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml) 为唯一事实源（共 157 条路径、187 个操作，运行时通过 `GET /openapi.yaml` 公开，无 Swagger UI）。`backend/docs/contracts/` 下的四个分域 `.yaml` 仅保留为历史拆分片段，不再作为独立契约源。
 
 ## 响应包装与协议例外
 

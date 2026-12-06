@@ -56,15 +56,20 @@ class E2bWorkspaceFilesTest {
     byte[] rawZip = new byte[] {1, 2, 3, 4};
     String skillMd = "---\nname: demo-skill_1\ndescription: demo\n---\nbody secret-md-body";
 
-    SkillMountTarget urlTarget =
+    SkillMountTarget.SkillMountTargetBuilder urlBuilder =
         SkillMountTarget.builder()
             .name("demo-skill_1")
             .skillMd(skillMd)
             .bundleAssetId("asset-1")
             .bundleSha256(digestUpper)
             .bundleSize(128)
-            .presignedUrl(url)
-            .build();
+            .presignedUrl(url);
+    assertThat(urlBuilder.toString())
+        .isEqualTo("SkillMountTargetBuilder[REDACTED]")
+        .doesNotContain("secret123")
+        .doesNotContain("r2.example.invalid")
+        .doesNotContain("secret-md-body");
+    SkillMountTarget urlTarget = urlBuilder.build();
     assertThat(urlTarget.bundleSha256()).isEqualTo(digestLower);
     assertThat(urlTarget.mountDigest())
         .isEqualTo(SkillMountTarget.computeMountDigest(digestLower, skillMd));
@@ -77,14 +82,18 @@ class E2bWorkspaceFilesTest {
         .doesNotContain("r2.example.invalid")
         .doesNotContain("secret-md-body");
 
-    SkillMountTarget inlineTarget =
+    SkillMountTarget.SkillMountTargetBuilder inlineBuilder =
         SkillMountTarget.builder()
             .name("inline-skill")
             .skillMd(skillMd)
             .bundleSha256(digestLower)
             .bundleSize(rawZip.length)
-            .inlineZipBytes(rawZip)
-            .build();
+            .inlineZipBytes(rawZip);
+    assertThat(inlineBuilder.toString())
+        .isEqualTo("SkillMountTargetBuilder[REDACTED]")
+        .doesNotContain("1, 2, 3")
+        .doesNotContain("secret-md-body");
+    SkillMountTarget inlineTarget = inlineBuilder.build();
     rawZip[0] = 99;
     assertThat(inlineTarget.inlineZipBytes()).containsExactly(1, 2, 3, 4);
     byte[] copy = inlineTarget.inlineZipBytes();
