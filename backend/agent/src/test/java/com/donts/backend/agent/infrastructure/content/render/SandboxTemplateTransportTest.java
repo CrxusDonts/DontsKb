@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
@@ -157,6 +158,96 @@ class SandboxTemplateTransportTest {
                   "umask 077; timeout --signal=KILL 30s node /opt/dontskb-render/render.cjs < /tmp/dontskb-render-input.json > /tmp/dontskb-render-result.json"),
               eq(35));
       assertThat(requests).hasSize(2);
+    } finally {
+      http.dispatcher().executorService().shutdown();
+      http.connectionPool().evictAll();
+    }
+  }
+
+  @Test
+  void nonzeroProgramExecutionPreservesExitCodeAndRedactsSecretsInCause() throws Exception {
+    String apiKey = "e2b-live-api-key-secret-value";
+    String envdToken = "envd-live-access-token-secret";
+    Sandbox sandbox = mock(Sandbox.class);
+    E2bSandboxState state = new E2bSandboxState();
+    state.setSandboxId("owned-render");
+    state.setSandboxDomain("e2b.app");
+    state.setEnvdAccessToken(envdToken);
+    when(sandbox.getState()).thenReturn(state);
+    when(sandbox.exec(isNull(), anyString(), anyInt()))
+        .thenReturn(
+            new ExecResult(
+                1,
+                "stdout leaked " + envdToken,
+                "Error: Cannot find module 'playwright' key="
+                    + apiKey
+                    + " Authorization: Bearer bearer-secret-123 "
+                    + "z".repeat(600),
+                false))
+        .thenThrow(
+            new SandboxException.ExecException(
+                137, "", "Killed by OOM with " + apiKey + " and " + envdToken));
+    OkHttpClient http =
+        new OkHttpClient.Builder()
+            .addInterceptor(
+                chain ->
+                    new Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(ResponseBody.create("[]", MediaType.get("application/json")))
+                        .build())
+            .build();
+    SandboxSessionSpec spec =
+        SandboxSessionSpec.builder()
+            .ownerId("owner")
+            .credentialVersion("version")
+            .operationId("operation")
+            .deadline(Instant.now().plusSeconds(90))
+            .mayCreate(true)
+            .build();
+    E2bExecutionSession session =
+        new E2bExecutionSession(sandbox, null, http, mock(E2bControlClient.class), apiKey, spec);
+    try {
+      assertThatThrownBy(() -> session.execute(program(), "{}".getBytes(StandardCharsets.UTF_8)))
+          .isInstanceOfSatisfying(
+              SandboxFailure.class,
+              failure -> {
+                assertThat(failure.getCode()).isEqualTo("sandbox_program_failed");
+                assertThat(failure.getMessage()).isEqualTo("sandbox_program_failed");
+                assertThat(failure.getCause())
+                    .isInstanceOfSatisfying(
+                        SandboxException.ExecException.class,
+                        exec -> {
+                          assertThat(exec.getExitCode()).isEqualTo(1);
+                          assertThat(exec.getStderr())
+                              .contains("Cannot find module 'playwright'")
+                              .contains("[redacted]")
+                              .doesNotContain(apiKey, envdToken, "bearer-secret-123");
+                          assertThat(exec.getStderr().length()).isLessThanOrEqualTo(400);
+                          assertThat(exec.getStdout())
+                              .contains("[redacted]")
+                              .doesNotContain(envdToken);
+                        });
+              });
+
+      assertThatThrownBy(() -> session.execute(program(), "{}".getBytes(StandardCharsets.UTF_8)))
+          .isInstanceOfSatisfying(
+              SandboxFailure.class,
+              failure -> {
+                assertThat(failure.getCode()).isEqualTo("sandbox_program_failed");
+                assertThat(failure.getCause())
+                    .isInstanceOfSatisfying(
+                        SandboxException.ExecException.class,
+                        exec -> {
+                          assertThat(exec.getExitCode()).isEqualTo(137);
+                          assertThat(exec.getStderr())
+                              .contains("Killed by OOM")
+                              .contains("[redacted]")
+                              .doesNotContain(apiKey, envdToken);
+                        });
+              });
     } finally {
       http.dispatcher().executorService().shutdown();
       http.connectionPool().evictAll();

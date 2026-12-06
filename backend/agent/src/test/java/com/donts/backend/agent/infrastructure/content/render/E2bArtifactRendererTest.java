@@ -1,15 +1,29 @@
 package com.donts.backend.agent.infrastructure.content.render;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.donts.backend.agent.application.content.artifact.dto.*;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxExecutionTemplate;
+import io.agentscope.harness.agent.sandbox.SandboxException;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 class E2bArtifactRendererTest {
   private static E2bArtifactRenderer renderer(java.util.function.Supplier<TestProgram> factory) {
@@ -290,6 +304,118 @@ class E2bArtifactRendererTest {
       result.cancel(true);
     }
     assertThat(closed).isTrue();
+  }
+
+  @Test
+  void eachRenderUsesUniqueTempPathsExplicitNodeEnvAndExitTrapCleanup() throws Exception {
+    List<SandboxExecutionTemplate> captured = new ArrayList<>();
+    E2bRuntime runtime = mock(E2bRuntime.class);
+    when(runtime.credentialVersion(any(), any())).thenReturn("version");
+    String response = "{\"pages\":[{\"name\":\"ok\",\"png\":\"" + png() + "\"}]}";
+    when(runtime.prepare(any()))
+        .thenAnswer(
+            ignored -> {
+              E2bExecutionSession session = mock(E2bExecutionSession.class);
+              when(session.execute(any(), any()))
+                  .thenAnswer(
+                      call -> {
+                        captured.add(call.getArgument(0, SandboxExecutionTemplate.class));
+                        return response.getBytes(StandardCharsets.UTF_8);
+                      });
+              return session;
+            });
+    E2bArtifactRenderer renderer = new E2bArtifactRenderer(runtime);
+    renderer.render(
+        com.donts.backend.agent.ToolServiceFixtures.lease(), ArtifactKind.MERMAID, source());
+    renderer.render(
+        com.donts.backend.agent.ToolServiceFixtures.lease(), ArtifactKind.MERMAID, source());
+
+    assertThat(captured).hasSize(2);
+    SandboxExecutionTemplate first = captured.get(0);
+    SandboxExecutionTemplate second = captured.get(1);
+    assertThat(first.inputFile()).matches("/tmp/dontskb-render-[0-9a-f-]+-in\\.json");
+    assertThat(first.outputFile()).matches("/tmp/dontskb-render-[0-9a-f-]+-out\\.json");
+    assertThat(first.inputFile()).isNotEqualTo(second.inputFile());
+    assertThat(first.outputFile()).isNotEqualTo(second.outputFile());
+    assertThat(first.command())
+        .contains("PLAYWRIGHT_BROWSERS_PATH=/ms-playwright")
+        .contains("NODE_PATH=/opt/dontskb-render/node_modules")
+        .contains("trap 'rc=$?; rm -f " + first.inputFile())
+        .contains("rm -f " + first.outputFile())
+        .contains("< " + first.inputFile() + " > " + first.outputFile());
+  }
+
+  @Test
+  void remoteExecutionFailureLogsScrubbedBoundedDiagnosticsWithoutLeakingSourceOrSecrets() {
+    String secretToken = "e2b_9f8e7d6c5b4a32109f8e7d6c5b4a32109f8e7d6c";
+    String bearerSecret = "super-secret-bearer-token-value";
+    String privateSourceMarker = "PrivateDiagramNode_NEVER_LOG_ME";
+    SandboxException.ExecException execCause =
+        new SandboxException.ExecException(
+            1,
+            "stdout-info Bearer " + bearerSecret,
+            "Error: Cannot find module 'playwright' token="
+                + secretToken
+                + " Authorization: Bearer "
+                + bearerSecret
+                + " https://49983-sbx.e2b.app/files?token=abc "
+                + "x".repeat(600));
+    E2bArtifactRenderer renderer =
+        renderer(
+            () ->
+                new TestProgram() {
+                  public String execute(String input) {
+                    throw new SandboxFailure(SandboxFailureCode.SANDBOX_PROGRAM_FAILED, execCause);
+                  }
+
+                  public void close() {}
+                });
+    ValidatedSource diagramSource =
+        new ValidatedSource("graph TD; " + privateSourceMarker + "-->B", List.of(), List.of());
+
+    Logger logger = (Logger) LoggerFactory.getLogger(E2bArtifactRenderer.class);
+    ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    logs.start();
+    logger.addAppender(logs);
+    try {
+      assertThatThrownBy(
+              () ->
+                  renderer.render(
+                      com.donts.backend.agent.ToolServiceFixtures.lease(),
+                      ArtifactKind.MERMAID,
+                      diagramSource))
+          .isInstanceOfSatisfying(
+              ArtifactSourceException.class,
+              failure -> assertThat(failure.getIssue().code()).isEqualTo("RENDERER_UNAVAILABLE"));
+    } finally {
+      logger.detachAppender(logs);
+      logs.stop();
+    }
+
+    assertThat(logs.list)
+        .singleElement()
+        .satisfies(
+            event -> {
+              String message = event.getFormattedMessage();
+              assertThat(message)
+                  .contains("kind=mermaid")
+                  .contains("mode=ephemeral")
+                  .contains("reason=RENDERER_UNAVAILABLE")
+                  .contains("failureCode=sandbox_program_failed")
+                  .contains("exitCode=1")
+                  .contains("Cannot find module 'playwright'")
+                  .contains("[redacted]")
+                  .doesNotContain(secretToken)
+                  .doesNotContain(bearerSecret)
+                  .doesNotContain("49983-sbx.e2b.app")
+                  .doesNotContain(privateSourceMarker);
+            });
+    RenderFailureDiagnostics diag =
+        RenderFailureDiagnostics.from(
+            new SandboxFailure(SandboxFailureCode.SANDBOX_PROGRAM_FAILED, execCause));
+    assertThat(diag.exitCode()).isEqualTo(1);
+    assertThat(diag.detail().length())
+        .isLessThanOrEqualTo(RenderFailureDiagnostics.MAX_LOG_EXCERPT_CHARS);
   }
 
   private interface TestProgram extends AutoCloseable {

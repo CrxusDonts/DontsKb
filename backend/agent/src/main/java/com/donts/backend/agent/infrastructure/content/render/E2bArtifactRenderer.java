@@ -9,22 +9,23 @@ import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxExecutionTemplate;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
+import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import io.agentscope.harness.agent.sandbox.SandboxException;
-import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Semaphore;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
  * 业务进程只传递固定渲染数据；所有浏览器代码在E2B私有模板运行。
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class E2bArtifactRenderer implements ArtifactRenderer {
@@ -39,25 +40,50 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
   private static final String RENDER_SCRIPT_PATH = "/opt/dontskb-render/render.cjs";
 
   /**
-   * 沙箱内渲染输入 JSON 文件路径。
+   * 单次渲染临时输入/输出文件路径前缀（附加随机 UUID 避免并发或热复用互覆盖）。
    */
-  private static final String INPUT_FILE_PATH = "/tmp/dontskb-render-input.json";
+  private static final String TEMP_PATH_PREFIX = "/tmp/dontskb-render-";
 
   /**
-   * 沙箱内渲染输出 JSON 文件路径。
+   * 沙箱内渲染输入 JSON 临时文件后缀。
    */
-  private static final String OUTPUT_FILE_PATH = "/tmp/dontskb-render-result.json";
+  private static final String INPUT_FILE_SUFFIX = "-in.json";
 
   /**
-   * 固定离线渲染命令行模板。
+   * 沙箱内渲染输出 JSON 临时文件后缀。
    */
-  private static final String RENDER_COMMAND =
-      "umask 077; timeout --signal=KILL 30s node "
-          + RENDER_SCRIPT_PATH
-          + " < "
-          + INPUT_FILE_PATH
-          + " > "
-          + OUTPUT_FILE_PATH;
+  private static final String OUTPUT_FILE_SUFFIX = "-out.json";
+
+  /**
+   * 显式注入给非登录 Shell 的 Playwright 浏览器与 Node 模块路径环境变量。
+   */
+  private static final String RENDER_ENV_PREFIX =
+      "PLAYWRIGHT_BROWSERS_PATH=/ms-playwright NODE_PATH=/opt/dontskb-render/node_modules";
+
+  /**
+   * 渲染执行模式标签：复用任务活跃热沙箱。
+   */
+  private static final String MODE_WARM = "warm";
+
+  /**
+   * 渲染执行模式标签：一次性隔离临时沙箱。
+   */
+  private static final String MODE_EPHEMERAL = "ephemeral";
+
+  /**
+   * 热沙箱发生基础设施/瞬态失败后回落一次性临时沙箱的诊断原因标识。
+   */
+  private static final String REASON_WARM_FALLBACK = "fallback_to_ephemeral";
+
+  /**
+   * 远端渲染取消异常统一消息。
+   */
+  private static final String CANCELLED_MESSAGE = "remote render cancelled";
+
+  /**
+   * 单次远端渲染命令超时秒数。
+   */
+  private static final int RENDER_COMMAND_TIMEOUT_SECONDS = 35;
 
   /**
    * 渲染输入 JSON 最大字符数（20MiB）。
@@ -115,19 +141,6 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
           ArtifactIssueCode.RENDERER_UNAVAILABLE);
 
   /**
-   * 图表仅为服务端预置程序；运行层不识别其内容类型。
-   */
-  private static final SandboxExecutionTemplate PROGRAM =
-      SandboxExecutionTemplate.builder()
-          .id(PROGRAM_ID)
-          .command(RENDER_COMMAND)
-          .inputFile(INPUT_FILE_PATH)
-          .outputFile(OUTPUT_FILE_PATH)
-          .maximumBytes(MAX_OUTPUT_CHARS)
-          .commandTimeoutSeconds(35)
-          .build();
-
-  /**
    * 受控远端实例工厂。
    */
   private final E2bRuntime runtime;
@@ -136,6 +149,39 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
    * 本实例最多两份远端渲染，避免无界计费与输出内存。
    */
   private final Semaphore active = new Semaphore(2, true);
+
+  /**
+   * 为单次离线渲染构造独立随机临时文件路径与显式非登录环境变量的固定执行模板；
+   * Shell 退出时必定删除输入文件，若命令非零退出同时清理残留输出文件。
+   *
+   * @return 本次渲染专属的沙箱执行模板
+   */
+  static SandboxExecutionTemplate buildRenderProgram() {
+    String token = UUID.randomUUID().toString();
+    String inputFile = TEMP_PATH_PREFIX + token + INPUT_FILE_SUFFIX;
+    String outputFile = TEMP_PATH_PREFIX + token + OUTPUT_FILE_SUFFIX;
+    String command =
+        "umask 077; trap 'rc=$?; rm -f "
+            + inputFile
+            + "; [ \"$rc\" -ne 0 ] && rm -f "
+            + outputFile
+            + "; exit \"$rc\"' EXIT; "
+            + RENDER_ENV_PREFIX
+            + " timeout --signal=KILL 30s node "
+            + RENDER_SCRIPT_PATH
+            + " < "
+            + inputFile
+            + " > "
+            + outputFile;
+    return SandboxExecutionTemplate.builder()
+        .id(PROGRAM_ID)
+        .command(command)
+        .inputFile(inputFile)
+        .outputFile(outputFile)
+        .maximumBytes(MAX_OUTPUT_CHARS)
+        .commandTimeoutSeconds(RENDER_COMMAND_TIMEOUT_SECONDS)
+        .build();
+  }
 
   private static RenderOutcome decodeOutcome(String output, int expected) {
     try {
@@ -270,10 +316,31 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
     if (!active.tryAcquire()) {
       throw RenderLimits.failure(ArtifactIssueCode.TEMPORARY_BUSY, "远端渲染繁忙，请稍后核实原作品。");
     }
-    if (activeSession instanceof E2bRunSession warmSession && warmSession.isHealthy()) {
-      return renderOnActiveSession(warmSession, inputBytes, expectedPages);
+    try {
+      if (activeSession instanceof E2bRunSession warmSession && warmSession.isHealthy()) {
+        try {
+          return renderOnActiveSession(warmSession, inputBytes, expectedPages);
+        } catch (InterruptedException stopped) {
+          Thread.currentThread().interrupt();
+          throw new CancellationException(CANCELLED_MESSAGE);
+        } catch (CancellationException cancelled) {
+          throw cancelled;
+        } catch (Exception warmFailure) {
+          if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException(CANCELLED_MESSAGE);
+          }
+          if (RenderFailureDiagnostics.isSourceFailure(warmFailure)
+              || warmFailure instanceof BusinessException) {
+            throw mapRemoteFailure(kind, MODE_WARM, warmFailure);
+          }
+          logRemoteFailure(kind, MODE_WARM, warmFailure, REASON_WARM_FALLBACK);
+          return renderOnEphemeralSession(lease, kind, inputBytes, expectedPages);
+        }
+      }
+      return renderOnEphemeralSession(lease, kind, inputBytes, expectedPages);
+    } finally {
+      active.release();
     }
-    return renderOnEphemeralSession(lease, inputBytes, expectedPages);
   }
 
   private byte[] encodeInput(ArtifactKind kind, ValidatedSource source) {
@@ -291,22 +358,14 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
   }
 
   private RenderOutcome renderOnActiveSession(
-      E2bRunSession warmSession, byte[] inputBytes, int expectedPages) {
-    try {
-      byte[] output = warmSession.runProgram(PROGRAM, inputBytes);
-      return decodeOutcome(new String(output, StandardCharsets.UTF_8), expectedPages);
-    } catch (InterruptedException stopped) {
-      Thread.currentThread().interrupt();
-      throw new CancellationException("remote render cancelled");
-    } catch (Exception failure) {
-      throw mapRemoteFailure(failure);
-    } finally {
-      active.release();
-    }
+      E2bRunSession warmSession, byte[] inputBytes, int expectedPages) throws Exception {
+    SandboxExecutionTemplate program = buildRenderProgram();
+    byte[] output = warmSession.runProgram(program, inputBytes);
+    return decodeOutcome(new String(output, StandardCharsets.UTF_8), expectedPages);
   }
 
   private RenderOutcome renderOnEphemeralSession(
-      RunLease lease, byte[] inputBytes, int expectedPages) {
+      RunLease lease, ArtifactKind kind, byte[] inputBytes, int expectedPages) {
     E2bExecutionSession sandbox = null;
     RuntimeException primary = null;
     try {
@@ -323,14 +382,15 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
               .build();
       sandbox = runtime.prepare(session);
       sandbox.start();
-      byte[] output = sandbox.execute(PROGRAM, inputBytes);
+      SandboxExecutionTemplate program = buildRenderProgram();
+      byte[] output = sandbox.execute(program, inputBytes);
       return decodeOutcome(new String(output, StandardCharsets.UTF_8), expectedPages);
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
-      primary = new CancellationException("remote render cancelled");
+      primary = new CancellationException(CANCELLED_MESSAGE);
       throw primary;
     } catch (Exception failure) {
-      primary = mapRemoteFailure(failure);
+      primary = mapRemoteFailure(kind, MODE_EPHEMERAL, failure);
       throw primary;
     } finally {
       try {
@@ -344,28 +404,44 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
           throw pending;
         }
         primary.addSuppressed(pending);
-      } finally {
-        active.release();
       }
     }
   }
 
-  private static RuntimeException mapRemoteFailure(Exception failure) {
+  private static RuntimeException mapRemoteFailure(
+      ArtifactKind kind, String mode, Exception failure) {
     if (failure instanceof CancellationException cancelled) {
       return cancelled;
     }
     if (failure instanceof ArtifactSourceException content) {
+      if (!RenderFailureDiagnostics.isSourceFailure(content)) {
+        logRemoteFailure(kind, mode, content, content.getIssue().code());
+      }
       return content;
     }
     if (Thread.currentThread().isInterrupted()) {
-      return new CancellationException("remote program cancelled");
+      return new CancellationException(CANCELLED_MESSAGE);
     }
     ArtifactIssueCode code =
-        failure instanceof SandboxException.ExecTimeoutException
-                || failure instanceof InterruptedIOException
+        RenderFailureDiagnostics.isTimeoutFailure(failure)
             ? ArtifactIssueCode.RENDER_TIMEOUT
             : ArtifactIssueCode.RENDERER_UNAVAILABLE;
+    logRemoteFailure(kind, mode, failure, code.getCode());
     return RenderLimits.failure(code, "远端程序执行结果未确认；保留原源码，核实后再试。");
+  }
+
+  private static void logRemoteFailure(
+      ArtifactKind kind, String mode, Throwable failure, String reason) {
+    RenderFailureDiagnostics diag = RenderFailureDiagnostics.from(failure);
+    log.warn(
+        "E2B artifact render failed: kind={}, mode={}, reason={}, exception={}, failureCode={}, exitCode={}, detail={}",
+        kind.getCode(),
+        mode,
+        reason,
+        diag.failureType(),
+        diag.failureCode(),
+        diag.exitCode(),
+        diag.detail());
   }
 
   /**

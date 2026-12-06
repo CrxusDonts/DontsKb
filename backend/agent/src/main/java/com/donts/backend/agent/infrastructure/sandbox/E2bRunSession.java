@@ -9,6 +9,7 @@ import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxExecutionTemplate;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
 import java.time.Duration;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executors;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -97,7 +98,23 @@ public final class E2bRunSession implements AutoCloseable, ActiveRenderSession {
     if (detached) {
       throw new IllegalStateException("Sandbox session already detached");
     }
-    return sandbox.runUnderIoGate(() -> execution.execute(program, input));
+    return sandbox.runUnderIoGate(
+        () -> {
+          boolean interrupted = false;
+          try {
+            return execution.execute(program, input);
+          } catch (InterruptedException stopped) {
+            interrupted = true;
+            throw stopped;
+          } catch (CancellationException cancelled) {
+            interrupted = true;
+            throw cancelled;
+          } finally {
+            if (!interrupted) {
+              execution.cleanupFilesQuietly(program);
+            }
+          }
+        });
   }
 
   /** 若本次运行干净结束且符合热保持条件，释放本地网络句柄而不终止远端实例。 */

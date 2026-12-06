@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import types
@@ -13,10 +14,26 @@ sys.path.insert(0,str(ROOT/'scripts'))
 EXPECTED_APT_PACKAGES = (
     'python3-venv',
     'fonts-noto-cjk',
+    'fonts-noto-color-emoji',
+    'fonts-dejavu-core',
     'jq',
     'poppler-utils',
     'zip',
     'unzip',
+    'ripgrep',
+    'fd-find',
+    'tree',
+    'file',
+    'patch',
+    'gawk',
+    'rsync',
+    'sqlite3',
+    'curl',
+    'git',
+    'pandoc',
+    'graphviz',
+    'librsvg2-bin',
+    'imagemagick',
 )
 
 EXPECTED_PYTHON_PACKAGES = (
@@ -26,7 +43,9 @@ EXPECTED_PYTHON_PACKAGES = (
     'pillow==',
     'pypdf==',
     'pdfplumber==',
+    'pymupdf==',
     'openpyxl==',
+    'xlrd==',
     'python-docx==',
     'python-pptx==',
     'beautifulsoup4==',
@@ -34,9 +53,21 @@ EXPECTED_PYTHON_PACKAGES = (
     'markdown==',
     'tabulate==',
     'scipy==',
+    'scikit-learn==',
+    'sympy==',
+    'networkx==',
     'duckdb==',
     'seaborn==',
+    'cairosvg==',
     'pyyaml==',
+    'tomlkit==',
+    'pydantic==',
+    'jinja2==',
+    'chardet==',
+    'python-dateutil==',
+    'httpx==',
+    'requests==',
+    'playwright==',
 )
 
 
@@ -82,14 +113,17 @@ class UnifiedEnvironmentTest(unittest.TestCase):
 
         apt_cmd = next(cmd for cmd in run_cmds if 'apt-get install' in cmd)
         self.assertIn('--no-install-recommends', apt_cmd)
+        self.assertEqual(len(builder.APT_PACKAGES), len(set(builder.APT_PACKAGES)))
         for pkg in EXPECTED_APT_PACKAGES:
             self.assertIn(pkg, apt_cmd)
+        self.assertIn('ln -sf /usr/bin/fdfind /usr/local/bin/fd', commands)
 
         pip_cmd = next(cmd for cmd in run_cmds if '/opt/dontskb-python/bin/pip install' in cmd)
         self.assertIn('numpy==2.3.4', pip_cmd)
         self.assertIn('pandas==2.3.3', pip_cmd)
         self.assertIn('matplotlib==3.10.7', pip_cmd)
         self.assertIn('pillow==12.0.0', pip_cmd)
+        self.assertEqual(len(builder.DEPENDENCY_SPECS), len(set(builder.DEPENDENCY_SPECS)))
         for prefix in EXPECTED_PYTHON_PACKAGES:
             self.assertIn(prefix, pip_cmd)
         for spec in builder.DEPENDENCY_SPECS:
@@ -105,6 +139,26 @@ class UnifiedEnvironmentTest(unittest.TestCase):
         copied = [args for name, args, _ in calls if name == 'copy']
         self.assertIn(('render.cjs', '/opt/dontskb-render/render.cjs'), copied)
         self.assertIn(('vendor', '/opt/dontskb-render/vendor'), copied)
+
+        set_envs_calls = [args[0] for name, args, _ in calls if name == 'set_envs']
+        self.assertEqual(len(set_envs_calls), 1)
+        self.assertEqual(
+            set_envs_calls[0],
+            {
+                'PLAYWRIGHT_BROWSERS_PATH': '/ms-playwright',
+                'NODE_PATH': '/opt/dontskb-render/node_modules',
+            },
+        )
+        env_cmd = next(cmd for cmd in run_cmds if '/etc/profile.d/dontskb-env.sh' in cmd)
+        self.assertIn('PLAYWRIGHT_BROWSERS_PATH=/ms-playwright', env_cmd)
+        self.assertIn('NODE_PATH=/opt/dontskb-render/node_modules', env_cmd)
+        self.assertIn('/etc/environment', env_cmd)
+        self.assertIn('/etc/bash.bashrc', env_cmd)
+        self.assertIn('/usr/local/bin/node', env_cmd)
+
+        for cmd in run_cmds:
+            syntax = subprocess.run(['/bin/sh', '-n', '-c', cmd], capture_output=True, text=True)
+            self.assertEqual(syntax.returncode, 0, f'Invalid sh syntax in run_cmd: {cmd}\n{syntax.stderr}')
 
     def test_build_report_records_diagram_and_html_render_programs(self):
         class Template:

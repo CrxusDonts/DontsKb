@@ -15,34 +15,87 @@ BASE_IMAGE = 'mcr.microsoft.com/playwright:v1.62.0-noble'
 PLAYWRIGHT_VERSION = '1.62.0'
 PROGRAMS = ('diagram-render', 'html-render')
 APT_PACKAGES = (
+    # Python runtime
     'python3-venv',
-    'fonts-noto-cjk',
-    'jq',
-    'poppler-utils',
-    'zip',
+    # Search & filesystem CLI
+    'fd-find',
+    'file',
+    'gawk',
+    'patch',
+    'ripgrep',
+    'rsync',
+    'tree',
     'unzip',
+    'zip',
+    # Data & dev CLI
+    'curl',
+    'git',
+    'jq',
+    'sqlite3',
+    # Document, diagram & image conversion
+    'graphviz',
+    'imagemagick',
+    'librsvg2-bin',
+    'pandoc',
+    'poppler-utils',
+    # Fonts
+    'fonts-dejavu-core',
+    'fonts-noto-cjk',
+    'fonts-noto-color-emoji',
 )
 DEPENDENCY_SPECS = (
+    # Numeric, scientific & data processing
     'numpy==2.3.4',
     'pandas==2.3.3',
+    'scipy==1.18.1',
+    'scikit-learn==1.9.1',
+    'sympy==1.14.0',
+    'networkx==3.6.1',
+    'duckdb==2.0.0',
+    # Visualization & image / vector conversion
     'matplotlib==3.10.7',
+    'seaborn==0.13.2',
     'pillow==12.0.0',
+    'cairosvg==2.9.1',
+    # Documents, PDFs, spreadsheets & markup
     'pypdf==7.1.1',
     'pdfplumber==0.11.9',
+    'pymupdf==1.28.2',
     'openpyxl==3.1.5',
+    'xlrd==2.0.2',
     'python-docx==1.2.0',
     'python-pptx==1.0.2',
     'beautifulsoup4==4.15.0',
     'lxml==6.1.3',
     'markdown==3.11.3',
     'tabulate==0.10.0',
-    'scipy==1.18.1',
-    'duckdb==2.0.0',
-    'seaborn==0.13.2',
+    # Templating, config, validation, text & HTTP clients
+    'jinja2==3.1.6',
     'pyyaml==6.0.3',
+    'tomlkit==0.15.3',
+    'pydantic==2.14.4',
+    'chardet==7.7.0',
+    'python-dateutil==2.9.0.post0',
+    'httpx==0.29.0',
+    'requests==2.34.2',
+    # Browser automation
     'playwright==1.62.0',
 )
 DEPENDENCIES = ' '.join(DEPENDENCY_SPECS)
+RENDER_ENVS = {
+    'PLAYWRIGHT_BROWSERS_PATH': '/ms-playwright',
+    'NODE_PATH': '/opt/dontskb-render/node_modules',
+}
+ENV_SETUP_COMMAND = (
+    "printf '\\nPLAYWRIGHT_BROWSERS_PATH=/ms-playwright\\nNODE_PATH=/opt/dontskb-render/node_modules\\n' >> /etc/environment"
+    " && printf 'export PLAYWRIGHT_BROWSERS_PATH=\"${PLAYWRIGHT_BROWSERS_PATH:-/ms-playwright}\"\\nexport NODE_PATH=\"${NODE_PATH:-/opt/dontskb-render/node_modules}\"\\n' > /etc/profile.d/dontskb-env.sh"
+    " && chmod 0644 /etc/profile.d/dontskb-env.sh"
+    " && printf '\\n[ -f /etc/profile.d/dontskb-env.sh ] && . /etc/profile.d/dontskb-env.sh\\n' >> /etc/bash.bashrc"
+    " && REAL_NODE=\"$(command -v node)\""
+    " && if [ -n \"$REAL_NODE\" ] && [ \"$REAL_NODE\" != \"/usr/local/bin/node\" ]; then"
+    " printf '#!/bin/sh\\nexport PLAYWRIGHT_BROWSERS_PATH=\"${PLAYWRIGHT_BROWSERS_PATH:-/ms-playwright}\"\\nexport NODE_PATH=\"${NODE_PATH:-/opt/dontskb-render/node_modules}\"\\nexec \"%s\" \"$@\"\\n' \"$REAL_NODE\" > /usr/local/bin/node"
+    " && chmod 0755 /usr/local/bin/node; fi"
+)
 
 
 def prepare_context(directory: Path) -> Path:
@@ -59,19 +112,17 @@ def prepare_context(directory: Path) -> Path:
 
 def build_environment(context: Path):
     return (Template(file_context_path=str(context)).from_image(BASE_IMAGE)
-            .run_cmd('apt-get update && apt-get install -y --no-install-recommends ' + ' '.join(APT_PACKAGES) + ' && rm -rf /var/lib/apt/lists/*', user='root')
+            .run_cmd('apt-get update && apt-get install -y --no-install-recommends ' + ' '.join(APT_PACKAGES) + ' && ln -sf /usr/bin/fdfind /usr/local/bin/fd && rm -rf /var/lib/apt/lists/*', user='root')
             .run_cmd('python3 -m venv /opt/dontskb-python && /opt/dontskb-python/bin/pip install --no-cache-dir ' + DEPENDENCIES, user='root')
             .run_cmd("rm -f /usr/local/bin/python3 && printf '#!/bin/sh\\nexec /opt/dontskb-python/bin/python3 \"$@\"\\n' > /usr/local/bin/python3 && chmod 0755 /usr/local/bin/python3 && /opt/dontskb-python/bin/pip freeze > /opt/dontskb-requirements.txt && chmod 444 /opt/dontskb-requirements.txt", user='root')
             .run_cmd(f'mkdir -p /opt/dontskb-render && cd /opt/dontskb-render && npm init -y && npm install --save-exact playwright@{PLAYWRIGHT_VERSION}', user='root')
             .copy('vendor','/opt/dontskb-render/vendor',user='root')
             .copy('render.cjs','/opt/dontskb-render/render.cjs',user='root')
             .run_cmd('chmod -R a+rX /opt/dontskb-render && chmod -R a-w /opt/dontskb-render',user='root')
+            .run_cmd(ENV_SETUP_COMMAND, user='root')
             .run_cmd('install -d -o root -g root -m 0755 /home/user && install -d -o root -g root -m 1777 /home/user/workspace /home/user/workspace/outputs && install -d -o root -g root -m 0555 /home/user/workspace/inputs /home/user/workspace/skills && chown root:root /home/user && chmod 0755 /home/user && if [ -e /usr/bin/sudo ]; then chmod 0700 /usr/bin/sudo; fi; if [ -e /usr/bin/su ]; then chmod 0700 /usr/bin/su; fi', user='root')
             .set_workdir('/home/user/workspace')
-            .set_envs({
-                'PLAYWRIGHT_BROWSERS_PATH': '/ms-playwright',
-                'NODE_PATH': '/opt/dontskb-render/node_modules',
-            }))
+            .set_envs(RENDER_ENVS))
 
 
 def build_report(result, context: Path) -> dict:

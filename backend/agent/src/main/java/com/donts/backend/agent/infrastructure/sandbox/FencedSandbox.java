@@ -121,7 +121,8 @@ public final class FencedSandbox implements ManagedSandbox {
 
   /**
    * 在统一 {@code ioGate} 与租约授权校验保护下执行受控程序（如离线图表渲染），
-   * 避免并发破坏工作区操作并即时传播取消与致命异常。
+   * 避免并发破坏工作区操作；仅对真正的致命故障调用 {@link #recordFatal(Throwable)}，
+   * 非致命程序退出（如 {@link SandboxFailureCode#SANDBOX_PROGRAM_FAILED}）绝不污染健康沙箱。
    *
    * @param operation 受控执行动作
    * @param <T> 返回值类型
@@ -136,7 +137,9 @@ public final class FencedSandbox implements ManagedSandbox {
       authorize();
       return result;
     } catch (RuntimeException failure) {
-      recordFatal(failure);
+      if (isFatal(failure)) {
+        recordFatal(failure);
+      }
       throw failure;
     } finally {
       ioGate.unlock();
@@ -156,21 +159,47 @@ public final class FencedSandbox implements ManagedSandbox {
     return this;
   }
 
+  /**
+   * 仅锁存真正阻断沙箱继续执行的致命故障（鉴权/租约/预算耗尽、致命沙箱码或取消）；
+   * 非致命程序或命令失败（如 {@link SandboxFailureCode#SANDBOX_PROGRAM_FAILED} 或普通非零退出）
+   * 绝不会标记健康沙箱为致命故障。
+   *
+   * @param error 待评估的故障异常
+   */
   public void recordFatal(Throwable error) {
-    if (error instanceof BusinessException business
-        && switch (business.getCode()) {
-          case UNAUTHENTICATED, AGENT_LEASE_LOST, AGENT_BUDGET_EXHAUSTED -> true;
-          default -> false;
-        }) {
+    if (error instanceof BusinessException business && isFatalBusiness(business)) {
       fatal.compareAndSet(null, new FailureState(business, false));
-    } else if (error instanceof SandboxFailure failure
-        && SandboxFailureCode.findByCode(failure.getCode())
-            .filter(SandboxFailureCode::isFatal)
-            .isPresent()) {
+    } else if (error instanceof SandboxFailure failure && isFatalSandboxFailure(failure)) {
       fatal.compareAndSet(null, new FailureState(failure, false));
     } else if (error instanceof CancellationException cancelled) {
       fatal.compareAndSet(null, new FailureState(cancelled, false));
     }
+  }
+
+  private static boolean isFatal(Throwable error) {
+    if (error instanceof BusinessException business) {
+      return isFatalBusiness(business);
+    }
+    if (error instanceof SandboxFailure failure) {
+      return isFatalSandboxFailure(failure);
+    }
+    return error instanceof CancellationException;
+  }
+
+  private static boolean isFatalBusiness(BusinessException business) {
+    return switch (business.getCode()) {
+      case UNAUTHENTICATED, AGENT_LEASE_LOST, AGENT_BUDGET_EXHAUSTED -> true;
+      default -> false;
+    };
+  }
+
+  private static boolean isFatalSandboxFailure(SandboxFailure failure) {
+    if (SandboxFailureCode.SANDBOX_PROGRAM_FAILED.getCode().equals(failure.getCode())) {
+      return false;
+    }
+    return SandboxFailureCode.findByCode(failure.getCode())
+        .filter(SandboxFailureCode::isFatal)
+        .isPresent();
   }
 
   /** 后台续期失败不可被模型工具包装吞掉。 */
@@ -290,7 +319,9 @@ public final class FencedSandbox implements ManagedSandbox {
       try {
         return commandExecutor().execute(context, command, timeout);
       } catch (RuntimeException failure) {
-        recordFatal(failure);
+        if (isFatal(failure)) {
+          recordFatal(failure);
+        }
         throw failure;
       }
 

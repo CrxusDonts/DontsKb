@@ -5,9 +5,12 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxExecutionTemplate;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
+import com.donts.backend.common.security.SecretRedactor;
 import io.agentscope.extensions.sandbox.e2b.*;
 import io.agentscope.harness.agent.sandbox.*;
 import java.time.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +21,15 @@ import okhttp3.OkHttpClient;
  */
 @RequiredArgsConstructor
 public class E2bExecutionSession implements AutoCloseable {
+  /** 远端预置程序失败时每路输出保留的最大脱敏诊断字符数。 */
+  private static final int MAX_DIAGNOSTIC_CHARS = 400;
+
+  /** 清理热沙箱临时文件时允许的最大命令超时秒数。 */
+  private static final int TEMP_CLEANUP_TIMEOUT_SECONDS = 5;
+
+  /** 命令输出发生截断时的诊断后缀标记。 */
+  private static final String TRUNCATED_MARKER = "[output truncated]";
+
   /**
    * 仅在受控基础设施内借用的SDK。
    */
@@ -117,12 +129,87 @@ public class E2bExecutionSession implements AutoCloseable {
     int timeout = Math.min(program.commandTimeoutSeconds(), remaining());
     E2bFiles files = files(program.maximumBytes());
     files.write(program.inputFile(), E2bFiles.USER, input);
-    ExecResult result = sandbox.exec(null, program.command(), timeout);
+    ExecResult result;
+    try {
+      result = sandbox.exec(null, program.command(), timeout);
+    } catch (SandboxException.ExecException exited) {
+      throw programFailure(exited.getExitCode(), exited.getStdout(), exited.getStderr(), false);
+    }
     if (!result.ok() || result.truncated()) {
-      throw new SandboxFailure(SandboxFailureCode.SANDBOX_PROGRAM_FAILED);
+      throw programFailure(result.exitCode(), result.stdout(), result.stderr(), result.truncated());
     }
     remaining();
     return files.read(program.outputFile(), E2bFiles.USER);
+  }
+
+  /**
+   * 尽力清理预置程序产生的临时输入/输出文件（用于热复用沙箱，防止 `/tmp` 堆积）；
+   * 清理失败时静默忽略，不覆盖主执行结果，也不标记沙箱致命故障。
+   *
+   * @param program 已执行的固定程序模板
+   */
+  public void cleanupFilesQuietly(SandboxExecutionTemplate program) {
+    if (program == null
+        || spec == null
+        || spec.deadline() == null
+        || Thread.currentThread().isInterrupted()) {
+      return;
+    }
+    long remainingSeconds = Duration.between(Instant.now(), spec.deadline()).toSeconds();
+    if (remainingSeconds < 1) {
+      return;
+    }
+    int timeout = (int) Math.min(TEMP_CLEANUP_TIMEOUT_SECONDS, remainingSeconds);
+    try {
+      sandbox.exec(null, "rm -f " + program.inputFile() + " " + program.outputFile(), timeout);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+    } catch (Exception ignored) {
+      /* 临时文件清理为尽力而为，不覆盖主执行结果或触发致命状态。 */
+    }
+  }
+
+  private SandboxFailure programFailure(
+      int exitCode, String stdout, String stderr, boolean truncated) {
+    List<String> secrets = knownSecrets();
+    String safeStdout = sanitizeExcerpt(stdout, secrets);
+    String safeStderr = sanitizeExcerpt(stderr, secrets);
+    if (truncated) {
+      safeStderr = safeStderr.isEmpty() ? TRUNCATED_MARKER : safeStderr + " " + TRUNCATED_MARKER;
+    }
+    SandboxException.ExecException detail =
+        new SandboxException.ExecException(exitCode, safeStdout, safeStderr);
+    return new SandboxFailure(SandboxFailureCode.SANDBOX_PROGRAM_FAILED, detail);
+  }
+
+  private List<String> knownSecrets() {
+    List<String> secrets = new ArrayList<>(2);
+    if (apiKey != null && !apiKey.isBlank()) {
+      secrets.add(apiKey);
+    }
+    if (sandbox != null
+        && sandbox.getState() instanceof E2bSandboxState state
+        && state.getEnvdAccessToken() != null
+        && !state.getEnvdAccessToken().isBlank()) {
+      secrets.add(state.getEnvdAccessToken());
+    }
+    return secrets;
+  }
+
+  private static String sanitizeExcerpt(String raw, List<String> secrets) {
+    if (raw == null || raw.isBlank()) {
+      return "";
+    }
+    String collapsed = raw.replace('\r', ' ').replace('\n', ' ').replaceAll("\\s+", " ").strip();
+    String scrubbed = SecretRedactor.redact(collapsed, secrets);
+    if (scrubbed.length() <= MAX_DIAGNOSTIC_CHARS) {
+      return scrubbed;
+    }
+    int end = MAX_DIAGNOSTIC_CHARS;
+    if (Character.isHighSurrogate(scrubbed.charAt(end - 1))) {
+      end--;
+    }
+    return scrubbed.substring(0, end);
   }
 
   private int remaining() {

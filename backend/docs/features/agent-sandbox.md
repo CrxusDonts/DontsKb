@@ -15,7 +15,7 @@ Agent 根据任务需要调用远端文件与执行工具。只有首次实际�
 2. **在 E2B 中执行代码**：Agent 默认在断网的 E2B 工作区编写、运行和调试代码。账号在「设置 / 连接与授权 / E2B」显式开启 `allowInternet` 后才会放开出网，但仍禁止公网入站，也不会透传业务凭据；图表与 HTML 视觉渲染则始终保持完全离线。镜像预装了 `/opt/dontskb-python`（依赖清单位于 `/opt/dontskb-requirements.txt`）与 Playwright `1.62.0`。命令默认超时 60 秒（`timeout` 参数最高 180 秒）；遇到 SDK 超时（`ExecTimeoutException`）时，后端按可恢复退出码 `124` / `failed` 记账，保留当前沙箱继续修复或加时重试，不会直接锁定为未知错误。
 3. **自动采集与版本化产物**：每回合沙箱工具批量收尾与任务暂停/结束时，后端执行单次条件增量检查点，自动扫描 `outputs/` 与工作区脚本（单文件 ≤ 6 MiB、每任务 ≤ 32 个），按 `sha256` 去重存入私有 S3 资产，并通过 SSE 推送 `workspace_output` 与 `sandbox_command` 事件。模型也可调用 `publish_output` 主动将工作区文件发布到产物栏，或直接用 `read_file` 读取并经 `ImageDownscaler` 缩放检查刚生成的图片。同一路径再次产出时，会按 `agent_workspace_output_versions` 递增版本号，避免覆盖旧版本字节。
 4. **预览与文章写入桥接**：客户端工作台聚合展示任务输入、自动采集与显式发布的产物、文件树与终端日志，支持 HTML 隔离预览/源码切换、光栅图与惰性 SVG 预览、Markdown、CSV/TSV 表格、代码高亮及原字节下载。沙箱文件与图稿通过以下原语工具桥接至文档（仍须用户审批或遵循会话 Bypass 模式与 `baseRevision` CAS，不绕过正文校验）：
-   - `render_diagram(kind=mermaid|drawio|html, source|sandboxPath)`：优先复用活跃热沙箱执行离线 `render.cjs` 渲染，返回经 `ImageDownscaler` 缩放的 PNG 供视觉自检；DrawIO 与 HTML 同步上传不可变私有资产，Mermaid 仅渲染视觉自检不上传永久资产；
+   - `render_diagram(kind=mermaid|drawio|html, source|sandboxPath)`：优先复用活跃热沙箱执行离线 `render.cjs` 渲染（单次调用使用独立 UUID 临时路径、显式传入 `PLAYWRIGHT_BROWSERS_PATH` 与 `NODE_PATH` 并做脱敏故障日志记录；暖沙箱出现瞬时环境故障时自动隔离且不毒化主沙箱，并单次降级至临时离线沙箱重试），返回经 `ImageDownscaler` 缩放的 PNG 供视觉自检；DrawIO 与 HTML 同步上传不可变私有资产，Mermaid 仅渲染视觉自检不上传永久资产；
    - `write_doc(sandboxPath=...)` 与 `edit_doc(sandboxPath=...)`：通过无状态 `DocumentAuthoringService` 直接从沙箱 Markdown 构建文档新建/重写或局部编辑操作；文章中指向 `outputs/...` 相对路径的 Markdown 图片引用还可直接按任务产物表零沙箱解析并校验归属，无需拉起新沙箱实例。
 5. **标准技能沉淀**：用户可让 Agent 将可复用流程写成标准 `SKILL.md` 产物，再在客户端预览中确认导入为个人技能，或通过技能管理接口直接创建、上传压缩包或从 URL 导入。保存后的技能在 Agent 设置中管理，由后续任务按冻结目录准入加载。
 
@@ -110,9 +110,9 @@ Java 通用沙箱运行依赖以下配置：
 
 唯一模板构建脚本为 `backend/scripts/build_e2b_sandbox.py`（基于 `mcr.microsoft.com/playwright:v1.62.0-noble`），在 E2B 云端构建，不在业务服务器本地运行浏览器：
 
-- APT 预装：`python3-venv`、`fonts-noto-cjk`、`jq`、`poppler-utils`、`zip`、`unzip`。
-- Python 独立环境 `/opt/dontskb-python` 预装：`numpy`、`pandas`、`matplotlib`、`pillow`、`pypdf`、`pdfplumber`、`openpyxl`、`python-docx`、`python-pptx`、`beautifulsoup4`、`lxml`、`markdown`、`tabulate`、`scipy`、`duckdb`、`seaborn`、`pyyaml`。
-- 渲染目录 `/opt/dontskb-render`（只读）包含 `playwright@1.62.0`、`scripts/e2b-renderer/render.cjs` 及锁定哈希的 `vendor/`，构建报告 `report.json` 记录 `programs: ['diagram-render', 'html-render']`。
+- APT 预装：基础与字体（`python3-venv`、`fonts-noto-cjk`、`fonts-noto-color-emoji`、`fonts-dejavu-core`）、搜索与文件工具（`ripgrep`、`fd-find` 及 `/usr/local/bin/fd` 软链、`jq`、`tree`、`file`、`patch`、`gawk`、`rsync`、`zip`、`unzip`）、数据与开发 CLI（`sqlite3`、`curl`、`git`）、文档与图表转换（`poppler-utils`、`pandoc`、`graphviz`、`librsvg2-bin`、`imagemagick`）。
+- Python 独立环境 `/opt/dontskb-python` 预装：科学计算与表格（`numpy`、`pandas`、`scipy`、`scikit-learn`、`sympy`、`networkx`、`duckdb`、`matplotlib`、`seaborn`、`tabulate`、`openpyxl`、`xlrd`）、文档与图文处理（`pillow`、`cairosvg`、`pypdf`、`pdfplumber`、`pymupdf`、`python-docx`、`python-pptx`、`beautifulsoup4`、`lxml`、`markdown`、`jinja2`）、格式与网络工具（`pyyaml`、`tomlkit`、`pydantic`、`chardet`、`python-dateutil`、`httpx`、`requests`）。
+- 渲染目录 `/opt/dontskb-render`（只读）包含 `playwright@1.62.0`、`scripts/e2b-renderer/render.cjs` 及锁定哈希的 `vendor/`，构建报告 `report.json` 记录 `programs: ['diagram-render', 'html-render']`；同时通过容器 `ENV`、`/etc/environment`、`/etc/profile.d/dontskb-env.sh`、`/etc/bash.bashrc` 与 `/usr/local/bin/node` 包装确保非登录 `sandbox.exec` 始终继承 `PLAYWRIGHT_BROWSERS_PATH` 与 `NODE_PATH`。
 - 目录权限：`/home/user/workspace` 与 `/home/user/workspace/outputs` 为 `1777`，`inputs` 与 `skills` 为 `0555`（root 所有）。
 
 ## 验证入口
