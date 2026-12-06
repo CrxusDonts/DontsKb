@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.model;
 
+import com.donts.backend.agent.application.embedding.port.EmbeddingSettingsStore;
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.*;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
@@ -9,12 +10,12 @@ import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.net.URI;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-@RequiredArgsConstructor
 public class ModelProviders {
   /** Gemini 原生协议。 */
   private static final String GEMINI = "gemini";
@@ -30,6 +31,48 @@ public class ModelProviders {
 
   /** 当前会话状态。 */
   private final ExecutionIdentity identity;
+
+  /** 可选语义检索配置存储，用于在归档前拦截启用中的引用。 */
+  private final EmbeddingSettingsStore embeddingSettingsStore;
+
+  /** Spring 容器自动装配构造器。 */
+  @Autowired
+  public ModelProviders(
+      ModelProfileStore store,
+      ModelCredentials credentials,
+      ModelDefaults defaults,
+      ExecutionIdentity identity,
+      ObjectProvider<EmbeddingSettingsStore> embeddingSettingsProvider) {
+    this(
+        store,
+        credentials,
+        defaults,
+        identity,
+        embeddingSettingsProvider == null ? null : embeddingSettingsProvider.getIfAvailable());
+  }
+
+  /** 既有四参数兼容构造器。 */
+  public ModelProviders(
+      ModelProfileStore store,
+      ModelCredentials credentials,
+      ModelDefaults defaults,
+      ExecutionIdentity identity) {
+    this(store, credentials, defaults, identity, (EmbeddingSettingsStore) null);
+  }
+
+  /** 显式依赖构造器，便于单元测试验证向量引用保护。 */
+  public ModelProviders(
+      ModelProfileStore store,
+      ModelCredentials credentials,
+      ModelDefaults defaults,
+      ExecutionIdentity identity,
+      EmbeddingSettingsStore embeddingSettingsStore) {
+    this.store = store;
+    this.credentials = credentials;
+    this.defaults = defaults;
+    this.identity = identity;
+    this.embeddingSettingsStore = embeddingSettingsStore;
+  }
 
   private long lock(ExecutionIdentity.SessionReference session) {
     long revision = store.lock(session.ownerId());
@@ -216,7 +259,10 @@ public class ModelProviders {
         || command.catalogRevision() != catalogRevision) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
-    if (command.replacement() != null || !store.providerProfiles(owner, providerId).isEmpty()) {
+    if (command.replacement() != null
+        || !store.providerProfiles(owner, providerId).isEmpty()
+        || (embeddingSettingsStore != null
+            && embeddingSettingsStore.isProviderInUse(owner, providerId))) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     ModelProviderRecord result =
