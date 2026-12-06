@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import 'agent_model_editor.dart';
+import 'agent_model_embedding_section.dart';
 import 'agent_model_profiles.dart';
 import 'agent_model_provider_editor.dart';
 import 'agent_protocol.dart';
@@ -21,11 +22,21 @@ class AgentModelSettings extends AgentSettingsSection {
   final _uuid = const Uuid();
   AgentModelCatalog? _modelCatalog;
   ({String method, String path, Map<String, Object?> body})? _modelPending;
+  String? _activeEmbeddingProviderId;
+  int _embeddingReloadVersion = 0;
 
   @override
   Future<void> read() async {
     final catalog = await readAgentModelCatalog(api);
-    if (active) _modelCatalog = catalog;
+    if (active) {
+      _modelCatalog = catalog;
+      _embeddingReloadVersion++;
+    }
+  }
+
+  void _handleEmbeddingProviderChanged(String? providerId) {
+    if (!active || _activeEmbeddingProviderId == providerId) return;
+    update(() => _activeEmbeddingProviderId = providerId);
   }
 
   @override
@@ -75,8 +86,18 @@ class AgentModelSettings extends AgentSettingsSection {
                   ? '尚未指定默认模型'
                   : '${defaultProfile['name']}',
               description: defaultProfile == null
-                  ? '请在服务商下选择一个已启用的模型。'
-                  : '${defaultProfile['modelName']}',
+                  ? '对话模型 · 请在服务商下选择一个已启用的模型。'
+                  : '对话模型 · ${defaultProfile['modelName']}',
+            ),
+            AgentModelEmbeddingSection(
+              api: api,
+              providers: <Map<String, dynamic>>[
+                for (final provider in catalog.providers)
+                  if (provider['archived'] != true) provider,
+              ],
+              embedInGroup: true,
+              reloadVersion: _embeddingReloadVersion,
+              onActiveProviderChanged: _handleEmbeddingProviderChanged,
             ),
           ],
         ),
@@ -102,6 +123,9 @@ class AgentModelSettings extends AgentSettingsSection {
       (p) => p['providerId'] == provider['id'],
     );
     final name = provider['name'] as String;
+    final usedByEmbedding =
+        _activeEmbeddingProviderId != null &&
+        _activeEmbeddingProviderId == provider['id'];
     return SettingsGroup(
       children: [
         SettingsRow(
@@ -114,7 +138,16 @@ class AgentModelSettings extends AgentSettingsSection {
             if (provider['useProxy'] == true) '通过代理',
           ].join(' · '),
           trailing: Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (usedByEmbedding)
+                const KbStatusPill(
+                  key: ValueKey('agent-provider-embedding-in-use'),
+                  label: '向量检索使用中',
+                  tone: KbStatusTone.primary,
+                ),
               ShadButton.outline(
                 size: ShadButtonSize.sm,
                 onPressed: locked
@@ -129,7 +162,7 @@ class AgentModelSettings extends AgentSettingsSection {
                     ? null
                     : () => _editProvider(context, provider),
               ),
-              if (models.isEmpty)
+              if (models.isEmpty && !usedByEmbedding)
                 IconButton(
                   tooltip: '归档服务商 $name',
                   icon: const Icon(LucideIcons.archive, size: 15),

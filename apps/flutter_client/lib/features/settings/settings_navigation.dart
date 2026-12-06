@@ -44,9 +44,9 @@ const Map<String, List<SettingsCategory>> settingsCategoryGroups =
 const Map<SettingsCategory, String> _categoryKeywords =
     <SettingsCategory, String>{
       SettingsCategory.general: '外观偏好 自动保存 其他设备 恢复 主题 浅色 暗色 跟随系统 正文字体 文章字体 无衬线 衬线 正文宽度 文章宽度 标准 宽 阅读 排版 更新 版本 apk',
-      SettingsCategory.agent: '长期记忆 记忆 技能 skill github 执行限制 轮数 审批 bypass 免审批',
-      SettingsCategory.models:
-          'model 模型 服务商 responses api key base url 默认模型 推理 视觉 服务端加密保存',
+      SettingsCategory.agent:
+          '长期记忆 记忆 语义检索 向量 技能 skill github 执行限制 轮数 审批 bypass 免审批',
+      SettingsCategory.models: 'model 模型 服务商 responses api key base url 默认模型 向量 语义检索 embedding 推理 视觉 服务端加密保存',
       SettingsCategory.connections:
           'agent 服务连接 写入收集箱 授权 tavily 搜索 e2b 沙箱 出站代理 proxy worker mcp 收集授权',
       SettingsCategory.data: '导入 导出 markdown html zip 备份 迁移 附件',

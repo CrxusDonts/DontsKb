@@ -62,11 +62,18 @@ Java 认证采用用户名密码与不透明 Bearer 会话，不提供公开注�
 权威维护工具位于 `backend/scripts/ops/maintenance.py`，详细命令与恢复演练流程见[后端运维说明](../backend/docs/operations.md#停写式联合备份与空目标恢复)：
 
 - **停写联合备份**：备份前先停掉全部应用写进程和后台对象清理，只保留 PostgreSQL 与 S3 运行，避免备份窗口内数据库记录和对象文件对不上。工具通过显式注入的 `BACKEND_*` 环境变量联合导出 `pg_dump` 自定义归档与完整私有桶对象字节，并生成 SHA-256 清单。模型与服务凭据的加密主密钥（`BACKEND_AGENT_CREDENTIAL_MASTER_KEY`、`BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY` 等）须另行保管，不写入数据归档。
-- **空目标恢复**：恢复只接受全新的空 PostgreSQL 数据库和空私有桶，绝不清库或覆盖已有对象，避免误操作破坏现存数据。恢复并校验通过后，先放回对应加密主密钥，再启动同版本或兼容升级的正式 JAR 执行 Flyway 校验与迁移；Redis 会话不随归档恢复，恢复后各端重新登录即可。
+- **空目标恢复**：恢复只接受全新的空 PostgreSQL 数据库和空私有桶，绝不清库或覆盖已有对象，避免误操作破坏现存数据。若目标库运行角色为非 superuser（如生产 `dontskb`），先由 `admin` 在空目标库预执行 `CREATE EXTENSION IF NOT EXISTS vector;`（及按需 `pg_trgm`）：[MaintenanceDatabase.java](../backend/backend-app/src/main/java/com/donts/backend/maintenance/MaintenanceDatabase.java) 在空库检查中自动排除隶属于 `vector`/`pg_trgm` 扩展的自有对象（`pg_depend.deptype = 'e'`），且 [maintenance.py](../backend/scripts/ops/maintenance.py) 调用 `pg_restore` 时附带 `--no-comments`，避免非 superuser 恢复因 `COMMENT ON EXTENSION` 失败。恢复并校验通过后，先放回对应加密主密钥，再启动同版本或兼容升级的正式 JAR 执行 Flyway 校验与迁移；Redis 会话不随归档恢复，恢复后各端重新登录即可。
 
 <a id="external-postgresql"></a>
 ## 外部 PostgreSQL 与数据库基线
 
 外部 PostgreSQL 连接参数、SSL 配置、数据库角色与对象存储桶由目标环境预先准备。当前数据库于 2026-12-06 完成 Agent Harness v3 单文件基线归并，以 [V1 初始 schema](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化空库（后续变更从 `V2` 起增量追加）；不提供从早期 Node 数据库或旧迁移链直接启动的兼容模式（生产存量库发版须先停写冷备并执行 [prod_cutover_v3_harness.sql](../backend/scripts/prod_cutover_v3_harness.sql)，详见[后端 V1 基线说明](../backend/docs/operations.md#v1-数据库基线)）。
+
+- **生产 `pgvector` 扩展前置条件（`V4` 迁移前）**：[V4__memory_hybrid_embeddings.sql](../backend/backend-app/src/main/resources/db/migration/V4__memory_hybrid_embeddings.sql) 依赖 `pgvector`（生产库为 `vector 0.8.2`，元数据为 `superuser = t, trusted = f`）。由于应用运行角色 `dontskb` 为非 superuser，部署含 `V4` 迁移的新镜像前，须由 `admin`（或云数据库控制台）在 `dontskb` 库预先执行一次：
+  ```sql
+  CREATE EXTENSION IF NOT EXISTS vector;
+  ```
+  `V4` 迁移内置 `IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')` 条件守卫，在预装后的生产库自动跳过建扩展步骤，在 superuser 隔离测试库中自动启用。
+- **本地开发与测试镜像**：本地开发编排 [backend/compose.dev.yaml](../backend/compose.dev.yaml) 通过 [backend/docker/postgres-pgvector.Dockerfile](../backend/docker/postgres-pgvector.Dockerfile)（基于 `postgres:17.6-alpine` 编译安装 `pgvector v0.8.2`）保持 Alpine（musl）ABI 与既有持久化卷 `postgres-data` 平滑兼容，不清理本地开发库数据；隔离集成测试与验收脚本统一使用 `pgvector/pgvector:0.8.2-pg17`。
 
 博客后台预览的可信父页面来源通过 `BACKEND_BLOG_APP_ORIGINS` 显式列出，不使用通配符。

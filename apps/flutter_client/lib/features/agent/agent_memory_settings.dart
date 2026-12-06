@@ -8,12 +8,14 @@ import '../../ui/core/ui_core.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
+import 'agent_embedding_api.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_settings_section.dart';
 
 const _memoryPath = '/api/v1/agent/memories';
 const _memorySettingsPath = '/api/v1/agent/memory-settings';
+const _memoryCapacity = 500;
 
 typedef _MemoryWrite = ({
   String method,
@@ -22,12 +24,15 @@ typedef _MemoryWrite = ({
 });
 
 class AgentMemorySettings extends AgentSettingsSection {
-  AgentMemorySettings(super.api);
+  AgentMemorySettings(super.api, {this.onOpenModels});
 
+  final VoidCallback? onOpenModels;
   final _uuid = const Uuid();
   var _memories = <Map<String, dynamic>>[];
   Map<String, dynamic> _memorySettings = {};
+  AgentEmbeddingSettingsView? _embeddingSettings;
   final _memoryDraft = TextEditingController();
+  final _searchController = TextEditingController();
   Map<String, dynamic>? _editingMemory;
   _MemoryWrite? _memoryPending;
   bool _memoryReady = false, _memoryEditing = false, _memoryConflict = false;
@@ -39,6 +44,7 @@ class AgentMemorySettings extends AgentSettingsSection {
   @override
   void dispose() {
     _memoryDraft.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -52,6 +58,8 @@ class AgentMemorySettings extends AgentSettingsSection {
     final missing =
         editingId != null && !_memories.any((row) => row['id'] == editingId);
     final canToggle = _canChangeMemory && !_memoryEditing;
+    final filtered = _filteredMemories();
+    final embedding = _embeddingSettings;
 
     return <Widget>[
       agentSettingsHeading(
@@ -60,47 +68,49 @@ class AgentMemorySettings extends AgentSettingsSection {
         '长期记忆',
         'Agent 可在聊天中记住你的长期偏好，并在你询问往事时查找以前的任务。',
       ),
-      if (_memorySettings['revision'] is int)
+      if (_memorySettings['revision'] is int || embedding != null)
         SettingsGroup(
           children: <Widget>[
-            SettingsRow(
-              title: '启用长期记忆',
-              description: '允许 Agent 跨对话记住你的写作习惯与偏好。',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  PopupMenuButton<String>(
-                    tooltip: '更多记忆操作',
-                    enabled: canToggle,
-                    icon: Icon(
-                      LucideIcons.ellipsis,
-                      size: 16,
-                      color: kb.fgMuted,
-                    ),
-                    onSelected: (_) => _clearMemories(context),
-                    itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
-                      kbPopupMenuItem<String>(
-                        menuContext,
-                        value: 'clear',
-                        icon: LucideIcons.trash2,
-                        label: '清空全部',
-                        destructive: true,
+            if (_memorySettings['revision'] is int)
+              SettingsRow(
+                title: '启用长期记忆',
+                description: '允许 Agent 跨对话记住你的写作习惯与偏好。',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    PopupMenuButton<String>(
+                      tooltip: '更多记忆操作',
+                      enabled: canToggle,
+                      icon: Icon(
+                        LucideIcons.ellipsis,
+                        size: 16,
+                        color: kb.fgMuted,
                       ),
-                    ],
-                  ),
-                  ShadSwitch(
-                    key: const ValueKey('agent-memory-enabled-switch'),
-                    value: _memorySettings['enabled'] == true,
-                    enabled: canToggle,
-                    onChanged: (value) =>
-                        _writeMemory('PUT', _memorySettingsPath, {
-                          'baseRevision': _memorySettings['revision'],
-                          'enabled': value,
-                        }),
-                  ),
-                ],
+                      onSelected: (_) => _clearMemories(context),
+                      itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+                        kbPopupMenuItem<String>(
+                          menuContext,
+                          value: 'clear',
+                          icon: LucideIcons.trash2,
+                          label: '清空全部',
+                          destructive: true,
+                        ),
+                      ],
+                    ),
+                    ShadSwitch(
+                      key: const ValueKey('agent-memory-enabled-switch'),
+                      value: _memorySettings['enabled'] == true,
+                      enabled: canToggle,
+                      onChanged: (value) =>
+                          _writeMemory('PUT', _memorySettingsPath, {
+                            'baseRevision': _memorySettings['revision'],
+                            'enabled': value,
+                          }),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            if (embedding != null) _embeddingStatusRow(context, embedding),
           ],
         ),
       if (_memoryError case final message?)
@@ -142,31 +152,151 @@ class AgentMemorySettings extends AgentSettingsSection {
           title: '还没有记忆',
           description: '直接在聊天里告诉 Agent，例如“以后写周报时先列风险”。',
         )
-      else if (_memories.isNotEmpty)
-        SettingsGroup(
-          title: '已保存记忆',
-          children: <Widget>[
-            for (final memory in _memories)
+      else if (_memories.isNotEmpty) ...<Widget>[
+        _memorySearchBar(context, filtered.length),
+        if (filtered.isEmpty)
+          SettingsGroup(
+            title: '已保存记忆',
+            children: <Widget>[
               SettingsRow(
-                title: '${memory['content']}',
-                description: memory['scope'] == null
-                    ? null
-                    : '适用于${memory['scope']}',
-                onTap: canToggle ? () => _editMemory(memory) : null,
-                trailing: IconButton(
-                  tooltip: '撤销记忆',
-                  onPressed: canToggle
-                      ? () => _revokeMemory(context, memory)
-                      : null,
-                  icon: Icon(LucideIcons.trash2, size: 15, color: kb.fgMuted),
+                title: '没有匹配的记忆',
+                description: '换个关键词或清空搜索条件查看全部 ${_memories.length} 条记忆。',
+                trailing: ShadButton.outline(
+                  size: ShadButtonSize.sm,
+                  onPressed: () => update(_searchController.clear),
+                  child: const Text('清空搜索'),
                 ),
-                expandedChild: _memoryEditing && memory['id'] == editingId
-                    ? _memoryEditor(context)
-                    : null,
               ),
-          ],
-        ),
+            ],
+          )
+        else
+          SettingsGroup(
+            title: '已保存记忆',
+            children: <Widget>[
+              for (final memory in filtered)
+                SettingsRow(
+                  title: '${memory['content']}',
+                  description: memory['scope'] == null
+                      ? null
+                      : '适用于${memory['scope']}',
+                  onTap: canToggle ? () => _editMemory(memory) : null,
+                  trailing: IconButton(
+                    tooltip: '撤销记忆',
+                    onPressed: canToggle
+                        ? () => _revokeMemory(context, memory)
+                        : null,
+                    icon: Icon(LucideIcons.trash2, size: 15, color: kb.fgMuted),
+                  ),
+                  expandedChild: _memoryEditing && memory['id'] == editingId
+                      ? _memoryEditor(context)
+                      : null,
+                ),
+            ],
+          ),
+      ],
     ];
+  }
+
+  Widget _embeddingStatusRow(
+    BuildContext context,
+    AgentEmbeddingSettingsView embedding,
+  ) {
+    final kb = context.kb;
+    final state = embedding.status.state;
+    return SettingsRow(
+      key: const ValueKey('agent-memory-embedding-status'),
+      leading: Icon(
+        LucideIcons.sparkles,
+        size: 15,
+        color: embedding.enabled && embedding.providerAvailable
+            ? kb.amber
+            : kb.fgMuted,
+      ),
+      title: '语义检索',
+      description: agentEmbeddingSummary(embedding),
+      descriptionMaxLines: 3,
+      trailing: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          KbStatusPill(
+            key: const ValueKey('agent-memory-embedding-badge'),
+            label: agentEmbeddingStateLabel(state),
+            tone: agentEmbeddingStateTone(state),
+            breathing: state == 'indexing',
+          ),
+          if (onOpenModels != null)
+            ShadButton.outline(
+              key: const ValueKey('agent-memory-open-models'),
+              size: ShadButtonSize.sm,
+              onPressed: onOpenModels,
+              trailing: const Icon(LucideIcons.arrowRight, size: 13),
+              child: const Text('前往模型服务'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _memorySearchBar(BuildContext context, int matchedCount) {
+    final kb = context.kb;
+    final hasQuery = _searchController.text.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: ShadInput(
+              key: const ValueKey('agent-memory-search-input'),
+              controller: _searchController,
+              autocorrect: false,
+              placeholder: const Text('搜索记忆…'),
+              leading: Icon(LucideIcons.search, size: 14, color: kb.fgFaint),
+              trailing: hasQuery
+                  ? Tooltip(
+                      message: '清空搜索',
+                      child: ShadButton.ghost(
+                        height: 22,
+                        width: 22,
+                        padding: EdgeInsets.zero,
+                        onPressed: () => update(_searchController.clear),
+                        child: Icon(LucideIcons.x, size: 13, color: kb.fgMuted),
+                      ),
+                    )
+                  : null,
+              onChanged: (_) => update(() {}),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '$matchedCount / $_memoryCapacity 条',
+            key: const ValueKey('agent-memory-count'),
+            style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> _filteredMemories() {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return _memories;
+    final terms = query.split(RegExp(r'\s+')).where((term) => term.isNotEmpty);
+    return <Map<String, dynamic>>[
+      for (final memory in _memories)
+        if (_matchesMemory(memory, terms)) memory,
+    ];
+  }
+
+  bool _matchesMemory(Map<String, dynamic> memory, Iterable<String> terms) {
+    final haystack = <Object?>[
+      memory['content'],
+      memory['scope'],
+      memory['topic'],
+      memory['status'],
+    ].whereType<String>().join(' ').toLowerCase();
+    return terms.every(haystack.contains);
   }
 
   Widget _memoryEditor(BuildContext context, {bool missing = false}) {
@@ -237,15 +367,26 @@ class AgentMemorySettings extends AgentSettingsSection {
     );
   }
 
+  Future<AgentEmbeddingSettingsView?> _tryLoadEmbeddingSettings() async {
+    try {
+      return await api.getEmbeddingSettings();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _loadMemories({bool afterWrite = false}) async {
+    final embeddingFuture = _tryLoadEmbeddingSettings();
     try {
       final values = await Future.wait([
         api.get(_memoryPath),
         api.get(_memorySettingsPath),
       ]);
+      final embedding = await embeddingFuture;
       if (!active) return;
       _memories = agentList(values[0]);
       _memorySettings = agentMap(values[1]);
+      _embeddingSettings = embedding;
       _memoryReady = true;
       _memoryConflict = false;
       _memoryError = _memoryPending == null ? null : '操作结果尚未确认。';
@@ -256,6 +397,7 @@ class AgentMemorySettings extends AgentSettingsSection {
         }
       }
     } catch (_) {
+      await embeddingFuture;
       if (!active) return;
       _memoryReady = false;
       _memoryError = afterWrite ? '操作已完成，列表未能更新。' : '个人记忆尚未读取，请重试。';

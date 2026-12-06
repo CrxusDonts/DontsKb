@@ -195,6 +195,7 @@ class SettingsScreenState extends State<SettingsScreen> {
         api: widget.api,
         conversationId: widget.conversationId,
         inline: true,
+        onOpenModels: () => showCategory(SettingsCategory.models),
         tabs: const [
           AgentSettingsTab.skills,
           AgentSettingsTab.approval,

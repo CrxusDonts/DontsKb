@@ -106,9 +106,11 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | 层次 | 存什么、什么时候用 |
 | --- | --- |
 | 工作记忆 | 留在当前会话里：没有手动压缩锚点时载入最近最多 12 轮完整问答（上限 24,000 字）和再往前最多 10 个任务摘要，并为会话内全部引用对象持久分配单调短句柄（`m1`/`d1`/`c1`/`o1`/`p1`/`t1`，会话内永久固定，服务端在流式与文档编译边界自动展开为权威 UUID 或 `sourceUrl`），同时以紧凑投影注入模型上下文 |
-| 情景记忆 | 跨本人其他会话的已结束任务、回答与已登记交付；当你提起以前做过的事，模型按需调用 `memory(action="recall")` 检索 |
-| 语义记忆 | 你表达过的长期偏好和规则正文（直接存提炼后的 `assertion` 规则，最多 500 条生效记忆与 500 条待印证观察，单条上限 1,000 字；每次请求自动注入最近最多 100 条 / 12,000 字，其余可按需调用 `memory(action="list")` 检索）。既支持对话中前台直接调用 `memory`（`save` / `correct` / `forget` / `list`），也会在对话停顿后由后台语义分析补记遗漏（不做自然语言关键词正则拦截，Java 只守开关、本人消息来源、敏感凭据拦截、配额与版本乐观锁）；关闭开关会停止偏好读写、移除 `memory` 工具并停止跨会话召回 |
+| 情景记忆 | 跨本人其他会话的已结束任务、回答与已登记交付；当你提起以前做过的事，模型按需调用 `memory(action="recall")`（支持 `query`、1–4 组近义 `queries[]` 与 `recentDays` 1–365 天时间窗口，支持仅传 `recentDays` 按近况浏览，最多返回 **8** 条）。后端融合 `pg_trgm` 稀疏路与 `pgvector` 向量稠密路，经 RRF（$k=60$）叠加 30 天时间衰减排序；未配置、关闭或 5 秒超时异常时自动无感降级回 `pg_trgm` + 时间衰减 |
+| 语义记忆 | 你表达过的长期偏好和规则正文（直接存提炼后的 `assertion` 规则，最多 500 条生效记忆与 500 条待印证观察，单条上限 1,000 字；每次请求自动注入最近最多 100 条 / 12,000 字，其余可按需调用 `memory(action="list", query=...)` 检索；带 `query` 时自动启用子串稀疏 + `pgvector` RRF 混合检索，未启用或无匹配向量时回退子串筛选）。既支持对话中前台直接调用 `memory`（`save` / `correct` / `forget` / `list`），也会在对话停顿后由后台语义分析补记遗漏（不做自然语言关键词正则拦截，Java 只守开关、本人消息来源、敏感凭据拦截、配额与版本乐观锁）；关闭开关会停止偏好读写、移除 `memory` 工具并停止跨会话召回 |
 | 程序性记忆 | 版本化的个人技能（`SKILL.md`）。作品卡片提供「保存为技能」，把成熟做法沉淀下来反复复用 |
+
+启用账号级语义检索后，后台虚拟线程 `MemoryEmbeddingWorker` 每 5 秒轮询（配置保存或测试成功时立即唤醒），按每批最多 16 条异步回填有效个人记忆与最近最多 2,000 条已结束任务（内容或配置指纹变更时自动重算，每分钟清理已撤销记忆旧向量，失败按 30s → 2m → 10m 指数退避且不阻塞聊天）。「设置 → Agent」的长期记忆页同时提供只读语义检索状态条（可一键跳转模型服务）与本地实时搜索栏（`X / 500 条`）。
 
 ### 标准 Agent Skills
 
@@ -150,7 +152,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 ## 模型与工具服务设置
 
-- **模型服务商与模型档案**：在「设置 → 模型服务」添加 OpenAI Responses 或 Google Gemini 服务商（`/model-providers`），在服务商下维护多个独立模型档案（`/model-profiles`），可分别设置模型标识、显示名、图片能力、推理摘要开关（`reasoningSummary`，Responses 与支持思考的 Gemini 均支持配置，新建 Gemini 思考档案默认开启以流式输出 `thought` 保活并避免网关首包超时）、默认思考强度与可选自定义档位、最大输出 token（留空自动 16,384）和可选上下文窗口。账号默认模型只用于新会话；已有会话通过输入区统一的「模型 + 思考强度」选择器切换模型（`/conversations/{id}/model`）和会话级思考强度（`PUT /api/v1/agent/conversations/{id}/reasoning-effort`，广播 `reasoning_effort_changed` SSE，传 `null` 恢复跟随模型默认，不改写正在运行任务的冻结绑定）。
+- **两层模型服务（对话模型 + 向量模型复用服务商）与归档保护**：在「设置 → 模型服务」中，顶部「默认模型」同时承载能力分配层的 **对话模型** 与 **向量模型（语义检索）**，底部保持唯一的 **服务商** 连接与凭据层（`/model-providers`）。OpenAI Responses 与 Google Gemini 服务商下可维护多个独立对话模型档案（`/model-profiles`），分别设置模型标识、显示名、图片能力、推理摘要开关（`reasoningSummary`，Responses 与支持思考的 Gemini 均支持配置，新建 Gemini 思考档案默认开启以流式输出 `thought` 保活并避免网关首包超时）、默认思考强度与可选自定义档位、最大输出 token（留空自动 16,384）和可选上下文窗口。账号级语义检索配置（`GET/PUT /api/v1/agent/embedding-settings` 与 `POST /api/v1/agent/embedding-settings/test`）直接引用下方非归档服务商，仅需配置开关、向量模型名与可选输出维度（64–4000，留空使用原生维度），**不重复维护第二套 API Key / Base URL / 代理表单**：`responses` 服务商自动调用 OpenAI 兼容 `/embeddings`，`gemini` 服务商自动调用原生 `embedContent` / `batchEmbedContents` 并继承其 `useProxy` 设置，所有出站调用均受 `OutboundTargetPolicy` SSRF 校验与 DNS 钉扎保护；归档服务商时若正被启用中的语义检索引用，服务端会拦截归档（与「需先归档服务商下模型档案」一致）。账号默认对话模型只用于新会话；已有会话通过输入区统一的「模型 + 思考强度」选择器切换模型（`/conversations/{id}/model`）和会话级思考强度（`PUT /api/v1/agent/conversations/{id}/reasoning-effort`，广播 `reasoning_effort_changed` SSE，传 `null` 恢复跟随模型默认，不改写正在运行任务的冻结绑定）。
 - **思考强度策略与 Gemini 原生适配**：服务端由 `ModelReasoningEffortPolicy` 执行三级解析（档案显式配置 → 已知推理模型族自动推断 → 非推理/未知模型返回空档位，零手工配置即可用），并原生适配 Google Gemini `ThinkingConfig`（`includeThoughts(true)` 思考流保活；Gemini 3+/4+ 使用 `thinkingLevel`，Gemini 2.5 系列映射为 `thinkingBudget` 整数预算）；当模型流尚未吐出任何分片就遇 524/502/503/429 或连接超时时，自动以全新 `requestId` 最多退避重试 2 次。输入区不新增独立强度胶囊，而是在模型按钮以 `模型 · 档位` 紧凑呈现，并在模型弹层底部固定 `思考强度` 分段控件一站式切换（非推理模型自动隐藏）。
 - **工具服务与出站代理**：在「设置 → 连接与授权」配置 Tavily（联网搜索与网页提取）、E2B（API Key、模板和默认关闭的「允许沙箱访问公网」开关 `allowInternet`），以及账号级出站代理（`outbound_proxy`，通过自托管 [ops/cf-proxy](../ops/cf-proxy/src/index.ts) 中继受控外部请求；Gemini 服务商可单独启用代理，Responses 与 R2/S3 走直连）。所有 API Key 在服务端加密保存且不回显，修改端点或协议时需重新输入密钥。
 - **执行额度**：通过 `/execution-settings` 在部署上限内调整后续预算轮次的主动执行时长、模型请求数、工具调用数和输出 token 预留上限，默认值与服务端护栏见[后端 Agent 运行实现](../backend/docs/agent-runtime.md)。
@@ -170,7 +172,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | 执行项、引用与子任务 | `GET /conversations/{id}/references`、`GET /context-documents`、`GET /tasks/{id}/execution-items`、`GET /tasks/{id}/execution-items/{itemId}`、`GET /tasks/{id}/delegated/{childId}`、`POST /tasks/{id}/delegated/{childId}/cancel` | 工作引用检索、可选上下文文章、执行时间线摘要/详情、子任务按需详情与单停 |
 | 提案与回执核实 | `GET /proposals/{id}`、`POST /proposals/{id}/confirm`、`POST /proposals/{id}/respond`、`POST /proposals/{id}/authorize-mcp`、`POST /proposals/{id}/reject`、`GET /operations/{operationId}` | 查看完整候选与回执、确认写入、回复提问、授权 MCP、拒绝与按操作号核实结果 |
 | 定时任务 | `GET /schedules`、`GET /schedules/runs`、`GET /conversations/{id}/schedules`、`POST /conversations/{id}/schedules/{scheduleId}/changes` | 跨会话计划目录与运行历史、单会话计划查询与编辑/暂停/恢复/取消 |
-| 记忆与收集授权 | `GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings`、`GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}` | 个人长期记忆管理与开关、会话级临时收集授权 |
+| 记忆与收集授权 | `GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings`、`GET/PUT /embedding-settings`、`POST /embedding-settings/test`、`GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}` | 个人长期记忆管理与开关、语义检索 Embedding 配置/进度/连通测试、会话级临时收集授权 |
 | 技能管理 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`PATCH /skills/{id}/enabled`、`POST /skills/import`、`POST /skills/inspect-url`、`POST /skills/import-url` | 内置与自定义 `SKILL.md` 管理、启停、本地包导入与远程 URL/GitHub 预览导入 |
 | MCP 连接与授权 | `GET /connection-options`、`GET/POST /connections`、`POST /connections/{id}/probe`、`POST /connections/{id}/oauth/start`、`GET /mcp/oauth/callback`、`DELETE /connections/{id}`、`GET /connections/{id}/grants`、`DELETE /connection-grants/{id}` | 远程 MCP 目录、连通探测、OAuth 授权与资源授权撤销 |
 | 模型、服务与额度 | `GET/POST /model-providers`、`PUT /model-providers/{providerId}`、`POST /model-providers/{providerId}/archive`、`GET/POST /model-profiles`、`PUT /model-profiles/{profileId}`、`PUT /model-profiles/default`、`POST /model-profiles/{profileId}/archive`、`GET/PUT /conversations/{conversation}/model`、`PUT /conversations/{id}/reasoning-effort`、`GET/PUT /service-settings/{provider}`、`GET/PUT /execution-settings`、`GET /sandbox/capabilities` | 服务商与模型档案、会话模型与思考强度覆盖、Tavily/E2B/出站代理设置、执行额度与沙箱就绪状态 |

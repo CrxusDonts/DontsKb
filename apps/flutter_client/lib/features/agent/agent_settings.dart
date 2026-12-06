@@ -39,6 +39,7 @@ class AgentSettings extends StatefulWidget {
     this.inline = false,
     this.tabs = AgentSettingsTab.values,
     this.initialTab,
+    this.onOpenModels,
   });
 
   final ApiClient api;
@@ -46,6 +47,7 @@ class AgentSettings extends StatefulWidget {
   final bool inline;
   final List<AgentSettingsTab> tabs;
   final AgentSettingsTab? initialTab;
+  final VoidCallback? onOpenModels;
 
   @override
   State<AgentSettings> createState() => _AgentSettingsState();
@@ -64,11 +66,19 @@ class _AgentSettingsState extends State<AgentSettings> {
   void initState() {
     super.initState();
     ApiClient api() => widget.api;
+    final openModels =
+        widget.onOpenModels ??
+        (widget.tabs.contains(AgentSettingsTab.models)
+            ? () => _select(AgentSettingsTab.models)
+            : null);
     sections = {
       AgentSettingsTab.skills: AgentSkillSettings(api),
       AgentSettingsTab.approval: AgentApprovalSettings(api),
       AgentSettingsTab.models: AgentModelSettings(api),
-      AgentSettingsTab.memory: AgentMemorySettings(api),
+      AgentSettingsTab.memory: AgentMemorySettings(
+        api,
+        onOpenModels: openModels,
+      ),
       AgentSettingsTab.connections: AgentConnectionSettings(api),
       AgentSettingsTab.budget: AgentBudgetSettings(api, widget.conversationId),
     };
