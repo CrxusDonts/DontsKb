@@ -777,7 +777,7 @@ class AgentRuntime(ClientRuntime):
     def exercise_agent(self, jdbc, browser):
         self.password = secrets.token_urlsafe(24)
         self.database = 'agent_test_' + self.run_id
-        pg, pg_port = self.start_container('agent-postgres', 'postgres:17.6-alpine', 5432,
+        pg, pg_port = self.start_container('agent-postgres', 'pgvector/pgvector:0.8.2-pg17', 5432,
                     {'POSTGRES_DB': self.database, 'POSTGRES_USER': 'agent_test', 'POSTGRES_PASSWORD': self.password}, [])
         if self.scenario in ('sandbox', 'mysql', 'document-workflows'):self.sandbox_pg=pg
         _, redis_port = self.start_container('agent-redis', 'redis:7.4.2-alpine', 6379, {}, [])

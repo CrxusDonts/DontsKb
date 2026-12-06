@@ -21,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /**
  * 独立 PostgreSQL Testcontainers 验收测试（Review Focus #5）：
@@ -72,7 +73,10 @@ class ProdCutoverParityIT {
           "agent_tool_service_versions");
 
   @Container
-  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.6-alpine");
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
+          DockerImageName.parse("pgvector/pgvector:0.8.2-pg17")
+              .asCompatibleSubstituteFor("postgres"));
 
   @TempDir Path tempIncrementDir;
 

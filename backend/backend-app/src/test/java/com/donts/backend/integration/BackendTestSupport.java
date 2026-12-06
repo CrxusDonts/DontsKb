@@ -28,17 +28,23 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Testcontainers
 abstract class BackendTestSupport {
   /**
+   * 兼容 pgvector 0.8.2 的专用 PostgreSQL 镜像定义。
+   */
+  protected static final DockerImageName PGVECTOR_IMAGE =
+      DockerImageName.parse("pgvector/pgvector:0.8.2-pg17").asCompatibleSubstituteFor("postgres");
+
+  /**
    * 本类专用的 PostgreSQL，不读取日常数据库连接。
    */
   @Container
-  protected static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:17.6-alpine");
+  protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(PGVECTOR_IMAGE);
 
   /**
    * 本类专用的 Redis，保存会话与登录限流状态。

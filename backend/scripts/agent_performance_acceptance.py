@@ -106,7 +106,7 @@ def main():
             envfile.write_text(f'POSTGRES_DB={database}\nPOSTGRES_USER=agent_test\nPOSTGRES_PASSWORD={password}\n')
             envfile.chmod(0o600)
             for name, image, port, extra in [
-                (pg, 'postgres:17.6-alpine', 5432,
+                (pg, 'pgvector/pgvector:0.8.2-pg17', 5432,
                  ['--env-file', str(envfile)]),
                 (redis, 'redis:7.4.2-alpine', 6379, [])]:
                 subprocess.run(['docker', 'run', '-d', '--name', name, '-p', f'127.0.0.1::{port}',

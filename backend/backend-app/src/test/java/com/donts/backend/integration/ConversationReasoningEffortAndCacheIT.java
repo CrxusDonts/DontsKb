@@ -69,6 +69,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /** 专用 Testcontainers PostgreSQL 实测 V30 迁移、会话级思考强度全链路与 Prompt 缓存命中率聚合 SQL。 */
 @Testcontainers
@@ -77,7 +78,10 @@ class ConversationReasoningEffortAndCacheIT {
   private static final SessionReference SESSION = new SessionReference(OWNER, "digest-it-1");
 
   @Container
-  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.6-alpine");
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
+          DockerImageName.parse("pgvector/pgvector:0.8.2-pg17")
+              .asCompatibleSubstituteFor("postgres"));
 
   static DriverManagerDataSource dataSource;
   static SqlSessionFactory sessionFactory;

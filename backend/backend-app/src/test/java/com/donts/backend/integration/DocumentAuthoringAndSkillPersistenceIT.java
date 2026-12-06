@@ -40,6 +40,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /** 在真实 PostgreSQL 17 V1 基线上验证 Harness v3 文档直写/挂起审批与 activated_skills 持久化。 */
 @Testcontainers
@@ -49,7 +50,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class DocumentAuthoringAndSkillPersistenceIT {
   @Container
-  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.6-alpine");
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
+          DockerImageName.parse("pgvector/pgvector:0.8.2-pg17")
+              .asCompatibleSubstituteFor("postgres"));
 
   @Container
   static final GenericContainer<?> REDIS =

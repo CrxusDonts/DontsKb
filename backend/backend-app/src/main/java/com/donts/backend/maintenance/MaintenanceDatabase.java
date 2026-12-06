@@ -76,14 +76,21 @@ final class MaintenanceDatabase {
       if (empty) {
         String sql =
             "SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
-                + " WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema' UNION"
-                + " ALL SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE"
-                + " left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema' UNION ALL"
-                + " SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE"
-                + " left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema' UNION ALL"
-                + " SELECT 1 FROM pg_largeobject_metadata UNION ALL SELECT 1 FROM pg_namespace n"
-                + " WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname NOT IN ('information_schema',"
-                + " 'public'))";
+                + " WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema' AND NOT"
+                + " EXISTS (SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid"
+                + " WHERE d.objid = c.oid AND d.deptype = 'e' AND e.extname IN ('vector',"
+                + " 'pg_trgm')) UNION ALL SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid ="
+                + " p.pronamespace WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname <>"
+                + " 'information_schema' AND NOT EXISTS (SELECT 1 FROM pg_depend d JOIN pg_extension"
+                + " e ON e.oid = d.refobjid WHERE d.objid = p.oid AND d.deptype = 'e' AND e.extname"
+                + " IN ('vector', 'pg_trgm')) UNION ALL SELECT 1 FROM pg_type t JOIN pg_namespace n"
+                + " ON n.oid = t.typnamespace WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname <>"
+                + " 'information_schema' AND NOT EXISTS (SELECT 1 FROM pg_depend d JOIN pg_extension"
+                + " e ON e.oid = d.refobjid WHERE d.deptype = 'e' AND e.extname IN ('vector',"
+                + " 'pg_trgm') AND (d.objid = t.oid OR (t.typelem <> 0 AND d.objid = t.typelem)))"
+                + " UNION ALL SELECT 1 FROM pg_largeobject_metadata UNION ALL SELECT 1 FROM"
+                + " pg_namespace n WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname NOT IN"
+                + " ('information_schema', 'public'))";
         try (PreparedStatement query = connection.prepareStatement(sql);
             ResultSet result = query.executeQuery()) {
           result.next();

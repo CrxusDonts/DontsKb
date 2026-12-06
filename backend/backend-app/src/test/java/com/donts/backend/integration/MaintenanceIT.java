@@ -39,7 +39,7 @@ class MaintenanceIT extends BackendTestSupport {
    */
   @Container
   static final PostgreSQLContainer TARGET_DATABASE =
-      new PostgreSQLContainer("postgres:17.6-alpine")
+      new PostgreSQLContainer(PGVECTOR_IMAGE)
           .withDatabaseName("restored_backend")
           .withUsername("restored_owner")
           .withPassword("isolated-target-only-password");
@@ -290,6 +290,70 @@ class MaintenanceIT extends BackendTestSupport {
                 "SELECT revision FROM knowledge_documents WHERE id = '" + id + "'")) {
       result.next();
       assertThat(result.getLong(1)).isEqualTo(2);
+    }
+  }
+
+  @Test
+  void restoreSucceedsIntoNonSuperuserDatabaseWithPreinstalledVectorExtension() throws Exception {
+    stop();
+    String nonSuperUser = "restored_app_role";
+    String nonSuperPass = "non-super-isolated-password";
+    String nonSuperDb = "restored_nonsuper_vector";
+    try (Connection superConn =
+            DriverManager.getConnection(
+                TARGET_DATABASE.getJdbcUrl(),
+                TARGET_DATABASE.getUsername(),
+                TARGET_DATABASE.getPassword());
+        Statement stmt = superConn.createStatement()) {
+      stmt.execute(
+          "CREATE ROLE " + nonSuperUser + " LOGIN NOSUPERUSER PASSWORD '" + nonSuperPass + "'");
+      stmt.execute("CREATE DATABASE " + nonSuperDb + " OWNER " + nonSuperUser);
+    }
+    String baseJdbc = TARGET_DATABASE.getJdbcUrl().split("\\?", 2)[0];
+    String nonSuperJdbc = baseJdbc.substring(0, baseJdbc.lastIndexOf('/') + 1) + nonSuperDb;
+    try (Connection superDbConn =
+            DriverManager.getConnection(
+                nonSuperJdbc, TARGET_DATABASE.getUsername(), TARGET_DATABASE.getPassword());
+        Statement stmt = superDbConn.createStatement()) {
+      stmt.execute("CREATE EXTENSION IF NOT EXISTS vector");
+      stmt.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+    }
+    String targetBucket = "restore-nonsuper-" + UUID.randomUUID();
+    try (S3Client storage = storage()) {
+      storage.createBucket(CreateBucketRequest.builder().bucket(targetBucket).build());
+    }
+    Map<String, String> source = new HashMap<>(process().environment());
+    source.put("JAVA_HOME", System.getProperty("java.home"));
+    source.put("BACKEND_DATABASE_URL", POSTGRES.getJdbcUrl().split("\\?", 2)[0]);
+    Path sourceTools =
+        pgTools(
+            "nonsuper-source-tools",
+            POSTGRES.getContainerId(),
+            POSTGRES.getUsername(),
+            POSTGRES.getDatabaseName());
+    Path backup = directory.resolve("nonsuper-backup");
+    assertThat(ops("backup", backup, source, sourceTools)).isZero();
+
+    Map<String, String> target = new HashMap<>(source);
+    target.put("BACKEND_DATABASE_URL", nonSuperJdbc);
+    target.put("BACKEND_DATABASE_USER", nonSuperUser);
+    target.put("BACKEND_DATABASE_PASSWORD", nonSuperPass);
+    target.put("BACKEND_ASSET_BUCKET", targetBucket);
+    Path targetTools =
+        pgTools(
+            "nonsuper-target-tools", TARGET_DATABASE.getContainerId(), nonSuperUser, nonSuperDb);
+    assertThat(ops("restore", backup, target, targetTools)).isZero();
+
+    try (Connection appConn =
+            DriverManager.getConnection(nonSuperJdbc, nonSuperUser, nonSuperPass);
+        Statement stmt = appConn.createStatement();
+        ResultSet rs =
+            stmt.executeQuery(
+                "SELECT to_regclass('public.agent_embedding_settings') IS NOT NULL"
+                    + " AND to_regclass('public.agent_memory_embeddings') IS NOT NULL"
+                    + " AND to_regclass('public.agent_episode_embeddings') IS NOT NULL")) {
+      rs.next();
+      assertThat(rs.getBoolean(1)).isTrue();
     }
   }
 

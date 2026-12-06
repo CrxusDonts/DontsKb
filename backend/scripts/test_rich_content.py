@@ -25,7 +25,7 @@ def run() -> int:
         created = subprocess.run(['docker', 'run', '--detach', '--rm', '--name', 'dontskb-rich-content-' + suffix,
                                   '--env', 'POSTGRES_DB', '--env', 'POSTGRES_USER', '--env', 'POSTGRES_PASSWORD',
                                   '--tmpfs', '/var/lib/postgresql/data:rw', '-p', '127.0.0.1::5432',
-                                  'postgres:17.6'], env=environment, capture_output=True, text=True)
+                                  'pgvector/pgvector:0.8.2-pg17'], env=environment, capture_output=True, text=True)
         if created.returncode:
             raise RuntimeError('Cannot start this test PostgreSQL container; existing resources were not changed.')
         container = created.stdout.strip()

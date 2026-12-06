@@ -24,6 +24,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /** 专用 PG/Redis 与真实 Spring 事务，证明提交可见后通知和回滚原子性。 */
 @Testcontainers
@@ -36,7 +37,10 @@ class AgentStreamingStoreIT {
   com.donts.backend.agent.application.model.ModelProviders modelProviders;
 
   @Container
-  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.6-alpine");
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
+          DockerImageName.parse("pgvector/pgvector:0.8.2-pg17")
+              .asCompatibleSubstituteFor("postgres"));
 
   @Container
   static final GenericContainer<?> REDIS =

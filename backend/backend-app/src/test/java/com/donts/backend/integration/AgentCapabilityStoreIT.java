@@ -26,6 +26,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 /** 在独立数据库验证准入快照与任务同事务、不可覆盖和归属隔离。 */
 @Testcontainers
@@ -38,7 +39,10 @@ class AgentCapabilityStoreIT {
   com.donts.backend.agent.application.model.ModelProviders modelProviders;
 
   @Container
-  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.6-alpine");
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
+          DockerImageName.parse("pgvector/pgvector:0.8.2-pg17")
+              .asCompatibleSubstituteFor("postgres"));
 
   @Container
   static final GenericContainer<?> REDIS =

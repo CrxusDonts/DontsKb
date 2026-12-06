@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres:17.6-alpine
+    build:
+      context: ./docker
+      dockerfile: postgres-pgvector.Dockerfile
     environment:
       POSTGRES_USER: ${BACKEND_DATABASE_USER:?use scripts/dev.py up}
       POSTGRES_PASSWORD: ${BACKEND_DATABASE_PASSWORD:?use scripts/dev.py up}

@@ -19,6 +19,7 @@ import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,7 +35,9 @@ class ContainerStartupIT {
    */
   @Container
   private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:17.6-alpine")
+      new PostgreSQLContainer(
+              DockerImageName.parse("pgvector/pgvector:0.8.2-pg17")
+                  .asCompatibleSubstituteFor("postgres"))
           .withNetwork(NETWORK)
           .withNetworkAliases("postgres");
 

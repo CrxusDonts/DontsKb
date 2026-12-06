@@ -67,9 +67,9 @@ def pg_command(tool, config, binary_directory):
         raise RuntimeError('matching_postgresql_tools_required')
     if tool == 'pg_dump':
         return [binary, '--format=custom', '--no-owner', '--no-privileges', '--no-password']
-    # 数据库名不含凭据；只对预检确认的空库恢复，不接受clean/create。
+    # 数据库名不含凭据；只对预检确认的空库恢复，不接受clean/create；--no-comments 避免非超管恢复预装扩展注释失败。
     return [binary, '--single-transaction', '--exit-on-error', '--no-owner', '--no-privileges',
-            '--no-password', '--dbname=' + config['PGDATABASE']]
+            '--no-comments', '--no-password', '--dbname=' + config['PGDATABASE']]
 
 
 def execute(command, environment, *, stdin=None, stdout=None):

@@ -15,6 +15,7 @@ class MigrationBaselineContractTest {
         .containsExactlyInAnyOrder(
             "V1__initial_schema.sql",
             "V2__conversation_reference_handles.sql",
-            "V3__memory_pending_assertion.sql");
+            "V3__memory_pending_assertion.sql",
+            "V4__memory_hybrid_embeddings.sql");
   }
 }

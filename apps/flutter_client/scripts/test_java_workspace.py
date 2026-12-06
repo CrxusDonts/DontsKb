@@ -510,7 +510,7 @@ def main():
             shutil.copyfile(jar, frozen)
             frozen.chmod(0o600)
             password = secrets.token_hex(24)
-            postgres, pg_port = runtime.start_container('postgres', 'postgres:17.6-alpine', 5432, {'POSTGRES_DB': 'client_test', 'POSTGRES_USER': 'client_test', 'POSTGRES_PASSWORD': password}, [])
+            postgres, pg_port = runtime.start_container('postgres', 'pgvector/pgvector:0.8.2-pg17', 5432, {'POSTGRES_DB': 'client_test', 'POSTGRES_USER': 'client_test', 'POSTGRES_PASSWORD': password}, [])
             if args.agent_input or args.agent_workspace_output:
                 model.seed_workspace_output = lambda: seed_workspace_output(runtime, postgres)
             _, redis_port = runtime.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])

@@ -27,7 +27,7 @@ class BlogRuntime(ClientRuntime):
         shutil.copyfile(jar, frozen)
         frozen.chmod(0o600)
         password = secrets.token_hex(24)
-        postgres, pg_port = self.start_container('blog-postgres', 'postgres:17.6-alpine', 5432,
+        postgres, pg_port = self.start_container('blog-postgres', 'pgvector/pgvector:0.8.2-pg17', 5432,
                                                {'POSTGRES_DB': 'blog_test', 'POSTGRES_USER': 'blog_test',
                                                 'POSTGRES_PASSWORD': password}, [])
         redis_container, redis_port = self.start_container('blog-redis', 'redis:7.4.2-alpine', 6379, {}, [])

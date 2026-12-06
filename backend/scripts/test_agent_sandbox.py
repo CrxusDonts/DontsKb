@@ -31,7 +31,7 @@ def validate_real_environment(values):
 def database_acceptance(runtime,test_class,target):
     password=secrets.token_hex(24)
     database='agent_sandbox_test_'+runtime.run_id
-    pg,port=runtime.start_container('sandbox-pg','postgres:17.6-alpine',5432,
+    pg,port=runtime.start_container('sandbox-pg','pgvector/pgvector:0.8.2-pg17',5432,
         {'POSTGRES_DB':database,'POSTGRES_USER':'sandbox_test','POSTGRES_PASSWORD':password},[])
     deadline=time.monotonic()+45
     while subprocess.run(['docker','exec',pg,'pg_isready','-U','sandbox_test'],env=runtime.environment,
