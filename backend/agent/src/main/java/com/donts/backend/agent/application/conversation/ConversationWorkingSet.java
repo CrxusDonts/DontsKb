@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationCompacti
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
+import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
@@ -106,24 +107,39 @@ public class ConversationWorkingSet implements TaskContextFreezer {
     summaries.addAll(store.documentReads(owner, conversation));
     ConversationStore conversationStore =
         conversations == null ? null : conversations.getIfAvailable();
+    Map<String, String> persistedHandles = new LinkedHashMap<>();
     if (conversationStore != null) {
-      summaries.addAll(
-          conversationStore.listReferences(
-              owner, conversation, null, null, CONVERSATION_REF_LIMIT));
+      List<IndexedWorkRef> indexed =
+          conversationStore.listIndexedReferences(
+              owner, conversation, null, null, CONVERSATION_REF_LIMIT);
+      for (IndexedWorkRef entry : indexed) {
+        summaries.add(entry.summary());
+        if (StringUtils.isNotBlank(entry.handle())) {
+          persistedHandles.put(exactObjectKey(entry.summary().ref()), entry.handle());
+        }
+      }
     }
 
-    // 2. 按触达时间升序排列并对同类型同对象键保留最新状态，避免重复占用上下文窗口。
+    // 2. 按触达时间升序排列并对同类型同对象键保留最新状态，同时继承既有 sourceUrl，避免覆盖外部链接。
     summaries.sort(
         Comparator.comparing(
             WorkRefSummary::touchedAt, Comparator.nullsFirst(Comparator.naturalOrder())));
     Map<String, WorkRefSummary> latest = new LinkedHashMap<>();
     for (WorkRefSummary summary : summaries) {
       String key = currentObjectKey(summary.ref());
-      latest.remove(key);
-      latest.put(key, summary);
+      WorkRefSummary previous = latest.remove(key);
+      WorkRefSummary merged =
+          previous != null && summary.sourceUrl() == null && previous.sourceUrl() != null
+              ? summary.toBuilder().sourceUrl(previous.sourceUrl()).build()
+              : summary;
+      latest.put(key, merged);
     }
-    // 3. 在条目数和序列化字节预算内截选最近对象并分配确定性短句柄。
-    return boundAndIssueHandles(new ArrayList<>(latest.values()));
+    // 3. 在条目数和序列化字节预算内截选最近对象，优先复用会话内永久短句柄。
+    return boundAndIssueHandles(new ArrayList<>(latest.values()), persistedHandles);
+  }
+
+  private static String exactObjectKey(WorkRef ref) {
+    return ref.refType() + ":" + ref.objectKey();
   }
 
   // 最近工作集为每篇文章和卡片保留最后触达的一版；历史搜索仍可打开每个登记的修订。
@@ -237,14 +253,15 @@ public class ConversationWorkingSet implements TaskContextFreezer {
     return new MaterialRef(taskId, material.id(), material.sha256());
   }
 
-  private ConversationContextSnapshot boundAndIssueHandles(List<WorkRefSummary> ordered) {
+  private ConversationContextSnapshot boundAndIssueHandles(
+      List<WorkRefSummary> ordered, Map<String, String> persistedHandles) {
     int omitted = 0;
     List<WorkRefSummary> selectedSummaries = new ArrayList<>();
     for (int i = ordered.size() - 1; i >= 0; i--) {
       WorkRefSummary entry = ordered.get(i);
       List<WorkRefSummary> candidateSummaries = new ArrayList<>(selectedSummaries);
       candidateSummaries.addFirst(entry);
-      List<VisibleWorkRef> candidateVisible = issueHandles(candidateSummaries);
+      List<VisibleWorkRef> candidateVisible = issueHandles(candidateSummaries, persistedHandles);
       ConversationContextSnapshot probe =
           new ConversationContextSnapshot(candidateVisible, ordered.size(), OMISSION_REASON);
       if (selectedSummaries.size() < MAX_VISIBLE_REFS
@@ -254,15 +271,33 @@ public class ConversationWorkingSet implements TaskContextFreezer {
         omitted++;
       }
     }
-    List<VisibleWorkRef> visible = issueHandles(selectedSummaries);
+    List<VisibleWorkRef> visible = issueHandles(selectedSummaries, persistedHandles);
     return new ConversationContextSnapshot(visible, omitted, omitted == 0 ? null : OMISSION_REASON);
   }
 
-  private static List<VisibleWorkRef> issueHandles(List<WorkRefSummary> summaries) {
+  private static List<VisibleWorkRef> issueHandles(
+      List<WorkRefSummary> summaries, Map<String, String> persistedHandles) {
+    Set<String> used = new java.util.HashSet<>();
+    for (WorkRefSummary summary : summaries) {
+      String persisted = persistedHandles.get(exactObjectKey(summary.ref()));
+      if (StringUtils.isNotBlank(persisted)) {
+        used.add(persisted);
+      }
+    }
+    Map<String, Integer> fallbackCounters = new LinkedHashMap<>();
     List<VisibleWorkRef> result = new ArrayList<>(summaries.size());
-    for (int i = 0; i < summaries.size(); i++) {
-      WorkRefSummary summary = summaries.get(i);
-      String handle = summary.ref().type().getHandlePrefix() + (i + 1);
+    for (WorkRefSummary summary : summaries) {
+      String handle = persistedHandles.get(exactObjectKey(summary.ref()));
+      if (StringUtils.isBlank(handle)) {
+        String prefix = summary.ref().type().getHandlePrefix();
+        int seq = fallbackCounters.getOrDefault(prefix, 0) + 1;
+        while (used.contains(prefix + seq)) {
+          seq++;
+        }
+        fallbackCounters.put(prefix, seq);
+        handle = prefix + seq;
+        used.add(handle);
+      }
       VisibleWorkRef visible =
           VisibleWorkRef.builder()
               .handle(handle)

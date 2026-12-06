@@ -482,7 +482,7 @@ public class MybatisConversationStore implements ConversationStore {
     return conversations
         .listReferences(ownerId, conversationId, normalizedQuery, typeCode, bounded)
         .stream()
-        .map(row -> new IndexedWorkRef(row.id(), row.summary()))
+        .map(row -> new IndexedWorkRef(row.id(), row.shortHandle(), row.summary()))
         .toList();
   }
 
@@ -491,6 +491,55 @@ public class MybatisConversationStore implements ConversationStore {
       String ownerId, String conversationId, String id) {
     ConversationReferenceRow row = conversations.findIndexedReference(ownerId, conversationId, id);
     return Optional.ofNullable(row).map(ConversationReferenceRow::summary);
+  }
+
+  @Override
+  public Optional<IndexedWorkRef> findReferenceByHandle(
+      String ownerId, String conversationId, String handle) {
+    if (handle == null || handle.isBlank()) {
+      return Optional.empty();
+    }
+    ConversationReferenceRow row =
+        conversations.findReferenceByHandle(ownerId, conversationId, handle.strip());
+    return Optional.ofNullable(row)
+        .map(found -> new IndexedWorkRef(found.id(), found.shortHandle(), found.summary()));
+  }
+
+  @Override
+  public Optional<String> findReferenceHandle(
+      String ownerId, String conversationId, String refType, String objectKey) {
+    if (refType == null || objectKey == null) {
+      return Optional.empty();
+    }
+    String handle = conversations.findReferenceHandle(ownerId, conversationId, refType, objectKey);
+    return handle == null || handle.isBlank() ? Optional.empty() : Optional.of(handle);
+  }
+
+  @Override
+  public Optional<IndexedWorkRef> findReferenceByMaterialId(
+      String ownerId, String conversationId, String materialId) {
+    if (materialId == null || materialId.isBlank()) {
+      return Optional.empty();
+    }
+    ConversationReferenceRow row =
+        conversations.findReferenceByMaterialId(ownerId, conversationId, materialId.strip());
+    return Optional.ofNullable(row)
+        .map(found -> new IndexedWorkRef(found.id(), found.shortHandle(), found.summary()));
+  }
+
+  @Override
+  public Map<String, String> findMaterialHandleMap(String ownerId, String conversationId) {
+    List<MaterialHandleRow> rows = conversations.listMaterialHandles(ownerId, conversationId);
+    if (rows == null || rows.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, String> map = new java.util.LinkedHashMap<>(rows.size());
+    for (MaterialHandleRow row : rows) {
+      if (row.handle() != null && row.materialId() != null) {
+        map.put(row.handle().toLowerCase(java.util.Locale.ROOT), row.materialId());
+      }
+    }
+    return Map.copyOf(map);
   }
 
   private ConversationView requireConversation(String ownerId, String conversationId) {

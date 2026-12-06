@@ -3,6 +3,8 @@ package com.donts.backend.agent.application.execution;
 import com.donts.backend.agent.application.approval.EditSegments;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.DeliveryEvidenceCollector.AuthoritativeFacts;
 import com.donts.backend.agent.application.execution.DeliveryEvidenceCollector.RequirementBundle;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
@@ -16,10 +18,14 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryEvidence;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -27,7 +33,6 @@ import org.springframework.stereotype.Service;
  * 核心产品原则：已正式发布的工作区产物或已落地的业务回执保持 DELIVERED，后续步骤失败时进入 PARTIAL_DELIVERED 而非丢弃已完成成果。
  */
 @Service
-@RequiredArgsConstructor
 public class TaskDelivery {
   /**
    * 任务与交付要求存储端口。
@@ -48,6 +53,33 @@ public class TaskDelivery {
    * 冻结材料及跨任务阅读溯源端口。
    */
   private final TaskMaterialStore materials;
+
+  /**
+   * 可选注入的会话存储端口，用于将模型输出的短句柄材料引用规范化为权威 UUID。
+   */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  @Autowired
+  public TaskDelivery(
+      TaskStore tasks,
+      ApprovalStore approvals,
+      WorkspaceOutputStore workspaceOutputs,
+      TaskMaterialStore materials,
+      ObjectProvider<ConversationStore> conversations) {
+    this.tasks = tasks;
+    this.approvals = approvals;
+    this.workspaceOutputs = workspaceOutputs;
+    this.materials = materials;
+    this.conversations = conversations;
+  }
+
+  public TaskDelivery(
+      TaskStore tasks,
+      ApprovalStore approvals,
+      WorkspaceOutputStore workspaceOutputs,
+      TaskMaterialStore materials) {
+    this(tasks, approvals, workspaceOutputs, materials, null);
+  }
 
   /**
    * 确保当前目标修订至少存在一组明确的交付要求；缺失时按工作流类型或默认答复要求持久化初始化。
@@ -73,9 +105,11 @@ public class TaskDelivery {
    * @return 运行中交付评估结论（存在可补做缺口时返回 NEEDS_WORK 及精准指令）
    */
   public DeliveryProgress assessProgress(RunInput input, String candidateAnswer) {
-    AuthoritativeFacts facts = loadFacts(input.lease());
+    Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
+    AuthoritativeFacts facts = loadFacts(input.lease(), handleToId);
+    String canonical = canonicalize(candidateAnswer, handleToId);
     RequirementBundle bundle =
-        DeliveryEvidenceCollector.collect(input, facts, candidateAnswer, List.of());
+        DeliveryEvidenceCollector.collect(input, facts, canonical, List.of());
     return DeliveryVerdictResolver.assessProgress(facts, bundle);
   }
 
@@ -87,8 +121,10 @@ public class TaskDelivery {
    * @return 权威交付评估结论
    */
   public DeliveryAssessment assess(RunInput input, EngineRunResult engineResult) {
-    AuthoritativeFacts facts = loadFacts(input.lease());
-    String candidateAnswer = DeliveryVerdictResolver.extractAnswer(engineResult);
+    Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
+    AuthoritativeFacts facts = loadFacts(input.lease(), handleToId);
+    String candidateAnswer =
+        canonicalize(DeliveryVerdictResolver.extractAnswer(engineResult), handleToId);
     List<DeliveryEvidence> extraEvidence =
         engineResult instanceof EngineRunResult.Completed completed
             ? completed.evidence()
@@ -98,7 +134,24 @@ public class TaskDelivery {
     return DeliveryVerdictResolver.assessFinal(facts, bundle, engineResult, candidateAnswer);
   }
 
-  private AuthoritativeFacts loadFacts(RunLease lease) {
+  private Map<String, String> loadHandleToMaterialId(RunLease lease) {
+    ConversationStore store = conversations == null ? null : conversations.getIfAvailable();
+    if (store == null || lease.conversationId() == null) {
+      return Map.of();
+    }
+    Map<String, String> map = store.findMaterialHandleMap(lease.ownerId(), lease.conversationId());
+    return map == null ? Map.of() : map;
+  }
+
+  private static String canonicalize(String answer, Map<String, String> handleToId) {
+    if (answer == null || handleToId.isEmpty()) {
+      return answer;
+    }
+    return MaterialCitationCanonicalizer.canonicalizeMarkdown(
+        answer, handle -> handleToId.get(handle.toLowerCase(Locale.ROOT)));
+  }
+
+  private AuthoritativeFacts loadFacts(RunLease lease, Map<String, String> handleToId) {
     List<ProposalSummary> goalProposals =
         approvals.listForTask(lease.ownerId(), lease.taskId()).stream()
             .filter(p -> p.goalRevision() == lease.goalRevision())
@@ -109,6 +162,11 @@ public class TaskDelivery {
         materials.readMaterialIds(lease.ownerId(), lease.taskId(), lease.goalRevision());
     Optional<ProposalSummary> nextEdit =
         EditSegments.nextOpen(EditSegments.saved(goalProposals, lease.goalRevision()));
-    return new AuthoritativeFacts(nextEdit, goalProposals, outputs, readMaterialIds);
+    Map<String, String> idToHandle = new LinkedHashMap<>(handleToId.size());
+    for (Map.Entry<String, String> entry : handleToId.entrySet()) {
+      idToHandle.putIfAbsent(entry.getValue(), entry.getKey());
+    }
+    return new AuthoritativeFacts(
+        nextEdit, goalProposals, outputs, readMaterialIds, Map.copyOf(idToHandle));
   }
 }

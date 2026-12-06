@@ -384,12 +384,14 @@ final class DeliveryEvidenceCollector {
    * @param proposals 本目标修订下的审批及交互提案列表
    * @param outputs 本目标修订下已记录的工作区产物列表
    * @param readMaterialIds 具备阅读证据的全部材料标识集合（含跨任务溯源）
+   * @param materialIdToHandle 会话内已知材料 UUID 到短句柄的映射（用于精确区分未读材料与拼错/未知标识）
    */
   record AuthoritativeFacts(
       Optional<ProposalSummary> nextEdit,
       List<ProposalSummary> proposals,
       List<WorkspaceOutputView> outputs,
-      Set<String> readMaterialIds) {}
+      Set<String> readMaterialIds,
+      Map<String, String> materialIdToHandle) {}
 
   /**
    * 合并初始要求、动态产物/提案要求及对应权威证据的评估输入包。

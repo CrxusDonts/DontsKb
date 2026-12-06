@@ -415,7 +415,7 @@ class AgentPersistenceAcceptanceIT {
     assertThat(memories.observe(provider, weekly(sentence, "risks-first")))
         .isEqualTo(PreferenceOutcome.SAVED);
     var memory = memories.list(owner).getFirst();
-    assertThat(memory.content()).isEqualTo(sentence);
+    assertThat(memory.content()).isEqualTo("risks-first");
     assertThat(memory.sourceTaskId()).isEqualTo(provider.taskId());
     assertThat(memory.sourceConversationId()).isEqualTo(provider.conversationId());
     assertThat(memory.scope()).isEqualTo("周报");
@@ -425,7 +425,7 @@ class AgentPersistenceAcceptanceIT {
     assertThat(memories.recall(other, null)).isEmpty();
     finishAssessed(other, "完成");
     RunLease relevant = preferenceRun("整理我的周报", "整理我的周报");
-    assertThat(memories.recall(relevant, null)).contains(memory.id(), "r1", sentence);
+    assertThat(memories.recall(relevant, null)).contains(memory.id(), "r1", "risks-first");
 
     assertThatThrownBy(
             () ->
@@ -471,7 +471,7 @@ class AgentPersistenceAcceptanceIT {
             memories.correct(
                 newRun, saved.id(), saved.revision(), weekly(correction, "progress-first")))
         .isEqualTo(PreferenceOutcome.SAVED);
-    assertThat(memories.list(owner).getFirst().content()).isEqualTo(correction);
+    assertThat(memories.list(owner).getFirst().content()).isEqualTo("progress-first");
     assertThat(memories.list(owner).getFirst().sourceTaskId()).isEqualTo(newRun.taskId());
     assertThat(memories.correct(waiting, saved.id(), 2, weekly(oldText, "no-risks")))
         .isEqualTo(PreferenceOutcome.REJECTED);
@@ -562,7 +562,7 @@ class AgentPersistenceAcceptanceIT {
         .anySatisfy(
             memory -> {
               assertThat(memory.id()).isEqualTo(monthlyMemory.id());
-              assertThat(memory.content()).isEqualTo(monthly);
+              assertThat(memory.content()).isEqualTo("conclusion-first");
               assertThat(memory.revision()).isEqualTo(1);
             });
   }
@@ -581,8 +581,41 @@ class AgentPersistenceAcceptanceIT {
             memories.observe(
                 run, new PreferenceEvidence("手动填记忆", null, "no-manual-entry", instruction)))
         .isEqualTo(PreferenceOutcome.SAVED);
-    assertThat(memories.list(owner)).singleElement().extracting("content").isEqualTo(instruction);
+    assertThat(memories.list(owner))
+        .singleElement()
+        .extracting("content")
+        .isEqualTo("no-manual-entry");
     finishAssessed(run, "完成");
+  }
+
+  @Test
+  void summarizedTopicScopeAndExplicitRememberSaveSynthesizedAssertion() {
+    String complaint = "？你的用词太烂了，什么不是而是，看到就烦";
+    RunLease feedbackRun = preferenceRun(complaint, complaint);
+    var observedReceipt =
+        memories.observeReceipt(
+            feedbackRun,
+            new PreferenceEvidence("表达风格", null, "回复避免使用‘不是……而是……’句式，直接陈述核心观点。", complaint));
+    assertThat(observedReceipt.outcome()).isEqualTo(PreferenceOutcome.OBSERVED);
+    finishAssessed(feedbackRun, "完成");
+
+    String explicit = "你记下来吧";
+    RunLease saveRun = preferenceRun(explicit, explicit);
+    String rule = "技术文章与对话保持朴实工程口吻，禁用‘不是……而是……’转折腔，直接切入具体机制与细节。";
+    var savedReceipt =
+        memories.observeReceipt(saveRun, new PreferenceEvidence("写作与表达规范", null, rule, explicit));
+    assertThat(savedReceipt.outcome()).isEqualTo(PreferenceOutcome.SAVED);
+    assertThat(savedReceipt.memoryId()).isNotBlank();
+    assertThat(savedReceipt.revision()).isEqualTo(1L);
+    assertThat(memories.list(owner))
+        .singleElement()
+        .satisfies(
+            saved -> {
+              assertThat(saved.id()).isEqualTo(savedReceipt.memoryId());
+              assertThat(saved.content()).isEqualTo(rule);
+              assertThat(saved.scope()).isNull();
+            });
+    finishAssessed(saveRun, "完成");
   }
 
   @Test

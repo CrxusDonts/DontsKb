@@ -1,9 +1,13 @@
 package com.donts.backend.agent.application.content;
 
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
@@ -16,16 +20,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * 将 Markdown 输入（内联正文或工作区文件路径）编译为版本化 Tiptap {@link DocumentContent}：
- * 负责非代码区材料引用 {@code dontskb-material:<id>} 替换、分段解析，以及将内联图源与标记委托给 {@link DocumentMediaResolver}。
+ * 负责非代码区材料引用 {@code dontskb-material:<handle|id>} 替换、分段解析，以及将内联图源与标记委托给 {@link DocumentMediaResolver}。
  */
 @Component
-@RequiredArgsConstructor
 public class DocumentMarkdownCompiler {
   /** 沙箱 Markdown 读取上限（512 KiB）。 */
   private static final int MAX_SANDBOX_MARKDOWN_BYTES = 512 * 1024;
@@ -36,9 +40,9 @@ public class DocumentMarkdownCompiler {
   /** 内联代码块语言：drawio。 */
   private static final String LANG_DRAWIO = "drawio";
 
-  /** 非图片材料链接正则：[label](dontskb-material:<id>)。 */
+  /** 非图片材料链接正则：[label](dontskb-material:<handle|uuid>)。 */
   private static final Pattern MATERIAL_LINK =
-      Pattern.compile("(?<!!)\\[([^\\]]+)\\]\\(dontskb-material:([0-9a-fA-F-]+)\\)");
+      Pattern.compile("(?<!!)\\[([^\\]]+)\\]\\(dontskb-material:([0-9a-fA-F-]+|[mM][0-9]+)\\)");
 
   /** 独立行 DrawIO 原生标记：![alt](dontskb-diagram:<sourceAssetId>:<previewAssetId>)。 */
   private static final Pattern DIAGRAM_MARKER =
@@ -65,6 +69,33 @@ public class DocumentMarkdownCompiler {
 
   /** 媒资与原生图表节点解析器。 */
   private final DocumentMediaResolver mediaResolver;
+
+  /** 可选注入的会话存储端口，用于将材料短句柄（如 m1）解析为真实材料 UUID。 */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  /** 可选注入的会话工作集事实端口，用于补齐跨轮次冻结材料的 sourceUrl。 */
+  private final ObjectProvider<ConversationWorkingSetStore> workingSets;
+
+  @Autowired
+  public DocumentMarkdownCompiler(
+      KnowledgeApi knowledge,
+      TaskMaterialStore materialStore,
+      DocumentMediaResolver mediaResolver,
+      ObjectProvider<ConversationStore> conversations,
+      ObjectProvider<ConversationWorkingSetStore> workingSets) {
+    this.knowledge = knowledge;
+    this.materialStore = materialStore;
+    this.mediaResolver = mediaResolver;
+    this.conversations = conversations;
+    this.workingSets = workingSets;
+  }
+
+  public DocumentMarkdownCompiler(
+      KnowledgeApi knowledge,
+      TaskMaterialStore materialStore,
+      DocumentMediaResolver mediaResolver) {
+    this(knowledge, materialStore, mediaResolver, null, null);
+  }
 
   /**
    * 校验并读取 Markdown 原始文本（内联正文或工作区路径二选一）。
@@ -143,17 +174,7 @@ public class DocumentMarkdownCompiler {
     if (!markdown.contains(MATERIAL_SCHEME)) {
       return markdown;
     }
-    List<MaterialView> views = materialStore.materialViews(lease);
-    if (views == null || views.isEmpty()) {
-      return markdown;
-    }
-    Map<String, String> urlsById = new LinkedHashMap<>();
-    for (MaterialView view : views) {
-      String url = extractMaterialUrl(view);
-      if (view.id() != null && url != null) {
-        urlsById.put(view.id().toLowerCase(Locale.ROOT), url);
-      }
-    }
+    Map<String, String> urlsById = collectMaterialUrls(lease);
     if (urlsById.isEmpty()) {
       return markdown;
     }
@@ -181,6 +202,53 @@ public class DocumentMarkdownCompiler {
       }
     }
     return out.toString();
+  }
+
+  private Map<String, String> collectMaterialUrls(RunLease lease) {
+    Map<String, String> urlsById = new LinkedHashMap<>();
+    List<MaterialView> views = materialStore.materialViews(lease);
+    if (views != null) {
+      for (MaterialView view : views) {
+        String url = extractMaterialUrl(view);
+        if (view.id() != null && url != null) {
+          urlsById.put(view.id().toLowerCase(Locale.ROOT), url);
+        }
+      }
+    }
+    addConversationMaterialUrls(lease, urlsById);
+    addShortHandleAliases(lease, urlsById);
+    return urlsById;
+  }
+
+  private void addConversationMaterialUrls(RunLease lease, Map<String, String> urlsById) {
+    ConversationWorkingSetStore wsStore = workingSets == null ? null : workingSets.getIfAvailable();
+    if (wsStore == null || lease.conversationId() == null) {
+      return;
+    }
+    List<WorkRefSummary> facts = wsStore.materialFacts(lease.ownerId(), lease.conversationId());
+    if (facts == null) {
+      return;
+    }
+    for (WorkRefSummary fact : facts) {
+      if (fact.ref() instanceof MaterialRef mat && StringUtils.isNotBlank(fact.sourceUrl())) {
+        urlsById.putIfAbsent(mat.materialId().toLowerCase(Locale.ROOT), fact.sourceUrl().strip());
+      }
+    }
+  }
+
+  private void addShortHandleAliases(RunLease lease, Map<String, String> urlsById) {
+    ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
+    if (convStore == null || lease.conversationId() == null) {
+      return;
+    }
+    Map<String, String> handles =
+        convStore.findMaterialHandleMap(lease.ownerId(), lease.conversationId());
+    for (Map.Entry<String, String> entry : handles.entrySet()) {
+      String url = urlsById.get(entry.getValue().toLowerCase(Locale.ROOT));
+      if (url != null) {
+        urlsById.putIfAbsent(entry.getKey().toLowerCase(Locale.ROOT), url);
+      }
+    }
   }
 
   private static String replaceMaterialLinksInLine(String line, Map<String, String> urlsById) {

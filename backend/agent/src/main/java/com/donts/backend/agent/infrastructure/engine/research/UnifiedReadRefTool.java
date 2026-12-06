@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.research;
 import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
@@ -18,6 +19,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.common.error.BusinessException;
@@ -26,16 +28,16 @@ import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.google.common.base.Utf8;
 import java.util.List;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 统一只读引用分页读取工具（{@code read_ref}）：支持按工作集 {@code handle}、{@code captureId} 或
- * {@code documentId} 读取，强制 16 KiB UTF-8 码点安全截断，并在元数据中保留 {@code sourceUrl}。
+ * 统一只读引用分页读取工具（{@code read_ref}）：支持按会话稳定短句柄 {@code handle}、{@code captureId} 或
+ * {@code documentId} 读取，单页上限 32 KiB UTF-8 码点安全截断，并在元数据中保留 {@code sourceUrl}。
  */
 @Component
-@RequiredArgsConstructor
 public class UnifiedReadRefTool
     implements ToolHandler<UnifiedReadRefTool.Input, OpenReferenceResult> {
   /** 参数名：会话工作集短句柄。 */
@@ -62,7 +64,8 @@ public class UnifiedReadRefTool
           Map.of(
               FIELD_HANDLE,
               ToolSchemas.described(
-                  ToolSchemas.string(), "会话工作集或 search(scope=references) 返回的短句柄（如 m1、d2、o3、h-...）"),
+                  ToolSchemas.string(),
+                  "会话短句柄（如 m1、d2、o3，支持直接传入 web_search / web_fetch / 工作集返回的 handle）"),
               FIELD_CAPTURE_ID,
               ToolSchemas.described(ToolSchemas.string(), "本人收集卡片 UUID（直接冻结并分页读取卡片富上下文）"),
               FIELD_DOCUMENT_ID,
@@ -75,8 +78,8 @@ public class UnifiedReadRefTool
               FIELD_LIMIT,
               ToolSchemas.described(
                   ToolSchemas.integerRange(
-                      OpenReference.MIN_PAGE_CHARS, BoundedToolOutput.MAX_READ_BYTES),
-                  "单页最大 UTF-8 字节预算（默认与上限 16384）")),
+                      OpenReference.MIN_PAGE_CHARS, BoundedToolOutput.MAX_MATERIAL_READ_BYTES),
+                  "单页最大 UTF-8 字节预算（默认与上限 32768）")),
           List.of(),
           UnifiedReadRefTool::decodeInput);
 
@@ -95,6 +98,34 @@ public class UnifiedReadRefTool
   /** 文档阅读工作集登记服务。 */
   private final ConversationDocumentReads documentReads;
 
+  /** 可选注入的会话存储端口，用于查询新冻结材料的永久短句柄。 */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  @Autowired
+  public UnifiedReadRefTool(
+      OpenReference openReference,
+      KnowledgeMaterials materials,
+      TaskMaterialStore materialStore,
+      KnowledgeApi knowledge,
+      ConversationDocumentReads documentReads,
+      ObjectProvider<ConversationStore> conversations) {
+    this.openReference = openReference;
+    this.materials = materials;
+    this.materialStore = materialStore;
+    this.knowledge = knowledge;
+    this.documentReads = documentReads;
+    this.conversations = conversations;
+  }
+
+  public UnifiedReadRefTool(
+      OpenReference openReference,
+      KnowledgeMaterials materials,
+      TaskMaterialStore materialStore,
+      KnowledgeApi knowledge,
+      ConversationDocumentReads documentReads) {
+    this(openReference, materials, materialStore, knowledge, documentReads, null);
+  }
+
   @Override
   public String name() {
     return AgentToolNames.READ_REF;
@@ -102,7 +133,7 @@ public class UnifiedReadRefTool
 
   @Override
   public String description() {
-    return "按工作集 handle、captureId 或 documentId 分页读取材料、收集卡片、文档、产物或提案内容；单页上限 16 KiB UTF-8，返回元数据包含 sourceUrl（若有），hasMore 时用 nextOffset 续读。";
+    return "按会话短句柄 handle、captureId 或 documentId 分页读取材料、收集卡片、文档、产物或提案内容；单页上限 32 KiB UTF-8，返回元数据包含 handle 与 sourceUrl（若有），hasMore 时用 nextOffset 续读。";
   }
 
   @Override
@@ -167,9 +198,11 @@ public class UnifiedReadRefTool
     }
     MaterialView meta = frozen.metadata();
     CaptureRef ref = new CaptureRef(captureId, Math.max(0L, meta.revision()));
+    String handle =
+        lookupHandle(lease, WorkRefType.MATERIAL.getCode(), lease.taskId() + ":" + meta.id());
     OpenReferenceResult result =
         OpenReferenceResult.builder()
-            .handle(null)
+            .handle(handle)
             .ref(ref)
             .title(meta.title())
             .versionLabel("r" + meta.revision())
@@ -197,9 +230,10 @@ public class UnifiedReadRefTool
     int nextOffset =
         slice.nextOffset() == null ? input.offset() + slice.text().length() : slice.nextOffset();
     DocumentRef ref = new DocumentRef(snapshot.id(), snapshot.revision());
+    String handle = lookupHandle(lease, WorkRefType.DOCUMENT.getCode(), ref.objectKey());
     OpenReferenceResult result =
         OpenReferenceResult.builder()
-            .handle(null)
+            .handle(handle)
             .ref(ref)
             .title(snapshot.title())
             .versionLabel("r" + snapshot.revision())
@@ -212,6 +246,16 @@ public class UnifiedReadRefTool
             .stale(false)
             .build();
     return new ToolOutcome.Succeeded<>(result, "已读取文档 " + snapshot.title(), List.of(ref), Map.of());
+  }
+
+  private String lookupHandle(RunLease lease, String refType, String objectKey) {
+    ConversationStore store = conversations == null ? null : conversations.getIfAvailable();
+    if (store == null) {
+      return null;
+    }
+    return store
+        .findReferenceHandle(lease.ownerId(), lease.conversationId(), refType, objectKey)
+        .orElse(null);
   }
 
   private static OpenReferenceResult boundUtf8(OpenReferenceResult raw, int maxBytes) {
@@ -262,9 +306,9 @@ public class UnifiedReadRefTool
         ToolInputSchema.integer(
             args,
             FIELD_LIMIT,
-            BoundedToolOutput.MAX_READ_BYTES,
+            BoundedToolOutput.MAX_MATERIAL_READ_BYTES,
             OpenReference.MIN_PAGE_CHARS,
-            BoundedToolOutput.MAX_READ_BYTES);
+            BoundedToolOutput.MAX_MATERIAL_READ_BYTES);
     return new Input(handle, captureId, documentId, offset, limit);
   }
 

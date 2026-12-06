@@ -581,15 +581,17 @@ class OpenReferenceTest {
             OWNER_ID, CONVERSATION_ID, "报告", WorkRefType.OUTPUT, 5))
         .thenReturn(
             List.of(
-                new IndexedWorkRef("unused-frozen-id", frozenSummary),
-                new IndexedWorkRef(olderIndexId, olderSummary)));
+                new IndexedWorkRef("unused-frozen-id", HANDLE_O1, frozenSummary),
+                new IndexedWorkRef(olderIndexId, "o2", olderSummary)));
+    when(conversations.findReferenceByHandle(OWNER_ID, CONVERSATION_ID, "o2"))
+        .thenReturn(Optional.of(new IndexedWorkRef(olderIndexId, "o2", olderSummary)));
     when(conversations.findIndexedReference(OWNER_ID, CONVERSATION_ID, olderIndexId))
         .thenReturn(Optional.of(olderSummary));
 
     List<VisibleWorkRef> results = openReference.search(lease, "报告", WorkRefType.OUTPUT, 5);
     assertThat(results).hasSize(2);
     assertThat(results.get(0).handle()).isEqualTo(HANDLE_O1);
-    assertThat(results.get(1).handle()).isNotBlank();
+    assertThat(results.get(1).handle()).isEqualTo("o2");
 
     WorkspaceOutputView oldView =
         WorkspaceOutputView.builder()

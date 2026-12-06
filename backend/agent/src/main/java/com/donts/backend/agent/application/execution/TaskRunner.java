@@ -1,5 +1,8 @@
 package com.donts.backend.agent.application.execution;
 
+import com.donts.backend.agent.application.conversation.CitationRewritingStreamSink;
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.port.DocumentWorkflowRunner;
@@ -20,11 +23,11 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,7 +36,6 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class TaskRunner {
   /** 任务读写、租约提交与交付持久化端口。 */
   private final TaskStore tasks;
@@ -52,6 +54,37 @@ public class TaskRunner {
 
   /** 防空转守卫（每次运行收尾必须释放本轮内存计数）。 */
   private final LoopProgressGuard loopGuard;
+
+  /** 可选会话存储端口，用于流式输出边界将短句柄材料引用展开为权威 UUID。 */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  @Autowired
+  public TaskRunner(
+      TaskStore tasks,
+      TaskDelivery delivery,
+      AgentEngine engine,
+      ObjectProvider<DocumentWorkflowRunner> workflows,
+      ExecutionIdentity identity,
+      LoopProgressGuard loopGuard,
+      ObjectProvider<ConversationStore> conversations) {
+    this.tasks = tasks;
+    this.delivery = delivery;
+    this.engine = engine;
+    this.workflows = workflows;
+    this.identity = identity;
+    this.loopGuard = loopGuard;
+    this.conversations = conversations;
+  }
+
+  public TaskRunner(
+      TaskStore tasks,
+      TaskDelivery delivery,
+      AgentEngine engine,
+      ObjectProvider<DocumentWorkflowRunner> workflows,
+      ExecutionIdentity identity,
+      LoopProgressGuard loopGuard) {
+    this(tasks, delivery, engine, workflows, identity, loopGuard, null);
+  }
 
   /**
    * 在受控虚拟线程中完整执行一次已领取的任务运行，并提交权威交付结论与终态。
@@ -80,7 +113,15 @@ public class TaskRunner {
       effectiveInput = loaded.toBuilder().deliveryRequirements(requirements).build();
       RunInput executionInput = effectiveInput;
 
-      // 2. 按是否携带固定文档工作流路由执行；通用任务通过 deliveryCheck 回调在循环内做缺口核验。
+      // 2. 按是否携带固定文档工作流路由执行；通用任务通过流式边界装饰器展开短句柄并回调交付缺口核验。
+      ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
+      StreamSink effectiveStream =
+          convStore == null
+              ? stream
+              : new CitationRewritingStreamSink(
+                  stream,
+                  MaterialCitationCanonicalizer.liveResolver(
+                      convStore, lease.ownerId(), lease.conversationId()));
       EngineRunResult result;
       if (executionInput.workflow() != null) {
         DocumentWorkflowRunner runner = workflows.getIfAvailable();
@@ -95,7 +136,7 @@ public class TaskRunner {
         result =
             engine.execute(
                 executionInput,
-                stream,
+                effectiveStream,
                 control,
                 answer -> delivery.assessProgress(executionInput, answer));
       }
@@ -110,7 +151,7 @@ public class TaskRunner {
 
       // 4. 刷盘并关闭输出流（刷盘失败向上抛出，由异常收尾保留具体阻塞码），
       // 随后基于持久化权威事实执行最终交付评估并原子提交终态。
-      stream.boundary();
+      effectiveStream.boundary();
       if (closeStream != null) {
         closeStream.run();
       }

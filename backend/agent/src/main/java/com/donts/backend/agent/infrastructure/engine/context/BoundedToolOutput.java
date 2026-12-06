@@ -16,6 +16,9 @@ public final class BoundedToolOutput {
   /** 通用只读工具单次默认最大返回字节数（16 KiB UTF-8）。 */
   public static final int MAX_READ_BYTES = 16 * 1024;
 
+  /** 材料与网页提取单页最大返回字节数（32 KiB UTF-8，减少长文串行翻页）。 */
+  public static final int MAX_MATERIAL_READ_BYTES = 32 * 1024;
+
   /** 命令输出保留头部最大字节数（4 KiB UTF-8）。 */
   public static final int HEAD_BYTES = 4 * 1024;
 

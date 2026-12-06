@@ -477,6 +477,104 @@ class AgentReferenceAcceptanceIT {
     }
   }
 
+  @Test
+  void stableShortHandlesOpenSameTurnMaterialsCanonicalizeCitationsAndCompileDocumentUrls() {
+    var firstCommand =
+        PostMessageCommand.builder()
+            .conversationId(conversation)
+            .operationId(id())
+            .content("阅读外部网页")
+            .build();
+    var firstTask = messages.postMessage(firstCommand).task();
+    var lease = tasks.claim().orElseThrow();
+    String materialId = id();
+    String sourceUrl = "https://openai.com/index/inside-the-codex-sandbox/";
+    var card =
+        com.donts.backend.agent.application.material.MaterialCards.webPage(
+            sourceUrl, "Codex 沙箱机制详解正文", "openai.com", List.of());
+    var saved =
+        materials.webpage(
+            lease,
+            materialId,
+            "tavily:extract:" + sourceUrl,
+            "深入了解 Codex 沙箱",
+            "Codex 沙箱机制详解正文",
+            card);
+
+    String handle =
+        conversations
+            .findReferenceHandle(
+                owner,
+                conversation,
+                WorkRefType.MATERIAL.getCode(),
+                lease.taskId() + ":" + saved.metadata().id())
+            .orElseThrow();
+    assertThat(handle).isEqualTo("m1");
+
+    // 1. 本轮刚冻结的材料可立即凭短句柄或 dontskb-material:<handle> 通过 OpenReference 打开。
+    var openedByHandle = references.open(lease, handle, 0, 100);
+    assertThat(openedByHandle.handle()).isEqualTo("m1");
+    assertThat(openedByHandle.content()).contains("Codex 沙箱机制详解正文");
+    assertThat(references.open(lease, "dontskb-material:" + handle, 0, 100).content())
+        .contains("Codex 沙箱机制详解正文");
+
+    // 2. 文档编译可直接将 [标题](dontskb-material:m1) 解析为原始 sourceUrl。
+    var writeCommand =
+        DocumentWriteCommand.builder()
+            .title("Codex 笔记")
+            .markdown("详见 [Codex 沙箱](dontskb-material:" + handle + ")。")
+            .build();
+    var writeResult = authoring.write(lease, id(), writeCommand, ApprovalMode.BYPASS, null);
+    assertThat(writeResult).isInstanceOf(DocumentWriteResult.Applied.class);
+    var createdId = ((DocumentWriteResult.Applied) writeResult).documentId();
+    var rendered = knowledge.renderMarkdown(knowledge.readSnapshot(owner, createdId).content());
+    assertThat(rendered.markdown()).contains(sourceUrl).doesNotContain("dontskb-material:");
+
+    // 3. 聊天答复使用短句柄引用，由服务端边界规范化为权威 UUID 并正确归集 usedSources。
+    String shortAnswer = "结论来自 [深入了解 Codex 沙箱](dontskb-material:" + handle + ")。";
+    var input = tasks.loadRunInput(lease);
+    assertThat(delivery.assessProgress(input, shortAnswer).discardCandidate()).isFalse();
+    var report =
+        delivery.assess(
+            input,
+            new com.donts.backend.agent.application.execution.dto.EngineRunResult.Completed(
+                shortAnswer, List.of()));
+    assertThat(report.answer()).contains("dontskb-material:" + saved.metadata().id());
+    tasks.finish(lease, report, null);
+
+    var finished =
+        conversations.snapshot(owner, conversation).tasks().stream()
+            .filter(t -> t.id().equals(firstTask.id()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(finished.usedSources())
+        .singleElement()
+        .satisfies(used -> assertThat(used.material().id()).isEqualTo(saved.metadata().id()));
+
+    // 4. 下一轮对话冻结工作集时，m1 保持永久稳定不重排。
+    var secondCommand =
+        PostMessageCommand.builder()
+            .conversationId(conversation)
+            .operationId(id())
+            .content("继续总结")
+            .build();
+    messages.postMessage(secondCommand);
+    var nextLease = tasks.claim().orElseThrow();
+    try {
+      var nextInput = tasks.loadRunInput(nextLease);
+      assertThat(nextInput.visibleRefs())
+          .anySatisfy(
+              visible -> {
+                assertThat(visible.handle()).isEqualTo("m1");
+                assertThat(visible.ref()).isInstanceOf(MaterialRef.class);
+                assertThat(((MaterialRef) visible.ref()).materialId())
+                    .isEqualTo(saved.metadata().id());
+              });
+    } finally {
+      tasks.finish(nextLease, null, "acceptance_finished");
+    }
+  }
+
   private static OutputRef outputRef(String taskId, WorkspaceOutputView output) {
     return new OutputRef(
         taskId, output.id(), output.version(), output.sha256(), output.relativePath());

@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.memory.dto.PendingPreferenceCandidate
 import com.donts.backend.agent.application.memory.dto.PersonalMemory;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
 import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
+import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.memory.service.PersonalMemoryPolicy;
@@ -202,61 +203,91 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   @Override
   @Transactional
   public PreferenceOutcome observe(RunLease lease, PreferenceEvidence evidence) {
-    return observe(lockRun(lease), evidence);
+    return observeReceipt(lockRun(lease), evidence).outcome();
+  }
+
+  @Override
+  @Transactional
+  public PreferenceReceipt observeReceipt(RunLease lease, PreferenceEvidence evidence) {
+    return observeReceipt(lockRun(lease), evidence);
   }
 
   PreferenceOutcome observe(MemoryEvidenceSource source, PreferenceEvidence evidence) {
+    return observeReceipt(source, evidence).outcome();
+  }
+
+  PreferenceReceipt observeReceipt(MemoryEvidenceSource source, PreferenceEvidence evidence) {
     String owner = source.ownerId();
     if (!settings(owner).enabled()) {
-      return PreferenceOutcome.DISABLED;
+      return PreferenceReceipt.disabled();
     }
-    PreparedPreference preference = prepare(source, evidence);
-    if (preference == null || !freshForOwner(source, owner)) {
-      return PreferenceOutcome.REJECTED;
+    PreferenceValidator.Preparation prepared = PreferenceValidator.prepare(source, evidence);
+    if (prepared.rejection() != null) {
+      return prepared.rejection();
     }
+    if (!freshForOwner(source, owner)) {
+      return PreferenceReceipt.rejected("当前消息早于最近一次记忆清空或重置时间，不能重新写入。", "请基于用户最新的明确指令保存偏好。");
+    }
+    PreparedPreference preference = prepared.preference();
     PreferenceEvidencePolicy.Observation kind =
         PreferenceEvidencePolicy.observation(preference.quote(), preference.scope());
     if (kind == PreferenceEvidencePolicy.Observation.INELIGIBLE) {
-      return PreferenceOutcome.REJECTED;
+      return PreferenceReceipt.rejected(
+          "当前原话属于一次性请求、疑问句、假设句或未表达长期偏好，不适合写入长期记忆。", "仅当用户明确要求长期记住，或直接表达稳定偏好/写作忌讳时再调用 save。");
     }
-    String key = preferenceKey(preference.topic(), preference.scope());
-    if (mapper.activePreference(owner, key) != null
-        || mapper.hasSameQuote(
-            owner,
-            preference.scope(),
-            PreferenceEvidencePolicy.normalizedSentence(preference.quote()))) {
-      return PreferenceOutcome.UNCHANGED;
+    String key = preferenceKey(preference.normalizedTopic(), preference.normalizedScope());
+    PersonalMemory existing = mapper.activePreference(owner, key);
+    if (existing != null) {
+      return PreferenceReceipt.unchanged(
+          existing.id(),
+          existing.revision(),
+          "同一主题与适用范围下已有生效记忆，未重复新增。",
+          "若需更新或补充该条记忆，请调用 action=correct 并传入 id="
+              + existing.id()
+              + "、revision="
+              + existing.revision()
+              + "，或使用更具体的 topic。");
+    }
+    if (mapper.hasSameQuote(
+        owner,
+        preference.scope(),
+        PreferenceEvidencePolicy.normalizedSentence(preference.assertion()))) {
+      return PreferenceReceipt.unchanged(null, null, "已存在相同内容的生效记忆，无需重复写入。", null);
     }
     if (!fresh(source, mapper.lastPreferenceChange(owner, key))) {
-      return PreferenceOutcome.REJECTED;
+      return PreferenceReceipt.rejected("该主题存在更新的记忆变更记录，当前旧消息不能覆盖。", "请结合用户最新消息操作。");
     }
     if (kind == PreferenceEvidencePolicy.Observation.REPEATED) {
-      if (!source.independent() || preference.assertion() == null) {
-        return PreferenceOutcome.REJECTED;
-      }
-      mapper.pruneEvidence(owner);
-      String assertion =
-          hash(PreferenceEvidencePolicy.negated(preference.quote()) + ":" + preference.assertion());
-      PendingPreference prior = mapper.pendingPreference(owner, key);
-      if (prior != null
-          && (source.taskId().equals(prior.taskId()) || !fresh(source, prior.observedAt()))) {
-        return PreferenceOutcome.OBSERVED;
-      }
-      if (prior == null || !prior.assertionHash().equals(assertion)) {
-        if (prior == null && mapper.evidenceCount(owner) >= 100) {
-          return PreferenceOutcome.REJECTED;
-        }
-        mapper.recordEvidence(
-            source,
-            key,
-            assertion,
-            preference.topic(),
-            preference.scope(),
-            PreferenceEvidencePolicy.normalizedSentence(preference.quote()));
-        return PreferenceOutcome.OBSERVED;
-      }
+      return recordRepeatedObservation(source, owner, key, preference);
     }
-    return save(source, key, preference.topic(), preference.scope(), preference.quote());
+    return save(source, key, preference.topic(), preference.scope(), preference.assertion());
+  }
+
+  private PreferenceReceipt recordRepeatedObservation(
+      MemoryEvidenceSource source, String owner, String key, PreparedPreference preference) {
+    if (!source.independent()) {
+      return PreferenceReceipt.rejected("当前非独立任务（子任务或返工任务），仅显式记住指令可直接写入长期记忆。", null);
+    }
+    mapper.pruneEvidence(owner);
+    String assertionHash =
+        hash(
+            PreferenceEvidencePolicy.negated(preference.quote())
+                + ":"
+                + preference.normalizedAssertion());
+    PendingPreference prior = mapper.pendingPreference(owner, key);
+    if (prior != null
+        && (source.taskId().equals(prior.taskId()) || !fresh(source, prior.observedAt()))) {
+      return PreferenceReceipt.observed("本任务已记录该偏好观察；用户再次确认或在其他任务重复表达后将自动生效。");
+    }
+    if (prior == null || !prior.assertionHash().equals(assertionHash)) {
+      if (prior == null && mapper.evidenceCount(owner) >= 100) {
+        return PreferenceReceipt.rejected("待复核偏好观察已达上限（100 条），暂无法新增观察。", null);
+      }
+      mapper.recordEvidence(
+          source, key, assertionHash, preference.topic(), preference.scope(), preference.quote());
+      return PreferenceReceipt.observed("已记录一次偏好观察；当用户明确要求记住或在独立任务中再次确认时将正式生效。");
+    }
+    return save(source, key, preference.topic(), preference.scope(), preference.assertion());
   }
 
   void confirm(
@@ -264,9 +295,12 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
       PreferenceEvidence evidence,
       PendingPreferenceCandidate earlier) {
     String owner = source.ownerId();
-    PreparedPreference preference = prepare(source, evidence);
-    if (preference == null
-        || !source.independent()
+    PreferenceValidator.Preparation prepared = PreferenceValidator.prepare(source, evidence);
+    if (prepared.rejection() != null) {
+      return;
+    }
+    PreparedPreference preference = prepared.preference();
+    if (!source.independent()
         || !settings(owner).enabled()
         || !freshForOwner(source, owner)
         || !Objects.equals(earlier.scope(), preference.scope())
@@ -285,12 +319,13 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
         || mapper.hasSameQuote(
             owner,
             preference.scope(),
-            PreferenceEvidencePolicy.normalizedSentence(preference.quote()))) {
+            PreferenceEvidencePolicy.normalizedSentence(preference.assertion()))) {
       return;
     }
-    if (save(source, earlier.key(), earlier.topic(), earlier.scope(), preference.quote())
-        == PreferenceOutcome.SAVED) {
-      String current = preferenceKey(preference.topic(), preference.scope());
+    PreferenceReceipt saved =
+        save(source, earlier.key(), earlier.topic(), earlier.scope(), preference.assertion());
+    if (saved.outcome() == PreferenceOutcome.SAVED) {
+      String current = preferenceKey(preference.normalizedTopic(), preference.normalizedScope());
       // 本轮前台工具可能已把同一句原话记入新主题，只清除本任务自己的候选。
       if (!current.equals(earlier.key())) {
         mapper.clearTaskEvidence(owner, current, source.taskId());
@@ -298,14 +333,16 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
     }
   }
 
-  private PreferenceOutcome save(
-      MemoryEvidenceSource source, String key, String topic, String scope, String quote) {
+  private PreferenceReceipt save(
+      MemoryEvidenceSource source, String key, String topic, String scope, String content) {
     if (list(source.ownerId()).size() >= 50) {
-      return PreferenceOutcome.REJECTED;
+      return PreferenceReceipt.rejected(
+          "个人长期记忆已达上限（50 条），无法继续新增。", "请先使用 action=forget 清理过时记忆，或用 action=correct 合并更新已有条目。");
     }
-    mapper.insertPreference(source, UUID.randomUUID().toString(), quote, key, topic, scope);
+    String id = UUID.randomUUID().toString();
+    mapper.insertPreference(source, id, content, key, topic, scope);
     mapper.clearPreferenceEvidence(source.ownerId(), key);
-    return PreferenceOutcome.SAVED;
+    return PreferenceReceipt.saved(id, 1L, "已保存长期记忆并立即生效。");
   }
 
   void retireDuplicate(String owner, PersonalMemory memory) {
@@ -314,92 +351,141 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
     mapper.redact(owner, memory.id(), JsonUtils.toJson(mapper.get(owner, memory.id())));
-    mapper.clearPreferenceEvidence(owner, preferenceKey(topic, memory.scope()));
+    String normalizedTopic = topic == null ? null : PreferenceEvidencePolicy.normalize(topic);
+    String normalizedScope =
+        memory.scope() == null ? null : PreferenceEvidencePolicy.normalize(memory.scope());
+    mapper.clearPreferenceEvidence(owner, preferenceKey(normalizedTopic, normalizedScope));
   }
 
   @Override
   @Transactional
   public PreferenceOutcome correct(
       RunLease lease, String id, long revision, PreferenceEvidence evidence) {
-    return correct(lockRun(lease), id, revision, evidence);
+    return correctReceipt(lockRun(lease), id, revision, evidence).outcome();
+  }
+
+  @Override
+  @Transactional
+  public PreferenceReceipt correctReceipt(
+      RunLease lease, String id, long revision, PreferenceEvidence evidence) {
+    return correctReceipt(lockRun(lease), id, revision, evidence);
   }
 
   PreferenceOutcome correct(
       MemoryEvidenceSource source, String id, long revision, PreferenceEvidence evidence) {
+    return correctReceipt(source, id, revision, evidence).outcome();
+  }
+
+  PreferenceReceipt correctReceipt(
+      MemoryEvidenceSource source, String id, long revision, PreferenceEvidence evidence) {
     String owner = source.ownerId();
     if (!settings(owner).enabled()) {
-      return PreferenceOutcome.DISABLED;
+      return PreferenceReceipt.disabled();
     }
-    String quote = evidence == null ? null : evidenceQuote(source, evidence.quote());
-    if (quote == null
-        || (!PreferenceEvidencePolicy.correction(quote)
-            && PreferenceEvidencePolicy.observation(quote, null)
-                != PreferenceEvidencePolicy.Observation.EXPLICIT)) {
-      return PreferenceOutcome.REJECTED;
+    PreferenceValidator.QuoteCheck quoteCheck =
+        PreferenceValidator.verifyQuote(source, evidence == null ? null : evidence.quote());
+    if (quoteCheck.rejection() != null) {
+      return quoteCheck.rejection();
+    }
+    String quote = quoteCheck.quote();
+    if (!PreferenceEvidencePolicy.correction(quote)
+        && PreferenceEvidencePolicy.observation(quote, null)
+            != PreferenceEvidencePolicy.Observation.EXPLICIT) {
+      return PreferenceReceipt.rejected(
+          "当前原话未表达明确更正或长期变更意图，无法修改已有记忆。", "仅在用户明确要求修改或更新长期规则时调用 correct。");
+    }
+    String assertion =
+        PreferenceValidator.safeText(
+            evidence == null ? null : evidence.assertion(), PreferenceValidator.ASSERTION_LIMIT);
+    if (assertion == null) {
+      return PreferenceReceipt.rejected(
+          "更新后的 assertion 缺失、超出 500 字符或包含敏感凭据。", "请提供 1–500 字符的清晰规则正文作为 assertion。");
     }
     String target = uuid(id);
     String op = taskOperation(source, "correct", target);
-    String fingerprint = hash(JsonUtils.toJson(List.of(revision, quote)));
+    String fingerprint = hash(JsonUtils.toJson(List.of(revision, quote, assertion)));
     PreferenceOutcome previous = result(owner, op, fingerprint, PreferenceOutcome.class);
     if (previous != null) {
-      return previous;
+      return PreferenceReceipt.saved(target, revision + 1, "已更正指定个人记忆。");
     }
     PersonalMemory memory = mapper.get(owner, target);
     if (!mutable(source, owner, memory, revision)) {
-      return PreferenceOutcome.REJECTED;
+      return PreferenceReceipt.rejected(
+          "目标记忆不存在、已撤回或修订号已过期（当前需使用最新 revision）。", "请对照已注入的记忆列表核实最新的 id 与 revision。");
     }
     String topic = mapper.preferenceTopic(owner, target);
-    if (topic == null || !addresses(quote, memory, topic)) {
-      return PreferenceOutcome.REJECTED;
+    if (topic == null || !PreferenceValidator.addresses(quote, memory, topic)) {
+      return PreferenceReceipt.rejected("本轮用户原话未指向该目标记忆，拒绝跨主题误改。", "请确认目标 id 与用户要求修改的偏好一致。");
     }
-    String key = preferenceKey(topic, memory.scope());
-    if (mapper.updatePreference(source, target, revision, quote, key, topic, memory.scope()) != 1) {
+    String key =
+        preferenceKey(
+            PreferenceEvidencePolicy.normalize(topic),
+            memory.scope() == null ? null : PreferenceEvidencePolicy.normalize(memory.scope()));
+    if (mapper.updatePreference(source, target, revision, assertion, key, topic, memory.scope())
+        != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
     PersonalMemory saved = mapper.get(owner, target);
     mapper.redact(owner, target, JsonUtils.toJson(saved));
     invalidateAllEvidence(owner, source);
     mapper.record(owner, op, fingerprint, JsonUtils.toJson(PreferenceOutcome.SAVED));
-    return PreferenceOutcome.SAVED;
+    return PreferenceReceipt.saved(target, saved.revision(), "已更正个人记忆并立即生效。");
   }
 
   @Override
   @Transactional
   public PreferenceOutcome forget(RunLease lease, String id, long revision, String quote) {
-    return forget(lockRun(lease), id, revision, quote);
+    return forgetReceipt(lockRun(lease), id, revision, quote).outcome();
+  }
+
+  @Override
+  @Transactional
+  public PreferenceReceipt forgetReceipt(RunLease lease, String id, long revision, String quote) {
+    return forgetReceipt(lockRun(lease), id, revision, quote);
   }
 
   PreferenceOutcome forget(MemoryEvidenceSource source, String id, long revision, String quote) {
+    return forgetReceipt(source, id, revision, quote).outcome();
+  }
+
+  PreferenceReceipt forgetReceipt(
+      MemoryEvidenceSource source, String id, long revision, String quote) {
     String owner = source.ownerId();
     if (!settings(owner).enabled()) {
-      return PreferenceOutcome.DISABLED;
+      return PreferenceReceipt.disabled();
     }
-    String text = evidenceQuote(source, quote);
-    if (text == null || !PreferenceEvidencePolicy.forget(text)) {
-      return PreferenceOutcome.REJECTED;
+    PreferenceValidator.QuoteCheck quoteCheck = PreferenceValidator.verifyQuote(source, quote);
+    if (quoteCheck.rejection() != null) {
+      return quoteCheck.rejection();
+    }
+    String text = quoteCheck.quote();
+    if (!PreferenceEvidencePolicy.forget(text)) {
+      return PreferenceReceipt.rejected(
+          "当前原话未表达明确撤回或遗忘意图，不能删除已有记忆。", "仅在用户明确要求忘记、删除或撤销某条记忆时调用 forget。");
     }
     String target = uuid(id);
     String op = taskOperation(source, "forget", target);
     String fingerprint = hash(JsonUtils.toJson(List.of(revision, text)));
     PreferenceOutcome previous = result(owner, op, fingerprint, PreferenceOutcome.class);
     if (previous != null) {
-      return previous;
+      return PreferenceReceipt.forgotten(target, revision + 1);
     }
     PersonalMemory memory = mapper.get(owner, target);
     if (!mutable(source, owner, memory, revision)) {
-      return PreferenceOutcome.REJECTED;
+      return PreferenceReceipt.rejected("目标记忆不存在、已撤回或修订号已过期。", "请核实已注入记忆列表中的最新 id 与 revision。");
     }
     String topic = mapper.preferenceTopic(owner, target);
-    if (!addresses(text, memory, topic)) {
-      return PreferenceOutcome.REJECTED;
+    if (!PreferenceValidator.addresses(text, memory, topic)) {
+      return PreferenceReceipt.rejected("本轮用户原话未指向该目标记忆，拒绝误删其他记忆。", "请确认目标 id 与用户要忘记的记忆一致。");
     }
     invalidateAllEvidence(owner, source);
     if (mapper.revoke(owner, target, revision, source.createdAt()) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
-    mapper.redact(owner, target, JsonUtils.toJson(mapper.get(owner, target)));
+    PersonalMemory revoked = mapper.get(owner, target);
+    mapper.redact(owner, target, JsonUtils.toJson(revoked));
     mapper.record(owner, op, fingerprint, JsonUtils.toJson(PreferenceOutcome.FORGOTTEN));
-    return PreferenceOutcome.FORGOTTEN;
+    return PreferenceReceipt.forgotten(target, revoked.revision());
   }
 
   private MemoryEvidenceSource lockRun(RunLease lease) {
@@ -415,48 +501,6 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
     return source;
   }
 
-  private static PreparedPreference prepare(
-      MemoryEvidenceSource source, PreferenceEvidence evidence) {
-    if (evidence == null) {
-      return null;
-    }
-    String quote = evidenceQuote(source, evidence.quote());
-    String topic = evidenceLabel(evidence.topic(), 80);
-    String scope = evidenceLabel(evidence.scope(), 100);
-    String assertion = evidenceLabel(evidence.assertion(), 180);
-    if (quote == null
-        || topic == null
-        || topic.codePointCount(0, topic.length()) < 2
-        || !PreferenceEvidencePolicy.mentions(quote, topic)
-        || (scope == null && PreferenceEvidencePolicy.needsScope(quote))
-        || (evidence.scope() != null
-            && (scope == null || !PreferenceEvidencePolicy.mentions(quote, scope)))) {
-      return null;
-    }
-    return new PreparedPreference(topic, scope, assertion, quote);
-  }
-
-  private static String evidenceQuote(MemoryEvidenceSource source, String value) {
-    if (!source.userAuthored()) {
-      return null;
-    }
-    try {
-      String quote = PersonalMemoryPolicy.content(value);
-      return PreferenceEvidencePolicy.contains(source.content(), quote) ? quote : null;
-    } catch (BusinessException ignored) {
-      return null;
-    }
-  }
-
-  private static String evidenceLabel(String value, int limit) {
-    try {
-      String label = PreferenceEvidencePolicy.normalize(PersonalMemoryPolicy.content(value));
-      return label.length() <= limit ? label : null;
-    } catch (BusinessException ignored) {
-      return null;
-    }
-  }
-
   private static boolean fresh(MemoryEvidenceSource source, Instant after) {
     return source.createdAt() != null && (after == null || source.createdAt().isAfter(after));
   }
@@ -468,16 +512,6 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
         && memory.revision() == revision
         && fresh(source, mapper.evidenceAt(owner, memory.id()))
         && freshForOwner(source, owner);
-  }
-
-  private static boolean addresses(String quote, PersonalMemory memory, String topic) {
-    String target = PreferenceEvidencePolicy.targetPhrase(quote);
-    return PreferenceEvidencePolicy.mentions(target, memory.id())
-        || topic != null
-            && PreferenceEvidencePolicy.mentions(target, topic)
-            && (memory.scope() == null
-                ? !PreferenceEvidencePolicy.needsScope(target)
-                : PreferenceEvidencePolicy.mentions(target, memory.scope()));
   }
 
   private static String preferenceKey(String topic, String scope) {

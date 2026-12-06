@@ -4,7 +4,7 @@ preference_analysis_v1
 
 只输出形如 {"suggestions":[{"action":"OBSERVE","memoryId":null,"revision":null,"evidence":{"topic":"周报","scope":"周报","assertion":"先列风险","quote":"以后我的周报先列风险。"}}]} 的 JSON。最多四项，没有建议就返回 {"suggestions":[]}。
 
-每项 quote 逐字复制 message 中的一句完整原话（含标点，最多 1024 字）。topic 取原句中的稳定主题词（2–80 字），scope 取原句限定场合的词（最多 100 字，明确适用全局时填 null），assertion 写偏好的方向或值（最多 180 字），保留否定和原有范围。
+每项 quote 逐字复制 message 中的一句完整原话（含标点，最多 1024 字）。topic 写简洁主题词（2–80 字，可归纳提炼），scope 仅在原话限定特定场景时填写简短词（如周报、邮件，最多 100 字；通用风格/表达偏好填 null），assertion 写清晰、独立可读的长期规则正文（1–500 字，保留否定和原有范围）。若原句仅是依赖上下文的简短指令（如“你记下来吧”）且本身不包含具体规则内容，则忽略并返回 {"suggestions":[]}。
 
 - DUPLICATE：重申 active 中同一范围、同一方向的偏好，沿用其 id 和 revision。措辞可以不同。
 - CONFIRM：与 pending 中某项含义、范围和方向均相同，用该项完整 key 作 memoryId，revision 填 null。

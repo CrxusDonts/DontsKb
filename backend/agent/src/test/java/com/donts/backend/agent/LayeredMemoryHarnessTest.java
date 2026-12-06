@@ -18,7 +18,7 @@ import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.memory.EpisodeMemorySearch;
 import com.donts.backend.agent.application.memory.dto.EpisodeMemoryHit;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
-import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
+import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
@@ -26,7 +26,6 @@ import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.memory.MemoryToolHandler;
-import com.donts.backend.agent.infrastructure.engine.memory.NativePreferenceSave;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentResultEvent;
@@ -77,8 +76,7 @@ class LayeredMemoryHarnessTest {
             .build();
     var preferences = mock(PersonalMemoryStore.class);
     var episodes = mock(EpisodeMemorySearch.class);
-    var memoryHandler =
-        new MemoryToolHandler(preferences, new NativePreferenceSave(preferences), episodes);
+    var memoryHandler = new MemoryToolHandler(preferences, episodes);
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(new ExecutionIdentity.SessionReference(owner.toString(), "digest")))
         .thenReturn(true);
@@ -133,9 +131,12 @@ class LayeredMemoryHarnessTest {
     String withdrawal = "忘记我的周报偏好。";
     var observed = new PreferenceEvidence("周报", "周报", "先列风险", saveQuote);
     var corrected = new PreferenceEvidence("周报", "周报", "先列进展", correction);
-    when(preferences.observe(lease, observed)).thenReturn(PreferenceOutcome.SAVED);
-    when(preferences.correct(lease, id, 1, corrected)).thenReturn(PreferenceOutcome.SAVED);
-    when(preferences.forget(lease, id, 2, withdrawal)).thenReturn(PreferenceOutcome.FORGOTTEN);
+    when(preferences.observeReceipt(lease, observed))
+        .thenReturn(PreferenceReceipt.saved(id, 1L, "已保存长期记忆并立即生效。"));
+    when(preferences.correctReceipt(lease, id, 1, corrected))
+        .thenReturn(PreferenceReceipt.saved(id, 2L, "已更正个人记忆并立即生效。"));
+    when(preferences.forgetReceipt(lease, id, 2, withdrawal))
+        .thenReturn(PreferenceReceipt.forgotten(id, 3L));
     when(preferences.recall(lease, null)).thenReturn("", "旧偏好 [" + id + " r1]", "刚更正后的样本", "", "");
 
     var turn = new AtomicInteger();
@@ -245,9 +246,9 @@ class LayeredMemoryHarnessTest {
     verify(fixture.budgets, times(4))
         .reserveTool(
             eq(lease), eq(AgentToolNames.MEMORY), anyString(), anyString(), eq(false), eq(false));
-    verify(preferences).observe(lease, observed);
-    verify(preferences).correct(lease, id, 1, corrected);
-    verify(preferences).forget(lease, id, 2, withdrawal);
+    verify(preferences).observeReceipt(lease, observed);
+    verify(preferences).correctReceipt(lease, id, 1, corrected);
+    verify(preferences).forgetReceipt(lease, id, 2, withdrawal);
     verify(preferences, times(5)).recall(lease, null);
     verify(episodes).search(owner, conversation, "周报");
 

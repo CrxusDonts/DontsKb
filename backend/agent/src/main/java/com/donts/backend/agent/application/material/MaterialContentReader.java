@@ -9,7 +9,10 @@ import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -20,8 +23,22 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class MaterialContentReader {
-  /** 单页最大返回 UTF-16 代码单元数。 */
-  public static final int MAX_PAGE_CHARS = 12000;
+  /** 单页最大返回 UTF-16 代码单元数（与 32 KiB UTF-8 材料页上限对齐）。 */
+  public static final int MAX_PAGE_CHARS = 32_000;
+
+  /** 不可变卸载材料正文的短期内存缓存字节上限（8 MiB，按账号 + 资产 ID + SHA-256 隔离）。 */
+  private static final long BLOB_CACHE_MAX_BYTES = 8L * 1024 * 1024;
+
+  /** 不可变卸载材料正文缓存空闲过期时间。 */
+  private static final Duration BLOB_CACHE_TTL = Duration.ofMinutes(15);
+
+  /** 已通过 SHA-256 与字节长度校验的不可变材料正文短期缓存，避免翻页或跨轮复读重复往返对象存储。 */
+  private final Cache<String, String> verifiedBlobs =
+      CacheBuilder.newBuilder()
+          .maximumWeight(BLOB_CACHE_MAX_BYTES)
+          .weigher((String key, String value) -> value.length() * 2)
+          .expireAfterAccess(BLOB_CACHE_TTL)
+          .build();
 
   /**
    * 私有附件读取入口；未接入附件能力时只允许读取内联材料。
@@ -41,9 +58,20 @@ public class MaterialContentReader {
    * @return 校验通过的完整正文
    */
   public String content(String owner, MaterialContent material) {
-    // 1. 优先读取冻结的内联正文；卸载材料通过可信 owner 校验后读取私有附件。
+    // 1. 优先读取冻结的内联正文；卸载材料先命中经 SHA-256 校验的短期缓存，未命中再经可信 owner 读取私有附件。
     String body = material.body();
+    String cacheKey = null;
     if (body == null) {
+      if (owner != null
+          && material.assetId() != null
+          && material.metadata() != null
+          && material.metadata().sha256() != null) {
+        cacheKey = owner + ":" + material.assetId() + ":" + material.metadata().sha256();
+        String cached = verifiedBlobs.getIfPresent(cacheKey);
+        if (cached != null) {
+          return cached;
+        }
+      }
       AssetApi api = assets.getIfAvailable();
       if (api == null) {
         throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
@@ -56,6 +84,9 @@ public class MaterialContentReader {
     if (bytes.length != material.metadata().byteSize()
         || !ContentDigests.sha256(bytes).equals(material.metadata().sha256())) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+    if (cacheKey != null) {
+      verifiedBlobs.put(cacheKey, body);
     }
     return body;
   }

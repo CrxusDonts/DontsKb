@@ -91,7 +91,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 长任务和多轮对话容易撑满模型上下文窗口。DontsKb Harness v3 遵守严格的 **Append-Only 不可变前缀**（已废弃事后滑窗改写，确保长对话稳态前缀缓存高命中），并将工具目录收敛为 21 个高组合原语按能力条件挂载（9 项常驻核心 `read_doc`/`write_doc`/`edit_doc`/`search`/`read_ref`/`create_capture`/`ask_user`/`delegate_tasks`/`manage_schedule`，叠加按配置挂载的 `render_diagram`、5 项沙箱工具 `read_file`/`write_file`/`edit_file`/`execute`/`publish_output`、2 项联网 `web_search`/`web_fetch`、`load_skill`、`memory`、`mcp_discover`/`mcp_call`）：
 
 1. **真实模型窗口解析**：在「设置 → 模型服务 → 高级设置」中可以选填 `contextWindowTokens`（范围 `8,192..4,000,000`，显式填写时须大于最大输出 token）。留空时服务端先查内嵌模型目录 `context-windows.json`，查不到则按模型族推断或回落默认 `500,000`。主动压缩阈值统一设为有效输入窗口的 80%。
-2. **产出时有界截断（`BoundedToolOutput`）与图片缩放（`ImageDownscaler`）**：消息写入历史后在触发 L2 压缩前字节级永不修改；只读工具在返回前按 UTF-8 码点边界执行 `16 KiB` 截断并附带 `nextOffset` 供分页续读，`execute` 命令输出保留头 `4 KiB` + 尾 `12 KiB`；`read_file` 图片与 `render_diagram` 预览图统一缩放到长边 ≤ `1280px`（目标 ≤ `150 KB`）后作为多模态图片返回。
+2. **产出时有界截断（`BoundedToolOutput`）与图片缩放（`ImageDownscaler`）**：消息写入历史后在触发 L2 压缩前字节级永不修改；通用只读工具在返回前按 UTF-8 码点边界执行 `16 KiB` 截断，材料与网页读取（`read_ref` / `web_fetch`）按 `32 KiB` 分页并附带 `nextOffset` 及不可变材料短期缓存，`execute` 命令输出保留头 `4 KiB` + 尾 `12 KiB`；`read_file` 图片与 `render_diagram` 预览图统一缩放到长边 ≤ `1280px`（目标 ≤ `150 KB`）后作为多模态图片返回。
 3. **L2 任务内自动摘要压缩**：主任务每次请求模型前先估算断点上下文大小。接近 80% 阈值时，按不可拆散工具调用配对的原子轮次切分，在租约和父任务预算内把较早轮次压成结构化交接摘要并原地写回断点（并在压缩边界将超出 4 张的旧图替换为文字说明），同时在执行时间线插入一条 `context_compaction` 记录。如果推理还没吐出可见正文就遇到超窗错误，会自动做一次应急压缩再重试。
 4. **手动会话压缩（`/compact`）**：会话空闲且有新的已结束对话时，可在输入框发送 `/compact [保留重点]`（在 `/` 快捷菜单中 `命令 /compact` 置顶于 `技能` 之前，保留重点上限 500 个 Unicode 码点），调用 `POST /api/v1/agent/conversations/{id}/compactions`。服务端经 `ModelReasoningEffortPolicy` 自动将中高思考强度降档后生成交接摘要，在时间线插入默认折叠的 `system/compaction_summary` 分割条，后续新任务和另开分支都从这个锚点起算历史，页面里原有聊天记录和工作集句柄依然保留。
 
@@ -105,9 +105,9 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 | 层次 | 存什么、什么时候用 |
 | --- | --- |
-| 工作记忆 | 留在当前会话里：没有手动压缩锚点时载入最近最多 12 轮完整问答（上限 24,000 字）和再往前最多 10 个任务摘要，同时维护带版本与 `sourceUrl` 的工作对象引用（`GET /conversations/{id}/references`） |
+| 工作记忆 | 留在当前会话里：没有手动压缩锚点时载入最近最多 12 轮完整问答（上限 24,000 字）和再往前最多 10 个任务摘要，并为会话内全部引用对象持久分配单调短句柄（`m1`/`d1`/`c1`/`o1`/`p1`/`t1`，会话内永久固定，服务端在流式与文档编译边界自动展开为权威 UUID 或 `sourceUrl`），同时以紧凑投影注入模型上下文 |
 | 情景记忆 | 跨本人其他会话的已结束任务、回答与已登记交付；当你提起以前做过的事，模型按需调用 `memory(action="recall")` 检索 |
-| 语义记忆 | 你明确表达过的长期偏好和事实。既支持对话中前台调用 `memory`（`save` / `correct` / `forget`），也会在对话停顿后由后台复看用户原话补记遗漏；关闭开关会停止偏好读写、移除 `memory` 工具并停止跨会话召回 |
+| 语义记忆 | 你明确表达过的长期偏好和规则正文（直接存提炼后的 `assertion` 规则，返回结构化回执与明确拒绝原因）。既支持对话中前台调用 `memory`（`save` / `correct` / `forget`），也会在对话停顿后由后台复看用户原话补记遗漏；关闭开关会停止偏好读写、移除 `memory` 工具并停止跨会话召回 |
 | 程序性记忆 | 版本化的个人技能（`SKILL.md`）。作品卡片提供「保存为技能」，把成熟做法沉淀下来反复复用 |
 
 ### 标准 Agent Skills

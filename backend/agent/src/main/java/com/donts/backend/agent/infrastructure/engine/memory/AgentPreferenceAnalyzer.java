@@ -220,7 +220,7 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
         return true;
       }
       return bounded(evidence.topic(), 80)
-          && bounded(evidence.assertion(), 180)
+          && bounded(evidence.assertion(), 500)
           && (evidence.scope() == null || bounded(evidence.scope(), 100));
     }
 

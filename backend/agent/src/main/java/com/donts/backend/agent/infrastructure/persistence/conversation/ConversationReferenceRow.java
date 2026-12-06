@@ -21,6 +21,7 @@ import lombok.Builder;
  * @param status 最近已知状态，可为空
  * @param refJson 强类型 WorkRef 序列化 JSON
  * @param touchedAt 最近触达时刻
+ * @param shortHandle 会话级永久单调短句柄（如 {@code m1}/{@code d1}），可为空
  */
 @Builder(toBuilder = true)
 public record ConversationReferenceRow(
@@ -35,7 +36,8 @@ public record ConversationReferenceRow(
     String title,
     String status,
     String refJson,
-    Instant touchedAt) {
+    Instant touchedAt,
+    String shortHandle) {
   /**
    * 转换为面向会话快照、工作集与搜索接口的公开引用摘要。
    *

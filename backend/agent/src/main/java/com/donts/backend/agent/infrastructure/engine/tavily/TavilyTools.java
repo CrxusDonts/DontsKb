@@ -1,5 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.tavily;
 
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -15,6 +17,7 @@ import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.dto.TavilyTimeRange;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
@@ -31,17 +34,17 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
 /**
- * 精简后的公开联网原语适配：仅暴露 {@code web_search} 与 {@code web_fetch}，产出时按 16 KiB UTF-8
- * 有界截断并冻结带 {@code sourceUrl} 的任务材料；保留 {@code captureExtract} 供固定收集工作流复用。
+ * 精简后的公开联网原语适配：仅暴露 {@code web_search} 与 {@code web_fetch}，产出时按 32 KiB UTF-8
+ * 有界截断并冻结为带会话永久短句柄与 {@code sourceUrl} 的任务材料；保留 {@code captureExtract} 供固定收集工作流复用。
  */
 @Component
-@RequiredArgsConstructor
 public class TavilyTools {
   /** 搜索查询词字段名。 */
   private static final String QUERY = "query";
@@ -52,8 +55,8 @@ public class TavilyTools {
   /** 证据返回字段：正文内容。 */
   private static final String FIELD_CONTENT = "content";
 
-  /** 证据返回字段：冻结材料标识。 */
-  private static final String FIELD_MATERIAL_ID = "materialId";
+  /** 证据返回字段：会话短句柄。 */
+  private static final String FIELD_HANDLE = "handle";
 
   /** 证据返回字段：主要来源链接。 */
   private static final String FIELD_SOURCE_URL = "sourceUrl";
@@ -72,6 +75,34 @@ public class TavilyTools {
 
   /** 保持 HTTP/JDBC 工具调用离开 Servlet 与 Reactor 事件线程。 */
   private final Scheduler agentBlockingScheduler;
+
+  /** 可选注入的会话存储端口，用于即时返回刚冻结材料的会话级永久短句柄（如 m1/m2）。 */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  @Autowired
+  public TavilyTools(
+      TavilyGateway gateway,
+      KnowledgeMaterials materials,
+      TaskFence fence,
+      TaskMaterialStore materialStore,
+      Scheduler agentBlockingScheduler,
+      ObjectProvider<ConversationStore> conversations) {
+    this.gateway = gateway;
+    this.materials = materials;
+    this.fence = fence;
+    this.materialStore = materialStore;
+    this.agentBlockingScheduler = agentBlockingScheduler;
+    this.conversations = conversations;
+  }
+
+  public TavilyTools(
+      TavilyGateway gateway,
+      KnowledgeMaterials materials,
+      TaskFence fence,
+      TaskMaterialStore materialStore,
+      Scheduler agentBlockingScheduler) {
+    this(gateway, materials, fence, materialStore, agentBlockingScheduler, null);
+  }
 
   /**
    * 构造联网原语工具箱（仅在账号配置 Tavily 时注册 {@code web_search} 与 {@code web_fetch}）。
@@ -236,12 +267,14 @@ public class TavilyTools {
             ? saved.metadata().sourceUrl()
             : (urls.isEmpty() ? null : urls.getFirst());
 
-    // 产出时按 16 KiB UTF-8 码点安全截断，全文已持久冻结于任务材料，可凭 read_ref 按 offset 续读。
+    // 产出时按 32 KiB UTF-8 码点安全截断，全文已持久冻结于任务材料，可凭 handle 直接调用 read_ref 按 offset 续读。
     String responseBody = operation == TavilyOperation.EXTRACT ? materialBody : rawText;
-    BoundedToolOutput.TextSlice slice = BoundedToolOutput.readText(responseBody, 0);
+    BoundedToolOutput.TextSlice slice =
+        BoundedToolOutput.readText(responseBody, 0, BoundedToolOutput.MAX_MATERIAL_READ_BYTES);
+    String handle = resolveMaterialHandle(lease, saved.metadata().id());
 
     Map<String, Object> payload = new LinkedHashMap<>();
-    payload.put(FIELD_MATERIAL_ID, saved.metadata().id());
+    payload.put(FIELD_HANDLE, handle);
     payload.put("title", saved.metadata().title());
     if (primaryUrl != null) {
       payload.put(FIELD_SOURCE_URL, primaryUrl);
@@ -249,7 +282,7 @@ public class TavilyTools {
     if (!urls.isEmpty()) {
       payload.put("sourceUrls", urls);
     }
-    payload.put("citation", "dontskb-material:" + saved.metadata().id());
+    payload.put("citation", MaterialCitationCanonicalizer.MATERIAL_SCHEME + handle);
     payload.put(FIELD_CONTENT, slice.text());
     if (slice.truncated()) {
       payload.put("truncated", true);
@@ -257,6 +290,18 @@ public class TavilyTools {
       payload.put("nextOffset", slice.nextOffset());
     }
     return payload;
+  }
+
+  private String resolveMaterialHandle(RunLease lease, String materialId) {
+    ConversationStore store = conversations == null ? null : conversations.getIfAvailable();
+    if (store == null) {
+      return materialId;
+    }
+    String objectKey = lease.taskId() + ":" + materialId;
+    return store
+        .findReferenceHandle(
+            lease.ownerId(), lease.conversationId(), WorkRefType.MATERIAL.getCode(), objectKey)
+        .orElse(materialId);
   }
 
   private void authorize(RunLease lease, BooleanSupplier active) {
@@ -268,9 +313,10 @@ public class TavilyTools {
 
   private static String description(TavilyOperation operation) {
     return switch (operation) {
-      case SEARCH -> "搜索公开互联网，返回标题、原始 sourceUrl、精简摘要与可引用的冻结材料 ID。";
+      case SEARCH ->
+          "搜索公开互联网，返回标题、原始 sourceUrl、精简摘要，以及可直接用于引用的会话短句柄 handle 与 citation（dontskb-material:<handle>）。";
       case EXTRACT ->
-          "批量提取 1～3 个公开 HTTP(S) 网页正文（产出时 16 KiB 有界截断），全文冻结为带 sourceUrl 的任务材料，超长时可凭工作集 handle 用 read_ref 续读。";
+          "批量提取 1～3 个公开 HTTP(S) 网页正文（产出时 32 KiB 有界截断），全文冻结为会话材料并返回短句柄 handle 与 citation；超长时直接传该 handle 给 read_ref 按 nextOffset 续读。";
     };
   }
 

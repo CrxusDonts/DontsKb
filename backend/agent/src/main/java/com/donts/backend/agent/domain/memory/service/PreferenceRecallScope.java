@@ -14,6 +14,9 @@ public final class PreferenceRecallScope {
               + "(?: (?:it|that|the previous one))?|carry on|same as (?:before|last time))"
               + "(?=$|[,.!]))");
 
+  /** 用于拆分多词适用范围（如“博客与文章”“周报/月报”）的常见分隔模式。 */
+  private static final Pattern SCOPE_SPLIT = Pattern.compile("[、/／,，;；与和及\\s]+");
+
   private PreferenceRecallScope() {}
 
   public static boolean matches(String current, String previousGoal, String scope, String id) {
@@ -23,13 +26,27 @@ public final class PreferenceRecallScope {
     if (current == null || current.isBlank()) {
       return false;
     }
-    if (PreferenceEvidencePolicy.mentions(current, scope)
-        || PreferenceEvidencePolicy.mentions(current, id)) {
+    if (matchesScopeText(current, scope) || PreferenceEvidencePolicy.mentions(current, id)) {
       return true;
     }
-    return previousGoal != null
-        && isContinuation(current)
-        && PreferenceEvidencePolicy.mentions(previousGoal, scope);
+    return previousGoal != null && isContinuation(current) && matchesScopeText(previousGoal, scope);
+  }
+
+  private static boolean matchesScopeText(String text, String scope) {
+    if (PreferenceEvidencePolicy.mentions(text, scope)) {
+      return true;
+    }
+    String[] terms = SCOPE_SPLIT.split(scope.strip());
+    if (terms.length <= 1) {
+      return false;
+    }
+    for (String term : terms) {
+      if (term.codePointCount(0, term.length()) >= 2
+          && PreferenceEvidencePolicy.mentions(text, term)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public static boolean isContinuation(String text) {

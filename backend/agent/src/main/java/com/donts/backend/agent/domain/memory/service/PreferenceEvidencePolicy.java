@@ -47,17 +47,23 @@ public final class PreferenceEvidencePolicy {
   private static final Pattern FUTURE =
       Pattern.compile(
           "(?i)(?:以后|今后|将来|往后|长期|惯例|从今(?:天)?起|从现在起|每次|一律|"
+              + "(?:请\\s*)?(?:帮我)?(?:记下来|记一下|记录下来|记住(?:这个|这点|这条|这些|吧|哈)?|存(?:到|进|入)记忆|写入记忆)|"
               + "(?:from now on|going forward|in future|always|every time)\\b|"
-              + "(?:please )?remember (?:that )?(?:i (?:prefer|like|want)|my |to )|"
+              + "(?:please )?remember (?:that )?(?:i (?:prefer|like|want)|my |to |this\\b|that\\b|it\\b)|"
+              + "\\b(?:note (?:this|that) down|save (?:this|that)(?: to memory)?)\\b|"
               + "记住(?:我|以后|今后|往后|每次|一律)|"
               + "^(?:请\\s*)?(?:别再|不要再|不必再|never again|stop asking))");
 
-  /** 可用于独立任务复核的一般偏好信号。 */
+  /** 可用于独立任务复核的一般偏好与明确表达风格反馈信号。 */
   private static final Pattern GENERAL =
       Pattern.compile(
-          "(?i)^(?:平时|通常)?(?:我(?:的.{1,70})?(?:更|比较)?(?:通常|一向|平时|习惯|偏好|喜欢|不喜欢)|"
+          "(?i)(?:^(?:平时|通常)?(?:我(?:的.{1,70})?(?:更|比较)?(?:通常|一向|平时|习惯|偏好|喜欢|不喜欢)|"
               + "i (?:generally |usually |typically |really )?(?:prefer|like|dislike)|"
-              + "my .{1,70}(?:usually|typically|preference))");
+              + "my .{1,70}(?:usually|typically|preference))|"
+              + "(?:看到|看了|看着|读着|听着).{0,6}(?:就烦|烦死|难受|别扭|讨厌|不舒服)|"
+              + "(?:用词|表达|语气|文风|措辞|写法|风格|回复|回答).{0,10}(?:太烂|太啰嗦|太套话|太官方|太模板|太水|太生硬|很烦|看着烦)|"
+              + "(?:^|[，,、\\s])(?:我)?(?:很|挺|太|非常)?(?:讨厌|反感|受不了|不喜欢)|"
+              + "(?:^|[，,、\\s])(?:请)?(?:少用|别用|不要用|别写|不要写|避免用))");
 
   /** 要求修改已有个人习惯或记忆的直接表达。 */
   private static final Pattern CORRECTION =
@@ -103,8 +109,8 @@ public final class PreferenceEvidencePolicy {
   private static final Pattern NEGATED_AUTHORIZATION =
       Pattern.compile(
           "(?i)(?:(?:不(?:要|用|必|希望|想|允许)|别|请勿)(?!.{0,12}(?:让我|叫我|要求我))"
-              + ".{0,12}(?:记住|记录|保存|写入|长期)|"
-              + "(?:don't|do not|never) (?!ask me to ).{0,12}(?:remember|save|store))");
+              + ".{0,12}(?:记住|记下来|记一下|记录|保存|写入|长期)|"
+              + "(?:don't|do not|never) (?!ask me to ).{0,12}(?:remember|save|store|note))");
 
   /** 只在拒绝明确指向本人某一事物时按主题处理，其余拒绝覆盖整条消息。 */
   private static final Pattern PERSONAL_SUBJECT =
@@ -139,9 +145,30 @@ public final class PreferenceEvidencePolicy {
   }
 
   public static boolean contains(String message, String quote) {
-    return quote != null
-        && !quote.isBlank()
-        && directSentences(message).contains(normalizedSentence(quote));
+    return locate(message, quote) != null;
+  }
+
+  /**
+   * 在用户原消息的直接语句中定位与 {@code quote} 规范化匹配的原始片段，保证后续数据库 {@code strpos} 可准确定位。
+   *
+   * @param message 原始用户消息
+   * @param quote 待核验的引用原句
+   * @return 匹配到的原始句段，未命中时返回 {@code null}
+   */
+  public static String locate(String message, String quote) {
+    if (quote == null || quote.isBlank()) {
+      return null;
+    }
+    String expected = normalizedSentence(quote);
+    if (expected.isEmpty()) {
+      return null;
+    }
+    for (String sentence : directSentences(message)) {
+      if (normalizedSentence(sentence).equals(expected)) {
+        return sentence;
+      }
+    }
+    return null;
   }
 
   /** 仅将可能表达偏好、修订或撤回的直接用户原句交给后台模型。 */
@@ -174,11 +201,15 @@ public final class PreferenceEvidencePolicy {
         continue;
       }
       if (quotes.isEmpty() && (end || sentenceBoundary(message, i, c))) {
-        int sentenceEnd = c == '?' || c == '？' ? i + 1 : i;
+        if (!end && isLeadingPunctuationOnly(message, start, i)) {
+          start = nextStartAfterLeadingBoundary(start, i, c);
+          continue;
+        }
+        int sentenceEnd = isQuestionMark(c) ? i + 1 : i;
         String candidate = message.substring(start, sentenceEnd).strip();
         String plain = outsideQuotes(candidate).strip();
         boolean thirdParty = THIRD_PARTY.matcher(plain).find();
-        if (!attributed && !thirdParty && !plain.isEmpty()) {
+        if (!attributed && !thirdParty && !normalizedSentence(plain).isEmpty()) {
           sentences.add(candidate);
         }
         attributed |= thirdParty || introducesContext(candidate, plain);
@@ -186,6 +217,14 @@ public final class PreferenceEvidencePolicy {
       }
     }
     return permittedSentences(sentences);
+  }
+
+  private static int nextStartAfterLeadingBoundary(int start, int index, char ch) {
+    return ch == '\r' || ch == '\n' ? index + 1 : start;
+  }
+
+  private static boolean isQuestionMark(char ch) {
+    return ch == '?' || ch == '？';
   }
 
   private static List<String> permittedSentences(List<String> sentences) {
@@ -246,6 +285,16 @@ public final class PreferenceEvidencePolicy {
             && (index + 1 == message.length() || Character.isWhitespace(message.charAt(index + 1)));
   }
 
+  private static boolean isLeadingPunctuationOnly(String message, int start, int end) {
+    for (int i = start; i < end; i++) {
+      char ch = message.charAt(i);
+      if (!Character.isWhitespace(ch) && "。！？!?；;".indexOf(ch) < 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private static boolean introducesContext(String candidate, String plain) {
     return candidate.endsWith("：")
         || candidate.endsWith(":")
@@ -279,14 +328,20 @@ public final class PreferenceEvidencePolicy {
   }
 
   public static String normalizedSentence(String quote) {
-    return quote.strip().replaceFirst("[。！!；;.]$", "").stripTrailing();
+    return quote
+        .strip()
+        .replaceFirst("^[？?！!。；;]+", "")
+        .stripLeading()
+        .replaceFirst("[。！!；;.]+$", "")
+        .stripTrailing();
   }
 
   public static Observation observation(String quote, String scope) {
-    if (!direct(quote) || correction(quote) || forget(quote)) {
+    String clean = normalizedSentence(quote);
+    if (clean.isEmpty() || !direct(clean) || correction(clean) || forget(clean)) {
       return Observation.INELIGIBLE;
     }
-    String plain = outsideQuotes(quote);
+    String plain = outsideQuotes(clean);
     if (FUTURE.matcher(plain).find()) {
       return Observation.EXPLICIT;
     }
@@ -312,12 +367,19 @@ public final class PreferenceEvidencePolicy {
   }
 
   public static boolean correction(String quote) {
-    return direct(quote) && CORRECTION.matcher(command(outsideQuotes(quote))).find();
+    String clean = normalizedSentence(quote);
+    return !clean.isEmpty()
+        && direct(clean)
+        && CORRECTION.matcher(command(outsideQuotes(clean))).find();
   }
 
   public static boolean forget(String quote) {
-    String plain = outsideQuotes(quote).strip();
-    return !question(quote, plain)
+    String clean = normalizedSentence(quote);
+    if (clean.isEmpty()) {
+      return false;
+    }
+    String plain = outsideQuotes(clean).strip();
+    return !question(clean, plain)
         && !LOCAL.matcher(plain.replace("这条记忆", "该记忆")).find()
         && FORGET.matcher(command(plain)).find();
   }

@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.execution;
 
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
 import com.donts.backend.agent.application.execution.DeliveryEvidenceCollector.AuthoritativeFacts;
 import com.donts.backend.agent.application.execution.DeliveryEvidenceCollector.RequirementBundle;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
@@ -17,6 +18,7 @@ import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -34,6 +36,9 @@ final class DeliveryVerdictResolver {
    */
   private static final Pattern MATERIAL_UUID =
       Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+  /** 中文顿号列表分隔符。 */
+  private static final String LIST_SEPARATOR = "、";
 
   /**
    * 评估执行中阶段的交付进展，并在存在未完分段、缺失必选交付或未核实引用时生成补做指引。
@@ -55,7 +60,7 @@ final class DeliveryVerdictResolver {
     // 2. 依次检查未完编辑段、缺失必选产物/回执与缺失阅读证据的材料引用。
     String work = outstandingWork(facts, items);
     if (!bundle.missingCitations().isEmpty()) {
-      String repair = citationRepair(bundle.missingCitations());
+      String repair = citationRepair(bundle.missingCitations(), facts.materialIdToHandle());
       return new DeliveryProgress(
           DeliveryVerdict.NEEDS_WORK, work == null ? repair : work + "\n" + repair, null, true);
     }
@@ -130,17 +135,50 @@ final class DeliveryVerdictResolver {
     return null;
   }
 
-  private static String citationRepair(Set<String> missing) {
-    List<String> ids =
-        missing.stream().filter(id -> MATERIAL_UUID.matcher(id).matches()).limit(20).toList();
-    String listed = ids.isEmpty() ? "" : "：" + String.join("、", ids);
-    return "上一答复中有 "
-        + missing.size()
-        + " 个材料引用缺少本轮阅读证据"
-        + listed
-        + "。请从工作集或 search(scope=\"references\", refType=\"material\") 取得匹配的 handle，用 read_ref 读取正文。"
-        + "若已知来源文章或收集卡片，可用 read_doc(documentId) 或 read_ref(captureId) 读取。"
-        + "按返回的材料 ID 引用能支持结论的正文。无法核实时，删除对应引用并收窄结论或说明缺口。";
+  private static String citationRepair(
+      Set<String> missing, Map<String, String> materialIdToHandle) {
+    Map<String, String> known = materialIdToHandle == null ? Map.of() : materialIdToHandle;
+    List<String> unread = new ArrayList<>();
+    List<String> unknown = new ArrayList<>();
+    for (String id : missing) {
+      String handle = known.get(id);
+      if (handle != null) {
+        unread.add(handle + " (" + id + ")");
+      } else if (MATERIAL_UUID.matcher(id).matches()) {
+        if (known.isEmpty()) {
+          unread.add(id);
+        } else {
+          unknown.add(id);
+        }
+      } else if (MaterialCitationCanonicalizer.SHORT_HANDLE.matcher(id).matches()) {
+        unknown.add(id);
+      }
+    }
+    StringBuilder out = new StringBuilder();
+    if (!unknown.isEmpty()) {
+      List<String> capped = unknown.stream().limit(20).toList();
+      out.append("上一答复中有 ")
+          .append(unknown.size())
+          .append(" 个材料引用标识在本会话中不存在或拼写有误：")
+          .append(String.join(LIST_SEPARATOR, capped))
+          .append("。请直接核对工作集或工具返回的短句柄（如 m1、m2），切勿手改或编造标识；无法核实时删去对应引用。");
+    }
+    if (!unread.isEmpty() || out.isEmpty()) {
+      if (!out.isEmpty()) {
+        out.append('\n');
+      }
+      List<String> capped = unread.stream().limit(20).toList();
+      String listed = capped.isEmpty() ? "" : "：" + String.join(LIST_SEPARATOR, capped);
+      out.append("上一答复中有 ")
+          .append(unread.isEmpty() ? missing.size() : unread.size())
+          .append(" 个材料引用缺少本轮阅读证据")
+          .append(listed)
+          .append(
+              "。请从工作集或 search(scope=\"references\", refType=\"material\") 取得匹配的 handle，用 read_ref 读取正文。")
+          .append("若已知来源文章或收集卡片，可用 read_doc(documentId) 或 read_ref(captureId) 读取。")
+          .append("按工具或工作集返回的短句柄引用能支持结论的正文。无法核实时，删除对应引用并收窄结论或说明缺口。");
+    }
+    return out.toString();
   }
 
   private static String outstandingWork(AuthoritativeFacts facts, List<DeliveryItem> items) {
@@ -167,7 +205,7 @@ final class DeliveryVerdictResolver {
       }
     }
     if (!missingLabels.isEmpty()) {
-      return "以下必选交付项尚未完成，请补齐后再结束回答：" + String.join("、", missingLabels) + "。";
+      return "以下必选交付项尚未完成，请补齐后再结束回答：" + String.join(LIST_SEPARATOR, missingLabels) + "。";
     }
     return null;
   }

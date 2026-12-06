@@ -217,4 +217,28 @@ public interface ConversationStore {
 
   /** 按账号、会话及索引行标识精确查找引用。 */
   Optional<WorkRefSummary> findIndexedReference(String ownerId, String conversationId, String id);
+
+  /** 按会话级永久短句柄（如 {@code m1}/{@code d2}）查找已登记引用。 */
+  default Optional<IndexedWorkRef> findReferenceByHandle(
+      String ownerId, String conversationId, String handle) {
+    return Optional.empty();
+  }
+
+  /** 按对象类型与稳定对象键查询已分配的会话级短句柄。 */
+  default Optional<String> findReferenceHandle(
+      String ownerId, String conversationId, String refType, String objectKey) {
+    return Optional.empty();
+  }
+
+  /** 按冻结材料 UUID 反查本会话内对应的已登记材料引用（兼容历史 UUID）。 */
+  default Optional<IndexedWorkRef> findReferenceByMaterialId(
+      String ownerId, String conversationId, String materialId) {
+    return Optional.empty();
+  }
+
+  /** 查询会话内全部材料短句柄到真实材料 UUID 的映射（键为小写短句柄如 {@code m1}）。 */
+  default java.util.Map<String, String> findMaterialHandleMap(
+      String ownerId, String conversationId) {
+    return java.util.Map.of();
+  }
 }

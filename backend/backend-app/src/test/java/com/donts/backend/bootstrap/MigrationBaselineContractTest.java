@@ -12,6 +12,7 @@ class MigrationBaselineContractTest {
         new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/V*__*.sql");
     assertThat(resources)
         .extracting(resource -> resource.getFilename())
-        .containsExactlyInAnyOrder("V1__initial_schema.sql");
+        .containsExactlyInAnyOrder(
+            "V1__initial_schema.sql", "V2__conversation_reference_handles.sql");
   }
 }

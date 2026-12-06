@@ -46,7 +46,7 @@ public interface ConversationMapper extends ConversationForkStatements {
   /** 会话工作引用索引表标准投影列。 */
   String REFERENCE_SELECT =
       "SELECT id,owner_id,conversation_id,ref_type,object_key,source_task_id,goal_revision,"
-          + "version_label,title,status,ref_json::text AS ref_json,touched_at "
+          + "version_label,title,status,ref_json::text AS ref_json,touched_at,short_handle "
           + "FROM agent_conversation_references ";
 
   @Insert(
@@ -222,4 +222,40 @@ public interface ConversationMapper extends ConversationForkStatements {
       @Param("owner") String owner,
       @Param("conversation") String conversation,
       @Param("id") String id);
+
+  @Select(
+      REFERENCE_SELECT
+          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND short_handle=#{handle}")
+  ConversationReferenceRow findReferenceByHandle(
+      @Param("owner") String owner,
+      @Param("conversation") String conversation,
+      @Param("handle") String handle);
+
+  @Select(
+      "SELECT short_handle FROM agent_conversation_references "
+          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} "
+          + "AND ref_type=#{refType} AND object_key=#{objectKey}")
+  String findReferenceHandle(
+      @Param("owner") String owner,
+      @Param("conversation") String conversation,
+      @Param("refType") String refType,
+      @Param("objectKey") String objectKey);
+
+  @Select(
+      REFERENCE_SELECT
+          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND ref_type='material' "
+          + "AND ref_json->>'materialId'=#{materialId} ORDER BY touched_at DESC, id ASC LIMIT 1")
+  ConversationReferenceRow findReferenceByMaterialId(
+      @Param("owner") String owner,
+      @Param("conversation") String conversation,
+      @Param("materialId") String materialId);
+
+  @Select(
+      "SELECT short_handle AS handle, ref_json->>'materialId' AS material_id "
+          + "FROM agent_conversation_references "
+          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND ref_type='material' "
+          + "AND short_handle IS NOT NULL AND ref_json->>'materialId' IS NOT NULL "
+          + "ORDER BY touched_at ASC, id ASC")
+  List<MaterialHandleRow> listMaterialHandles(
+      @Param("owner") String owner, @Param("conversation") String conversation);
 }

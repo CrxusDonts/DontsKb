@@ -1,15 +1,23 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
+import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.MaterialRef;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.domain.task.model.OutputRequirement;
+import com.donts.backend.agent.domain.task.model.TaskRef;
+import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
@@ -57,10 +65,11 @@ class AgentInitialInputAssembler {
     }
     List<MaterialView> materials = materialStore.materialViews(lease);
     if (!materials.isEmpty()) {
+      List<Map<String, Object>> projected = projectMaterials(materials, runInput.visibleRefs());
       Msg context =
           Msg.builder()
               .role(MsgRole.USER)
-              .textContent(PromptContextData.render(AgentPrompt.MATERIAL_CONTEXT, materials))
+              .textContent(PromptContextData.render(AgentPrompt.MATERIAL_CONTEXT, projected))
               .build();
       input.add(context);
     }
@@ -146,15 +155,103 @@ class AgentInitialInputAssembler {
               .build();
       input.add(omitted);
     }
-    if (!runInput.visibleRefs().isEmpty()) {
+    List<Map<String, Object>> workingSet =
+        projectWorkingSet(runInput.visibleRefs(), runInput.lease());
+    if (!workingSet.isEmpty()) {
       Msg facts =
           Msg.builder()
               .role(MsgRole.USER)
-              .textContent(
-                  PromptContextData.render(AgentPrompt.WORKING_SET, runInput.visibleRefs()))
+              .textContent(PromptContextData.render(AgentPrompt.WORKING_SET, workingSet))
               .build();
       input.add(facts);
     }
+  }
+
+  /**
+   * 将冻结工作集裁剪为模型实际使用的紧凑投影：省略当前任务自身条目（保持首轮到次轮前缀一致），
+   * 去除 sha256 / touchedAt / 重复 sourceTaskId / 36 位材料 UUID，统一使用会话稳定短句柄。
+   */
+  private static List<Map<String, Object>> projectWorkingSet(
+      List<VisibleWorkRef> refs, RunLease lease) {
+    if (refs == null || refs.isEmpty()) {
+      return List.of();
+    }
+    String currentTaskId = lease == null ? null : lease.taskId();
+    List<Map<String, Object>> projected = new ArrayList<>(refs.size());
+    for (VisibleWorkRef visible : refs) {
+      WorkRef ref = visible.ref();
+      if (currentTaskId != null
+          && ref instanceof TaskRef taskRef
+          && currentTaskId.equals(taskRef.taskId())) {
+        continue;
+      }
+      Map<String, Object> item = new LinkedHashMap<>();
+      item.put("handle", visible.handle());
+      item.put("type", ref.refType());
+      item.put("title", visible.title());
+      if (StringUtils.isNotBlank(visible.versionLabel())) {
+        item.put("version", visible.versionLabel());
+      }
+      if (StringUtils.isNotBlank(visible.status())) {
+        item.put("status", visible.status());
+      }
+      if (StringUtils.isNotBlank(visible.sourceUrl())) {
+        item.put("url", visible.sourceUrl());
+      }
+      if (ref instanceof MaterialRef) {
+        item.put("citation", MaterialCitationCanonicalizer.MATERIAL_SCHEME + visible.handle());
+      } else if (ref instanceof DocumentRef doc) {
+        item.put("documentId", doc.documentId());
+        if (doc.revision() > 0 && StringUtils.isBlank(visible.versionLabel())) {
+          item.put("version", "r" + doc.revision());
+        }
+      } else if (ref instanceof CaptureRef cap) {
+        item.put("captureId", cap.captureId());
+      } else if (ref instanceof OutputRef out && StringUtils.isNotBlank(out.relativePath())) {
+        item.put("path", out.relativePath());
+      }
+      projected.add(item);
+    }
+    return projected;
+  }
+
+  private static List<Map<String, Object>> projectMaterials(
+      List<MaterialView> materials, List<VisibleWorkRef> visibleRefs) {
+    Map<String, String> handleByMaterialId = new LinkedHashMap<>();
+    if (visibleRefs != null) {
+      for (VisibleWorkRef visible : visibleRefs) {
+        if (visible.ref() instanceof MaterialRef mat && StringUtils.isNotBlank(visible.handle())) {
+          handleByMaterialId.put(mat.materialId(), visible.handle());
+        }
+      }
+    }
+    List<Map<String, Object>> projected = new ArrayList<>(materials.size());
+    for (MaterialView material : materials) {
+      Map<String, Object> item = new LinkedHashMap<>();
+      String handle = handleByMaterialId.getOrDefault(material.id(), material.id());
+      item.put("handle", handle);
+      item.put("citation", MaterialCitationCanonicalizer.MATERIAL_SCHEME + handle);
+      item.put("title", material.title());
+      if (material.revision() > 0) {
+        item.put("revision", material.revision());
+      }
+      item.put("characters", material.characters());
+      item.put("readCharacters", material.readCharacters());
+      if (StringUtils.isNotBlank(material.documentId())) {
+        item.put("documentId", material.documentId());
+      }
+      if (StringUtils.isNotBlank(material.captureId())) {
+        item.put("captureId", material.captureId());
+      }
+      if (StringUtils.isNotBlank(material.sourceUrl())) {
+        item.put("sourceUrl", material.sourceUrl());
+      }
+      if (material.card() != null && StringUtils.isNotBlank(material.card().summary())) {
+        item.put("summary", material.card().summary());
+      }
+      projected.add(item);
+    }
+    return projected;
   }
 
   private static void addRequestedDraft(List<Msg> input, DocumentDraftRequest draft) {

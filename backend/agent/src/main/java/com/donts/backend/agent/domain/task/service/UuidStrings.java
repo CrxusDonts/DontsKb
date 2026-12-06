@@ -28,4 +28,16 @@ public final class UuidStrings {
     }
     return normalized;
   }
+
+  /** 判断字符串是否为严格 36 位标准 UUID。 */
+  public static boolean isUuid(String value) {
+    if (value == null || value.length() != 36) {
+      return false;
+    }
+    try {
+      return UUID.fromString(value).toString().equalsIgnoreCase(value);
+    } catch (IllegalArgumentException invalid) {
+      return false;
+    }
+  }
 }

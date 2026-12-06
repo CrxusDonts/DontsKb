@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.memory.dto.MemorySettings;
 import com.donts.backend.agent.application.memory.dto.PersonalMemory;
 import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
 import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
+import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.List;
 
@@ -24,7 +25,14 @@ public interface PersonalMemoryStore {
 
   PreferenceOutcome observe(RunLease lease, PreferenceEvidence evidence);
 
+  PreferenceReceipt observeReceipt(RunLease lease, PreferenceEvidence evidence);
+
   PreferenceOutcome correct(RunLease lease, String id, long revision, PreferenceEvidence evidence);
 
+  PreferenceReceipt correctReceipt(
+      RunLease lease, String id, long revision, PreferenceEvidence evidence);
+
   PreferenceOutcome forget(RunLease lease, String id, long revision, String quote);
+
+  PreferenceReceipt forgetReceipt(RunLease lease, String id, long revision, String quote);
 }

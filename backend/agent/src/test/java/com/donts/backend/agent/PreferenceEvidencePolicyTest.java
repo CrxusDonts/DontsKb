@@ -91,4 +91,23 @@ class PreferenceEvidencePolicyTest {
     assertThat(PreferenceEvidencePolicy.observation("会议结束以后发我会议纪要", null))
         .isEqualTo(PreferenceEvidencePolicy.Observation.INELIGIBLE);
   }
+
+  @Test
+  void leadingQuestionMarkAndExplicitRememberPhrasesAreHandledCleanly() {
+    String feedback = "？你的用词太烂了，什么不是而是，看到就烦";
+    assertThat(PreferenceEvidencePolicy.contains(feedback, feedback)).isTrue();
+    assertThat(PreferenceEvidencePolicy.contains(feedback, "你的用词太烂了，什么不是而是，看到就烦")).isTrue();
+    assertThat(PreferenceEvidencePolicy.locate(feedback, "你的用词太烂了，什么不是而是，看到就烦"))
+        .isEqualTo(feedback);
+    assertThat(PreferenceEvidencePolicy.observation(feedback, null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.REPEATED);
+    assertThat(PreferenceEvidencePolicy.reviewable(feedback)).containsExactly(feedback);
+
+    assertThat(PreferenceEvidencePolicy.observation("你记下来吧", null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
+    assertThat(PreferenceEvidencePolicy.observation("帮我记一下", null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.EXPLICIT);
+    assertThat(PreferenceEvidencePolicy.observation("不要记下来", null))
+        .isEqualTo(PreferenceEvidencePolicy.Observation.INELIGIBLE);
+  }
 }

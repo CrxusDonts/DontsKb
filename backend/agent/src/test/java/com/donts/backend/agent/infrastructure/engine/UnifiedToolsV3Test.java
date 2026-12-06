@@ -186,7 +186,7 @@ class UnifiedToolsV3Test {
     assertThat(outcome).isInstanceOf(ToolOutcome.Succeeded.class);
     OpenReferenceResult data = ((ToolOutcome.Succeeded<OpenReferenceResult>) outcome).value();
     assertThat(Utf8.encodedLength(data.content()))
-        .isLessThanOrEqualTo(BoundedToolOutput.MAX_READ_BYTES);
+        .isLessThanOrEqualTo(BoundedToolOutput.MAX_MATERIAL_READ_BYTES);
     assertThat(data.hasMore()).isTrue();
     assertThat(data.nextOffset()).isPositive();
     assertThat(data.sourceUrl()).isEqualTo("https://example.org/long-article");

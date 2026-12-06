@@ -101,10 +101,14 @@ final class DocumentReadHandler {
       }
       throw failure;
     }
-    if (documentReads != null) {
-      documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
-    }
+    String handle =
+        documentReads == null
+            ? null
+            : documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
     Map<String, Object> payload = new LinkedHashMap<>();
+    if (StringUtils.isNotBlank(handle)) {
+      payload.put("handle", handle);
+    }
     payload.put(FIELD_DOCUMENT_ID, snapshot.id());
     payload.put("title", snapshot.title());
     payload.put("revision", snapshot.revision());
