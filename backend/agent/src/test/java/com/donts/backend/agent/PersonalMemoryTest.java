@@ -40,6 +40,12 @@ class PersonalMemoryTest {
   @Test
   void explicitPersonalFactsCannotContainCredentialsOrSignedUrls() {
     assertThat(PersonalMemoryPolicy.content("  喜欢中文简洁回答  ")).isEqualTo("喜欢中文简洁回答");
+    for (String benign :
+        java.util.List.of(
+            "项目里使用 task-manager、disk-cache 和 mask-rcnn 作为模块名",
+            "状态码 e2b_unavailable 和 mermaid_unverified_e2b_unavailable 需要保留")) {
+      assertThat(PersonalMemoryPolicy.content(benign)).isEqualTo(benign);
+    }
     for (String value :
         java.util.List.of(
             "Bearer secret-value",

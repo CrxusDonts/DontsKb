@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.execution;
 
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.security.SecretRedactor;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -11,27 +12,8 @@ public final class TraceText {
       Pattern.compile(
           "(?i).*(?:password|passwd|secret|token|credential|authorization|cookie|api.?key|access.?key|signature).*");
 
-  /** 匹配非结构化工具输出中的授权信息。 */
-  private static final Pattern BEARER = Pattern.compile("(?i)Bearer\\s+[^\\s\"',;]+");
-
-  /** 匹配常见供应商密钥前缀，补充按字段名脱敏。 */
-  private static final Pattern KEY = Pattern.compile("(?i)(?:sk-|tvly-|e2b_)[a-z0-9_-]{8,}");
-
-  /** 匹配签名和凭据查询参数，展示前将参数值脱敏。 */
-  private static final Pattern QUERY =
-      Pattern.compile("(?i)([?&][^=\\s]*?(?:token|key|signature|credential)[^=\\s]*=)[^&\\s\"]+");
-
-  /** 匹配诊断文本中键值片段里的凭据。 */
-  private static final Pattern ASSIGNMENT =
-      Pattern.compile(
-          "(?i)((?:\"|')?(?:api[_-]?key|password|secret|access[_-]?token|refresh[_-]?token|authorization|cookie)(?:\"|')?\\s*[:=]\\s*)(?:\"[^\"]*\"|'[^']*'|[^\\s,;}]+)");
-
-  /** URL 即使没有签名参数，也可能包含用户信息。 */
-  private static final Pattern USERINFO =
-      Pattern.compile("(?i)([a-z][a-z0-9+.-]*://)[^/@\\s]+:[^/@\\s]+@");
-
   /** 替换执行记录中秘密值的占位文本。 */
-  private static final String REDACTED = "[redacted]";
+  private static final String REDACTED = SecretRedactor.REDACTED;
 
   /** 嵌套对象超过脱敏深度时使用的标记。 */
   private static final String DEPTH_LIMIT_MARKER = "[depth limit]";
@@ -39,11 +21,7 @@ public final class TraceText {
   private TraceText() {}
 
   public static String scrub(String text) {
-    String safe = BEARER.matcher(text == null ? "" : text).replaceAll("Bearer " + REDACTED);
-    safe = KEY.matcher(safe).replaceAll(REDACTED);
-    safe = QUERY.matcher(safe).replaceAll("$1" + REDACTED);
-    safe = USERINFO.matcher(safe).replaceAll("$1" + REDACTED + "@");
-    return ASSIGNMENT.matcher(safe).replaceAll("$1\"" + REDACTED + "\"").replace("\u0000", "");
+    return SecretRedactor.redact(text).replace("\u0000", "");
   }
 
   public static String json(Object value) {

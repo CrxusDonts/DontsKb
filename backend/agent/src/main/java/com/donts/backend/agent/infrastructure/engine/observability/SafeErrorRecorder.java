@@ -3,13 +3,13 @@ package com.donts.backend.agent.infrastructure.engine.observability;
 import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.security.SecretRedactor;
 import com.google.genai.errors.ApiException;
 import com.openai.errors.OpenAIServiceException;
 import io.agentscope.core.model.ModelHttpException;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import java.util.List;
-import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 
@@ -39,18 +39,6 @@ public final class SafeErrorRecorder {
   /** 错误级别值。 */
   private static final String LEVEL_ERROR = "ERROR";
 
-  /** 脱敏替换标记。 */
-  private static final String REDACTED = "[redacted]";
-
-  /** 匹配 Google Gemini API Key、Langfuse 公私钥与其他常见密钥前缀。 */
-  private static final Pattern EXTRA_KEYS =
-      Pattern.compile("(?:AIza[0-9A-Za-z_-]{16,}|(?:pk|sk)-lf-[0-9A-Za-z_-]{8,})");
-
-  /** 匹配上游请求头中显式回显的鉴权头（含 Bearer/Basic）或 API Key。 */
-  private static final Pattern HEADER_CREDENTIALS =
-      Pattern.compile(
-          "(?i)((?:authorization|proxy-authorization|x-proxy-authorization|x-goog-api-key|x-api-key)\\s*[:=]\\s*)(?:(?:Bearer|Basic)\\s+)?(?:\"[^\"]*\"|'[^']*'|[^\\s,;})]+)");
-
   /** 单条异常状态消息最大字符数。 */
   private static final int MAX_ERROR_MESSAGE_CHARS = 4096;
 
@@ -66,9 +54,7 @@ public final class SafeErrorRecorder {
     if (StringUtils.isEmpty(message)) {
       return "";
     }
-    String safe = HEADER_CREDENTIALS.matcher(message).replaceAll("$1" + REDACTED);
-    safe = TraceText.scrub(safe);
-    safe = EXTRA_KEYS.matcher(safe).replaceAll(REDACTED);
+    String safe = SecretRedactor.redact(message).replace("\u0000", "");
     return TraceText.limit(safe, MAX_ERROR_MESSAGE_CHARS);
   }
 

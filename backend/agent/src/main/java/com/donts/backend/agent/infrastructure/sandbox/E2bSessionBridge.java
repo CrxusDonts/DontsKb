@@ -9,6 +9,7 @@ import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.security.SecretRedactor;
 import io.agentscope.harness.agent.sandbox.*;
 import java.io.IOException;
 import java.time.Duration;
@@ -40,10 +41,8 @@ public class E2bSessionBridge {
   /** 脱敏根因摘要最大字符数。 */
   private static final int MAX_CAUSE_LENGTH = 120;
 
-  /** 脱敏日志中的 URL、Bearer 令牌、常见密钥及查询参数。 */
-  private static final Pattern SENSITIVE_TEXT_PATTERN =
-      Pattern.compile(
-          "(?i)(https?://\\S+|bearer\\s+\\S+|(?:sk|e2b|tok|key|secret|token)[_-]?[A-Za-z0-9._-]{8,}|[?&][^=\\s]+=\\S+)");
+  /** 脱敏传输异常日志中的远端 HTTP/HTTPS 地址。 */
+  private static final Pattern URL_PATTERN = Pattern.compile("(?i)https?://\\S+");
 
   /**
    * 后端固定配置。
@@ -264,7 +263,7 @@ public class E2bSessionBridge {
     return false;
   }
 
-  private static String sanitizeCause(Throwable failed) {
+  static String sanitizeCause(Throwable failed) {
     Throwable root = failed;
     for (int depth = 0; root.getCause() != null && root.getCause() != root && depth < 32; depth++) {
       root = root.getCause();
@@ -281,7 +280,8 @@ public class E2bSessionBridge {
       return className;
     }
     String collapsed = message.replace('\r', ' ').replace('\n', ' ').strip();
-    String redacted = SENSITIVE_TEXT_PATTERN.matcher(collapsed).replaceAll("[redacted]");
+    String scrubbed = SecretRedactor.redact(collapsed);
+    String redacted = URL_PATTERN.matcher(scrubbed).replaceAll(SecretRedactor.REDACTED);
     if (redacted.length() > MAX_CAUSE_LENGTH) {
       redacted = redacted.substring(0, MAX_CAUSE_LENGTH);
     }
