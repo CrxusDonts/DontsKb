@@ -126,7 +126,7 @@ class LayeredMemoryHarnessTest {
             .deliveries(List.of())
             .endedAt(Instant.EPOCH)
             .build();
-    when(episodes.search(owner, conversation, "周报")).thenReturn(List.of(hit));
+    when(episodes.search(owner, conversation, List.of("周报"), null)).thenReturn(List.of(hit));
     var id = UUID.randomUUID().toString();
     var observed = new PreferenceEvidence("周报", "周报", "先列风险", null);
     var corrected = new PreferenceEvidence("周报", "周报", "先列进展", null);
@@ -174,6 +174,8 @@ class LayeredMemoryHarnessTest {
                   Map<?, ?> fields = (Map<?, ?>) memorySchema.getParameters().get("properties");
                   assertThat(fields.containsKey("quote")).isFalse();
                   assertThat(fields.containsKey("offset")).isTrue();
+                  assertThat(fields.containsKey("queries")).isTrue();
+                  assertThat(fields.containsKey("recentDays")).isTrue();
                   Map<?, ?> assertionField = (Map<?, ?>) fields.get("assertion");
                   assertThat(assertionField.get("maxLength")).isEqualTo(1000);
                   yield call(
@@ -245,7 +247,7 @@ class LayeredMemoryHarnessTest {
     verify(preferences).correctReceipt(lease, id, 1, corrected);
     verify(preferences).forgetReceipt(lease, id, 2);
     verify(preferences, times(6)).recall(lease);
-    verify(episodes).search(owner, conversation, "周报");
+    verify(episodes).search(owner, conversation, List.of("周报"), null);
 
     var items = ArgumentCaptor.forClass(ExecutionItemDetail.class);
     verify(fixture.history, org.mockito.Mockito.atLeast(10)).toolExecution(any(), items.capture());
@@ -256,6 +258,80 @@ class LayeredMemoryHarnessTest {
         .allSatisfy(
             item ->
                 assertThat(item.input() + item.output()).doesNotContain("先列风险", "先列进展", "历史交付摘要"));
+  }
+
+  @Test
+  void recallSupportsPureRecentDaysMultiQueriesAndRejectsEmptyRecall() {
+    var preferences = mock(PersonalMemoryStore.class);
+    var episodes = mock(EpisodeMemorySearch.class);
+    var handler = new MemoryToolHandler(preferences, episodes);
+    var schema = handler.schema(false);
+    Map<?, ?> properties = (Map<?, ?>) schema.jsonSchema().get("properties");
+    assertThat(properties.containsKey("queries")).isTrue();
+    assertThat(properties.containsKey("recentDays")).isTrue();
+
+    UUID owner = UUID.randomUUID();
+    UUID conversation = UUID.randomUUID();
+    var fixture = new UnifiedHarnessTest();
+    var lease =
+        fixture.lease.toBuilder()
+            .ownerId(owner.toString())
+            .conversationId(conversation.toString())
+            .build();
+    var call =
+        com.donts.backend.agent.application.execution.dto.ToolCall.builder()
+            .lease(lease)
+            .callId("call-recent")
+            .toolName("memory")
+            .inputHash("hash")
+            .active(() -> true)
+            .build();
+
+    var recentInput = schema.decode(Map.of("action", "recall", "recentDays", 7));
+    when(episodes.search(owner, conversation, List.of(), 7)).thenReturn(List.of());
+    assertThat(handler.invoke(recentInput, call))
+        .isInstanceOf(
+            com.donts.backend.agent.application.execution.dto.ToolOutcome.Succeeded.class);
+    verify(episodes).search(owner, conversation, List.of(), 7);
+
+    var multiInput =
+        schema.decode(
+            Map.of(
+                "action",
+                "recall",
+                "query",
+                "数据库锁表",
+                "queries",
+                List.of("数据库锁表", "MySQL死锁", "InnoDB事务阻塞", "锁等待超时"),
+                "recentDays",
+                30));
+    when(episodes.search(
+            owner, conversation, List.of("数据库锁表", "MySQL死锁", "InnoDB事务阻塞", "锁等待超时"), 30))
+        .thenReturn(List.of());
+    assertThat(handler.invoke(multiInput, call))
+        .isInstanceOf(
+            com.donts.backend.agent.application.execution.dto.ToolOutcome.Succeeded.class);
+    verify(episodes)
+        .search(owner, conversation, List.of("数据库锁表", "MySQL死锁", "InnoDB事务阻塞", "锁等待超时"), 30);
+
+    var cappedInput =
+        schema.decode(
+            Map.of("action", "recall", "query", "q0", "queries", List.of("q1", "q2", "q3", "q4")));
+    assertThat(cappedInput.queries()).containsExactly("q0", "q1", "q2", "q3");
+
+    assertThatThrownBy(() -> schema.decode(Map.of("action", "recall")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> schema.decode(Map.of("action", "recall", "query", "   ")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> schema.decode(Map.of("action", "recall", "recentDays", 0)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> schema.decode(Map.of("action", "recall", "recentDays", 366)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                schema.decode(
+                    Map.of("action", "recall", "queries", List.of("a", "b", "c", "d", "e"))))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   private static CapabilitySnapshot withMemoryTool(CapabilitySnapshot base) {

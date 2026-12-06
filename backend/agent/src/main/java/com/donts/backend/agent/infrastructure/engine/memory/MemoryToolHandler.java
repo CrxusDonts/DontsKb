@@ -1,7 +1,9 @@
 package com.donts.backend.agent.infrastructure.engine.memory;
 
+import static com.donts.backend.agent.application.execution.tool.ToolSchemas.arrayRange;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.described;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.integerMin;
+import static com.donts.backend.agent.application.execution.tool.ToolSchemas.integerRange;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.object;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.stringEnum;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.stringRange;
@@ -22,9 +24,12 @@ import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import lombok.RequiredArgsConstructor;
@@ -53,8 +58,14 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** 参数名：偏好修订号。 */
   private static final String FIELD_REVISION = "revision";
 
-  /** 参数名：检索关键词。 */
+  /** 参数名：单组检索关键词。 */
   private static final String FIELD_QUERY = "query";
+
+  /** 参数名：多组近义/多角度检索关键词数组。 */
+  private static final String FIELD_QUERIES = "queries";
+
+  /** 参数名：近况时间窗口天数。 */
+  private static final String FIELD_RECENT_DAYS = "recentDays";
 
   /** 参数名：分页偏移量。 */
   private static final String FIELD_OFFSET = "offset";
@@ -86,8 +97,17 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** 偏好规则正文长度上限。 */
   private static final int ASSERTION_LIMIT = 1000;
 
-  /** 检索关键词长度上限。 */
-  private static final int QUERY_LIMIT = 256;
+  /** 单条检索关键词长度上限。 */
+  private static final int QUERY_LIMIT = EpisodeMemorySearch.MAX_QUERY_LENGTH;
+
+  /** recall 最多允许合并的检索词条数。 */
+  private static final int MAX_RECALL_QUERIES = EpisodeMemorySearch.MAX_QUERIES;
+
+  /** recall 时间窗口最小天数。 */
+  private static final int MIN_RECENT_DAYS = EpisodeMemorySearch.MIN_RECENT_DAYS;
+
+  /** recall 时间窗口最大天数。 */
+  private static final int MAX_RECENT_DAYS = EpisodeMemorySearch.MAX_RECENT_DAYS;
 
   /** list 动作默认单页条数。 */
   private static final int DEFAULT_LIST_LIMIT = 50;
@@ -111,7 +131,7 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
 
   @Override
   public String description() {
-    return "管理用户长期个人记忆与跨会话任务召回：action=save（保存长期偏好或稳定事实并立即生效，不存一次性指令或密码密钥）、correct（按 id+revision 修正）、forget（按 id+revision 撤回）、list（按需检索或分页查阅全部生效个人记忆）、recall（按 query 回查其他会话已完成任务）。";
+    return "管理用户长期个人记忆与跨会话任务召回：action=save（保存长期偏好或稳定事实并立即生效，不存一次性指令或密码密钥）、correct（按 id+revision 修正）、forget（按 id+revision 撤回）、list（按需语义/关键词检索或分页查阅全部生效个人记忆）、recall（按 query / queries[1..4] / recentDays[1..365] 混合检索或按时间窗口浏览其他会话历史任务，最多返回 8 条）。";
   }
 
   @Override
@@ -149,7 +169,8 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
             episodes.search(
                 UUID.fromString(lease.ownerId()),
                 UUID.fromString(lease.conversationId()),
-                input.query());
+                input.queries(),
+                input.recentDays());
         yield new ToolOutcome.Succeeded<>(hits, "已完成以往任务检索。", List.of(), Map.of());
       }
       default -> throw new IllegalArgumentException("不支持的 memory action: " + input.action());
@@ -231,7 +252,19 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
     properties.put(FIELD_REVISION, described(integerMin(1), "既有记忆修订号（correct/forget 必填）"));
     properties.put(
         FIELD_QUERY,
-        described(stringRange(1, QUERY_LIMIT), "检索关键词（recall 必填；list 可选，省略则按最近更新时间分页列出）"));
+        described(
+            stringRange(1, QUERY_LIMIT),
+            "单组检索关键词（1–256 字；recall 与 queries/recentDays 至少提供其一；list 可选，省略则按最近更新时间分页列出）"));
+    properties.put(
+        FIELD_QUERIES,
+        described(
+            arrayRange(stringRange(1, QUERY_LIMIT), 1, MAX_RECALL_QUERIES),
+            "recall 多角度或近义检索词数组（1–4 条，每条 1–256 字，可与 query 合并去重最多 4 组，可选）"));
+    properties.put(
+        FIELD_RECENT_DAYS,
+        described(
+            integerRange(MIN_RECENT_DAYS, MAX_RECENT_DAYS),
+            "recall 时间窗口天数（1–365，可选；仅传 recentDays 可按最近结束时间浏览其他会话近况）"));
     properties.put(FIELD_OFFSET, described(integerMin(0), "list 分页偏移量（可选，默认 0）"));
     properties.put(FIELD_LIMIT, described(integerMin(1), "list 单页返回条数（可选，默认 50，最大 100）"));
     Map<String, Object> jsonSchema = object(properties, List.of(FIELD_ACTION));
@@ -256,7 +289,16 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
     String action = requiredText(raw, FIELD_ACTION, 20);
     return switch (action) {
       case ACTION_SAVE ->
-          new Input(action, null, 0L, parseSaveEvidence(raw), null, 0, DEFAULT_LIST_LIMIT);
+          new Input(
+              action,
+              null,
+              0L,
+              parseSaveEvidence(raw),
+              null,
+              List.of(),
+              null,
+              0,
+              DEFAULT_LIST_LIMIT);
       case ACTION_CORRECT ->
           new Input(
               action,
@@ -264,10 +306,21 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
               parseRevision(raw),
               parseCorrectEvidence(raw),
               null,
+              List.of(),
+              null,
               0,
               DEFAULT_LIST_LIMIT);
       case ACTION_FORGET ->
-          new Input(action, parseUuid(raw), parseRevision(raw), null, null, 0, DEFAULT_LIST_LIMIT);
+          new Input(
+              action,
+              parseUuid(raw),
+              parseRevision(raw),
+              null,
+              null,
+              List.of(),
+              null,
+              0,
+              DEFAULT_LIST_LIMIT);
       case ACTION_LIST ->
           new Input(
               action,
@@ -275,19 +328,67 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
               0L,
               null,
               optionalText(raw, FIELD_QUERY, QUERY_LIMIT),
+              List.of(),
+              null,
               optionalInt(raw, FIELD_OFFSET, 0, 0, 10_000),
               optionalInt(raw, FIELD_LIMIT, DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT));
-      case ACTION_RECALL ->
-          new Input(
-              action,
-              null,
-              0L,
-              null,
-              requiredText(raw, FIELD_QUERY, QUERY_LIMIT),
-              0,
-              DEFAULT_LIST_LIMIT);
+      case ACTION_RECALL -> decodeRecallInput(raw);
       default -> throw new IllegalArgumentException("action 仅支持 save/correct/forget/list/recall");
     };
+  }
+
+  private static Input decodeRecallInput(Map<String, Object> raw) {
+    String singleQuery = optionalText(raw, FIELD_QUERY, QUERY_LIMIT);
+    List<String> extraQueries = parseRecallQueries(raw);
+    Set<String> merged = new LinkedHashSet<>();
+    if (singleQuery != null) {
+      merged.add(singleQuery);
+    }
+    for (String item : extraQueries) {
+      if (merged.size() >= MAX_RECALL_QUERIES) {
+        break;
+      }
+      merged.add(item);
+    }
+    List<String> queries = List.copyOf(merged);
+    Integer recentDays =
+        optionalNullableInt(raw, FIELD_RECENT_DAYS, MIN_RECENT_DAYS, MAX_RECENT_DAYS);
+    if (queries.isEmpty() && recentDays == null) {
+      throw new IllegalArgumentException("recall 至少需提供 query、queries 或 recentDays 之一");
+    }
+    return new Input(
+        ACTION_RECALL,
+        null,
+        0L,
+        null,
+        queries.isEmpty() ? null : queries.getFirst(),
+        queries,
+        recentDays,
+        0,
+        DEFAULT_LIST_LIMIT);
+  }
+
+  private static List<String> parseRecallQueries(Map<String, Object> raw) {
+    Object value = raw.get(FIELD_QUERIES);
+    if (value == null) {
+      return List.of();
+    }
+    if (!(value instanceof List<?> list)) {
+      throw new IllegalArgumentException("queries 必须为字符串数组");
+    }
+    if (list.isEmpty() || list.size() > MAX_RECALL_QUERIES) {
+      throw new IllegalArgumentException("queries 必须包含 1 至 4 条检索词");
+    }
+    List<String> parsed = new ArrayList<>(list.size());
+    for (Object item : list) {
+      if (!(item instanceof String text)
+          || StringUtils.isBlank(text)
+          || text.codePointCount(0, text.length()) > QUERY_LIMIT) {
+        throw new IllegalArgumentException("queries 中存在空字符串或超长检索词");
+      }
+      parsed.add(text.strip());
+    }
+    return List.copyOf(parsed);
   }
 
   private static PreferenceEvidence parseSaveEvidence(Map<String, Object> raw) {
@@ -325,9 +426,15 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
 
   private static int optionalInt(
       Map<String, Object> raw, String key, int defaultValue, int min, int max) {
+    Integer parsed = optionalNullableInt(raw, key, min, max);
+    return parsed == null ? defaultValue : parsed;
+  }
+
+  private static Integer optionalNullableInt(
+      Map<String, Object> raw, String key, int min, int max) {
     Object value = raw.get(key);
     if (value == null) {
-      return defaultValue;
+      return null;
     }
     if (!(value instanceof Integer || value instanceof Long)) {
       throw new IllegalArgumentException(key + " 必须为整数");
@@ -372,7 +479,9 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
    * @param id 目标记忆 UUID（correct/forget）
    * @param revision 目标记忆修订号（correct/forget）
    * @param evidence 偏好内容（save/correct）
-   * @param query 检索关键词（recall 必填，list 可选）
+   * @param query 单组检索关键词（list 可选；recall 保留首个合并查询词）
+   * @param queries recall 合并去重后的多组检索词列表（0..4 条）
+   * @param recentDays recall 可选时间窗口天数（1..365）
    * @param offset list 分页偏移量
    * @param limit list 单页最大条数
    */
@@ -382,6 +491,8 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
       long revision,
       PreferenceEvidence evidence,
       String query,
+      List<String> queries,
+      Integer recentDays,
       int offset,
       int limit) {}
 }

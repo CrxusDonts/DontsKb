@@ -24,8 +24,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
  * 基于 MyBatis 的个人长期记忆与开关设置持久化适配器：仅守确定性安全、归属、配额、并发与版本底线，不维护自然语言词表。
  */
 @Repository
-@RequiredArgsConstructor
 public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   /** 跨模块账号串行化咨询锁作用域。 */
   private static final String LOCK_SCOPE = "agent.memory";
@@ -58,6 +58,28 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
 
   /** 账号存在性与事务级咨询锁契约。 */
   private final OwnerLockApi ownerLocks;
+
+  /** 可选超额个人记忆混合检索器。 */
+  private final PersonalMemoryHybridSearch hybridSearch;
+
+  /** Spring 自动装配构造器。 */
+  @Autowired
+  public MybatisPersonalMemoryStore(
+      PersonalMemoryMapper mapper,
+      ConversationMapper conversations,
+      OwnerLockApi ownerLocks,
+      ObjectProvider<PersonalMemoryHybridSearch> hybridSearchProvider) {
+    this.mapper = mapper;
+    this.conversations = conversations;
+    this.ownerLocks = ownerLocks;
+    this.hybridSearch = hybridSearchProvider == null ? null : hybridSearchProvider.getIfAvailable();
+  }
+
+  /** 向后兼容的三参数构造器，供单元测试直接实例化。 */
+  public MybatisPersonalMemoryStore(
+      PersonalMemoryMapper mapper, ConversationMapper conversations, OwnerLockApi ownerLocks) {
+    this(mapper, conversations, ownerLocks, null);
+  }
 
   private static String uuid(String value) {
     return UuidStrings.require(value);
@@ -184,7 +206,10 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
     if (!settings(owner).enabled()) {
       return null;
     }
-    return PreferenceRecallProjector.listPage(mapper.listCandidates(owner), query, offset, limit);
+    if (StringUtils.isBlank(query) || hybridSearch == null) {
+      return PreferenceRecallProjector.listPage(mapper.listCandidates(owner), query, offset, limit);
+    }
+    return hybridSearch.search(owner, mapper.listCandidateRows(owner), query, offset, limit);
   }
 
   @Override

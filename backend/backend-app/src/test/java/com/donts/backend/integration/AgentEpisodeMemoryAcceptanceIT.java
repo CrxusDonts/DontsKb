@@ -85,10 +85,10 @@ class AgentEpisodeMemoryAcceptanceIT {
     assertThat(search.search(owner, current, "cedar bridge"))
         .extracting(EpisodeMemoryHit::taskId)
         .containsExactly(onlyDeliveryMatches);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 10; i++) {
       task(owner, earlier, "Release notes digest", null, "completed");
     }
-    assertThat(search.search(owner, current, "release notes digest")).hasSize(5);
+    assertThat(search.search(owner, current, "release notes digest")).hasSize(8);
 
     UUID removed = conversation(owner, "另一段历史");
     UUID removedTask = task(owner, removed, "Lost lighthouse", null, "cancelled");

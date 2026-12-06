@@ -24,6 +24,10 @@ public interface PersonalMemoryMapper {
       "SELECT id,revision,preference_topic AS topic,scope,content FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL ORDER BY updated_at DESC,id LIMIT 500")
   List<PreferenceCandidate> listCandidates(String owner);
 
+  @Select(
+      "SELECT id,revision,preference_topic AS topic,scope,content,updated_at FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL ORDER BY updated_at DESC,id LIMIT 500")
+  List<PersonalMemoryCandidateRow> listCandidateRows(String owner);
+
   @Select("SELECT count(*) FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL")
   int countActive(String owner);
 
