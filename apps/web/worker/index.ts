@@ -60,8 +60,14 @@ function isPublicBlogPath(pathname: string): boolean {
   );
 }
 
+const UPSTREAM_TIMEOUT_DESC = '服务器响应超时，请稍后刷新确认结果后重试';
+
 function isUpstreamGatewayFailure(status: number): boolean {
-  return status === 502 || status === 503 || status === 504 || status === 530;
+  return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 526) || status === 530;
+}
+
+function isUpstreamTimeout(status: number): boolean {
+  return status === 504 || status === 524;
 }
 
 function isJsonContentType(contentType: string | null): boolean {
@@ -262,6 +268,20 @@ function backendUnavailableResponse(method: string): Response {
   );
 }
 
+function backendTimeoutResponse(method: string): Response {
+  return new Response(
+    method === 'HEAD' ? null : JSON.stringify({ code: 'upstream_timeout', desc: UPSTREAM_TIMEOUT_DESC, data: null }),
+    {
+      status: 504,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    },
+  );
+}
+
 function blogUnavailableResponse(pathname: string, method: string): Response {
   const siteKey = BLOG_SITE_PREFIX.exec(pathname)?.[1];
   const home = siteKey ? `/blog/${siteKey}` : '/';
@@ -304,7 +324,9 @@ async function proxyBackendApi(
           pathname,
         }),
       );
-      return backendUnavailableResponse(request.method);
+      return isUpstreamTimeout(response.status)
+        ? backendTimeoutResponse(request.method)
+        : backendUnavailableResponse(request.method);
     }
     const headers = new Headers(response.headers);
     if (response.status >= 300 && response.status < 400) {

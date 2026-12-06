@@ -56,9 +56,15 @@ function makeApi(overrides: Partial<AgentSkillsApi> = {}): AgentSkillsApi {
       return {
         ...userSkill,
         skillMd: '---\nname: weekly-report\ndescription: 汇总本周工作产出与风险项\n---\n\n# 周报步骤\n',
-        files: [{ path: 'references/template.md', content: '# 模板', size: 8, sha256: 'a'.repeat(64) }],
+        files: [{ path: 'references/template.md', size: 8, sha256: 'a'.repeat(64) }],
       };
     }),
+    getFile: vi.fn<AgentSkillsApi['getFile']>(async (_skillId, path) => ({
+      path,
+      content: '# 模板',
+      size: 8,
+      sha256: 'a'.repeat(64),
+    })),
     create: vi.fn<AgentSkillsApi['create']>(async body => ({
       id: 'skill-new',
       name: 'release-notes',
@@ -69,18 +75,31 @@ function makeApi(overrides: Partial<AgentSkillsApi> = {}): AgentSkillsApi {
       sourceRef: null,
       fileCount: body.files?.length ?? 0,
       skillMd: body.skillMd,
-      files: (body.files ?? []).map(file => ({ ...file, size: file.content.length, sha256: 'b'.repeat(64) })),
+      files: (body.files ?? []).map(file => ({ path: file.path, size: file.content.length, sha256: 'b'.repeat(64) })),
       revision: 1,
       createdAt: '2026-11-21T00:00:00Z',
       updatedAt: '2026-11-21T00:00:00Z',
     })),
-    update: vi.fn<AgentSkillsApi['update']>(async (_id, body) => ({
-      ...userSkill,
-      skillMd: body.skillMd,
-      files: (body.files ?? []).map(file => ({ ...file, size: file.content.length, sha256: 'c'.repeat(64) })),
-      fileCount: body.files?.length ?? 0,
-      revision: userSkill.revision + 1,
-    })),
+    update: vi.fn<AgentSkillsApi['update']>(async (_id, body) => {
+      const deleted = new Set(body.fileDeletes ?? []);
+      const surviving = userSkill.files.filter(file => !deleted.has(file.path));
+      const upserted = (body.fileUpserts ?? []).map(file => ({
+        path: file.path,
+        size: file.content.length,
+        sha256: 'c'.repeat(64),
+      }));
+      const merged = [
+        ...surviving.filter(file => !upserted.some(upsert => upsert.path === file.path)),
+        ...upserted,
+      ];
+      return {
+        ...userSkill,
+        skillMd: body.skillMd,
+        files: merged,
+        fileCount: merged.length,
+        revision: userSkill.revision + 1,
+      };
+    }),
     setEnabled: vi.fn<AgentSkillsApi['setEnabled']>(async (id, enabled) => ({
       ...(id === builtinSkill.id ? builtinSkill : userSkill),
       enabled,
@@ -332,5 +351,26 @@ describe('AgentSkillsSettings', () => {
     expect(seenSignal?.aborted).toBe(false);
     view.unmount();
     expect(seenSignal?.aborted).toBe(true);
+  });
+
+  it('surfaces Chinese upstream_timeout guidance when skill import times out with 504/524', async () => {
+    const api = makeApi({
+      importUrl: vi.fn<AgentSkillsApi['importUrl']>(async () => {
+        throw new BackendApiError(524, 'upstream_timeout', '服务器响应超时，请稍后刷新确认结果后重试');
+      }),
+    });
+    render(<AgentSkillsSettings api={api} scope="s1" />);
+    await screen.findByText('weekly-report');
+
+    fireEvent.click(screen.getByRole('button', { name: '导入技能' }));
+    const dialog = screen.getByRole('dialog', { name: '导入技能' });
+    fireEvent.change(within(dialog).getByLabelText('GitHub 仓库或公开链接'), {
+      target: { value: 'cathrynlavery/diagram-design' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '解析' }));
+    await within(dialog).findByText('diagram-design');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '安装技能' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('服务器响应超时，请稍后刷新确认结果后重试');
   });
 });

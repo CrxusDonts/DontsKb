@@ -1,4 +1,4 @@
-import { BackendApiError } from '@dontskb/api-client';
+import { BackendApiError, UPSTREAM_TIMEOUT_MESSAGE } from '@dontskb/api-client';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { QueryClientContext } from '@tanstack/react-query';
 import { BookmarkPlus } from 'lucide-react';
@@ -107,7 +107,14 @@ export function SaveOutputSkill({
       onSaved();
     } catch (failure) {
       if (active.current && !active.current.signal.aborted) {
-        setError(failure instanceof Error ? failure.message : '保存技能失败，请重试。');
+        setError(
+          failure instanceof BackendApiError &&
+            (failure.code === 'upstream_timeout' || failure.status === 504 || failure.status === 524)
+            ? UPSTREAM_TIMEOUT_MESSAGE
+            : failure instanceof Error
+              ? failure.message
+              : '保存技能失败，请重试。',
+        );
       }
     } finally {
       locked.current = false;

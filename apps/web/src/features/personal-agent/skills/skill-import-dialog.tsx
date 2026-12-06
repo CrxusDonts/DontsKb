@@ -1,4 +1,4 @@
-import { BackendApiError } from '@dontskb/api-client';
+import { BackendApiError, UPSTREAM_TIMEOUT_MESSAGE } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
@@ -25,6 +25,9 @@ type ImportTab = 'url' | 'file';
 
 function mapImportError(failure: unknown): string {
   if (failure instanceof BackendApiError) {
+    if (failure.code === 'upstream_timeout' || failure.status === 504 || failure.status === 524) {
+      return UPSTREAM_TIMEOUT_MESSAGE;
+    }
     if (failure.code === 'operation_conflict') {
       return '已存在同名技能（或与内置技能重名），请先处理重名技能后再导入。';
     }

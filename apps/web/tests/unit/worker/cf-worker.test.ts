@@ -78,12 +78,12 @@ describe('Cloudflare edge proxy worker', () => {
     expect((await handleRequest(new Request('https://kb.ddonts.com/health'), env, upstreamFetch)).status).toBe(200);
   });
 
-  it('converts Tunnel HTML gateway errors to 502 JSON while preserving Java 503 JSON and supporting HEAD', async () => {
+  it('converts Tunnel/Cloudflare HTML gateway errors to 502/504 JSON while preserving Java JSON and non-gateway statuses', async () => {
     const { env } = createMockAssets({});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     try {
-      for (const status of [502, 503, 504, 530]) {
+      for (const status of [502, 503, 520, 521, 522, 523, 525, 526, 530]) {
         let cancelled = false;
         const upstreamFetch: FetchLike = async () =>
           new Response(
@@ -98,12 +98,63 @@ describe('Cloudflare edge proxy worker', () => {
         const res = await handleRequest(new Request('https://kb.ddonts.com/api/v1/documents'), env, upstreamFetch);
         expect(res.status).toBe(502);
         expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
         expect(cancelled).toBe(true);
         expect(await res.json()).toEqual({
           code: 'upstream_unavailable',
           desc: '上游服务暂不可用',
           data: null,
         });
+      }
+
+      for (const status of [504, 524]) {
+        let cancelled = false;
+        const upstreamFetch: FetchLike = async () =>
+          new Response(
+            new ReadableStream({
+              cancel() {
+                cancelled = true;
+              },
+            }),
+            { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          );
+
+        const res = await handleRequest(
+          new Request('https://kb.ddonts.com/api/v1/agent/skills/s1', { method: 'PUT' }),
+          env,
+          upstreamFetch,
+        );
+        expect(res.status).toBe(504);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(cancelled).toBe(true);
+        expect(await res.json()).toEqual({
+          code: 'upstream_timeout',
+          desc: '服务器响应超时，请稍后刷新确认结果后重试',
+          data: null,
+        });
+
+        const headTimeoutRes = await handleRequest(
+          new Request('https://kb.ddonts.com/api/v1/agent/skills/s1', { method: 'HEAD' }),
+          env,
+          async () => new Response('<html>timeout</html>', { status, headers: { 'Content-Type': 'text/html' } }),
+        );
+        expect(headTimeoutRes.status).toBe(504);
+        expect(headTimeoutRes.body).toBeNull();
+      }
+
+      // Non-gateway HTML/text statuses (e.g. 500, 519, 527) pass through untouched.
+      for (const status of [500, 519, 527]) {
+        const res = await handleRequest(new Request('https://kb.ddonts.com/api/v1/documents'), env, async () => {
+          return new Response(`error ${status}`, {
+            status,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+        });
+        expect(res.status).toBe(status);
+        expect(await res.text()).toBe(`error ${status}`);
       }
 
       // Legitimate Java /health/ready 503 JSON must be preserved intact.

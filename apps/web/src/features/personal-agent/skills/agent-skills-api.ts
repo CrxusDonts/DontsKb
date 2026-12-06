@@ -1,9 +1,7 @@
 import {
-  BackendApiError,
   type BackendComponents,
   backendData,
   type createBackendClient,
-  parseBackendEnvelope,
 } from '@dontskb/api-client';
 
 export const agentSkillsQueryKey = ['personal-agent', 'skills'] as const;
@@ -46,19 +44,37 @@ export function createAgentSkillsApi(
       );
     },
 
-    async create(body: CreateAgentSkillRequest): Promise<AgentSkillDetail> {
+    async getFile(skillId: string, path: string, signal?: AbortSignal): Promise<AgentSkillFile> {
       return backendData(
-        await client.POST('/api/v1/agent/skills', {
-          body,
+        await client.GET('/api/v1/agent/skills/{id}/files', {
+          params: { path: { id: skillId }, query: { path } },
+          signal: signal ?? null,
         }),
       );
     },
 
-    async update(id: string, body: UpdateAgentSkillRequest): Promise<AgentSkillDetail> {
+    async create(body: CreateAgentSkillRequest, signal?: AbortSignal): Promise<AgentSkillDetail> {
+      return backendData(
+        await client.POST('/api/v1/agent/skills', {
+          body,
+          signal: signal ?? null,
+        }),
+      );
+    },
+
+    async update(skillId: string, payload: UpdateAgentSkillRequest, signal?: AbortSignal): Promise<AgentSkillDetail> {
+      const body: UpdateAgentSkillRequest = {
+        baseRevision: payload.baseRevision,
+        skillMd: payload.skillMd,
+        ...(payload.enabled !== undefined ? { enabled: payload.enabled } : {}),
+        ...(payload.fileUpserts && payload.fileUpserts.length > 0 ? { fileUpserts: payload.fileUpserts } : {}),
+        ...(payload.fileDeletes && payload.fileDeletes.length > 0 ? { fileDeletes: payload.fileDeletes } : {}),
+      };
       return backendData(
         await client.PUT('/api/v1/agent/skills/{id}', {
-          params: { path: { id } },
+          params: { path: { id: skillId } },
           body,
+          signal: signal ?? null,
         }),
       );
     },
@@ -112,13 +128,12 @@ export function createAgentSkillsApi(
       try {
         body = await response.json();
       } catch {
-        throw new BackendApiError(response.status, 'invalid_response', '服务器响应格式无效。');
+        body = null;
       }
-      const envelope = parseBackendEnvelope<AgentSkillDetail>(body, response.status);
-      if (!response.ok || envelope.code !== 'success') {
-        throw new BackendApiError(response.status, envelope.code, envelope.desc);
-      }
-      return envelope.data;
+      return backendData<BackendComponents['schemas']['AgentSkillDetailResponse']>({
+        ...(response.ok ? { data: body as BackendComponents['schemas']['AgentSkillDetailResponse'] } : { error: body }),
+        response,
+      });
     },
   };
 }

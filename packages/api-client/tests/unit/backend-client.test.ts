@@ -91,3 +91,45 @@ it('validates backend response envelopes structurally via parseBackendEnvelope',
     }
   }
 });
+
+it('maps non-JSON 504/524 edge HTML and JSON upstream_timeout envelopes to upstream_timeout BackendApiError', async () => {
+  for (const status of [504, 524] as const) {
+    const client = createBackendClient('https://kb.test', async () => {
+      return new Response(`<html><title>${status} Timeout</title></html>`, {
+        status,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    });
+    try {
+      backendData(await client.GET('/api/v1/auth/me'));
+      throw new Error(`expected HTTP ${status} HTML to throw`);
+    } catch (error) {
+      expect(error).toBeInstanceOf(BackendApiError);
+      expect(error).toMatchObject({
+        status,
+        code: 'upstream_timeout',
+        desc: '服务器响应超时，请稍后刷新确认结果后重试',
+        message: '服务器响应超时，请稍后刷新确认结果后重试',
+      });
+    }
+  }
+
+  const jsonTimeoutClient = createBackendClient('https://kb.test', async () =>
+    Response.json(
+      { code: 'upstream_timeout', desc: 'Gateway Timeout', data: null },
+      { status: 504 },
+    ),
+  );
+  try {
+    backendData(await jsonTimeoutClient.GET('/api/v1/auth/me'));
+    throw new Error('expected JSON upstream_timeout to throw');
+  } catch (error) {
+    expect(error).toBeInstanceOf(BackendApiError);
+    expect(error).toMatchObject({
+      status: 504,
+      code: 'upstream_timeout',
+      desc: '服务器响应超时，请稍后刷新确认结果后重试',
+      message: '服务器响应超时，请稍后刷新确认结果后重试',
+    });
+  }
+});

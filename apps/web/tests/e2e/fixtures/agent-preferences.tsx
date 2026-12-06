@@ -79,9 +79,15 @@ const skillsApi = {
     return {
       ...found,
       skillMd: `---\nname: ${found.name}\ndescription: ${found.description}\n---\n\n# 技能说明\n\n按步骤完成任务。\n`,
-      files: found.files.map(file => ({ ...file, content: '# 样式参考\n使用鼠尾草配色。' })),
+      files: found.files,
     };
   },
+  getFile: async (_id: string, path: string) => ({
+    path,
+    content: '# 样式参考\n使用鼠尾草配色。',
+    size: 42,
+    sha256: 'a'.repeat(64),
+  }),
   create: async ({ skillMd }: { skillMd: string }): Promise<AgentSkillDetail> => {
     const created: AgentSkillDetail = {
       id: 'created-skill',
@@ -103,7 +109,7 @@ const skillsApi = {
   },
   update: async (id: string, { skillMd }: { skillMd: string }): Promise<AgentSkillDetail> => {
     const found = syntheticSkills.find(item => item.id === id) ?? syntheticSkills[0]!;
-    return { ...found, skillMd, files: [], revision: found.revision + 1 };
+    return { ...found, skillMd, files: found.files, revision: found.revision + 1 };
   },
   setEnabled: async (id: string, enabled: boolean): Promise<AgentSkillSummary> => {
     syntheticSkills = syntheticSkills.map(item => (item.id === id ? { ...item, enabled } : item));

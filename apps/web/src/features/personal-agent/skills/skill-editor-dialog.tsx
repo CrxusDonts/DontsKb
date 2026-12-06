@@ -1,4 +1,3 @@
-import { BackendApiError } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
@@ -16,8 +15,25 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { AgentSkillDetail, AgentSkillFileInput, AgentSkillsApi } from './agent-skills-api';
-import { type EditableFile, type EditorMode, SkillContentTab, SkillFilesTab } from './skill-editor-tabs';
+import type { AgentSkillDetail, AgentSkillsApi } from './agent-skills-api';
+import {
+  addSkillDraftFile,
+  buildCreateSkillFiles,
+  buildSkillFilePatch,
+  cacheLoadedSkillFile,
+  computeSkillFilesBytes,
+  createInitialFilesDraft,
+  getSkillFileDraftContent,
+  getVisibleSkillFiles,
+  mapSkillDetailLoadError,
+  mapSkillFileLoadError,
+  mapSkillSaveError,
+  needsLazySkillFileFetch,
+  removeSkillDraftFile,
+  type SkillFilesDraftState,
+  updateSkillDraftFileContent,
+} from './skill-editor-files-state';
+import { type EditorMode, SkillContentTab, SkillFilesTab } from './skill-editor-tabs';
 import {
   composeSkillMd,
   DEFAULT_NEW_SKILL_MD,
@@ -36,21 +52,10 @@ import {
 
 type EditorTab = 'content' | 'files';
 
-function mapSaveError(failure: unknown): { message: string; conflict: boolean } {
-  if (failure instanceof BackendApiError) {
-    if (failure.code === 'revision_conflict') {
-      return { message: '技能已被其他窗口更新，请重新载入最新版本后再保存。', conflict: true };
-    }
-    if (failure.code === 'operation_conflict') {
-      return { message: '已存在同名技能或与内置技能重名，请更换名称。', conflict: false };
-    }
-    if (failure.status === 413 || failure.code === 'payload_too_large') {
-      return { message: '技能内容或附带文件超过体积上限，请精简后再试。', conflict: false };
-    }
-    if (failure.desc) return { message: failure.desc, conflict: false };
-  }
-  return { message: '保存失败，请检查内容后重试。', conflict: false };
-}
+type FileFetchState =
+  | { status: 'idle'; path: null }
+  | { status: 'loading'; path: string }
+  | { status: 'error'; path: string; message: string };
 
 export function SkillEditorDialog({
   api,
@@ -76,8 +81,9 @@ export function SkillEditorDialog({
   const newPathId = useId();
 
   const [detail, setDetail] = useState<AgentSkillDetail | null>(null);
+  const [detailVersion, setDetailVersion] = useState(0);
   const [loading, setLoading] = useState(!isCreate);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadSeq, setReloadSeq] = useState(0);
 
   const [activeTab, setActiveTab] = useState<EditorTab>('content');
@@ -89,11 +95,14 @@ export function SkillEditorDialog({
   const [extraFrontmatter, setExtraFrontmatter] = useState('');
   const [rawMd, setRawMd] = useState(DEFAULT_NEW_SKILL_MD);
 
-  const [files, setFiles] = useState<EditableFile[]>([]);
+  const [filesDraft, setFilesDraft] = useState<SkillFilesDraftState>(() => createInitialFilesDraft());
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
   const [fileFilter, setFileFilter] = useState('');
   const [newFilePath, setNewFilePath] = useState('');
   const [filePathError, setFilePathError] = useState<string | null>(null);
+  const [fileFetchState, setFileFetchState] = useState<FileFetchState>({ status: 'idle', path: null });
+  const [fileRetrySeq, setFileRetrySeq] = useState(0);
+  const fileFetchTokenRef = useRef(0);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,19 +126,24 @@ export function SkillEditorDialog({
 
   useEffect(() => {
     if (!skillId) {
+      setDetail(null);
+      setFilesDraft(createInitialFilesDraft());
+      setSelectedFilePath(null);
+      setFileFetchState({ status: 'idle', path: null });
       setLoading(false);
-      setLoadFailed(false);
+      setLoadError(null);
       return;
     }
     const controller = new AbortController();
     setLoading(true);
-    setLoadFailed(false);
+    setLoadError(null);
     setError(null);
     setRevisionConflict(false);
     void api
       .get(skillId, controller.signal)
       .then(loaded => {
         if (controller.signal.aborted) return;
+        fileFetchTokenRef.current += 1;
         setDetail(loaded);
         const parsed = parseSkillMd(loaded.skillMd);
         setName(parsed.name || loaded.name);
@@ -137,18 +151,74 @@ export function SkillEditorDialog({
         setBody(parsed.body);
         setExtraFrontmatter(parsed.extraFrontmatter);
         setRawMd(loaded.skillMd);
-        const loadedFiles = loaded.files.map(file => ({ path: file.path, content: file.content }));
-        setFiles(loadedFiles);
-        setSelectedFilePath(loadedFiles[0]?.path ?? null);
+        setFilesDraft(createInitialFilesDraft(loaded.files));
+        setSelectedFilePath(loaded.files[0]?.path ?? null);
+        setFileFetchState({ status: 'idle', path: null });
+        setDetailVersion(v => v + 1);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setLoadFailed(true);
+      .catch(failure => {
+        if (!controller.signal.aborted) setLoadError(mapSkillDetailLoadError(failure));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [api, skillId, reloadSeq]);
+
+  const visibleFiles = useMemo(() => getVisibleSkillFiles(filesDraft), [filesDraft]);
+  const filteredFiles = useMemo(() => {
+    const keyword = fileFilter.trim().toLowerCase();
+    if (!keyword) return visibleFiles;
+    return visibleFiles.filter(item => item.path.toLowerCase().includes(keyword));
+  }, [visibleFiles, fileFilter]);
+
+  const selectedFile =
+    filteredFiles.find(item => item.path === selectedFilePath) ??
+    visibleFiles.find(item => item.path === selectedFilePath) ??
+    filteredFiles[0] ??
+    visibleFiles[0] ??
+    null;
+  const activeFilePath = selectedFile?.path ?? null;
+  const selectedFileContent = getSkillFileDraftContent(filesDraft, activeFilePath);
+  const selectedFileError =
+    activeFilePath !== null && fileFetchState.status === 'error' && fileFetchState.path === activeFilePath
+      ? fileFetchState.message
+      : null;
+  const selectedFileLoading =
+    activeTab === 'files' && activeFilePath !== null && selectedFileContent === null && selectedFileError === null;
+  const shouldFetchSelectedFile =
+    activeTab === 'files' &&
+    Boolean(skillId) &&
+    detail !== null &&
+    needsLazySkillFileFetch(filesDraft, activeFilePath);
+
+  useEffect(() => {
+    if (!shouldFetchSelectedFile || !skillId || !activeFilePath) {
+      setFileFetchState(prev => (prev.status === 'idle' ? prev : { status: 'idle', path: null }));
+      return;
+    }
+    const controller = new AbortController();
+    const requestToken = ++fileFetchTokenRef.current;
+    const targetPath = activeFilePath;
+    setFileFetchState({ status: 'loading', path: targetPath });
+
+    void api
+      .getFile(skillId, targetPath, controller.signal)
+      .then(file => {
+        if (controller.signal.aborted || fileFetchTokenRef.current !== requestToken) return;
+        setFilesDraft(prev => cacheLoadedSkillFile(prev, targetPath, file.content));
+        setFileFetchState({ status: 'idle', path: null });
+      })
+      .catch(failure => {
+        if (controller.signal.aborted || fileFetchTokenRef.current !== requestToken) return;
+        setFileFetchState({ status: 'error', path: targetPath, message: mapSkillFileLoadError(failure) });
+      });
+
+    return () => {
+      fileFetchTokenRef.current += 1;
+      controller.abort();
+    };
+  }, [api, skillId, detailVersion, activeFilePath, shouldFetchSelectedFile, fileRetrySeq]);
 
   function switchMode(next: EditorMode) {
     if (next === mode) return;
@@ -167,7 +237,7 @@ export function SkillEditorDialog({
 
   const currentSkillMd = mode === 'raw' ? rawMd : composeSkillMd({ name, description, body, extraFrontmatter });
   const skillMdBytes = utf8ByteLength(currentSkillMd);
-  const filesBytes = files.reduce((sum, file) => sum + utf8ByteLength(file.content), 0);
+  const filesBytes = useMemo(() => computeSkillFilesBytes(filesDraft), [filesDraft]);
   const totalBytes = skillMdBytes + filesBytes;
 
   function validateBeforeSave(): string | null {
@@ -182,11 +252,11 @@ export function SkillEditorDialog({
     if (skillMdBytes > MAX_SKILL_MD_BYTES) {
       return `SKILL.md 体积超过 ${formatSkillBytes(MAX_SKILL_MD_BYTES)} 上限。`;
     }
-    if (files.length > MAX_SKILL_FILES) {
+    if (visibleFiles.length > MAX_SKILL_FILES) {
       return `附带文件数量不能超过 ${MAX_SKILL_FILES} 个。`;
     }
-    for (const file of files) {
-      if (utf8ByteLength(file.content) > MAX_SKILL_FILE_BYTES) {
+    for (const file of visibleFiles) {
+      if (file.size > MAX_SKILL_FILE_BYTES) {
         return `附带文件「${file.path}」超过 ${formatSkillBytes(MAX_SKILL_FILE_BYTES)} 上限。`;
       }
     }
@@ -198,39 +268,39 @@ export function SkillEditorDialog({
 
   function handleAddFile() {
     if (effectiveReadOnly || busy) return;
-    if (files.length >= MAX_SKILL_FILES) {
+    if (visibleFiles.length >= MAX_SKILL_FILES) {
       setFilePathError(`最多附带 ${MAX_SKILL_FILES} 个文件。`);
       return;
     }
     const trimmed = newFilePath.trim();
     const pathErr = validateSkillFilePath(
       trimmed,
-      files.map(item => item.path),
+      visibleFiles.map(item => item.path),
     );
     if (pathErr) {
       setFilePathError(pathErr);
       return;
     }
-    const nextFile: EditableFile = { path: trimmed, content: '' };
-    setFiles(prev => [...prev, nextFile]);
+    setFilesDraft(prev => addSkillDraftFile(prev, trimmed));
     setSelectedFilePath(trimmed);
     setNewFilePath('');
     setFilePathError(null);
+    setError(null);
   }
 
   function handleRemoveFile(path: string) {
     if (effectiveReadOnly || busy) return;
-    setFiles(prev => {
-      const next = prev.filter(item => item.path !== path);
-      if (selectedFilePath === path) {
-        setSelectedFilePath(next[0]?.path ?? null);
-      }
-      return next;
-    });
+    const nextDraft = removeSkillDraftFile(filesDraft, path);
+    setFilesDraft(nextDraft);
+    if (selectedFilePath === path) {
+      setSelectedFilePath(getVisibleSkillFiles(nextDraft)[0]?.path ?? null);
+    }
+    setError(null);
   }
 
   function handleUpdateFileContent(path: string, content: string) {
-    setFiles(prev => prev.map(item => (item.path === path ? { ...item, content } : item)));
+    setFilesDraft(prev => updateSkillDraftFileContent(prev, path, content));
+    setError(null);
   }
 
   async function handleSave() {
@@ -243,20 +313,23 @@ export function SkillEditorDialog({
     setBusy(true);
     setError(null);
     setRevisionConflict(false);
-    const fileInputs: AgentSkillFileInput[] = files.map(item => ({ path: item.path, content: item.content }));
     try {
       const saved = isCreate
-        ? await api.create({ skillMd: currentSkillMd, files: fileInputs, enabled: true })
+        ? await api.create({
+            skillMd: currentSkillMd,
+            files: buildCreateSkillFiles(filesDraft),
+            enabled: true,
+          })
         : await api.update(skillId, {
             baseRevision: detail!.revision,
             skillMd: currentSkillMd,
-            files: fileInputs,
             enabled: detail!.enabled,
+            ...buildSkillFilePatch(filesDraft),
           });
       onSaved?.(saved);
       onClose();
     } catch (failure) {
-      const mapped = mapSaveError(failure);
+      const mapped = mapSkillSaveError(failure);
       setError(mapped.message);
       setRevisionConflict(mapped.conflict);
     } finally {
@@ -279,18 +352,6 @@ export function SkillEditorDialog({
     }
   }
 
-  const filteredFiles = useMemo(() => {
-    const keyword = fileFilter.trim().toLowerCase();
-    if (!keyword) return files;
-    return files.filter(item => item.path.toLowerCase().includes(keyword));
-  }, [files, fileFilter]);
-
-  const selectedFile =
-    filteredFiles.find(item => item.path === selectedFilePath) ??
-    files.find(item => item.path === selectedFilePath) ??
-    filteredFiles[0] ??
-    files[0] ??
-    null;
   const dialogTitle = isCreate
     ? '新建技能'
     : effectiveReadOnly
@@ -349,9 +410,9 @@ export function SkillEditorDialog({
             <Spinner />
             正在读取技能内容…
           </div>
-        ) : loadFailed ? (
+        ) : loadError ? (
           <div role="alert" className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-            <p className="m-0 text-sm text-kb-danger">未能读取技能详情，请重试。</p>
+            <p className="m-0 text-sm text-kb-danger">{loadError}</p>
             <Button size="sm" variant="secondary" onClick={() => setReloadSeq(v => v + 1)}>
               重新读取
             </Button>
@@ -362,8 +423,10 @@ export function SkillEditorDialog({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <TabsList variant="underline">
                   <TabsTrigger value="content">{effectiveReadOnly ? 'SKILL.md' : '技能内容'}</TabsTrigger>
-                  {(!effectiveReadOnly || files.length > 0) && (
-                    <TabsTrigger value="files">附带文件{files.length > 0 ? ` (${files.length})` : ''}</TabsTrigger>
+                  {(!effectiveReadOnly || visibleFiles.length > 0) && (
+                    <TabsTrigger value="files">
+                      附带文件{visibleFiles.length > 0 ? ` (${visibleFiles.length})` : ''}
+                    </TabsTrigger>
                   )}
                 </TabsList>
 
@@ -432,9 +495,12 @@ export function SkillEditorDialog({
                   newPathId={newPathId}
                   newFilePath={newFilePath}
                   filePathError={filePathError}
-                  files={files}
+                  files={visibleFiles}
                   filteredFiles={filteredFiles}
                   selectedFile={selectedFile}
+                  selectedFileContent={selectedFileContent}
+                  selectedFileLoading={selectedFileLoading}
+                  selectedFileError={selectedFileError}
                   fileFilter={fileFilter}
                   totalBytes={totalBytes}
                   onNewFilePathChange={value => {
@@ -445,6 +511,7 @@ export function SkillEditorDialog({
                   onFileFilterChange={setFileFilter}
                   onSelectFile={setSelectedFilePath}
                   onRemoveFile={handleRemoveFile}
+                  onRetryLoadFile={() => setFileRetrySeq(v => v + 1)}
                   onUpdateFileContent={handleUpdateFileContent}
                 />
               </TabsContent>

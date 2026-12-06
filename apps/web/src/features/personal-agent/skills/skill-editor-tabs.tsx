@@ -1,10 +1,12 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { FileCode2, Plus, Trash2 } from 'lucide-react';
 import type { MutableRefObject } from 'react';
+import type { SkillVisibleFile } from './skill-editor-files-state';
 import {
   formatSkillBytes,
   MAX_SKILL_DESCRIPTION_LENGTH,
@@ -12,15 +14,9 @@ import {
   MAX_SKILL_MD_BYTES,
   MAX_SKILL_NAME_LENGTH,
   MAX_SKILL_TOTAL_BYTES,
-  utf8ByteLength,
 } from './skill-frontmatter';
 
 export type EditorMode = 'form' | 'raw';
-
-export interface EditableFile {
-  path: string;
-  content: string;
-}
 
 export function SkillContentTab({
   effectiveReadOnly,
@@ -158,6 +154,9 @@ export function SkillFilesTab({
   files,
   filteredFiles,
   selectedFile,
+  selectedFileContent,
+  selectedFileLoading,
+  selectedFileError,
   fileFilter,
   totalBytes,
   onNewFilePathChange,
@@ -165,6 +164,7 @@ export function SkillFilesTab({
   onFileFilterChange,
   onSelectFile,
   onRemoveFile,
+  onRetryLoadFile,
   onUpdateFileContent,
 }: {
   effectiveReadOnly: boolean;
@@ -173,9 +173,12 @@ export function SkillFilesTab({
   newPathId: string;
   newFilePath: string;
   filePathError: string | null;
-  files: EditableFile[];
-  filteredFiles: EditableFile[];
-  selectedFile: EditableFile | null;
+  files: SkillVisibleFile[];
+  filteredFiles: SkillVisibleFile[];
+  selectedFile: SkillVisibleFile | null;
+  selectedFileContent: string | null;
+  selectedFileLoading: boolean;
+  selectedFileError: string | null;
   fileFilter: string;
   totalBytes: number;
   onNewFilePathChange: (value: string) => void;
@@ -183,6 +186,7 @@ export function SkillFilesTab({
   onFileFilterChange: (value: string) => void;
   onSelectFile: (path: string) => void;
   onRemoveFile: (path: string) => void;
+  onRetryLoadFile: () => void;
   onUpdateFileContent: (path: string, content: string) => void;
 }) {
   return (
@@ -301,19 +305,37 @@ export function SkillFilesTab({
               <div className="flex items-center justify-between gap-2 text-xs">
                 <code className="truncate font-mono text-kb-fg">{selectedFile.path}</code>
                 <span className="shrink-0 tabular-nums text-[11.5px] text-kb-fg-faint">
-                  {formatSkillBytes(utf8ByteLength(selectedFile.content))}
+                  {formatSkillBytes(selectedFile.size)}
                 </span>
               </div>
-              {effectiveReadOnly ? (
+              {selectedFileLoading ? (
+                <div
+                  role="status"
+                  className="flex min-h-[240px] items-center justify-center gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/35 text-xs text-kb-fg-muted"
+                >
+                  <Spinner />
+                  正在读取文件内容…
+                </div>
+              ) : selectedFileError ? (
+                <div
+                  role="alert"
+                  className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/35 px-4 py-8 text-center"
+                >
+                  <p className="m-0 text-xs text-kb-danger">{selectedFileError}</p>
+                  <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onRetryLoadFile}>
+                    重试读取
+                  </Button>
+                </div>
+              ) : effectiveReadOnly ? (
                 <pre className="kb-reading-sheet m-0 max-h-[300px] overflow-auto whitespace-pre-wrap break-words rounded-kb-tile p-3.5 font-mono text-xs leading-6 text-kb-ink">
-                  {selectedFile.content}
+                  {selectedFileContent ?? ''}
                 </pre>
               ) : (
                 <Textarea
                   aria-label={`编辑附带文件 ${selectedFile.path}`}
                   rows={12}
                   disabled={busy}
-                  value={selectedFile.content}
+                  value={selectedFileContent ?? ''}
                   className="min-h-[240px] max-h-[360px] font-mono text-xs leading-6"
                   onChange={event => onUpdateFileContent(selectedFile.path, event.target.value)}
                 />

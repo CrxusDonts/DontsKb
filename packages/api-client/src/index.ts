@@ -4,6 +4,7 @@ export {
   backendData,
   createBackendClient,
   parseBackendEnvelope,
+  UPSTREAM_TIMEOUT_MESSAGE,
 } from './backend-client.js';
 export type {
   components as BackendComponents,
