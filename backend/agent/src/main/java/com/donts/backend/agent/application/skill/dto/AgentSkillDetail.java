@@ -6,7 +6,7 @@ import java.util.List;
 import lombok.Builder;
 
 /**
- * 技能完整详情（含完整 SKILL.md 与附带文件正文）。
+ * 技能完整详情（含完整 SKILL.md 与附带文件元数据清单，不含附带文件正文）。
  *
  * @param id 技能稳定标识（builtin:<name> 或用户 UUID）
  * @param name 技能名称
@@ -17,7 +17,7 @@ import lombok.Builder;
  * @param sourceRef 可选来源参考
  * @param fileCount 附带文件数量
  * @param skillMd 完整 SKILL.md 正文
- * @param files 附带文件完整列表
+ * @param files 附带文件元数据清单（不含正文）
  * @param revision 乐观锁修订号
  * @param createdAt 创建时刻（内置技能为 null）
  * @param updatedAt 最近更新时刻（内置技能为 null）
@@ -34,7 +34,7 @@ public record AgentSkillDetail(
     String sourceRef,
     int fileCount,
     String skillMd,
-    List<AgentSkillFile> files,
+    List<AgentSkillFileSummary> files,
     long revision,
     Instant createdAt,
     Instant updatedAt) {
@@ -44,8 +44,6 @@ public record AgentSkillDetail(
 
   /** 投影为列表摘要视图。 */
   public AgentSkillSummary summary() {
-    List<AgentSkillFileSummary> fileSummaries =
-        files.stream().map(AgentSkillFile::summary).toList();
     return AgentSkillSummary.builder()
         .id(id)
         .name(name)
@@ -55,7 +53,7 @@ public record AgentSkillDetail(
         .sourceKind(sourceKind)
         .sourceRef(sourceRef)
         .fileCount(fileCount)
-        .files(fileSummaries)
+        .files(files)
         .revision(revision)
         .createdAt(createdAt)
         .updatedAt(updatedAt)

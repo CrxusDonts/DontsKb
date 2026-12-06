@@ -135,24 +135,20 @@ public final class SkillContentValidator {
   }
 
   /**
-   * 通过注入的 Markdown 解析端口校验 SKILL.md 与附带文件并输出规范化结果。
+   * 通过注入的 Markdown 解析端口仅校验 SKILL.md frontmatter 与单文件体积上限（不读取或校验附带文件）。
    *
    * @param skillMd SKILL.md 原文
-   * @param rawFiles 附带文本与脚本文件输入列表
    * @param parser 中立的 frontmatter 解析端口
-   * @return 校验通过的规范化技能包
+   * @return 仅包含名称、简介与 SKILL.md 正文的规范化结果（files 为空列表）
    */
-  public static ParsedSkillDocument validate(
-      String skillMd, List<AgentSkillFileInput> rawFiles, SkillMarkdownParser parser) {
-    // 1. 先检查正文非空、不含 NUL 字节及单文件体积硬上限。
+  public static ParsedSkillDocument validateSkillMd(String skillMd, SkillMarkdownParser parser) {
     if (StringUtils.isBlank(skillMd) || skillMd.indexOf('\0') >= 0 || parser == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    byte[] skillMdBytes = skillMd.getBytes(StandardCharsets.UTF_8);
-    if (skillMdBytes.length > MAX_SINGLE_FILE_BYTES) {
+    int skillMdBytes = Utf8.encodedLength(skillMd);
+    if (skillMdBytes > MAX_SINGLE_FILE_BYTES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    // 2. 经由端口解析 frontmatter 元数据，解析异常统一转为非法输入错误。
     SkillMarkdownParser.ParsedFrontmatter parsed;
     try {
       parsed = parser.parse(skillMd);
@@ -162,15 +158,53 @@ public final class SkillContentValidator {
     if (parsed == null || !parsed.hasFrontmatter()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    // 3. 校验技能名格式、简介字符限制与全部附带文件的路径、扩展名及总字节预算。
     Map<String, Object> metadata = parsed.metadata();
     String name = extractString(metadata, "name");
     if (name == null || !NAME_PATTERN.matcher(name).matches()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     String cleanDescription = requireValidDescription(metadata);
-    List<AgentSkillFile> validatedFiles = validateAttachedFiles(rawFiles, skillMdBytes.length);
-    return new ParsedSkillDocument(name, cleanDescription, skillMd, validatedFiles);
+    return new ParsedSkillDocument(name, cleanDescription, skillMd, List.of());
+  }
+
+  /**
+   * 校验单个附带文件的相对路径、正文编码与单文件字节上限。
+   *
+   * @param input 附带文件输入
+   * @return 校验并计算摘要后的附带文件
+   */
+  public static AgentSkillFile validateSingleAttachedFile(AgentSkillFileInput input) {
+    if (input == null || input.content() == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String path = validateRelativePath(input.path());
+    String content = input.content();
+    if (content.indexOf('\0') >= 0) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    byte[] contentBytes = content.getBytes(StandardCharsets.UTF_8);
+    if (contentBytes.length > MAX_SINGLE_FILE_BYTES) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    return new AgentSkillFile(
+        path, content, contentBytes.length, ContentDigests.sha256(contentBytes));
+  }
+
+  /**
+   * 通过注入的 Markdown 解析端口校验 SKILL.md 与附带文件并输出规范化结果。
+   *
+   * @param skillMd SKILL.md 原文
+   * @param rawFiles 附带文本与脚本文件输入列表
+   * @param parser 中立的 frontmatter 解析端口
+   * @return 校验通过的规范化技能包
+   */
+  public static ParsedSkillDocument validate(
+      String skillMd, List<AgentSkillFileInput> rawFiles, SkillMarkdownParser parser) {
+    ParsedSkillDocument header = validateSkillMd(skillMd, parser);
+    int skillMdBytes = Utf8.encodedLength(header.skillMd());
+    List<AgentSkillFile> validatedFiles = validateAttachedFiles(rawFiles, skillMdBytes);
+    return new ParsedSkillDocument(
+        header.name(), header.description(), header.skillMd(), validatedFiles);
   }
 
   private static String requireValidDescription(Map<String, Object> metadata) {
@@ -232,23 +266,11 @@ public final class SkillContentValidator {
 
   private static AgentSkillFile validateSingleFile(
       AgentSkillFileInput input, Set<String> seenPaths) {
-    if (input == null || input.content() == null) {
+    AgentSkillFile validated = validateSingleAttachedFile(input);
+    if (!seenPaths.add(validated.path())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    String path = validateRelativePath(input.path());
-    if (!seenPaths.add(path)) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    String content = input.content();
-    if (content.indexOf('\0') >= 0) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    byte[] contentBytes = content.getBytes(StandardCharsets.UTF_8);
-    if (contentBytes.length > MAX_SINGLE_FILE_BYTES) {
-      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-    }
-    return new AgentSkillFile(
-        path, content, contentBytes.length, ContentDigests.sha256(contentBytes));
+    return validated;
   }
 
   /** 校验附带文件的安全相对 POSIX 路径及扩展名白名单，并规范化为 NFC。 */

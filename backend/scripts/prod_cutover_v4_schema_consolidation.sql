@@ -3,7 +3,7 @@
 -- 用途：
 --   将现网运行 V1–V4（119 张表，PostgreSQL 16.15+ / 17，非 superuser 角色如 dontskb）的生产数据库，
 --   在单个原子事务内 100% 无损转换为归并后的单文件 81 表新 V1__initial_schema.sql 基线，
---   并同步重写 public.flyway_schema_history 为新 V1 精确 checksum（1389016574）。
+--   并同步重写 public.flyway_schema_history 为新 V1 精确 checksum（-1709781005）。
 --
 -- 执行前提（运维必检）：
 --   1. 已停止后端应用容器与全部后台写入任务；
@@ -1446,6 +1446,32 @@ DROP TABLE public.knowledge_document_creations;
 DROP TABLE public.knowledge_content_edits;
 DROP TABLE public.exchange_import_operations;
 
+-- ============================================================================
+-- 6.5 agent_skills 伴生包解耦：无附带文件技能允许 bundle_* 全为 NULL
+-- ============================================================================
+ALTER TABLE public.agent_skills
+    ALTER COLUMN bundle_asset_id DROP NOT NULL,
+    ALTER COLUMN bundle_sha256 DROP NOT NULL,
+    ALTER COLUMN bundle_size DROP NOT NULL,
+    DROP CONSTRAINT agent_skills_bundle_sha256_check,
+    DROP CONSTRAINT agent_skills_bundle_size_check,
+    ADD CONSTRAINT agent_skills_bundle_consistency_check CHECK (
+        (
+            (bundle_asset_id IS NULL)
+            AND (bundle_sha256 IS NULL)
+            AND (bundle_size IS NULL)
+            AND (file_manifest = '[]'::jsonb)
+        )
+        OR (
+            (bundle_asset_id IS NOT NULL)
+            AND (bundle_sha256 IS NOT NULL)
+            AND (bundle_size IS NOT NULL)
+            AND ((bundle_sha256)::text ~ '^[0-9a-f]{64}$'::text)
+            AND (bundle_size > 0)
+            AND (bundle_size <= 6291456)
+        )
+    );
+
 SET CONSTRAINTS ALL IMMEDIATE;
 
 -- ============================================================================
@@ -1494,7 +1520,7 @@ INSERT INTO public.flyway_schema_history (
     'initial schema',
     'SQL',
     'V1__initial_schema.sql',
-    1389016574,
+    -1709781005,
     current_user,
     now(),
     0,

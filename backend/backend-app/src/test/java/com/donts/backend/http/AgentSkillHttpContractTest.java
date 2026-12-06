@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillUrlCandidate;
 import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
@@ -66,7 +67,7 @@ class AgentSkillHttpContractTest {
             .sourceKind("manual")
             .fileCount(1)
             .skillMd("---\nname: release-notes\ndescription: 发布说明\n---\n正文")
-            .files(List.of(new AgentSkillFile("references/a.md", "hello", 5, "a".repeat(64))))
+            .files(List.of(new AgentSkillFileSummary("references/a.md", 5, "a".repeat(64))))
             .revision(1L)
             .createdAt(now)
             .updatedAt(now)
@@ -85,7 +86,27 @@ class AgentSkillHttpContractTest {
         .andExpect(status().isOk())
         .andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.data.skillMd").isString())
-        .andExpect(jsonPath("$.data.files[0].path").value("references/a.md"));
+        .andExpect(jsonPath("$.data.files[0].path").value("references/a.md"))
+        .andExpect(jsonPath("$.data.files[0].size").value(5))
+        .andExpect(jsonPath("$.data.files[0].sha256").value("a".repeat(64)))
+        .andExpect(jsonPath("$.data.files[0].content").doesNotExist());
+
+    AgentSkillFile skillFile = new AgentSkillFile("references/a.md", "hello", 5, "a".repeat(64));
+    when(skills.getFile("owner", "skill-1", "references/a.md")).thenReturn(skillFile);
+    mvc.perform(get("/api/v1/agent/skills/skill-1/files").param("path", "references/a.md"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.code").value("success"))
+        .andExpect(jsonPath("$.data.path").value("references/a.md"))
+        .andExpect(jsonPath("$.data.content").value("hello"))
+        .andExpect(jsonPath("$.data.size").value(5))
+        .andExpect(jsonPath("$.data.sha256").value("a".repeat(64)));
+
+    // 缺少必填 path 参数返回 400
+    mvc.perform(get("/api/v1/agent/skills/skill-1/files"))
+        .andExpect(status().isBadRequest())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.code").value("invalid_input"));
 
     when(skills.create(eq("owner"), any())).thenReturn(detail);
     mvc.perform(
@@ -239,5 +260,22 @@ class AgentSkillHttpContractTest {
                 .content("{\"baseRevision\":null,\"skillMd\":\"x\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("invalid_input"));
+    // PUT 增量契约：拒绝旧 whole-bundle files 字段、显式 null 及数组 null 元素
+    for (String badPut :
+        List.of(
+            "{\"baseRevision\":1,\"skillMd\":\"x\",\"files\":[]}",
+            "{\"baseRevision\":1,\"skillMd\":\"x\",\"enabled\":null}",
+            "{\"baseRevision\":1,\"skillMd\":\"x\",\"fileUpserts\":null}",
+            "{\"baseRevision\":1,\"skillMd\":\"x\",\"fileUpserts\":[null]}",
+            "{\"baseRevision\":1,\"skillMd\":\"x\",\"fileUpserts\":[{\"path\":null,\"content\":\"y\"}]}",
+            "{\"baseRevision\":1,\"skillMd\":\"x\",\"fileDeletes\":null}",
+            "{\"baseRevision\":1,\"skillMd\":\"x\",\"fileDeletes\":[null]}")) {
+      mvc.perform(
+              put("/api/v1/agent/skills/skill-1")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(badPut))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("invalid_input"));
+    }
   }
 }

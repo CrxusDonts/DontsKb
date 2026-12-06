@@ -83,6 +83,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -153,55 +156,92 @@ class AgentSkillsRuntimeTest {
     String createdBundleId = store.findById("alice", created.id()).orElseThrow().bundleAssetId();
     assertThat(bundles.contains(createdBundleId)).isTrue();
 
-    // 同账号重名冲突 409 时必须补偿清理已上传的 bundle；跨账号可同名
+    // 同账号重名冲突 409（含附带文件时必须补偿清理已上传的 bundle；0 附带文件根本不上传）
     assertError(
         () ->
-            service.create("alice", new CreateAgentSkillCommand(CUSTOM_SKILL_MD, List.of(), true)),
+            service.create(
+                "alice",
+                new CreateAgentSkillCommand(
+                    CUSTOM_SKILL_MD,
+                    List.of(new AgentSkillFileInput("references/dup.md", "dup")),
+                    true)),
         ErrorCode.OPERATION_CONFLICT);
     assertThat(bundles.discardedAssetIds).hasSize(1);
     assertThat(bundles.storedCount()).isEqualTo(1);
 
+    // 跨账号可同名，且 0 附带文件技能不触碰 R2
+    int uploadsBeforeZeroFile = bundles.uploadCalls.get();
     AgentSkillDetail bobCopy =
         service.create("bob", new CreateAgentSkillCommand(CUSTOM_SKILL_MD, List.of(), true));
     assertThat(bobCopy.id()).isNotEqualTo(created.id());
-    assertThat(bundles.storedCount()).isEqualTo(2);
+    assertThat(bundles.uploadCalls.get()).isEqualTo(uploadsBeforeZeroFile);
+    StoredAgentSkill bobStored = store.findById("bob", bobCopy.id()).orElseThrow();
+    assertThat(bobStored.bundleAssetId()).isNull();
+    assertThat(bobStored.bundleSha256()).isNull();
+    assertThat(bobStored.bundleSize()).isNull();
+    assertThat(bundles.storedCount()).isEqualTo(1);
 
     // 跨账号访问/修改/删除均为 404
     assertError(() -> service.get("bob", created.id()), ErrorCode.NOT_FOUND);
+    assertError(
+        () -> service.getFile("bob", created.id(), "references/checklist.md"), ErrorCode.NOT_FOUND);
     assertError(
         () ->
             service.update(
                 "bob",
                 created.id(),
-                new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, List.of(), true)),
+                new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, true, null, null)),
         ErrorCode.NOT_FOUND);
     assertError(() -> service.delete("bob", created.id()), ErrorCode.NOT_FOUND);
 
-    // 乐观锁更新与冲突（成功更新清理旧 bundle；冲突回滚清理新上传 bundle）
+    // GET 详情单 SQL 零 R2（即使有附带文件也不读 R2，仅返回摘要）
+    int readsBeforeGetWithFiles = bundles.readCalls.get();
+    AgentSkillDetail fetchedWithFiles = service.get("alice", created.id());
+    assertThat(fetchedWithFiles.files())
+        .extracting(AgentSkillFileSummary::path)
+        .containsExactly("references/checklist.md");
+    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeGetWithFiles);
+
+    // 1. 纯 SKILL.md 更新走零 R2 快路径：不读不写 R2，原 bundleAssetId 不变
+    int readsBeforeFastPath = bundles.readCalls.get();
+    int uploadsBeforeFastPath = bundles.uploadCalls.get();
+    AgentSkillDetail fastUpdated =
+        service.update(
+            "alice",
+            created.id(),
+            new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD + "\n纯正文修订。", true, null, null));
+    assertThat(fastUpdated.revision()).isEqualTo(2L);
+    assertThat(fastUpdated.fileCount()).isEqualTo(1);
+    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeFastPath);
+    assertThat(bundles.uploadCalls.get()).isEqualTo(uploadsBeforeFastPath);
+    assertThat(store.findById("alice", created.id()).orElseThrow().bundleAssetId())
+        .isEqualTo(createdBundleId);
+
+    // 2. 删除最后一个附带文件 -> bundle_* 置为 NULL、不上传空 ZIP，并异步清理旧 bundle
     AgentSkillDetail updated =
         service.update(
             "alice",
             created.id(),
-            new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD + "\n补充细节。", List.of(), true));
-    assertThat(updated.revision()).isEqualTo(2L);
-    String updatedBundleId = store.findById("alice", created.id()).orElseThrow().bundleAssetId();
-    assertThat(updatedBundleId).isNotEqualTo(createdBundleId);
-    assertThat(bundles.contains(createdBundleId)).isFalse();
-    assertThat(bundles.contains(updatedBundleId)).isTrue();
-    // 无附带文件时 get() 不必读 R2
-    int readsBeforeGet = bundles.readCalls.get();
-    AgentSkillDetail fetchedAfterUpdate = service.get("alice", created.id());
-    assertThat(fetchedAfterUpdate.files()).isEmpty();
-    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeGet);
+            new UpdateAgentSkillCommand(
+                2L, CUSTOM_SKILL_MD + "\n补充细节。", true, null, List.of("references/checklist.md")));
+    assertThat(updated.revision()).isEqualTo(3L);
+    assertThat(updated.fileCount()).isZero();
+    StoredAgentSkill clearedStored = store.findById("alice", created.id()).orElseThrow();
+    assertThat(clearedStored.bundleAssetId()).isNull();
+    assertThat(clearedStored.bundleSha256()).isNull();
+    assertThat(clearedStored.bundleSize()).isNull();
+    awaitUntil(() -> !bundles.contains(createdBundleId));
+    assertThat(bundles.storedCount()).isZero();
 
+    // 过期修订返回 409 REVISION_CONFLICT 且不触碰 R2
     assertError(
         () ->
             service.update(
                 "alice",
                 created.id(),
-                new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, List.of(), true)),
+                new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, true, null, null)),
         ErrorCode.REVISION_CONFLICT);
-    assertThat(bundles.storedCount()).isEqualTo(2);
+    assertThat(bundles.storedCount()).isZero();
 
     // 内置技能只可开关，不可编辑/删除
     AgentSkillSummary toggledBuiltIn =
@@ -213,7 +253,7 @@ class AgentSkillsRuntimeTest {
             service.update(
                 "alice",
                 "builtin:technical-writing",
-                new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, List.of(), true)),
+                new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, true, null, null)),
         ErrorCode.INVALID_INPUT);
     assertError(
         () -> service.delete("alice", "builtin:technical-writing"), ErrorCode.INVALID_INPUT);
@@ -239,11 +279,11 @@ class AgentSkillsRuntimeTest {
         () -> service.freezeForTask("alice", List.of("a", "b", "c", "d", "e", "f")),
         ErrorCode.INVALID_INPUT);
 
-    // 删除 bob 的自定义技能后清理其 bundle
+    // 删除 bob 的 0 文件自定义技能不触碰 R2
     service.delete("bob", bobCopy.id());
-    assertThat(bundles.storedCount()).isEqualTo(1);
+    assertThat(bundles.storedCount()).isZero();
 
-    // 50 技能配额（超限时补偿清理已上传 bundle）
+    // 50 技能配额（0 文件创建不上传 R2；超限时若有附带文件则补偿清理已上传 bundle）
     for (int i = 0; i < AgentSkills.MAX_USER_SKILLS - 1; i++) {
       service.create(
           "alice",
@@ -257,10 +297,11 @@ class AgentSkillsRuntimeTest {
                 "alice",
                 new CreateAgentSkillCommand(
                     "---\nname: quota-overflow\ndescription: overflow\n---\nbody",
-                    List.of(),
+                    List.of(new AgentSkillFileInput("references/a.md", "overflow")),
                     true)),
         ErrorCode.PAYLOAD_TOO_LARGE);
     assertThat(bundles.storedCount()).isEqualTo(beforeOverflow);
+    service.close();
   }
 
   @Test
@@ -878,16 +919,16 @@ class AgentSkillsRuntimeTest {
             "org/skills",
             new SkillUrlFetcher.OutboundProxy("https://proxy.example.com", "proxy-token"));
 
-    // 确定性 ZIP 打包、解包及单条目直读验证
+    // 确定性 ZIP 打包（仅含伴生文件，不含 SKILL.md）、解包及单条目直读验证
     List<AgentSkillFile> sampleFiles =
         List.of(
             new AgentSkillFile(
                 "scripts/run.py", "print('ok')", 11L, ContentDigests.sha256("print('ok')")),
             new AgentSkillFile("assets/a.txt", "hello", 5L, ContentDigests.sha256("hello")));
-    byte[] packedA = SkillBundleArchive.pack(CUSTOM_SKILL_MD, sampleFiles);
-    byte[] packedB =
-        SkillBundleArchive.pack(CUSTOM_SKILL_MD, List.of(sampleFiles.get(1), sampleFiles.get(0)));
+    byte[] packedA = SkillBundleArchive.pack(sampleFiles);
+    byte[] packedB = SkillBundleArchive.pack(List.of(sampleFiles.get(1), sampleFiles.get(0)));
     assertThat(packedA).isEqualTo(packedB);
+    assertThat(readZipEntryNames(packedA)).containsExactly("assets/a.txt", "scripts/run.py");
     assertThat(SkillBundleArchive.unpackAttachedFiles(packedA))
         .extracting(AgentSkillFile::path)
         .containsExactly("assets/a.txt", "scripts/run.py");
@@ -895,8 +936,10 @@ class AgentSkillsRuntimeTest {
         .contains("print('ok')");
     assertThat(SkillBundleArchive.readAttachedFile(packedA, "SKILL.md")).isEmpty();
     assertThat(SkillBundleArchive.readAttachedFile(packedA, "../etc/passwd")).isEmpty();
+    assertError(() -> SkillBundleArchive.pack(List.of()), ErrorCode.INVALID_INPUT);
 
     // 验证 raw 内容虽 <= 10 MiB，但不可压缩数据打包 ZIP 超出 6 MiB 上限时返回 PAYLOAD_TOO_LARGE (413)
+    int uploadsBeforeOversized = bundles.uploadCalls.get();
     List<AgentSkillFileInput> incompressibleFiles = new ArrayList<>();
     for (int i = 0; i < 16; i++) {
       incompressibleFiles.add(
@@ -906,7 +949,8 @@ class AgentSkillsRuntimeTest {
     CreateAgentSkillCommand oversizedZipCmd =
         new CreateAgentSkillCommand(CUSTOM_SKILL_MD, incompressibleFiles, true);
     assertError(() -> service.create("alice", oversizedZipCmd), ErrorCode.PAYLOAD_TOO_LARGE);
-    assertThat(bundles.uploadCalls.get()).isEqualTo(1);
+    assertThat(bundles.uploadCalls.get()).isEqualTo(uploadsBeforeOversized);
+    service.close();
   }
 
   @Test
@@ -932,7 +976,9 @@ class AgentSkillsRuntimeTest {
                 CUSTOM_SKILL_MD,
                 List.of(new AgentSkillFileInput(nfdCreatePath, "# 咖啡笔记\n")),
                 true));
-    assertThat(created.files()).extracting(AgentSkillFile::path).containsExactly(nfcCreatePath);
+    assertThat(created.files())
+        .extracting(AgentSkillFileSummary::path)
+        .containsExactly(nfcCreatePath);
     StoredAgentSkill storedCreated = store.findById("alice", created.id()).orElseThrow();
     assertThat(storedCreated.fileManifest())
         .extracting(AgentSkillFileSummary::path)
@@ -940,7 +986,8 @@ class AgentSkillsRuntimeTest {
 
     byte[] createdBundleBytes =
         bundles.read("alice", storedCreated.bundleAssetId(), storedCreated.bundleSha256());
-    assertThat(readZipEntryNames(createdBundleBytes)).containsExactly("SKILL.md", nfcCreatePath);
+    // 新打包的伴生 ZIP 仅含附带文件，不再包含 SKILL.md
+    assertThat(readZipEntryNames(createdBundleBytes)).containsExactly(nfcCreatePath);
     assertThat(SkillBundleArchive.readAttachedFile(createdBundleBytes, nfdCreatePath))
         .contains("# 咖啡笔记\n");
     assertThat(SkillBundleArchive.readAttachedFile(createdBundleBytes, nfcCreatePath))
@@ -969,14 +1016,16 @@ class AgentSkillsRuntimeTest {
 
     AgentSkillDetail imported =
         service.importFile("alice", "macos-skill.zip", macZipBuf.toByteArray());
-    assertThat(imported.files()).extracting(AgentSkillFile::path).containsExactly(nfcZipRelPath);
+    assertThat(imported.files())
+        .extracting(AgentSkillFileSummary::path)
+        .containsExactly(nfcZipRelPath);
     StoredAgentSkill storedImported = store.findById("alice", imported.id()).orElseThrow();
     assertThat(storedImported.fileManifest())
         .extracting(AgentSkillFileSummary::path)
         .containsExactly(nfcZipRelPath);
     byte[] importedBundleBytes =
         bundles.read("alice", storedImported.bundleAssetId(), storedImported.bundleSha256());
-    assertThat(readZipEntryNames(importedBundleBytes)).containsExactly("SKILL.md", nfcZipRelPath);
+    assertThat(readZipEntryNames(importedBundleBytes)).containsExactly(nfcZipRelPath);
 
     // 同包中 NFD 与 NFC 指向同一规范路径时按重复路径拒绝
     assertError(
@@ -1022,6 +1071,270 @@ class AgentSkillsRuntimeTest {
             SkillArchiveReader.discoverSkillsFromZip(
                 colonZipBuf.toByteArray(), null, false, PARSER),
         ErrorCode.INVALID_INPUT);
+    service.close();
+  }
+
+  @Test
+  void incrementalUpdateDeltaValidationAsyncCleanupGetFileLegacyZipAndMountDigestRefresh()
+      throws Exception {
+    InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
+    Clock clock = Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC);
+    AgentSkills service =
+        new AgentSkills(
+            builtIns, store, mock(SkillUrlFetcher.class), clock, bundles, null, null, PARSER);
+    try {
+      // 1. 内置技能按需单文件读取
+      AgentSkillFile builtInFile =
+          service.getFile("alice", "builtin:data-analysis-chart", "references/chart-style.md");
+      assertThat(builtInFile.path()).isEqualTo("references/chart-style.md");
+      assertThat(builtInFile.content()).isNotBlank();
+      assertThat(builtInFile.sha256()).matches("[0-9a-f]{64}");
+      assertError(
+          () -> service.getFile("alice", "builtin:data-analysis-chart", "references/missing.md"),
+          ErrorCode.NOT_FOUND);
+      assertError(
+          () -> service.getFile("alice", "builtin:nonexistent", "references/chart-style.md"),
+          ErrorCode.NOT_FOUND);
+      assertError(
+          () -> service.getFile("alice", "builtin:data-analysis-chart", "../secret.md"),
+          ErrorCode.INVALID_INPUT);
+      assertError(
+          () -> service.getFile("alice", "builtin:data-analysis-chart", "SKILL.md"),
+          ErrorCode.INVALID_INPUT);
+
+      // 2. 创建含 2 个附带文件的自定义技能并验证按需 getFile（缺席路径 404 不读 R2）
+      AgentSkillDetail created =
+          service.create(
+              "alice",
+              new CreateAgentSkillCommand(
+                  CUSTOM_SKILL_MD,
+                  List.of(
+                      new AgentSkillFileInput("references/a.md", "alpha"),
+                      new AgentSkillFileInput("scripts/run.py", "print(1)")),
+                  true));
+      String bundleV1 = store.findById("alice", created.id()).orElseThrow().bundleAssetId();
+      assertThat(bundles.uploadCalls.get()).isEqualTo(1);
+
+      int readsBeforeMissing = bundles.readCalls.get();
+      assertError(
+          () -> service.getFile("alice", created.id(), "references/absent.md"),
+          ErrorCode.NOT_FOUND);
+      assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeMissing);
+
+      AgentSkillFile readA = service.getFile("alice", created.id(), "references/a.md");
+      assertThat(readA.content()).isEqualTo("alpha");
+      assertThat(readA.size()).isEqualTo(5L);
+
+      // 3. 增量校验拒绝：null 元素、重复路径、同一路径既删又改（含 NFD/NFC）、删除不存在路径
+      int uploadsBeforeBadDelta = bundles.uploadCalls.get();
+      List<String> listWithNull = new ArrayList<>();
+      listWithNull.add(null);
+      List<AgentSkillFileInput> upsertsWithNull = new ArrayList<>();
+      upsertsWithNull.add(null);
+
+      assertError(
+          () ->
+              service.update(
+                  "alice",
+                  created.id(),
+                  new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, null, upsertsWithNull, null)),
+          ErrorCode.INVALID_INPUT);
+      assertError(
+          () ->
+              service.update(
+                  "alice",
+                  created.id(),
+                  new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, null, null, listWithNull)),
+          ErrorCode.INVALID_INPUT);
+      assertError(
+          () ->
+              service.update(
+                  "alice",
+                  created.id(),
+                  new UpdateAgentSkillCommand(
+                      1L,
+                      CUSTOM_SKILL_MD,
+                      null,
+                      List.of(
+                          new AgentSkillFileInput("references/c.md", "1"),
+                          new AgentSkillFileInput("references/c.md", "2")),
+                      null)),
+          ErrorCode.INVALID_INPUT);
+      assertError(
+          () ->
+              service.update(
+                  "alice",
+                  created.id(),
+                  new UpdateAgentSkillCommand(
+                      1L,
+                      CUSTOM_SKILL_MD,
+                      null,
+                      null,
+                      List.of("references/a.md", "references/a.md"))),
+          ErrorCode.INVALID_INPUT);
+      assertError(
+          () ->
+              service.update(
+                  "alice",
+                  created.id(),
+                  new UpdateAgentSkillCommand(
+                      1L,
+                      CUSTOM_SKILL_MD,
+                      null,
+                      List.of(new AgentSkillFileInput("references/a.md", "updated")),
+                      List.of("references/a.md"))),
+          ErrorCode.INVALID_INPUT);
+      assertError(
+          () ->
+              service.update(
+                  "alice",
+                  created.id(),
+                  new UpdateAgentSkillCommand(
+                      1L, CUSTOM_SKILL_MD, null, null, List.of("references/not-in-manifest.md"))),
+          ErrorCode.INVALID_INPUT);
+      assertError(
+          () ->
+              service.update(
+                  "alice",
+                  created.id(),
+                  new UpdateAgentSkillCommand(
+                      1L, CUSTOM_SKILL_MD, null, null, List.of("../escape.md"))),
+          ErrorCode.INVALID_INPUT);
+      assertThat(bundles.uploadCalls.get()).isEqualTo(uploadsBeforeBadDelta);
+
+      // 4. 异步旧 bundle 清理：即使 discardUnreferenced 阻塞，update() 与 delete() 也立即返回
+      CountDownLatch updateCleanupEntered = new CountDownLatch(1);
+      CountDownLatch releaseUpdateCleanup = new CountDownLatch(1);
+      bundles.blockDiscard(updateCleanupEntered, releaseUpdateCleanup);
+
+      AgentSkillDetail deltaUpdated =
+          service.update(
+              "alice",
+              created.id(),
+              new UpdateAgentSkillCommand(
+                  1L,
+                  CUSTOM_SKILL_MD + "\n# v2",
+                  null,
+                  List.of(
+                      new AgentSkillFileInput("references/a.md", "alpha-v2"),
+                      new AgentSkillFileInput("references/b.md", "beta")),
+                  List.of("scripts/run.py")));
+      // update 已立即返回（此时旧 bundle 清理线程仍阻塞在 latch 上）
+      assertThat(deltaUpdated.revision()).isEqualTo(2L);
+      assertThat(deltaUpdated.files())
+          .extracting(AgentSkillFileSummary::path)
+          .containsExactly("references/a.md", "references/b.md");
+      assertThat(updateCleanupEntered.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(bundles.contains(bundleV1)).isTrue();
+
+      releaseUpdateCleanup.countDown();
+      bundles.clearDiscardBlock();
+      awaitUntil(() -> !bundles.contains(bundleV1));
+
+      assertThat(service.getFile("alice", created.id(), "references/a.md").content())
+          .isEqualTo("alpha-v2");
+      assertThat(service.getFile("alice", created.id(), "references/b.md").content())
+          .isEqualTo("beta");
+      assertError(
+          () -> service.getFile("alice", created.id(), "scripts/run.py"), ErrorCode.NOT_FOUND);
+
+      // 5. 纯 SKILL.md 修改：零 R2 读写，但 SkillMountTarget.mountDigest 随 SKILL.md 刷新
+      FrozenSkill frozenBefore =
+          service.freezeForTask("alice", List.of(created.id())).stream()
+              .filter(s -> s.id().equals(created.id()))
+              .findFirst()
+              .orElseThrow();
+      SkillMountTarget mountBefore =
+          service.resolveSandboxMountTarget("alice", frozenBefore, false).orElseThrow();
+
+      int readsBeforeFast = bundles.readCalls.get();
+      int uploadsBeforeFast = bundles.uploadCalls.get();
+      service.update(
+          "alice",
+          created.id(),
+          new UpdateAgentSkillCommand(
+              2L, CUSTOM_SKILL_MD + "\n# v3 only md", null, List.of(), List.of()));
+      assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeFast);
+      assertThat(bundles.uploadCalls.get()).isEqualTo(uploadsBeforeFast);
+
+      SkillMountTarget mountAfter =
+          service.resolveSandboxMountTarget("alice", frozenBefore, false).orElseThrow();
+      assertThat(mountAfter.bundleSha256()).isEqualTo(mountBefore.bundleSha256());
+      assertThat(mountAfter.skillMd()).contains("# v3 only md");
+      assertThat(mountAfter.mountDigest()).isNotEqualTo(mountBefore.mountDigest());
+
+      // 6. 历史含 SKILL.md 的旧 ZIP 解包与增量更新兼容（自动跳过旧 ZIP 中的 SKILL.md）
+      ByteArrayOutputStream legacyZipOut = new ByteArrayOutputStream();
+      try (ZipOutputStream zip = new ZipOutputStream(legacyZipOut, StandardCharsets.UTF_8)) {
+        zip.putNextEntry(new ZipEntry("SKILL.md"));
+        zip.write(
+            "---\nname: legacy-skill\ndescription: old\n---\nstale"
+                .getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+        zip.putNextEntry(new ZipEntry("references/old.md"));
+        zip.write("kept".getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+      }
+      byte[] legacyZipBytes = legacyZipOut.toByteArray();
+      assertThat(SkillBundleArchive.unpackAttachedFiles(legacyZipBytes))
+          .extracting(AgentSkillFile::path, AgentSkillFile::content)
+          .containsExactly(tuple("references/old.md", "kept"));
+      SkillBundleStore.StoredBundle legacyBundle = bundles.upload("alice", legacyZipBytes);
+      String legacySkillId = UUID.randomUUID().toString();
+      store.insert(
+          StoredAgentSkill.builder()
+              .id(legacySkillId)
+              .ownerId("alice")
+              .name("legacy-skill")
+              .description("legacy")
+              .skillMd("---\nname: legacy-skill\ndescription: legacy\n---\nauthoritative")
+              .fileManifest(
+                  List.of(
+                      new AgentSkillFileSummary(
+                          "references/old.md", 4L, ContentDigests.sha256("kept"))))
+              .bundleAssetId(legacyBundle.assetId())
+              .bundleSha256(legacyBundle.sha256())
+              .bundleSize(legacyBundle.size())
+              .enabled(true)
+              .sourceKind("manual")
+              .revision(1L)
+              .createdAt(clock.instant())
+              .updatedAt(clock.instant())
+              .build());
+      service.update(
+          "alice",
+          legacySkillId,
+          new UpdateAgentSkillCommand(
+              1L,
+              "---\nname: legacy-skill\ndescription: legacy\n---\nauthoritative v2",
+              null,
+              List.of(new AgentSkillFileInput("references/new.md", "fresh")),
+              null));
+      StoredAgentSkill migrated = store.findById("alice", legacySkillId).orElseThrow();
+      byte[] migratedZip = bundles.read("alice", migrated.bundleAssetId(), migrated.bundleSha256());
+      assertThat(readZipEntryNames(migratedZip))
+          .containsExactly("references/new.md", "references/old.md");
+
+      // 7. 异步 delete 清理：阻塞 discard 时 delete() 仍立即返回，放行后完成删除
+      String bundleBeforeDelete =
+          store.findById("alice", created.id()).orElseThrow().bundleAssetId();
+      CountDownLatch deleteCleanupEntered = new CountDownLatch(1);
+      CountDownLatch releaseDeleteCleanup = new CountDownLatch(1);
+      bundles.blockDiscard(deleteCleanupEntered, releaseDeleteCleanup);
+
+      service.delete("alice", created.id());
+      assertThat(store.findById("alice", created.id())).isEmpty();
+      assertThat(deleteCleanupEntered.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(bundles.contains(bundleBeforeDelete)).isTrue();
+
+      releaseDeleteCleanup.countDown();
+      bundles.clearDiscardBlock();
+      awaitUntil(() -> !bundles.contains(bundleBeforeDelete));
+    } finally {
+      service.close();
+    }
   }
 
   private static CapabilitySnapshot skillSnapshot(String taskId, List<FrozenSkill> frozen) {
@@ -1062,6 +1375,21 @@ class AgentSkillsRuntimeTest {
       chars[i] = alphabet.charAt(random.nextInt(alphabet.length()));
     }
     return new String(chars);
+  }
+
+  private static void awaitUntil(java.util.function.BooleanSupplier condition) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (!condition.getAsBoolean()) {
+      if (System.nanoTime() >= deadline) {
+        fail("Condition was not satisfied within timeout");
+      }
+      try {
+        Thread.sleep(10L);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        fail("Interrupted while waiting for async condition");
+      }
+    }
   }
 
   private static void assertError(ThrowableAssert.ThrowingCallable action, ErrorCode expected) {
@@ -1168,11 +1496,24 @@ class AgentSkillsRuntimeTest {
   private static final class InMemorySkillBundleStore implements SkillBundleStore {
     private record StoredObject(String ownerId, String sha256, byte[] bytes) {}
 
-    private final Map<String, StoredObject> objects = new LinkedHashMap<>();
+    private final Map<String, StoredObject> objects =
+        java.util.Collections.synchronizedMap(new LinkedHashMap<>());
     final AtomicInteger uploadCalls = new AtomicInteger();
     final AtomicInteger readCalls = new AtomicInteger();
-    final List<String> discardedAssetIds = new ArrayList<>();
+    final List<String> discardedAssetIds = new CopyOnWriteArrayList<>();
     boolean presignEnabled;
+    private volatile CountDownLatch discardEntered;
+    private volatile CountDownLatch discardRelease;
+
+    void blockDiscard(CountDownLatch entered, CountDownLatch release) {
+      this.discardEntered = entered;
+      this.discardRelease = release;
+    }
+
+    void clearDiscardBlock() {
+      this.discardEntered = null;
+      this.discardRelease = null;
+    }
 
     @Override
     public StoredBundle upload(String ownerId, byte[] zipBytes) {
@@ -1217,6 +1558,18 @@ class AgentSkillsRuntimeTest {
 
     @Override
     public void discardUnreferenced(String ownerId, String assetId) {
+      CountDownLatch entered = discardEntered;
+      CountDownLatch release = discardRelease;
+      if (entered != null) {
+        entered.countDown();
+      }
+      if (release != null) {
+        try {
+          release.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+        }
+      }
       discardedAssetIds.add(assetId);
       StoredObject found = objects.get(assetId);
       if (found != null && found.ownerId().equals(ownerId)) {

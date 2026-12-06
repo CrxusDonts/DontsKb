@@ -13,9 +13,9 @@ import lombok.Builder;
  * @param description 技能简介
  * @param skillMd 完整 SKILL.md 正文
  * @param fileManifest 附带文件元数据清单（不含正文）
- * @param bundleAssetId 私有对象存储中的技能 ZIP bundle 资产 ID
- * @param bundleSha256 技能 ZIP bundle 的小写十六进制 SHA-256 摘要
- * @param bundleSize 技能 ZIP bundle 的字节大小
+ * @param bundleAssetId 私有对象存储中的伴生文件 ZIP bundle 资产 ID（0 附带文件时为 null）
+ * @param bundleSha256 伴生文件 ZIP bundle 的小写十六进制 SHA-256 摘要（0 附带文件时为 null）
+ * @param bundleSize 伴生文件 ZIP bundle 的字节大小（0 附带文件时为 null）
  * @param enabled 是否启用
  * @param sourceKind 来源类型编码
  * @param sourceRef 可选来源参考
@@ -33,7 +33,7 @@ public record StoredAgentSkill(
     List<AgentSkillFileSummary> fileManifest,
     String bundleAssetId,
     String bundleSha256,
-    int bundleSize,
+    Integer bundleSize,
     boolean enabled,
     String sourceKind,
     String sourceRef,
@@ -44,9 +44,13 @@ public record StoredAgentSkill(
     fileManifest = fileManifest == null ? List.of() : List.copyOf(fileManifest);
   }
 
-  /** 结合解包后的附带文件列表转为公开详情视图。 */
-  public AgentSkillDetail detail(List<AgentSkillFile> files) {
-    List<AgentSkillFile> safeFiles = files == null ? List.of() : List.copyOf(files);
+  /** 判断当前记录是否绑定了对象存储中的伴生文件 bundle。 */
+  public boolean hasBundle() {
+    return bundleAssetId != null && bundleSha256 != null && bundleSize != null;
+  }
+
+  /** 直接基于数据库权威元数据转为公开详情视图（不访问对象存储）。 */
+  public AgentSkillDetail detail() {
     return AgentSkillDetail.builder()
         .id(id)
         .name(name)
@@ -55,9 +59,9 @@ public record StoredAgentSkill(
         .enabled(enabled)
         .sourceKind(sourceKind)
         .sourceRef(sourceRef)
-        .fileCount(safeFiles.size())
+        .fileCount(fileManifest.size())
         .skillMd(skillMd)
-        .files(safeFiles)
+        .files(fileManifest)
         .revision(revision)
         .createdAt(createdAt)
         .updatedAt(updatedAt)

@@ -15,6 +15,7 @@ import uuid
 import zipfile
 
 ROOT = Path('/home/user/workspace')
+MAX_SPEC_BYTES = 32 * 1024 * 1024
 MAX_ZIP_BYTES = 6 * 1024 * 1024
 MAX_ENTRIES = 501
 MAX_TOTAL_UNCOMPRESSED = 10 * 1024 * 1024
@@ -149,34 +150,50 @@ def _seal_tree(staging_dir: Path, is_root: bool):
     os.chmod(staging_dir, 0o555)
 
 
-def _extract_skill_zip(zip_bytes: bytes, staging_dir: Path, is_root: bool):
+def _stage_skill(staging_dir: Path, skill_md_bytes: bytes, zip_bytes, is_root: bool):
     os.mkdir(staging_dir, 0o755)
-    seen_paths = set()
-    total_uncompressed = 0
-    with zipfile.ZipFile(io.BytesIO(zip_bytes), 'r') as zf:
-        infos = zf.infolist()
-        if len(infos) > MAX_ENTRIES:
-            raise ValueError('skill_zip_entries')
-        for info in infos:
-            mode = info.external_attr >> 16
-            if mode != 0:
-                if stat.S_ISLNK(mode):
-                    raise ValueError('skill_zip_symlink')
-                fmt = stat.S_IFMT(mode)
-                if fmt != 0:
-                    if info.is_dir():
-                        if not stat.S_ISDIR(mode):
+    total_uncompressed = len(skill_md_bytes)
+    if zip_bytes is not None:
+        seen_paths = set()
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), 'r') as zf:
+            infos = zf.infolist()
+            if len(infos) > MAX_ENTRIES:
+                raise ValueError('skill_zip_entries')
+            for info in infos:
+                mode = info.external_attr >> 16
+                if mode != 0:
+                    if stat.S_ISLNK(mode):
+                        raise ValueError('skill_zip_symlink')
+                    fmt = stat.S_IFMT(mode)
+                    if fmt != 0:
+                        if info.is_dir():
+                            if not stat.S_ISDIR(mode):
+                                raise ValueError('skill_zip_mode')
+                        elif not stat.S_ISREG(mode):
                             raise ValueError('skill_zip_mode')
-                    elif not stat.S_ISREG(mode):
-                        raise ValueError('skill_zip_mode')
-            rel = _validate_rel_path(info.filename, info.is_dir())
-            if rel in seen_paths:
-                raise ValueError('skill_zip_duplicate')
-            seen_paths.add(rel)
-            parts = rel.split('/')
-            if info.is_dir():
+                rel = _validate_rel_path(info.filename, info.is_dir())
+                if rel in seen_paths:
+                    raise ValueError('skill_zip_duplicate')
+                seen_paths.add(rel)
+                # Legacy ZIP bundles may still contain SKILL.md; always prefer authoritative PG skillMd.
+                if not info.is_dir() and rel.lower() == 'skill.md':
+                    continue
+                parts = rel.split('/')
+                if info.is_dir():
+                    cur = staging_dir
+                    for part in parts:
+                        cur = cur / part
+                        if os.path.lexists(cur):
+                            st = os.lstat(cur)
+                            if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+                                raise ValueError('skill_zip_conflict')
+                        else:
+                            os.mkdir(cur, 0o755)
+                    continue
+                if info.file_size < 0 or info.file_size > MAX_SINGLE_ENTRY:
+                    raise ValueError('skill_zip_entry_limit')
                 cur = staging_dir
-                for part in parts:
+                for part in parts[:-1]:
                     cur = cur / part
                     if os.path.lexists(cur):
                         st = os.lstat(cur)
@@ -184,33 +201,27 @@ def _extract_skill_zip(zip_bytes: bytes, staging_dir: Path, is_root: bool):
                             raise ValueError('skill_zip_conflict')
                     else:
                         os.mkdir(cur, 0o755)
-                continue
-            if info.file_size < 0 or info.file_size > MAX_SINGLE_ENTRY:
-                raise ValueError('skill_zip_entry_limit')
-            cur = staging_dir
-            for part in parts[:-1]:
-                cur = cur / part
-                if os.path.lexists(cur):
-                    st = os.lstat(cur)
-                    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-                        raise ValueError('skill_zip_conflict')
-                else:
-                    os.mkdir(cur, 0o755)
-            dest = staging_dir / rel
-            if os.path.lexists(dest):
-                raise ValueError('skill_zip_conflict')
-            entry_read = 0
-            fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-            with os.fdopen(fd, 'wb') as out, zf.open(info, 'r') as src:
-                while True:
-                    chunk = src.read(65536)
-                    if not chunk:
-                        break
-                    entry_read += len(chunk)
-                    total_uncompressed += len(chunk)
-                    if entry_read > MAX_SINGLE_ENTRY or total_uncompressed > MAX_TOTAL_UNCOMPRESSED:
-                        raise ValueError('skill_zip_size_limit')
-                    out.write(chunk)
+                dest = staging_dir / rel
+                if os.path.lexists(dest):
+                    raise ValueError('skill_zip_conflict')
+                entry_read = 0
+                fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+                with os.fdopen(fd, 'wb') as out, zf.open(info, 'r') as src:
+                    while True:
+                        chunk = src.read(65536)
+                        if not chunk:
+                            break
+                        entry_read += len(chunk)
+                        total_uncompressed += len(chunk)
+                        if entry_read > MAX_SINGLE_ENTRY or total_uncompressed > MAX_TOTAL_UNCOMPRESSED:
+                            raise ValueError('skill_zip_size_limit')
+                        out.write(chunk)
+    skill_md_dest = staging_dir / 'SKILL.md'
+    if os.path.lexists(skill_md_dest):
+        raise ValueError('skill_zip_conflict')
+    fd = os.open(skill_md_dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, 'wb') as out:
+        out.write(skill_md_bytes)
     _seal_tree(staging_dir, is_root)
 
 
@@ -268,7 +279,9 @@ def _validate_spec(spec: dict):
         if not isinstance(item, dict):
             raise ValueError('skill_entry_invalid')
         name = item.get('name')
-        sha256 = item.get('sha256')
+        mount_digest = item.get('mountDigest')
+        skill_md = item.get('skillMd')
+        bundle_sha256 = item.get('bundleSha256')
         url = item.get('url')
         local_zip = item.get('localZip')
         if not isinstance(name, str) or not NAME_RE.match(name):
@@ -276,16 +289,36 @@ def _validate_spec(spec: dict):
         if name in seen_skills:
             raise ValueError('skill_duplicate')
         seen_skills.add(name)
-        if not isinstance(sha256, str) or not SHA256_RE.match(sha256.lower()):
-            raise ValueError('skill_sha256_invalid')
-        has_url = isinstance(url, str) and bool(url)
-        has_local = isinstance(local_zip, str) and bool(local_zip)
-        if has_url == has_local or (url is not None and not has_url) or (local_zip is not None and not has_local):
-            raise ValueError('skill_source_invalid')
+        if not isinstance(mount_digest, str) or not SHA256_RE.match(mount_digest.lower()):
+            raise ValueError('skill_mount_digest_invalid')
+        mount_digest = mount_digest.lower()
+        if not isinstance(skill_md, str) or not skill_md.strip() or '\x00' in skill_md:
+            raise ValueError('skill_md_invalid')
+        skill_md_bytes = skill_md.encode('utf-8')
+        if len(skill_md_bytes) > MAX_SINGLE_ENTRY:
+            raise ValueError('skill_md_too_large')
+        if bundle_sha256 is None and url is None and local_zip is None:
+            normalized_bundle_sha256 = None
+        else:
+            if not isinstance(bundle_sha256, str) or not SHA256_RE.match(bundle_sha256.lower()):
+                raise ValueError('skill_bundle_sha256_invalid')
+            normalized_bundle_sha256 = bundle_sha256.lower()
+            has_url = isinstance(url, str) and bool(url)
+            has_local = isinstance(local_zip, str) and bool(local_zip)
+            if has_url == has_local or (url is not None and not has_url) or (local_zip is not None and not has_local):
+                raise ValueError('skill_source_invalid')
+        skill_md_sha256 = hashlib.sha256(skill_md_bytes).hexdigest()
+        expected_mount_digest = hashlib.sha256(
+            f'{normalized_bundle_sha256 or ""}\n{skill_md_sha256}'.encode('utf-8')
+        ).hexdigest()
+        if mount_digest != expected_mount_digest:
+            raise ValueError('skill_mount_digest_mismatch')
         normalized_skills.append(
             {
                 'name': name,
-                'sha256': sha256.lower(),
+                'mountDigest': mount_digest,
+                'skillMdBytes': skill_md_bytes,
+                'bundleSha256': normalized_bundle_sha256,
                 'url': url,
                 'localZip': local_zip,
             }
@@ -296,14 +329,19 @@ def _validate_spec(spec: dict):
 def main():
     spec_path = sys.argv[1]
     try:
-        raw_spec = _read_no_follow(spec_path, MAX_ZIP_BYTES)
+        raw_spec = _read_no_follow(spec_path, MAX_SPEC_BYTES)
         spec = json.loads(raw_spec.decode('utf-8'))
     finally:
         _safe_unlink(spec_path)
 
-    prune_stale, keep_names, skills = _validate_spec(spec)
-    local_zips = [entry['localZip'] for entry in skills if entry['localZip']]
+    raw_local_zips = []
+    if isinstance(spec, dict) and isinstance(spec.get('skills'), list):
+        for entry in spec['skills']:
+            if isinstance(entry, dict) and isinstance(entry.get('localZip'), str) and entry['localZip']:
+                raw_local_zips.append(entry['localZip'])
+
     try:
+        prune_stale, keep_names, skills = _validate_spec(spec)
         if ROOT.is_symlink() or not ROOT.is_dir():
             raise ValueError('workspace_link')
         is_root = os.geteuid() == 0
@@ -332,10 +370,10 @@ def main():
 
             for skill in skills:
                 name = skill['name']
-                expected_sha256 = skill['sha256']
+                mount_digest = skill['mountDigest']
                 target_dir = skills_dir / name
                 if (
-                    manifest.get(name) == expected_sha256
+                    manifest.get(name) == mount_digest
                     and os.path.lexists(target_dir)
                     and not target_dir.is_symlink()
                     and target_dir.is_dir()
@@ -343,20 +381,23 @@ def main():
                     _safe_unlink(skill['localZip'])
                     continue
 
-                if skill['localZip']:
-                    try:
-                        zip_bytes = _read_no_follow(skill['localZip'], MAX_ZIP_BYTES)
-                    finally:
-                        _safe_unlink(skill['localZip'])
-                else:
-                    zip_bytes = _fetch_url_bytes(skill['url'], name)
+                zip_bytes = None
+                expected_bundle_sha256 = skill['bundleSha256']
+                if expected_bundle_sha256 is not None:
+                    if skill['localZip']:
+                        try:
+                            zip_bytes = _read_no_follow(skill['localZip'], MAX_ZIP_BYTES)
+                        finally:
+                            _safe_unlink(skill['localZip'])
+                    else:
+                        zip_bytes = _fetch_url_bytes(skill['url'], name)
 
-                actual_sha256 = hashlib.sha256(zip_bytes).hexdigest()
-                if actual_sha256 != expected_sha256:
-                    raise ValueError(f'skill_sha256_mismatch:{name}')
+                    actual_sha256 = hashlib.sha256(zip_bytes).hexdigest()
+                    if actual_sha256 != expected_bundle_sha256:
+                        raise ValueError(f'skill_sha256_mismatch:{name}')
 
                 staging_dir = skills_dir / f'.staging-{uuid.uuid4()}'
-                _extract_skill_zip(zip_bytes, staging_dir, is_root)
+                _stage_skill(staging_dir, skill['skillMdBytes'], zip_bytes, is_root)
 
                 backup_dir = None
                 if os.path.lexists(target_dir):
@@ -371,7 +412,7 @@ def main():
                 if backup_dir is not None:
                     _safe_remove(backup_dir)
 
-                manifest[name] = expected_sha256
+                manifest[name] = mount_digest
 
             _write_manifest(skills_dir, manifest_path, manifest, is_root)
         finally:
@@ -384,7 +425,7 @@ def main():
                     os.chown(skills_dir, 0, 0, follow_symlinks=False)
                 os.chmod(skills_dir, 0o555)
     finally:
-        for local_zip in local_zips:
+        for local_zip in raw_local_zips:
             _safe_unlink(local_zip)
 
 

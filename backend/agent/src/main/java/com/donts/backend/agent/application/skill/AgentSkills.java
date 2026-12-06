@@ -19,6 +19,7 @@ import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -105,6 +106,16 @@ public class AgentSkills {
    */
   private final SkillRuntimeAccess runtimeAccess;
 
+  /**
+   * 自定义技能增量更新与零 R2 快路径规划器。
+   */
+  private final SkillUpdatePlanner updatePlanner;
+
+  /**
+   * 旧伴生 bundle 异步清理的有界虚拟线程执行器。
+   */
+  private final SkillBundleCleanupExecutor cleanupExecutor;
+
   @Autowired
   public AgentSkills(
       BuiltInSkillCatalog builtIns,
@@ -126,6 +137,14 @@ public class AgentSkills {
     this.urlImporter =
         new SkillUrlImporter(builtIns, store, urlFetcher, toolServices, this.markdownParser);
     this.runtimeAccess = new SkillRuntimeAccess(builtIns, store, this.bundles);
+    this.updatePlanner = new SkillUpdatePlanner(builtIns, store, this.bundles, this.markdownParser);
+    this.cleanupExecutor = new SkillBundleCleanupExecutor();
+  }
+
+  /** Spring 容器停机时优雅关闭旧 bundle 异步清理执行器。 */
+  @PreDestroy
+  public void close() {
+    cleanupExecutor.close();
   }
 
   private static TransactionOperations toTransactionOperations(
@@ -158,7 +177,7 @@ public class AgentSkills {
     return List.copyOf(results);
   }
 
-  /** 读取内置技能或本人自定义技能完整详情；非本人或不存在返回 404。 */
+  /** 读取内置技能或本人自定义技能详情（单次 SQL 查询，绝不访问 R2；附带文件仅返回元数据摘要）。 */
   public AgentSkillDetail get(String ownerId, String id) {
     String skillId = normalizeSkillId(id);
     if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
@@ -171,12 +190,31 @@ public class AgentSkills {
         store
             .findById(ownerId, skillId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    if (stored.fileManifest().isEmpty()) {
-      return stored.detail(List.of());
+    return stored.detail();
+  }
+
+  /** 按相对路径按需读取内置或本人自定义技能的单个附带文件完整内容；不存在或非本人返回 404，非法路径返回 400。 */
+  public AgentSkillFile getFile(String ownerId, String id, String relativePath) {
+    String skillId = normalizeSkillId(id);
+    String cleanPath = SkillContentValidator.validateRelativePath(relativePath);
+    if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
+      builtIns.findById(skillId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+      return builtIns
+          .findFile(skillId, cleanPath)
+          .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+    StoredAgentSkill stored =
+        store
+            .findById(ownerId, skillId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    boolean listed =
+        stored.fileManifest().stream().anyMatch(entry -> entry.path().equals(cleanPath));
+    if (!listed || !stored.hasBundle()) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     byte[] zipBytes = bundles.read(ownerId, stored.bundleAssetId(), stored.bundleSha256());
-    List<AgentSkillFile> files = SkillBundleArchive.unpackAttachedFiles(zipBytes);
-    return stored.detail(files);
+    return SkillBundleArchive.readAttachedSkillFile(zipBytes, cleanPath)
+        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
   }
 
   /** 手动创建本人自定义技能。 */
@@ -190,9 +228,8 @@ public class AgentSkills {
     return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.MANUAL, null, enabled);
   }
 
-  /** 乐观锁更新本人自定义技能；内置技能返回 400，修订号冲突返回 409 REVISION_CONFLICT。 */
+  /** 乐观锁增量更新本人自定义技能；纯 SKILL.md 修改走零 R2 快路径，内置技能返回 400，修订号冲突返回 409。 */
   public AgentSkillDetail update(String ownerId, String id, UpdateAgentSkillCommand command) {
-    // 1. 校验输入、技能归属、正文合法性与名称唯一性，并在事务外打包上传新压缩包。
     if (command == null || command.baseRevision() < 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -204,32 +241,22 @@ public class AgentSkills {
         store
             .findById(ownerId, skillId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    ParsedSkillDocument parsed =
-        SkillContentValidator.validate(command.skillMd(), command.files(), markdownParser);
-    if (builtIns.isReservedName(parsed.name())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    ensureUniqueRename(ownerId, skillId, existing.name(), parsed.name());
-    byte[] zipBytes = SkillBundleArchive.pack(parsed.skillMd(), parsed.files());
-    SkillBundleStore.StoredBundle newBundle = bundles.upload(ownerId, zipBytes);
-    List<AgentSkillFileSummary> manifest =
-        parsed.files().stream().map(AgentSkillFile::summary).toList();
+    SkillUpdatePlanner.UpdatePlan plan = updatePlanner.plan(ownerId, skillId, existing, command);
 
-    // 2. 在账号锁保护的短事务内校验修订号并执行 CAS 更新；失败时回收新上传的未引用对象。
     UpdateOutcome outcome;
     try {
-      outcome =
-          transactions.execute(
-              status -> commitSkillUpdate(ownerId, skillId, command, parsed, manifest, newBundle));
+      outcome = transactions.execute(status -> commitSkillUpdate(ownerId, skillId, command, plan));
     } catch (RuntimeException failed) {
-      discardUnreferencedSafely(ownerId, newBundle.assetId());
+      if (plan.newBundle() != null) {
+        discardUnreferencedSafely(ownerId, plan.newBundle().assetId());
+      }
       throw failed;
     }
 
-    // 3. 事务提交成功后异步语义清理已被替换的旧 bundle 资产。
+    String nextAssetId = plan.newBundle() == null ? null : plan.newBundle().assetId();
     if (outcome.previousBundleAssetId() != null
-        && !outcome.previousBundleAssetId().equals(newBundle.assetId())) {
-      discardUnreferencedSafely(ownerId, outcome.previousBundleAssetId());
+        && !outcome.previousBundleAssetId().equals(nextAssetId)) {
+      scheduleDiscardUnreferenced(ownerId, outcome.previousBundleAssetId());
     }
     return outcome.detail();
   }
@@ -255,7 +282,7 @@ public class AgentSkills {
     return refreshed.summary();
   }
 
-  /** 删除本人自定义技能；内置技能不可删除返回 400。 */
+  /** 删除本人自定义技能；内置技能不可删除返回 400，旧伴生 bundle 事务提交后异步清理。 */
   public void delete(String ownerId, String id) {
     String skillId = normalizeSkillId(id);
     if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
@@ -277,7 +304,7 @@ public class AgentSkills {
               return existing.bundleAssetId();
             });
     if (deletedBundleAssetId != null) {
-      discardUnreferencedSafely(ownerId, deletedBundleAssetId);
+      scheduleDiscardUnreferenced(ownerId, deletedBundleAssetId);
     }
   }
 
@@ -369,9 +396,7 @@ public class AgentSkills {
       String ownerId,
       String skillId,
       UpdateAgentSkillCommand command,
-      ParsedSkillDocument parsed,
-      List<AgentSkillFileSummary> manifest,
-      SkillBundleStore.StoredBundle newBundle) {
+      SkillUpdatePlanner.UpdatePlan plan) {
     if (!store.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
@@ -382,18 +407,33 @@ public class AgentSkills {
     if (current.revision() != command.baseRevision()) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
-    ensureUniqueRename(ownerId, skillId, current.name(), parsed.name());
+    ParsedSkillDocument parsed = plan.parsedSkillMd();
+    updatePlanner.ensureUniqueRename(ownerId, skillId, current.name(), parsed.name());
     Instant now = clock.instant();
     boolean nextEnabled = command.enabled() == null ? current.enabled() : command.enabled();
+    List<AgentSkillFileSummary> nextManifest =
+        plan.bundleChanged() ? plan.manifest() : current.fileManifest();
+    String nextAssetId =
+        plan.bundleChanged()
+            ? (plan.newBundle() == null ? null : plan.newBundle().assetId())
+            : current.bundleAssetId();
+    String nextSha256 =
+        plan.bundleChanged()
+            ? (plan.newBundle() == null ? null : plan.newBundle().sha256())
+            : current.bundleSha256();
+    Integer nextSize =
+        plan.bundleChanged()
+            ? (plan.newBundle() == null ? null : plan.newBundle().size())
+            : current.bundleSize();
     StoredAgentSkill updated =
         current.toBuilder()
             .name(parsed.name())
             .description(parsed.description())
             .skillMd(parsed.skillMd())
-            .fileManifest(manifest)
-            .bundleAssetId(newBundle.assetId())
-            .bundleSha256(newBundle.sha256())
-            .bundleSize(newBundle.size())
+            .fileManifest(nextManifest)
+            .bundleAssetId(nextAssetId)
+            .bundleSha256(nextSha256)
+            .bundleSize(nextSize)
             .enabled(nextEnabled)
             .revision(command.baseRevision() + 1)
             .updatedAt(now)
@@ -404,17 +444,8 @@ public class AgentSkills {
       }
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    return new UpdateOutcome(current.bundleAssetId(), updated.detail(parsed.files()));
-  }
-
-  private void ensureUniqueRename(
-      String ownerId, String skillId, String currentName, String targetName) {
-    if (!currentName.equals(targetName)) {
-      Optional<StoredAgentSkill> duplicate = store.findByName(ownerId, targetName);
-      if (duplicate.isPresent() && !duplicate.get().id().equals(skillId)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-    }
+    String previousBundleAssetId = plan.bundleChanged() ? current.bundleAssetId() : null;
+    return new UpdateOutcome(previousBundleAssetId, updated.detail());
   }
 
   private AgentSkillDetail persistNewSkill(
@@ -426,10 +457,14 @@ public class AgentSkills {
     if (builtIns.isReservedName(parsed.name())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    byte[] zipBytes = SkillBundleArchive.pack(parsed.skillMd(), parsed.files());
-    SkillBundleStore.StoredBundle bundle = bundles.upload(ownerId, zipBytes);
     List<AgentSkillFileSummary> manifest =
         parsed.files().stream().map(AgentSkillFile::summary).toList();
+    SkillBundleStore.StoredBundle bundle = null;
+    if (!parsed.files().isEmpty()) {
+      byte[] zipBytes = SkillBundleArchive.pack(parsed.files());
+      bundle = bundles.upload(ownerId, zipBytes);
+    }
+    SkillBundleStore.StoredBundle uploadedBundle = bundle;
     try {
       return transactions.execute(
           status -> {
@@ -454,9 +489,9 @@ public class AgentSkills {
                     .description(parsed.description())
                     .skillMd(parsed.skillMd())
                     .fileManifest(manifest)
-                    .bundleAssetId(bundle.assetId())
-                    .bundleSha256(bundle.sha256())
-                    .bundleSize(bundle.size())
+                    .bundleAssetId(uploadedBundle == null ? null : uploadedBundle.assetId())
+                    .bundleSha256(uploadedBundle == null ? null : uploadedBundle.sha256())
+                    .bundleSize(uploadedBundle == null ? null : uploadedBundle.size())
                     .enabled(enabled)
                     .sourceKind(sourceKind.getCode())
                     .sourceRef(sourceRef)
@@ -467,12 +502,18 @@ public class AgentSkills {
             if (!store.insert(toSave)) {
               throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
             }
-            return toSave.detail(parsed.files());
+            return toSave.detail();
           });
     } catch (RuntimeException failed) {
-      discardUnreferencedSafely(ownerId, bundle.assetId());
+      if (uploadedBundle != null) {
+        discardUnreferencedSafely(ownerId, uploadedBundle.assetId());
+      }
       throw failed;
     }
+  }
+
+  private void scheduleDiscardUnreferenced(String ownerId, String assetId) {
+    cleanupExecutor.schedule(ownerId, assetId, () -> discardUnreferencedSafely(ownerId, assetId));
   }
 
   private void discardUnreferencedSafely(String ownerId, String assetId) {

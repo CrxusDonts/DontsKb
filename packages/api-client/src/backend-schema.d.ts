@@ -2832,6 +2832,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/skills/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按相对路径按需读取内置或本人自定义技能的单个附带文件正文 */
+        get: operations["getAgentSkillFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/skills/{id}/enabled": {
         parameters: {
             query?: never;
@@ -6708,7 +6725,7 @@ export interface components {
             sourceRef: string | null;
             fileCount: number;
             skillMd: string;
-            files: components["schemas"]["AgentSkillFile"][];
+            files: components["schemas"]["AgentSkillFileSummary"][];
             /** Format: int64 */
             revision: number;
             /** Format: date-time */
@@ -6725,8 +6742,9 @@ export interface components {
             /** Format: int64 */
             baseRevision: number;
             skillMd: string;
-            files?: components["schemas"]["AgentSkillFileInput"][];
             enabled?: boolean;
+            fileUpserts?: components["schemas"]["AgentSkillFileInput"][];
+            fileDeletes?: string[];
         };
         ToggleAgentSkillRequest: {
             enabled: boolean;
@@ -6775,6 +6793,13 @@ export interface components {
             /** @constant */
             desc: "成功";
             data: components["schemas"]["AgentSkillDetail"];
+        };
+        AgentSkillFileResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentSkillFile"];
         };
         AgentSkillListResponse: {
             /** @constant */
@@ -13370,6 +13395,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentNullResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    getAgentSkillFile: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSkillFileResponse"];
                 };
             };
             default: components["responses"]["Failure"];

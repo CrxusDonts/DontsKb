@@ -134,12 +134,7 @@ final class SkillRuntimeAccess {
       if (SKILL_MD.equals(relativePath)) {
         return Optional.of(builtIn.get().skillMd());
       }
-      for (AgentSkillFile file : builtIn.get().files()) {
-        if (file.path().equals(relativePath)) {
-          return Optional.of(file.content());
-        }
-      }
-      return Optional.empty();
+      return builtIns.findFile(frozen.id(), relativePath).map(AgentSkillFile::content);
     }
     Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, frozen.id());
     if (storedOpt.isEmpty()) {
@@ -151,7 +146,7 @@ final class SkillRuntimeAccess {
     }
     boolean listed =
         stored.fileManifest().stream().anyMatch(entry -> entry.path().equals(relativePath));
-    if (!listed) {
+    if (!listed || !stored.hasBundle()) {
       return Optional.empty();
     }
     byte[] zipBytes = bundles.read(ownerId, stored.bundleAssetId(), stored.bundleSha256());
@@ -176,7 +171,7 @@ final class SkillRuntimeAccess {
       }
       List<String> paths = new ArrayList<>(1 + builtIn.get().files().size());
       paths.add(SKILL_MD);
-      for (AgentSkillFile file : builtIn.get().files()) {
+      for (AgentSkillFileSummary file : builtIn.get().files()) {
         paths.add(file.path());
       }
       return List.copyOf(paths);
@@ -211,7 +206,7 @@ final class SkillRuntimeAccess {
         return 0L;
       }
       long total = Utf8.encodedLength(builtIn.get().skillMd());
-      for (AgentSkillFile file : builtIn.get().files()) {
+      for (AgentSkillFileSummary file : builtIn.get().files()) {
         total += file.size();
       }
       return total;
@@ -229,7 +224,7 @@ final class SkillRuntimeAccess {
   }
 
   /**
-   * 解析用于远端沙箱挂载的目标描述（沙箱联网时优先签发短时 R2 预签名 URL，否则内联缓存 ZIP 字节）。
+   * 解析用于远端沙箱挂载的目标描述（权威 SKILL.md 始终直传；有伴生文件时优先签发短时预签名 URL 或内联缓存 ZIP，无伴生文件不访问 R2）。
    *
    * @param ownerId 可信当前账号标识
    * @param frozen 任务冻结的技能快照
@@ -242,20 +237,59 @@ final class SkillRuntimeAccess {
       return Optional.empty();
     }
     if (isBuiltIn(frozen)) {
-      Optional<AgentSkillDetail> builtIn = builtIns.findById(frozen.id());
-      if (builtIn.isEmpty()) {
-        return Optional.empty();
-      }
-      AgentSkillDetail detail = builtIn.get();
-      byte[] zipBytes = SkillBundleArchive.pack(detail.skillMd(), detail.files());
-      String sha256 = ContentDigests.sha256(zipBytes);
-      return Optional.of(new SkillMountTarget(detail.name(), sha256, null, zipBytes));
+      return resolveBuiltInMountTarget(frozen.id());
     }
-    Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, frozen.id());
+    return resolveUserMountTarget(ownerId, frozen.id(), allowInternet);
+  }
+
+  private Optional<SkillMountTarget> resolveBuiltInMountTarget(String skillId) {
+    Optional<AgentSkillDetail> builtIn = builtIns.findById(skillId);
+    if (builtIn.isEmpty()) {
+      return Optional.empty();
+    }
+    AgentSkillDetail detail = builtIn.get();
+    List<AgentSkillFile> companionFiles = builtIns.filesOf(detail.id());
+    if (companionFiles.isEmpty()) {
+      SkillMountTarget target =
+          SkillMountTarget.builder()
+              .name(detail.name())
+              .skillMd(detail.skillMd())
+              .mountDigest(SkillMountTarget.computeMountDigest(null, detail.skillMd()))
+              .build();
+      return Optional.of(target);
+    }
+    byte[] zipBytes = SkillBundleArchive.pack(companionFiles);
+    String bundleSha256 = ContentDigests.sha256(zipBytes);
+    SkillMountTarget target =
+        SkillMountTarget.builder()
+            .name(detail.name())
+            .skillMd(detail.skillMd())
+            .mountDigest(SkillMountTarget.computeMountDigest(bundleSha256, detail.skillMd()))
+            .bundleSha256(bundleSha256)
+            .bundleSize(zipBytes.length)
+            .inlineZipBytes(zipBytes)
+            .build();
+    return Optional.of(target);
+  }
+
+  private Optional<SkillMountTarget> resolveUserMountTarget(
+      String ownerId, String skillId, boolean allowInternet) {
+    Optional<StoredAgentSkill> storedOpt = store.findById(ownerId, skillId);
     if (storedOpt.isEmpty()) {
       return Optional.empty();
     }
     StoredAgentSkill stored = storedOpt.get();
+    if (stored.fileManifest().isEmpty() || !stored.hasBundle()) {
+      SkillMountTarget target =
+          SkillMountTarget.builder()
+              .name(stored.name())
+              .skillMd(stored.skillMd())
+              .mountDigest(SkillMountTarget.computeMountDigest(null, stored.skillMd()))
+              .build();
+      return Optional.of(target);
+    }
+    String mountDigest =
+        SkillMountTarget.computeMountDigest(stored.bundleSha256(), stored.skillMd());
     if (allowInternet) {
       Optional<AssetApi.PresignedDownload> presigned =
           bundles.presignRead(ownerId, stored.bundleAssetId(), SANDBOX_PRESIGN_VALIDITY);
@@ -264,12 +298,31 @@ final class SkillRuntimeAccess {
         if (!stored.bundleSha256().equalsIgnoreCase(download.sha256())) {
           throw new BusinessException(ErrorCode.INTERNAL_ERROR);
         }
-        return Optional.of(
-            new SkillMountTarget(stored.name(), stored.bundleSha256(), download.url(), null));
+        SkillMountTarget target =
+            SkillMountTarget.builder()
+                .name(stored.name())
+                .skillMd(stored.skillMd())
+                .mountDigest(mountDigest)
+                .bundleAssetId(stored.bundleAssetId())
+                .bundleSha256(stored.bundleSha256())
+                .bundleSize(stored.bundleSize())
+                .presignedUrl(download.url())
+                .build();
+        return Optional.of(target);
       }
     }
     byte[] zipBytes = bundles.read(ownerId, stored.bundleAssetId(), stored.bundleSha256());
-    return Optional.of(new SkillMountTarget(stored.name(), stored.bundleSha256(), null, zipBytes));
+    SkillMountTarget target =
+        SkillMountTarget.builder()
+            .name(stored.name())
+            .skillMd(stored.skillMd())
+            .mountDigest(mountDigest)
+            .bundleAssetId(stored.bundleAssetId())
+            .bundleSha256(stored.bundleSha256())
+            .bundleSize(zipBytes.length)
+            .inlineZipBytes(zipBytes)
+            .build();
+    return Optional.of(target);
   }
 
   private static boolean isBuiltIn(FrozenSkill frozen) {

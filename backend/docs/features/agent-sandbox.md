@@ -28,7 +28,7 @@ Agent 根据任务需要调用远端文件与执行工具。只有首次实际�
 | `POST /conversations/{id}/messages` | 统一对话与任务入口；可选 `executionInputs`（`inputAssetIds`、`timeZone`）、`contextRefs`、`targetRef` 与 `skillIds`（最多 5 项） |
 | `GET /sandbox/capabilities` | 返回沙箱可用性、缺项列表、文件与槽位限额、当前生效执行预算及 `internetEnabled`，不返回任何凭据 |
 | `GET /tasks/{id}/workspace` | 返回本人任务工作区只读聚合：本地输入资产、工作区产物、文件树、沙箱状态与终端命令日志（`Cache-Control: no-store`） |
-| `GET /skills`、`POST /skills`、`GET/PUT/DELETE /skills/{id}`、`PATCH /skills/{id}/enabled` | 标准 `SKILL.md` 个人技能列表、查询、增删改与启停 |
+| `GET /skills`、`POST /skills`、`GET/PUT/DELETE /skills/{id}`、`GET /skills/{id}/files?path=...`、`PATCH /skills/{id}/enabled` | 标准 `SKILL.md` 个人技能列表、详情（单 SQL 零 R2、仅返回文件摘要）、按需读取单个附带文件、增量增删改与启停 |
 | `POST /skills/import`、`POST /skills/inspect-url`、`POST /skills/import-url` | 技能文件/压缩包导入与远端 URL 检查/导入（可选经已启用的 `outbound_proxy` 出站代理抓取） |
 
 产物与附件字节读取沿用既有私有接口 `GET /api/v1/assets/{id}/content`。E2B 凭据、固定模板 ID、`allowInternet` 与 `outbound_proxy` 在 [工具服务设置](tool-service-settings.md) 中配置。任务快照与工作区接口返回 `sandbox`（含 `idle` 状态、`idleUntil`、`allowInternet`）、`inputAssets` 与 `workspaceOutputs`；SSE 通过鉴权 `fetch` 推送 `sandbox_state`、`workspace_checkpointed`、`workspace_output` 与 `sandbox_command`，断线后按 sequence 与快照重同步恢复。
@@ -58,7 +58,7 @@ agent/{ownerId}/
 
 核心沙箱与工作区表结构已全部归并至 2026-12-06 单文件 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，包括受控寻址与临时对象表、沙箱运行与单账号槽位索引（含 `idle` 状态、`idle_until`、`allow_internet`）、命令账本、检查点、`agent_tasks.activated_skills`、个人技能表及 `agent_workspace_outputs`。其中：
 
-- 个人技能打包存储（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：`agent_skills` 将附带文件保存为确定性 `bundle.zip` 存入私有 `assets`，表中仅存 `skill_md`、轻量 `file_manifest`（`jsonb`，≤ 256 KiB）与 `bundle_asset_id`/`bundle_sha256`/`bundle_size`（≤ 6 MiB）外键引用。
+- 个人技能解耦存储（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：PostgreSQL `agent_skills.skill_md` 与轻量 `file_manifest`（`jsonb`，≤ 256 KiB）为唯一权威元数据；R2 `bundle.zip` 仅存储伴生附带文件（不含 `SKILL.md`，≤ 6 MiB），0 附带文件技能不上传 R2（`bundle_asset_id`/`bundle_sha256`/`bundle_size` 均为 `NULL`，由 `agent_skills_bundle_consistency_check` 保证与 `file_manifest = '[]'::jsonb` 一致）。纯 `SKILL.md` 更新走零 R2 快路径，伴生文件变更支持 `fileUpserts`/`fileDeletes` 增量合并，旧 bundle 在事务提交后通过有界虚拟线程异步回收。
 - 不可变产物版本（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：`agent_workspace_output_versions` 不可变版本表及触发器强制同产物递增版本、禁止改写既有版本字节。
 
 ## 执行、网络与恢复边界
@@ -90,7 +90,7 @@ agent/{ownerId}/
 - 恢复时仅恢复最新有效检查点。大批量只读 `inputs/` 投影通过 `E2bWorkspaceFiles.projectReadOnlyBatch` 分块打包确定性 ZIP（每块 ≤ 4 MiB、单次 ≤ 1,000 条目 / 32 MiB）交由 `project_readonly_zip.py` 解压并按 `root` 密封。开启 `allowInternet=true` 时，检查点与用户技能包优先签发 60 秒只读预签名 GET 由 E2B 直连拉取并核验字节数与 SHA-256，避免占用业务服务器出口流量；离线模式或预签名不可用时自动回退为服务端内联传输。
 - `SandboxToolBindings` 为 `execute` 注入默认 `timeout=60`（上限 `180s`），并在返回 `ToolResultBlock` 前重检致命失败；执行收尾若沙箱已处于致命状态，跳过无效的 `pause:` 快照。
 - 个人与内置技能由 `AgentSkills` 与 `SkillToolHandler` 按可信 owner 和任务冻结快照 `FrozenSkill` 过滤提供。`load_skill` 按需加载技能完整 `SKILL.md` 正文、附带文件列表与沙箱路径提示，并将已激活技能名持久化至 `agent_tasks.activated_skills`；首次激活 `SKILL.md` 时直接读取冻结快照，不需要额外访问 R2。
-- 当 `TaskExecutionMiddleware.onActing` 分派技能读取工具前，会先通知 `DemandSandbox.notifySkillAccessed`：如果沙箱已经激活，则通过 `SandboxSkillProjector` 按需将对应技能增量挂载到 `/home/user/workspace/skills/<name>/`，避免并发 `execute` 找不到文件。自定义技能的附带文件由 `AssetSkillBundleStore`（带 32 MiB / 64 条目进程内 LRU 缓存）从私有 `assets` 读取，不扫描宿主机目录，也不向模型开放 `skill_manage`。远端 `mount_skills.py` 依据 `skills/.manifest.json` 跳过未变更技能并清理过期目录。
+- 当 `TaskExecutionMiddleware.onActing` 分派技能读取工具前，会先通知 `DemandSandbox.notifySkillAccessed`：如果沙箱已经激活，则通过 `SandboxSkillProjector` 按需将对应技能增量挂载到 `/home/user/workspace/skills/<name>/`，避免并发 `execute` 找不到文件。自定义技能的附带文件由 `AssetSkillBundleStore`（带 32 MiB / 64 条目进程内 LRU 缓存）从私有 `assets` 读取，不扫描宿主机目录，也不向模型开放 `skill_manage`。远端 `mount_skills.py` 直接接收来自 PostgreSQL 的权威 `skillMd` 与可选伴生包（验证 `bundleSha256` 并自动跳过历史包中残留的 `SKILL.md`），依据组合摘要 `mountDigest = sha256(COALESCE(bundleSha256, "") + "\n" + sha256(skillMd))` 校验 `skills/.manifest.json`，既在纯 `SKILL.md` 修改时自动刷新挂载，又在未变更时零下载跳过并清理过期目录。
 
 ### 按需激活与实例续期
 

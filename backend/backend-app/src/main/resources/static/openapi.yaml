@@ -6664,6 +6664,39 @@ paths:
                 $ref: '#/components/schemas/AgentNullResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/skills/{id}/files:
+    get:
+      tags:
+      - Agent
+      operationId: getAgentSkillFile
+      summary: 按相对路径按需读取内置或本人自定义技能的单个附带文件正文
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - in: query
+        name: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      responses:
+        '200':
+          description: 成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSkillFileResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/skills/{id}/enabled:
     patch:
       tags:
@@ -15940,7 +15973,7 @@ components:
         files:
           type: array
           items:
-            $ref: '#/components/schemas/AgentSkillFile'
+            $ref: '#/components/schemas/AgentSkillFileSummary'
         revision:
           type: integer
           format: int64
@@ -15985,13 +16018,20 @@ components:
         skillMd:
           type: string
           minLength: 1
-        files:
+        enabled:
+          type: boolean
+        fileUpserts:
           type: array
           maxItems: 500
           items:
             $ref: '#/components/schemas/AgentSkillFileInput'
-        enabled:
-          type: boolean
+        fileDeletes:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
     ToggleAgentSkillRequest:
       type: object
       additionalProperties: false
@@ -16130,6 +16170,22 @@ components:
           const: 成功
         data:
           $ref: '#/components/schemas/AgentSkillDetail'
+    AgentSkillFileResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentSkillFile'
     AgentSkillListResponse:
       type: object
       additionalProperties: false

@@ -24,6 +24,9 @@ import com.donts.backend.agent.application.embedding.dto.EmbeddingTestResult;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskDetailView;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskMaterialView;
 import com.donts.backend.agent.application.task.dto.DelegatedTaskStepView;
@@ -43,6 +46,7 @@ import com.donts.backend.agent.interfaces.http.conversation.dto.CompactConversat
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
 import com.donts.backend.agent.interfaces.http.embedding.dto.SaveEmbeddingSettingsRequest;
 import com.donts.backend.agent.interfaces.http.embedding.dto.TestEmbeddingSettingsRequest;
+import com.donts.backend.agent.interfaces.http.skill.dto.UpdateAgentSkillRequest;
 import com.donts.backend.capture.application.dto.CaptureAssetView;
 import com.donts.backend.capture.application.dto.CaptureCardView;
 import com.donts.backend.capture.application.dto.CaptureCreateResult;
@@ -1084,6 +1088,86 @@ class OpenApiContractTest {
       assertThat(viewProps.keySet())
           .extracting(Object::toString)
           .doesNotContain("apiKey", "credential", "ownerId", "baseUrl");
+    }
+  }
+
+  @Test
+  void agentSkillDecoupledContractMatchesOpenApiAndStrictJson() throws Exception {
+    Instant now = Instant.parse("2026-12-06T12:00:00Z");
+    AgentSkillFileSummary summary =
+        new AgentSkillFileSummary("references/guide.md", 12L, "a".repeat(64));
+    AgentSkillDetail detail =
+        AgentSkillDetail.builder()
+            .id("00000000-0000-4000-8000-000000000401")
+            .name("release-notes")
+            .description("发布说明")
+            .builtin(false)
+            .enabled(true)
+            .sourceKind("manual")
+            .sourceRef(null)
+            .fileCount(1)
+            .skillMd("---\nname: release-notes\ndescription: 发布说明\n---\nbody")
+            .files(List.of(summary))
+            .revision(2L)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+    AgentSkillFile file =
+        new AgentSkillFile("references/guide.md", "# Guide text", 12L, "a".repeat(64));
+
+    // Legacy whole-bundle PUT `files` field and explicit nulls must be rejected strictly
+    assertThatThrownBy(
+            () ->
+                JsonUtils.fromJson(
+                    "{\"baseRevision\":1,\"skillMd\":\"x\",\"files\":[]}",
+                    UpdateAgentSkillRequest.class))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(
+            () ->
+                JsonUtils.fromJson(
+                    "{\"baseRevision\":1,\"skillMd\":\"x\",\"fileUpserts\":[null]}",
+                    UpdateAgentSkillRequest.class))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(
+            () ->
+                JsonUtils.fromJson(
+                    "{\"baseRevision\":1,\"skillMd\":\"x\",\"fileDeletes\":[null]}",
+                    UpdateAgentSkillRequest.class))
+        .isInstanceOf(RuntimeException.class);
+
+    UpdateAgentSkillRequest validDelta =
+        JsonUtils.fromJson(
+            "{\"baseRevision\":2,\"skillMd\":\"x\",\"enabled\":false,\"fileUpserts\":[{\"path\":\"references/a.md\",\"content\":\"hi\"}],\"fileDeletes\":[\"references/b.md\"]}",
+            UpdateAgentSkillRequest.class);
+    assertThat(validDelta.getBaseRevision()).isEqualTo(2L);
+    assertThat(validDelta.getFileUpserts()).hasSize(1);
+    assertThat(validDelta.getFileDeletes()).containsExactly("references/b.md");
+
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      assertAllRefsResolve(api);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      Map<?, ?> filePath = (Map<?, ?>) paths.get("/api/v1/agent/skills/{id}/files");
+      assertThat(filePath).isNotNull();
+      assertThat(filePath.keySet()).extracting(Object::toString).contains("get");
+
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      assertMatchesRequired(schemas, "AgentSkillDetail", detail);
+      assertMatchesRequired(schemas, "AgentSkillFile", file);
+
+      Map<?, ?> detailProps =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentSkillDetail")).get("properties");
+      Map<?, ?> detailFilesItems = (Map<?, ?>) ((Map<?, ?>) detailProps.get("files")).get("items");
+      assertThat(detailFilesItems.get("$ref"))
+          .isEqualTo("#/components/schemas/AgentSkillFileSummary");
+
+      Map<?, ?> updateSchema = (Map<?, ?>) schemas.get("UpdateAgentSkillRequest");
+      Map<?, ?> updateProps = (Map<?, ?>) updateSchema.get("properties");
+      assertThat(updateProps.keySet())
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder(
+              "baseRevision", "skillMd", "enabled", "fileUpserts", "fileDeletes")
+          .doesNotContain("files");
     }
   }
 }

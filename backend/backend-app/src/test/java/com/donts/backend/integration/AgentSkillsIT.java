@@ -7,10 +7,12 @@ import com.donts.backend.agent.application.skill.SkillBundleArchive;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +28,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -222,6 +225,37 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(chartDetail.get("files").size()).isEqualTo(1);
     assertThat(chartDetail.get("files").get(0).get("path").asString())
         .isEqualTo("references/chart-style.md");
+    assertThat(chartDetail.get("files").get(0).has("content")).isFalse();
+
+    // 内置技能单文件按需读取：合法路径 200，不存在 404，非法路径 400
+    HttpResponse<String> chartFileResp =
+        request(
+            "GET",
+            "/api/v1/agent/skills/builtin:data-analysis-chart/files?path="
+                + URLEncoder.encode("references/chart-style.md", StandardCharsets.UTF_8),
+            aliceToken,
+            null);
+    assertThat(chartFileResp.statusCode()).isEqualTo(200);
+    assertThat(chartFileResp.headers().firstValue("Cache-Control")).contains("no-store");
+    JsonNode chartFile = responseData(chartFileResp);
+    assertThat(chartFile.get("path").asString()).isEqualTo("references/chart-style.md");
+    assertThat(chartFile.get("content").asString()).isNotBlank();
+    assertThat(
+            request(
+                    "GET",
+                    "/api/v1/agent/skills/builtin:data-analysis-chart/files?path=references/missing.md",
+                    aliceToken,
+                    null)
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            request(
+                    "GET",
+                    "/api/v1/agent/skills/builtin:data-analysis-chart/files?path=../escape.md",
+                    aliceToken,
+                    null)
+                .statusCode())
+        .isEqualTo(400);
 
     // 停用内置技能仅影响 alice，不影响 bob
     HttpResponse<String> toggleBuiltIn =
@@ -254,6 +288,34 @@ class AgentSkillsIT extends BackendTestSupport {
                 .statusCode())
         .isEqualTo(400);
 
+    // 2.5 无附带文件自定义技能绝不写 R2，三列 bundle_* 均为 NULL
+    long assetsBeforeZeroFile = countAllAssets();
+    HttpResponse<String> zeroFileResp =
+        request(
+            "POST",
+            "/api/v1/agent/skills",
+            aliceToken,
+            Map.of(
+                "skillMd",
+                "---\nname: text-only-skill\ndescription: 纯 SKILL.md 技能。\n---\n# 仅正文\n",
+                "enabled",
+                true));
+    assertThat(zeroFileResp.statusCode()).isEqualTo(201);
+    String zeroFileSkillId = responseData(zeroFileResp).get("id").asString();
+    assertThat(countAllAssets()).isEqualTo(assetsBeforeZeroFile);
+    try (Connection conn = database();
+        PreparedStatement ps =
+            conn.prepareStatement(
+                "SELECT bundle_asset_id, bundle_sha256, bundle_size FROM agent_skills WHERE id = ?")) {
+      ps.setString(1, zeroFileSkillId);
+      try (ResultSet rs = ps.executeQuery()) {
+        assertThat(rs.next()).isTrue();
+        assertThat(rs.getObject(1)).isNull();
+        assertThat(rs.getObject(2)).isNull();
+        assertThat(rs.getObject(3)).isNull();
+      }
+    }
+
     // 3. 自定义技能 CRUD + 乐观锁 409 + 开关 + 跨账号 404
     String skillMdV1 =
         """
@@ -283,8 +345,9 @@ class AgentSkillsIT extends BackendTestSupport {
     String skillId = created.get("id").asString();
     assertThat(created.get("revision").asLong()).isEqualTo(1L);
     assertThat(created.get("fileCount").asInt()).isEqualTo(1);
+    assertThat(created.get("files").get(0).has("content")).isFalse();
 
-    // 核验 R2/SeaweedFS bundle 资产已落库且原始 ZIP 字节、摘要及清单完全一致
+    // 核验 R2/SeaweedFS bundle 资产已落库且原始 ZIP 仅含伴生文件（不含 SKILL.md）
     String bundleAssetIdV1;
     String bundleSha256V1;
     int bundleSizeV1;
@@ -310,12 +373,50 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(bundleContentV1.statusCode()).isEqualTo(200);
     assertThat(bundleContentV1.body()).hasSize(bundleSizeV1);
     assertThat(ContentDigests.sha256(bundleContentV1.body())).isEqualTo(bundleSha256V1);
+    assertThat(zipEntryNames(bundleContentV1.body())).containsExactly("references/rubric.md");
     assertThat(SkillBundleArchive.unpackAttachedFiles(bundleContentV1.body()))
         .extracting(AgentSkillFile::path, AgentSkillFile::content)
         .containsExactly(tuple("references/rubric.md", "# 评分标准\n"));
 
-    // 跨账号隔离：bob 访问/编辑/开关/删除均 404
+    // 按需读取单个附带文件：本人 200、缺席 404、非法路径 400、跨账号 404
+    HttpResponse<String> userFileResp =
+        request(
+            "GET",
+            "/api/v1/agent/skills/"
+                + skillId
+                + "/files?path="
+                + URLEncoder.encode("references/rubric.md", StandardCharsets.UTF_8),
+            aliceToken,
+            null);
+    assertThat(userFileResp.statusCode()).isEqualTo(200);
+    assertThat(responseData(userFileResp).get("content").asString()).isEqualTo("# 评分标准\n");
+    assertThat(
+            request(
+                    "GET",
+                    "/api/v1/agent/skills/" + skillId + "/files?path=references/missing.md",
+                    aliceToken,
+                    null)
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(
+            request(
+                    "GET",
+                    "/api/v1/agent/skills/" + skillId + "/files?path=SKILL.md",
+                    aliceToken,
+                    null)
+                .statusCode())
+        .isEqualTo(400);
+
+    // 跨账号隔离：bob 访问/读文件/编辑/开关/删除均 404
     assertThat(request("GET", "/api/v1/agent/skills/" + skillId, bobToken, null).statusCode())
+        .isEqualTo(404);
+    assertThat(
+            request(
+                    "GET",
+                    "/api/v1/agent/skills/" + skillId + "/files?path=references/rubric.md",
+                    bobToken,
+                    null)
+                .statusCode())
         .isEqualTo(404);
     assertThat(
             request(
@@ -336,7 +437,52 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(request("DELETE", "/api/v1/agent/skills/" + skillId, bobToken, null).statusCode())
         .isEqualTo(404);
 
-    // 乐观锁更新 1->2，旧 revision=1 返回 409 revision_conflict
+    // 3.1 纯 SKILL.md 更新（1->2）走零 R2 快路径：bundleAssetId 不变且不产生资产写入
+    long assetsBeforeMdOnly = countAllAssets();
+    HttpResponse<String> mdOnlyResp =
+        request(
+            "PUT",
+            "/api/v1/agent/skills/" + skillId,
+            aliceToken,
+            Map.of("baseRevision", 1, "skillMd", skillMdV1 + "\n纯正文更新。"));
+    assertThat(mdOnlyResp.statusCode()).isEqualTo(200);
+    assertThat(responseData(mdOnlyResp).get("revision").asLong()).isEqualTo(2L);
+    assertThat(countAllAssets()).isEqualTo(assetsBeforeMdOnly);
+    try (Connection conn = database();
+        PreparedStatement ps =
+            conn.prepareStatement("SELECT bundle_asset_id FROM agent_skills WHERE id = ?")) {
+      ps.setString(1, skillId);
+      try (ResultSet rs = ps.executeQuery()) {
+        assertThat(rs.next()).isTrue();
+        assertThat(rs.getString(1)).isEqualTo(bundleAssetIdV1);
+      }
+    }
+
+    // 拒绝旧 whole-bundle files 字段与删除不存在路径（均返回 400）
+    assertThat(
+            request(
+                    "PUT",
+                    "/api/v1/agent/skills/" + skillId,
+                    aliceToken,
+                    Map.of("baseRevision", 2, "skillMd", skillMdV1, "files", List.of()))
+                .statusCode())
+        .isEqualTo(400);
+    assertThat(
+            request(
+                    "PUT",
+                    "/api/v1/agent/skills/" + skillId,
+                    aliceToken,
+                    Map.of(
+                        "baseRevision",
+                        2,
+                        "skillMd",
+                        skillMdV1,
+                        "fileDeletes",
+                        List.of("references/absent.md")))
+                .statusCode())
+        .isEqualTo(400);
+
+    // 3.2 增量更新 2->3（fileUpserts 覆盖原文件 + 新增文件），旧 revision 返回 409 revision_conflict
     HttpResponse<String> updatedResp =
         request(
             "PUT",
@@ -344,18 +490,18 @@ class AgentSkillsIT extends BackendTestSupport {
             aliceToken,
             Map.of(
                 "baseRevision",
-                1,
+                2,
                 "skillMd",
                 skillMdV1 + "\n新增阻塞项检查。",
-                "files",
+                "fileUpserts",
                 List.of(Map.of("path", "references/rubric.md", "content", "# 评分标准 v2\n")),
                 "enabled",
                 false));
     assertThat(updatedResp.statusCode()).isEqualTo(200);
-    assertThat(responseData(updatedResp).get("revision").asLong()).isEqualTo(2L);
+    assertThat(responseData(updatedResp).get("revision").asLong()).isEqualTo(3L);
     assertThat(responseData(updatedResp).get("enabled").asBoolean()).isFalse();
 
-    // 更新成功后替换为新 bundle 资产，旧 bundle 资产从 PG 与 SeaweedFS 清理
+    // 更新成功后替换为新 bundle 资产，旧 bundle 资产异步从 PG 与 SeaweedFS 清理
     String bundleAssetIdV2;
     try (Connection conn = database();
         PreparedStatement ps =
@@ -367,10 +513,26 @@ class AgentSkillsIT extends BackendTestSupport {
       }
     }
     assertThat(bundleAssetIdV2).isNotEqualTo(bundleAssetIdV1);
-    assertThat(countAssetRows(bundleAssetIdV1)).isZero();
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .untilAsserted(
+            () -> {
+              assertThat(countAssetRows(bundleAssetIdV1)).isZero();
+              assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV1).statusCode())
+                  .isEqualTo(404);
+            });
     assertThat(countAssetRows(bundleAssetIdV2)).isEqualTo(1);
-    assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV1).statusCode()).isEqualTo(404);
     assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV2).statusCode()).isEqualTo(200);
+    assertThat(
+            responseData(
+                    request(
+                        "GET",
+                        "/api/v1/agent/skills/" + skillId + "/files?path=references/rubric.md",
+                        aliceToken,
+                        null))
+                .get("content")
+                .asString())
+        .isEqualTo("# 评分标准 v2\n");
 
     long assetsBeforeConflict = countAllAssets();
     HttpResponse<String> conflictResp =
@@ -384,7 +546,8 @@ class AgentSkillsIT extends BackendTestSupport {
         .isEqualTo("revision_conflict");
     assertThat(countAllAssets()).isEqualTo(assetsBeforeConflict);
 
-    // 4. 文件导入（.md & .zip）+ URL 导入 + SSRF 拒绝
+    // 4. 文件导入（.md 零 R2 & .zip 伴生包）+ URL 导入（单文件零 R2）+ SSRF 拒绝
+    long assetsBeforeMdImport = countAllAssets();
     String mdImportContent = "---\nname: md-upload-skill\ndescription: 单文件 Markdown 导入。\n---\n内容";
     HttpResponse<String> mdImportResp =
         uploadMultipartSkill(
@@ -393,6 +556,7 @@ class AgentSkillsIT extends BackendTestSupport {
     JsonNode mdImported = responseData(mdImportResp);
     assertThat(mdImported.get("sourceKind").asString()).isEqualTo("upload_md");
     assertThat(mdImported.get("name").asString()).isEqualTo("md-upload-skill");
+    assertThat(countAllAssets()).isEqualTo(assetsBeforeMdImport);
 
     Map<String, byte[]> zipMap = new LinkedHashMap<>();
     zipMap.put(
@@ -458,11 +622,33 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(repoFetched.get("files")).hasSize(2);
     assertThat(repoFetched.get("files").get(0).get("path").asString())
         .isEqualTo("assets/card.html");
-    assertThat(repoFetched.get("files").get(0).get("content").asString())
-        .isEqualTo("<svg><rect/></svg>");
+    assertThat(repoFetched.get("files").get(0).has("content")).isFalse();
     assertThat(repoFetched.get("files").get(1).get("path").asString())
         .isEqualTo("scripts/render.py");
-    assertThat(repoFetched.get("files").get(1).get("content").asString())
+    assertThat(repoFetched.get("files").get(1).has("content")).isFalse();
+    assertThat(
+            responseData(
+                    request(
+                        "GET",
+                        "/api/v1/agent/skills/"
+                            + repoImported.get("id").asString()
+                            + "/files?path=assets/card.html",
+                        aliceToken,
+                        null))
+                .get("content")
+                .asString())
+        .isEqualTo("<svg><rect/></svg>");
+    assertThat(
+            responseData(
+                    request(
+                        "GET",
+                        "/api/v1/agent/skills/"
+                            + repoImported.get("id").asString()
+                            + "/files?path=scripts/render.py",
+                        aliceToken,
+                        null))
+                .get("content")
+                .asString())
         .isEqualTo("print('diagram')\n");
 
     // 非回环内网地址仍然被 SSRF 防护拒绝
@@ -602,15 +788,32 @@ class AgentSkillsIT extends BackendTestSupport {
         .contains("weekly-review")
         .contains("technical-writing");
 
-    // 6. 删除自定义技能并返回 data: null，之后 GET 404 且清理对应 bundle 资产
+    // 6. 删除自定义技能并返回 data: null，之后 GET 404 且异步清理对应 bundle 资产
     HttpResponse<String> deleteResp =
         request("DELETE", "/api/v1/agent/skills/" + skillId, aliceToken, null);
     assertThat(deleteResp.statusCode()).isEqualTo(200);
     assertThat(responseData(deleteResp).isNull()).isTrue();
     assertThat(request("GET", "/api/v1/agent/skills/" + skillId, aliceToken, null).statusCode())
         .isEqualTo(404);
-    assertThat(countAssetRows(bundleAssetIdV2)).isZero();
-    assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV2).statusCode()).isEqualTo(404);
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .untilAsserted(
+            () -> {
+              assertThat(countAssetRows(bundleAssetIdV2)).isZero();
+              assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV2).statusCode())
+                  .isEqualTo(404);
+            });
+  }
+
+  private static List<String> zipEntryNames(byte[] zipBytes) throws IOException {
+    List<String> names = new ArrayList<>();
+    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+      ZipEntry entry;
+      while ((entry = zip.getNextEntry()) != null) {
+        names.add(entry.getName());
+      }
+    }
+    return names;
   }
 
   private static HttpResponse<byte[]> downloadAssetBytes(String token, String assetId)

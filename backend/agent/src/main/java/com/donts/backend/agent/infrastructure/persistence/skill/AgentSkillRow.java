@@ -31,14 +31,14 @@ public class AgentSkillRow {
   /** 附带文件元数据清单 JSON 数组文本。 */
   private String fileManifest;
 
-  /** 私有对象存储中的技能 ZIP bundle 资产 ID。 */
+  /** 私有对象存储中的伴生文件 ZIP bundle 资产 ID（0 附带文件时为 null）。 */
   private String bundleAssetId;
 
-  /** 技能 ZIP bundle 的 SHA-256 摘要。 */
+  /** 伴生文件 ZIP bundle 的 SHA-256 摘要（0 附带文件时为 null）。 */
   private String bundleSha256;
 
-  /** 技能 ZIP bundle 的字节大小。 */
-  private int bundleSize;
+  /** 伴生文件 ZIP bundle 的字节大小（0 附带文件时为 null）。 */
+  private Integer bundleSize;
 
   /** 是否启用。 */
   private boolean enabled;

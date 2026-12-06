@@ -108,11 +108,14 @@ class SandboxSkillAndCheckpointTest {
         .thenReturn(List.of("SKILL.md", "scripts/export_png.py"));
     when(skills.runtimeByteSize("owner-1", DIAGRAM_ACTIVATED)).thenReturn(4096L);
     SkillMountTarget mountTarget =
-        new SkillMountTarget(
-            "diagram-design",
-            "a".repeat(64),
-            java.net.URI.create("https://r2.example.test/skill.zip"),
-            null);
+        SkillMountTarget.builder()
+            .name("diagram-design")
+            .skillMd("---\nname: diagram-design\ndescription: 专业架构图\n---\nbody")
+            .bundleAssetId("asset-diagram-1")
+            .bundleSha256("a".repeat(64))
+            .bundleSize(256)
+            .presignedUrl(java.net.URI.create("https://r2.example.test/skill.zip"))
+            .build();
     when(skills.resolveSandboxMountTarget("owner-1", DIAGRAM_ACTIVATED, true))
         .thenReturn(Optional.of(mountTarget));
 

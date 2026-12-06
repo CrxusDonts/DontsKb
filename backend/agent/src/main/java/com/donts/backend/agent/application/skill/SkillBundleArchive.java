@@ -43,24 +43,18 @@ public final class SkillBundleArchive {
 
   private SkillBundleArchive() {}
 
-  /** 将 SKILL.md 与规范化附带文件确定性打包为 ZIP 字节（条目有序、时间戳归零、校验压缩体积上限）。 */
-  public static byte[] pack(String skillMd, List<AgentSkillFile> files) {
-    if (skillMd == null || skillMd.isBlank() || skillMd.indexOf('\0') >= 0) {
+  /** 将规范化附带文件确定性打包为 ZIP 字节（仅含伴生文件、不含 SKILL.md、条目有序、时间戳归零、校验压缩体积上限）。 */
+  public static byte[] pack(List<AgentSkillFile> files) {
+    if (files == null || files.isEmpty()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    byte[] skillMdBytes = skillMd.getBytes(StandardCharsets.UTF_8);
-    if (skillMdBytes.length > SkillContentValidator.MAX_SINGLE_FILE_BYTES) {
-      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-    }
-    List<AgentSkillFile> safeFiles = files == null ? List.of() : files;
-    if (safeFiles.size() > SkillContentValidator.MAX_ATTACHED_FILES) {
+    if (files.size() > SkillContentValidator.MAX_ATTACHED_FILES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     Map<String, byte[]> sortedEntries = new TreeMap<>();
-    sortedEntries.put(SKILL_MD, skillMdBytes);
-    long totalBytes = skillMdBytes.length;
+    long totalBytes = 0L;
 
-    List<AgentSkillFile> orderedFiles = new ArrayList<>(safeFiles);
+    List<AgentSkillFile> orderedFiles = new ArrayList<>(files);
     orderedFiles.sort(Comparator.comparing(AgentSkillFile::path));
     for (AgentSkillFile file : orderedFiles) {
       if (file == null || file.content() == null || file.content().indexOf('\0') >= 0) {
@@ -103,7 +97,7 @@ public final class SkillBundleArchive {
     return zipBytes;
   }
 
-  /** 严格解包 ZIP 中的全部附带文件（跳过 SKILL.md），并按路径排序返回不可变列表。 */
+  /** 严格解包 ZIP 中的全部附带文件（自动跳过历史包中残留的 SKILL.md），并按路径排序返回不可变列表。 */
   public static List<AgentSkillFile> unpackAttachedFiles(byte[] zipBytes) {
     if (zipBytes == null || zipBytes.length == 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -135,8 +129,6 @@ public final class SkillBundleArchive {
           if (!seenPaths.add(SKILL_MD)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
           }
-          byte[] mdBytes = readBoundedEntry(zipFile, entry, totalBytes);
-          totalBytes += mdBytes.length;
           continue;
         }
         String path = SkillContentValidator.validateRelativePath(rawName);
@@ -161,6 +153,12 @@ public final class SkillBundleArchive {
 
   /** 按路径直接定位 ZIP 中的单个附带文件并严格解码 UTF-8，不解包无关条目。 */
   public static Optional<String> readAttachedFile(byte[] zipBytes, String relativePath) {
+    return readAttachedSkillFile(zipBytes, relativePath).map(AgentSkillFile::content);
+  }
+
+  /** 按路径直接定位 ZIP 中的单个附带文件并返回完整文件视图（含正文、字节大小与 SHA-256），不解包无关条目。 */
+  public static Optional<AgentSkillFile> readAttachedSkillFile(
+      byte[] zipBytes, String relativePath) {
     if (zipBytes == null || zipBytes.length == 0) {
       return Optional.empty();
     }
@@ -178,7 +176,9 @@ public final class SkillBundleArchive {
         return Optional.empty();
       }
       byte[] bytes = readBoundedEntry(zipFile, entry, 0L);
-      return Optional.of(SkillContentValidator.decodeUtf8Strict(bytes));
+      String content = SkillContentValidator.decodeUtf8Strict(bytes);
+      return Optional.of(
+          new AgentSkillFile(cleanPath, content, bytes.length, ContentDigests.sha256(bytes)));
     } catch (BusinessException expected) {
       throw expected;
     } catch (IOException | IllegalArgumentException invalid) {

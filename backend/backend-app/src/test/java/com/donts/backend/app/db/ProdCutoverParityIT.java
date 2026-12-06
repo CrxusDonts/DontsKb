@@ -184,6 +184,9 @@ class ProdCutoverParityIT {
           .isEqualTo(normalizePgSyntax(freshSnapshot.views()));
       assertThat(cutoverSnapshot.triggers()).isEqualTo(freshSnapshot.triggers());
       assertThat(cutoverSnapshot.functions()).isEqualTo(freshSnapshot.functions());
+
+      // 6.5 验证 agent_skills 无附带文件 NULL bundle 合法、不一致组合被 CHECK 约束拦截（仅回滚探针）
+      verifyAgentSkillsBundleConstraint(cutoverConn);
     }
 
     // 7. 使用新 V1__initial_schema.sql 对切库后的 DB B 执行真实 Flyway.validate() 与幂等 migrate()
@@ -796,6 +799,56 @@ class ProdCutoverParityIT {
                 );
 
     executeMultiStatementSql(conn, seedSql);
+  }
+
+  private void verifyAgentSkillsBundleConstraint(Connection conn) throws SQLException {
+    boolean previousAutoCommit = conn.getAutoCommit();
+    conn.setAutoCommit(false);
+    try (Statement st = conn.createStatement()) {
+      // 合法：0 附带文件技能允许 bundle_asset_id/bundle_sha256/bundle_size 全为 NULL
+      st.execute(
+          "INSERT INTO public.agent_skills("
+              + "id, owner_id, name, description, skill_md, enabled, source_kind, revision, "
+              + "file_manifest, bundle_asset_id, bundle_sha256, bundle_size"
+              + ") VALUES("
+              + "'skill-null-probe', 'owner-1', 'null-bundle-probe', '纯 SKILL.md', '# Body', "
+              + "true, 'manual', 1, '[]'::jsonb, NULL, NULL, NULL)");
+
+      // 非法 1：file_manifest 非空但 bundle_* 为 NULL -> 必须被 agent_skills_bundle_consistency_check 拒绝
+      st.execute("SAVEPOINT sp_nonempty_null");
+      assertThatThrownBy(
+              () ->
+                  st.execute(
+                      "INSERT INTO public.agent_skills("
+                          + "id, owner_id, name, description, skill_md, enabled, source_kind, revision, "
+                          + "file_manifest, bundle_asset_id, bundle_sha256, bundle_size"
+                          + ") VALUES("
+                          + "'skill-bad-1', 'owner-1', 'bad-bundle-1', '非法', '# Body', "
+                          + "true, 'manual', 1, '[{\"path\":\"a.md\",\"size\":1,\"sha256\":\""
+                          + "a".repeat(64)
+                          + "\"}]'::jsonb, NULL, NULL, NULL)"))
+          .isInstanceOf(SQLException.class)
+          .hasMessageContaining("agent_skills_bundle_consistency_check");
+      st.execute("ROLLBACK TO SAVEPOINT sp_nonempty_null");
+
+      // 非法 2：bundle_* 仅部分非 NULL -> 必须被 agent_skills_bundle_consistency_check 拒绝
+      st.execute("SAVEPOINT sp_partial_null");
+      assertThatThrownBy(
+              () ->
+                  st.execute(
+                      "INSERT INTO public.agent_skills("
+                          + "id, owner_id, name, description, skill_md, enabled, source_kind, revision, "
+                          + "file_manifest, bundle_asset_id, bundle_sha256, bundle_size"
+                          + ") VALUES("
+                          + "'skill-bad-2', 'owner-1', 'bad-bundle-2', '非法', '# Body', "
+                          + "true, 'manual', 1, '[]'::jsonb, 'asset-1', NULL, NULL)"))
+          .isInstanceOf(SQLException.class)
+          .hasMessageContaining("agent_skills_bundle_consistency_check");
+      st.execute("ROLLBACK TO SAVEPOINT sp_partial_null");
+    } finally {
+      conn.rollback();
+      conn.setAutoCommit(previousAutoCommit);
+    }
   }
 
   private void createNonSuperuserRole() throws SQLException {

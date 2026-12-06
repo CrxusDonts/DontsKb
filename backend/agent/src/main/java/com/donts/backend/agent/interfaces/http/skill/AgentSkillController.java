@@ -3,6 +3,7 @@ package com.donts.backend.agent.interfaces.http.skill;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.SkillArchiveReader;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
 import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
@@ -66,6 +67,14 @@ public class AgentSkillController {
     return ApiResponse.success(detail);
   }
 
+  @GetMapping("/{id}/files")
+  public ApiResponse<AgentSkillFile> getFile(
+      @PathVariable String id, @RequestParam("path") String path, HttpServletResponse response) {
+    noStore(response);
+    AgentSkillFile file = skills.getFile(identity.capture().ownerId(), id, path);
+    return ApiResponse.success(file);
+  }
+
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<AgentSkillDetail> create(
@@ -93,8 +102,9 @@ public class AgentSkillController {
         new UpdateAgentSkillCommand(
             request.getBaseRevision(),
             request.getSkillMd(),
-            request.getFiles(),
-            request.getEnabled());
+            request.getEnabled(),
+            request.getFileUpserts(),
+            request.getFileDeletes());
     AgentSkillDetail updated = skills.update(identity.capture().ownerId(), id, command);
     return ApiResponse.success(updated);
   }

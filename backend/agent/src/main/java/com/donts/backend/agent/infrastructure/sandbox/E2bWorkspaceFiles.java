@@ -365,14 +365,18 @@ final class E2bWorkspaceFiles implements WorkspaceFileChannel {
       }
       Map<String, Object> skillSpec = new LinkedHashMap<>();
       skillSpec.put("name", target.name());
-      skillSpec.put("sha256", target.sha256());
-      byte[] inlineBytes = target.inlineZipBytes();
-      if (inlineBytes != null) {
-        String zipPath = "/tmp/dontskb-skill-" + UUID.randomUUID() + ".zip";
-        files.write(zipPath, E2bFiles.ROOT_USER, inlineBytes);
-        skillSpec.put("localZip", zipPath);
-      } else {
-        skillSpec.put("url", target.presignedUrl().toString());
+      skillSpec.put("mountDigest", target.mountDigest());
+      skillSpec.put("skillMd", target.skillMd());
+      if (target.hasBundle()) {
+        skillSpec.put("bundleSha256", target.bundleSha256());
+        byte[] inlineBytes = target.inlineZipBytes();
+        if (inlineBytes != null) {
+          String zipPath = "/tmp/dontskb-skill-" + UUID.randomUUID() + ".zip";
+          files.write(zipPath, E2bFiles.ROOT_USER, inlineBytes);
+          skillSpec.put("localZip", zipPath);
+        } else {
+          skillSpec.put("url", target.presignedUrl().toString());
+        }
       }
       skillSpecs.add(skillSpec);
     }

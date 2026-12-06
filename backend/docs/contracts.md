@@ -3,7 +3,7 @@
 [首页](../../README.md) / [后端文档](README.md) / 架构与决策
 
 > [!NOTE]
-> 服务端 HTTP 公开契约以 [OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml) 为唯一事实源（共 153 条路径、182 个操作，运行时通过 `GET /openapi.yaml` 公开，无 Swagger UI）。`backend/docs/contracts/` 下的四个分域 `.yaml` 仅保留为历史拆分片段，不再作为独立契约源。
+> 服务端 HTTP 公开契约以 [OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml) 为唯一事实源（共 157 条路径、188 个操作，运行时通过 `GET /openapi.yaml` 公开，无 Swagger UI）。`backend/docs/contracts/` 下的四个分域 `.yaml` 仅保留为历史拆分片段，不再作为独立契约源。
 
 ## 响应包装与协议例外
 
@@ -152,7 +152,7 @@ Agent 所有接口位于 `/api/v1/agent`，模型协议仅支持无状态 `respo
 | 定时任务 | `GET /schedules`、`GET /schedules/runs`、`GET /conversations/{id}/schedules`、`POST /conversations/{id}/schedules/{scheduleId}/changes` | 跨会话计划与运行分页查询、会话内计划读取与 CAS 变更 |
 | 收集授权与个人记忆 | `GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}`、`GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings` | 会话收集授权、分层记忆管理与记忆回顾开关 |
 | MCP 连接与 OAuth | `GET /connection-options`、`GET/POST /connections`、`POST /connections/{id}/{probe,oauth/start}`、`DELETE /connections/{id}`、`GET /connections/{id}/grants`、`DELETE /connection-grants/{id}`、`GET /mcp/oauth/callback` | 远程 MCP 目录、探测、OAuth/PKCE 浏览器回调与资源授权管理 |
-| 个人技能与沙箱能力 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`PATCH /skills/{id}/enabled`、`POST /skills/{import,inspect-url,import-url}`、`GET /sandbox/capabilities` | 内置与自定义 `SKILL.md` / `.zip` / URL 导入管理，以及 E2B 沙箱就绪状态 |
+| 个人技能与沙箱能力 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`GET /skills/{id}/files`、`PATCH /skills/{id}/enabled`、`POST /skills/{import,inspect-url,import-url}`、`GET /sandbox/capabilities` | 内置与自定义 `SKILL.md` / `.zip` / URL 导入、按需单文件读取、增量增删更新，以及 E2B 沙箱就绪状态 |
 
 ## 身份与会话
 

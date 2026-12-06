@@ -54,35 +54,126 @@ class E2bWorkspaceFilesTest {
     String digestLower = "a".repeat(64);
     URI url = URI.create("https://r2.example.invalid/skills/demo.zip?X-Amz-Signature=secret123");
     byte[] rawZip = new byte[] {1, 2, 3, 4};
+    String skillMd = "---\nname: demo-skill_1\ndescription: demo\n---\nbody secret-md-body";
 
-    SkillMountTarget urlTarget = new SkillMountTarget("demo-skill_1", digestUpper, url, null);
-    assertThat(urlTarget.sha256()).isEqualTo(digestLower);
+    SkillMountTarget urlTarget =
+        SkillMountTarget.builder()
+            .name("demo-skill_1")
+            .skillMd(skillMd)
+            .bundleAssetId("asset-1")
+            .bundleSha256(digestUpper)
+            .bundleSize(128)
+            .presignedUrl(url)
+            .build();
+    assertThat(urlTarget.bundleSha256()).isEqualTo(digestLower);
+    assertThat(urlTarget.mountDigest())
+        .isEqualTo(SkillMountTarget.computeMountDigest(digestLower, skillMd));
+    assertThat(urlTarget.hasBundle()).isTrue();
     assertThat(urlTarget.inlineZipBytes()).isNull();
     assertThat(urlTarget.toString())
         .contains("demo-skill_1")
         .contains(digestLower)
         .doesNotContain("secret123")
-        .doesNotContain("r2.example.invalid");
+        .doesNotContain("r2.example.invalid")
+        .doesNotContain("secret-md-body");
 
-    SkillMountTarget inlineTarget = new SkillMountTarget("inline-skill", digestLower, null, rawZip);
+    SkillMountTarget inlineTarget =
+        SkillMountTarget.builder()
+            .name("inline-skill")
+            .skillMd(skillMd)
+            .bundleSha256(digestLower)
+            .bundleSize(rawZip.length)
+            .inlineZipBytes(rawZip)
+            .build();
     rawZip[0] = 99;
     assertThat(inlineTarget.inlineZipBytes()).containsExactly(1, 2, 3, 4);
     byte[] copy = inlineTarget.inlineZipBytes();
     copy[1] = 88;
     assertThat(inlineTarget.inlineZipBytes()).containsExactly(1, 2, 3, 4);
-    assertThat(inlineTarget.toString()).contains("inline-skill").doesNotContain("1, 2, 3");
+    assertThat(inlineTarget.toString())
+        .contains("inline-skill")
+        .doesNotContain("1, 2, 3")
+        .doesNotContain("secret-md-body");
 
-    assertThatThrownBy(() -> new SkillMountTarget("BadName", digestLower, url, null))
+    SkillMountTarget noBundleTarget =
+        SkillMountTarget.builder().name("text-only-skill").skillMd(skillMd).build();
+    assertThat(noBundleTarget.hasBundle()).isFalse();
+    assertThat(noBundleTarget.bundleAssetId()).isNull();
+    assertThat(noBundleTarget.bundleSha256()).isNull();
+    assertThat(noBundleTarget.bundleSize()).isNull();
+    assertThat(noBundleTarget.mountDigest())
+        .isEqualTo(SkillMountTarget.computeMountDigest(null, skillMd));
+    assertThat(noBundleTarget.toString()).contains("source=none").doesNotContain("secret-md-body");
+
+    assertThatThrownBy(
+            () ->
+                SkillMountTarget.builder()
+                    .name("BadName")
+                    .skillMd(skillMd)
+                    .bundleSha256(digestLower)
+                    .bundleSize(10)
+                    .presignedUrl(url)
+                    .build())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new SkillMountTarget("-bad", digestLower, url, null))
+    assertThatThrownBy(
+            () ->
+                SkillMountTarget.builder()
+                    .name("-bad")
+                    .skillMd(skillMd)
+                    .bundleSha256(digestLower)
+                    .bundleSize(10)
+                    .presignedUrl(url)
+                    .build())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new SkillMountTarget("a".repeat(65), digestLower, url, null))
+    assertThatThrownBy(
+            () ->
+                SkillMountTarget.builder()
+                    .name("a".repeat(65))
+                    .skillMd(skillMd)
+                    .bundleSha256(digestLower)
+                    .bundleSize(10)
+                    .presignedUrl(url)
+                    .build())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new SkillMountTarget("good", "not-hex", url, null))
+    assertThatThrownBy(() -> SkillMountTarget.builder().name("good").skillMd("   ").build())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new SkillMountTarget("good", digestLower, url, new byte[] {1}))
+    assertThatThrownBy(
+            () ->
+                SkillMountTarget.builder()
+                    .name("good")
+                    .skillMd(skillMd)
+                    .mountDigest("0".repeat(64))
+                    .build())
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new SkillMountTarget("good", digestLower, null, null))
+    assertThatThrownBy(
+            () ->
+                SkillMountTarget.builder()
+                    .name("good")
+                    .skillMd(skillMd)
+                    .bundleSha256("not-hex")
+                    .bundleSize(10)
+                    .presignedUrl(url)
+                    .build())
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                SkillMountTarget.builder()
+                    .name("good")
+                    .skillMd(skillMd)
+                    .bundleSha256(digestLower)
+                    .bundleSize(1)
+                    .presignedUrl(url)
+                    .inlineZipBytes(new byte[] {1})
+                    .build())
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                SkillMountTarget.builder()
+                    .name("good")
+                    .skillMd(skillMd)
+                    .bundleSha256(digestLower)
+                    .bundleSize(10)
+                    .build())
         .isInstanceOf(IllegalArgumentException.class);
 
     URI archiveUrl = URI.create("https://r2.example.invalid/archive.tar?token=top-secret");
@@ -216,15 +307,33 @@ class E2bWorkspaceFilesTest {
     assertThat(pruneSpec.get("keepNames")).isEqualTo(List.of("keep-a"));
     assertThat(pruneSpec.get("skills")).isEqualTo(List.of());
 
-    // Mixed presigned URL + inline zip bytes
+    // Mixed presigned URL + inline zip bytes + 0-file skill (no bundle)
     writes.clear();
     URI secretUrl = URI.create("https://r2.invalid/s1.zip?X-Amz-Signature=super-secret-mount");
     byte[] inlineBytes =
-        buildZip(Map.of("SKILL.md", "---\nname: s2\ndescription: d\n---\n".getBytes()));
-    SkillMountTarget t1 = new SkillMountTarget("s1", "a".repeat(64), secretUrl, null);
+        buildZip(Map.of("references/guide.md", "# Guide".getBytes(StandardCharsets.UTF_8)));
+    String s1Md = "---\nname: s1\ndescription: d1\n---\nbody1";
+    String s2Md = "---\nname: s2\ndescription: d2\n---\nbody2";
+    String s3Md = "---\nname: s3\ndescription: d3\n---\nbody3";
+    SkillMountTarget t1 =
+        SkillMountTarget.builder()
+            .name("s1")
+            .skillMd(s1Md)
+            .bundleAssetId("asset-s1")
+            .bundleSha256("a".repeat(64))
+            .bundleSize(256)
+            .presignedUrl(secretUrl)
+            .build();
     SkillMountTarget t2 =
-        new SkillMountTarget("s2", ContentDigests.sha256(inlineBytes), null, inlineBytes);
-    channel.mountSkills(List.of(t1, t2), Set.of("s2", "s1"), true);
+        SkillMountTarget.builder()
+            .name("s2")
+            .skillMd(s2Md)
+            .bundleSha256(ContentDigests.sha256(inlineBytes))
+            .bundleSize(inlineBytes.length)
+            .inlineZipBytes(inlineBytes)
+            .build();
+    SkillMountTarget t3 = SkillMountTarget.builder().name("s3").skillMd(s3Md).build();
+    channel.mountSkills(List.of(t1, t2, t3), Set.of("s3", "s2", "s1"), true);
 
     String localZipPath =
         writes.keySet().stream()
@@ -239,16 +348,27 @@ class E2bWorkspaceFilesTest {
     assertThat(writes.get(localZipPath)).isEqualTo(inlineBytes);
     Map<?, ?> mountSpec =
         JsonUtils.fromJson(new String(writes.get(specPath), StandardCharsets.UTF_8), Map.class);
-    assertThat(mountSpec.get("keepNames")).isEqualTo(List.of("s1", "s2"));
+    assertThat(mountSpec.get("keepNames")).isEqualTo(List.of("s1", "s2", "s3"));
     @SuppressWarnings("unchecked")
     List<Map<String, Object>> skillEntries = (List<Map<String, Object>>) mountSpec.get("skills");
-    assertThat(skillEntries).hasSize(2);
+    assertThat(skillEntries).hasSize(3);
     assertThat(skillEntries.get(0))
         .containsEntry("name", "s1")
+        .containsEntry("mountDigest", t1.mountDigest())
+        .containsEntry("skillMd", s1Md)
+        .containsEntry("bundleSha256", "a".repeat(64))
         .containsEntry("url", secretUrl.toString());
     assertThat(skillEntries.get(1))
         .containsEntry("name", "s2")
+        .containsEntry("mountDigest", t2.mountDigest())
+        .containsEntry("skillMd", s2Md)
+        .containsEntry("bundleSha256", ContentDigests.sha256(inlineBytes))
         .containsEntry("localZip", localZipPath);
+    assertThat(skillEntries.get(2))
+        .containsEntry("name", "s3")
+        .containsEntry("mountDigest", t3.mountDigest())
+        .containsEntry("skillMd", s3Md)
+        .doesNotContainKeys("bundleSha256", "url", "localZip");
 
     // Restore archive spec & failure
     writes.clear();
@@ -307,7 +427,14 @@ class E2bWorkspaceFilesTest {
                         && Arrays.equals(new byte[] {1, 2}, list.getFirst().bytes())));
 
     List<SkillMountTarget> targets =
-        List.of(new SkillMountTarget("s1", "a".repeat(64), null, new byte[] {1}));
+        List.of(
+            SkillMountTarget.builder()
+                .name("s1")
+                .skillMd("---\nname: s1\ndescription: d\n---\nbody")
+                .bundleSha256("a".repeat(64))
+                .bundleSize(1)
+                .inlineZipBytes(new byte[] {1})
+                .build());
     online.mountSkills(targets, Set.of("s1"), true);
     verify(runs, times(4)).authorize(lease, "run-1");
     verify(channel).mountSkills(targets, Set.of("s1"), true);
@@ -347,24 +474,28 @@ class E2bWorkspaceFilesTest {
     Path workspace = tempDir.resolve("workspace");
     Files.createDirectories(workspace);
     try {
-      byte[] skillAlphaV1 =
+      // Alpha has a LEGACY ZIP containing stale SKILL.md + companion file; mount_skills.py must
+      // skip ZIP's SKILL.md and write authoritative skillMd from spec.
+      String alphaMdV1 = "---\nname: alpha\ndescription: v1\n---\nauthoritative alpha v1";
+      byte[] skillAlphaLegacyZip =
           buildZip(
               Map.of(
                   "SKILL.md",
-                  "---\nname: alpha\ndescription: v1\n---\nalpha v1"
+                  "---\nname: alpha\ndescription: stale\n---\nSTALE FROM LEGACY ZIP"
                       .getBytes(StandardCharsets.UTF_8),
                   "references/guide.md",
                   "# Guide v1".getBytes(StandardCharsets.UTF_8)));
-      byte[] skillBeta =
-          buildZip(
-              Map.of(
-                  "SKILL.md",
-                  "---\nname: beta\ndescription: b\n---\nbeta".getBytes(StandardCharsets.UTF_8)));
-      byte[] skillStale =
-          buildZip(
-              Map.of(
-                  "SKILL.md",
-                  "---\nname: stale\ndescription: s\n---\nstale".getBytes(StandardCharsets.UTF_8)));
+      String alphaBundleShaV1 = ContentDigests.sha256(skillAlphaLegacyZip);
+      String alphaDigestV1 = SkillMountTarget.computeMountDigest(alphaBundleShaV1, alphaMdV1);
+
+      String betaMd = "---\nname: beta\ndescription: b\n---\nbeta text-only";
+      String betaDigest = SkillMountTarget.computeMountDigest(null, betaMd);
+
+      String staleMd = "---\nname: stale\ndescription: s\n---\nstale";
+      byte[] skillStaleZip =
+          buildZip(Map.of("scripts/run.py", "print(1)".getBytes(StandardCharsets.UTF_8)));
+      String staleBundleSha = ContentDigests.sha256(skillStaleZip);
+      String staleDigest = SkillMountTarget.computeMountDigest(staleBundleSha, staleMd);
 
       String secretQuery = "X-Amz-Signature=skill-presigned-secret-999";
       HttpServer server =
@@ -372,7 +503,7 @@ class E2bWorkspaceFilesTest {
       server.createContext(
           "/alpha.zip",
           exchange -> {
-            byte[] body = skillAlphaV1;
+            byte[] body = skillAlphaLegacyZip;
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
@@ -389,11 +520,10 @@ class E2bWorkspaceFilesTest {
         String alphaUrl = "http://127.0.0.1:" + port + "/alpha.zip?" + secretQuery;
         String forbiddenUrl = "http://127.0.0.1:" + port + "/forbidden.zip?" + secretQuery;
 
-        // 1. Mount alpha via URL, beta via localZip, stale via localZip
-        Path betaZip = tempDir.resolve("beta.zip");
+        // 1. Mount alpha via URL (legacy ZIP with SKILL.md), beta with 0 companion files (no ZIP),
+        // stale via localZip
         Path staleZip = tempDir.resolve("stale.zip");
-        Files.write(betaZip, skillBeta);
-        Files.write(staleZip, skillStale);
+        Files.write(staleZip, skillStaleZip);
         Path spec1 = tempDir.resolve("spec1.json");
         Files.writeString(
             spec1,
@@ -408,30 +538,35 @@ class E2bWorkspaceFilesTest {
                         Map.of(
                             "name",
                             "alpha",
-                            "sha256",
-                            ContentDigests.sha256(skillAlphaV1),
+                            "mountDigest",
+                            alphaDigestV1,
+                            "skillMd",
+                            alphaMdV1,
+                            "bundleSha256",
+                            alphaBundleShaV1,
                             "url",
                             alphaUrl),
-                        Map.of(
-                            "name",
-                            "beta",
-                            "sha256",
-                            ContentDigests.sha256(skillBeta),
-                            "localZip",
-                            betaZip.toString()),
+                        Map.of("name", "beta", "mountDigest", betaDigest, "skillMd", betaMd),
                         Map.of(
                             "name",
                             "stale",
-                            "sha256",
-                            ContentDigests.sha256(skillStale),
+                            "mountDigest",
+                            staleDigest,
+                            "skillMd",
+                            staleMd,
+                            "bundleSha256",
+                            staleBundleSha,
                             "localZip",
                             staleZip.toString())))));
         PythonResult res1 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec1);
         assertThat(res1.exitCode()).as("stderr=%s", res1.stderr()).isZero();
         assertThat(spec1).doesNotExist();
-        assertThat(betaZip).doesNotExist();
         assertThat(staleZip).doesNotExist();
+        // Authoritative skillMd wins over legacy ZIP SKILL.md
+        assertThat(workspace.resolve("skills/alpha/SKILL.md")).hasContent(alphaMdV1);
         assertThat(workspace.resolve("skills/alpha/references/guide.md")).hasContent("# Guide v1");
+        assertThat(workspace.resolve("skills/beta/SKILL.md")).hasContent(betaMd);
+        assertThat(workspace.resolve("skills/stale/scripts/run.py")).hasContent("print(1)");
         assertThat(Files.getPosixFilePermissions(workspace.resolve("skills")))
             .containsExactlyInAnyOrder(
                 PosixFilePermission.OWNER_READ,
@@ -445,11 +580,16 @@ class E2bWorkspaceFilesTest {
                 PosixFilePermission.OWNER_READ,
                 PosixFilePermission.GROUP_READ,
                 PosixFilePermission.OTHERS_READ);
+        assertThat(Files.getPosixFilePermissions(workspace.resolve("skills/beta/SKILL.md")))
+            .containsExactlyInAnyOrder(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.GROUP_READ,
+                PosixFilePermission.OTHERS_READ);
 
-        // 2. Cache hit skips download (even with forbidden URL!) and deletes localZip; pruneStale
-        // removes stale
-        Path betaCachedZip = tempDir.resolve("beta-cached.zip");
-        Files.write(betaCachedZip, skillBeta);
+        // 2. Hot-reuse cache hit skips download (even with forbidden URL!) and deletes localZip;
+        // pruneStale removes stale
+        Path alphaCachedZip = tempDir.resolve("alpha-cached.zip");
+        Files.write(alphaCachedZip, skillAlphaLegacyZip);
         Path spec2 = tempDir.resolve("spec2.json");
         Files.writeString(
             spec2,
@@ -464,37 +604,31 @@ class E2bWorkspaceFilesTest {
                         Map.of(
                             "name",
                             "alpha",
-                            "sha256",
-                            ContentDigests.sha256(skillAlphaV1),
+                            "mountDigest",
+                            alphaDigestV1,
+                            "skillMd",
+                            alphaMdV1,
+                            "bundleSha256",
+                            alphaBundleShaV1,
                             "url",
                             forbiddenUrl),
-                        Map.of(
-                            "name",
-                            "beta",
-                            "sha256",
-                            ContentDigests.sha256(skillBeta),
-                            "localZip",
-                            betaCachedZip.toString())))));
+                        Map.of("name", "beta", "mountDigest", betaDigest, "skillMd", betaMd)))));
         PythonResult res2 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec2);
         assertThat(res2.exitCode()).as("stderr=%s", res2.stderr()).isZero();
-        assertThat(betaCachedZip).doesNotExist();
+        Files.deleteIfExists(alphaCachedZip);
         assertThat(workspace.resolve("skills/stale")).doesNotExist();
-        assertThat(workspace.resolve("skills/alpha/SKILL.md")).exists();
+        assertThat(workspace.resolve("skills/alpha/SKILL.md")).hasContent(alphaMdV1);
         assertThat(workspace.resolve("skills/.manifest.json"))
             .content()
             .doesNotContain("stale")
-            .contains("alpha")
-            .contains("beta");
+            .contains(alphaDigestV1)
+            .contains(betaDigest);
 
-        // 3. Replace updated skill when sha256 changes
-        byte[] skillAlphaV2 =
-            buildZip(
-                Map.of(
-                    "SKILL.md",
-                    "---\nname: alpha\ndescription: v2\n---\nalpha v2"
-                        .getBytes(StandardCharsets.UTF_8)));
-        Path alphaV2Zip = tempDir.resolve("alpha-v2.zip");
-        Files.write(alphaV2Zip, skillAlphaV2);
+        // 3. SKILL.md-only edit (same bundleSha256, new skillMd -> new mountDigest) refreshes
+        // mounted SKILL.md while preserving companion files!
+        String alphaMdV2 = "---\nname: alpha\ndescription: v2\n---\nauthoritative alpha v2";
+        String alphaDigestV2 = SkillMountTarget.computeMountDigest(alphaBundleShaV1, alphaMdV2);
+        assertThat(alphaDigestV2).isNotEqualTo(alphaDigestV1);
         Path spec3 = tempDir.resolve("spec3.json");
         Files.writeString(
             spec3,
@@ -509,16 +643,49 @@ class E2bWorkspaceFilesTest {
                         Map.of(
                             "name",
                             "alpha",
-                            "sha256",
-                            ContentDigests.sha256(skillAlphaV2),
-                            "localZip",
-                            alphaV2Zip.toString())))));
+                            "mountDigest",
+                            alphaDigestV2,
+                            "skillMd",
+                            alphaMdV2,
+                            "bundleSha256",
+                            alphaBundleShaV1,
+                            "url",
+                            alphaUrl)))));
         PythonResult res3 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec3);
         assertThat(res3.exitCode()).as("stderr=%s", res3.stderr()).isZero();
-        assertThat(workspace.resolve("skills/alpha/SKILL.md")).content().contains("alpha v2");
+        assertThat(workspace.resolve("skills/alpha/SKILL.md")).hasContent(alphaMdV2);
+        assertThat(workspace.resolve("skills/alpha/references/guide.md")).hasContent("# Guide v1");
+
+        // 3b. Transition alpha to 0 companion files (no bundle) removes old companion files!
+        String alphaMdV3 = "---\nname: alpha\ndescription: v3\n---\nalpha no files";
+        String alphaDigestV3 = SkillMountTarget.computeMountDigest(null, alphaMdV3);
+        Path spec3b = tempDir.resolve("spec3b.json");
+        Files.writeString(
+            spec3b,
+            JsonUtils.toJson(
+                Map.of(
+                    "pruneStale",
+                    true,
+                    "keepNames",
+                    List.of("alpha", "beta"),
+                    "skills",
+                    List.of(
+                        Map.of(
+                            "name",
+                            "alpha",
+                            "mountDigest",
+                            alphaDigestV3,
+                            "skillMd",
+                            alphaMdV3)))));
+        PythonResult res3b =
+            runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec3b);
+        assertThat(res3b.exitCode()).as("stderr=%s", res3b.stderr()).isZero();
+        assertThat(workspace.resolve("skills/alpha/SKILL.md")).hasContent(alphaMdV3);
         assertThat(workspace.resolve("skills/alpha/references/guide.md")).doesNotExist();
 
         // 4. HTTP 403 error must unlink spec and NEVER print presigned URL in stderr
+        String gammaMd = "---\nname: gamma\ndescription: g\n---\ngamma";
+        String gammaBundleSha = "c".repeat(64);
         Path spec4 = tempDir.resolve("spec4.json");
         Files.writeString(
             spec4,
@@ -530,7 +697,17 @@ class E2bWorkspaceFilesTest {
                     List.of("gamma"),
                     "skills",
                     List.of(
-                        Map.of("name", "gamma", "sha256", "c".repeat(64), "url", forbiddenUrl)))));
+                        Map.of(
+                            "name",
+                            "gamma",
+                            "mountDigest",
+                            SkillMountTarget.computeMountDigest(gammaBundleSha, gammaMd),
+                            "skillMd",
+                            gammaMd,
+                            "bundleSha256",
+                            gammaBundleSha,
+                            "url",
+                            forbiddenUrl)))));
         PythonResult res4 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec4);
         assertThat(res4.exitCode()).isNotZero();
         assertThat(spec4).doesNotExist();
@@ -539,8 +716,9 @@ class E2bWorkspaceFilesTest {
             .doesNotContain("skill-presigned-secret-999")
             .doesNotContain("forbidden.zip");
 
-        // 5. Security rejections: SHA mismatch, symlink zip entry, traversal, secret file, >501
-        // entries
+        // 5. Security rejections: mountDigest mismatch, bundleSha256 mismatch, symlink zip entry,
+        // traversal, secret file, >501 entries
+        String badMd = "---\nname: bad-skill\ndescription: bad\n---\nbad";
         byte[] symlinkZip = buildZipWithSymlink("SKILL.md", "bad-link");
         for (byte[] maliciousZip :
             List.of(
@@ -554,6 +732,7 @@ class E2bWorkspaceFilesTest {
                 buildZip(Map.of("references/huge.txt", new byte[512 * 1024 + 1])))) {
           Path badZip = tempDir.resolve("bad-" + UUID.randomUUID() + ".zip");
           Files.write(badZip, maliciousZip);
+          String maliciousSha = ContentDigests.sha256(maliciousZip);
           Path badSpec = tempDir.resolve("bad-spec-" + UUID.randomUUID() + ".json");
           Files.writeString(
               badSpec,
@@ -568,8 +747,12 @@ class E2bWorkspaceFilesTest {
                           Map.of(
                               "name",
                               "bad-skill",
-                              "sha256",
-                              ContentDigests.sha256(maliciousZip),
+                              "mountDigest",
+                              SkillMountTarget.computeMountDigest(maliciousSha, badMd),
+                              "skillMd",
+                              badMd,
+                              "bundleSha256",
+                              maliciousSha,
                               "localZip",
                               badZip.toString())))));
           PythonResult badRes =
