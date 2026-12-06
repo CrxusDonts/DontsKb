@@ -48,7 +48,7 @@ class SchemaBaselineAcceptanceIT {
             DriverManager.getConnection(
                 url(), required("TEST_DATABASE_USER"), required("TEST_DATABASE_PASSWORD"));
         var sql = connection.createStatement();
-        var rows = sql.executeQuery("SELECT count(*) FROM agent_tool_service_settings")) {
+        var rows = sql.executeQuery("SELECT count(*) FROM agent_account_settings")) {
       assertThat(rows.next()).isTrue();
       assertThat(rows.getLong(1)).isZero();
     }

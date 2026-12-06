@@ -68,13 +68,13 @@ Java 认证采用用户名密码与不透明 Bearer 会话，不提供公开注�
 <a id="external-postgresql"></a>
 ## 外部 PostgreSQL 与数据库基线
 
-外部 PostgreSQL 连接参数、SSL 配置、数据库角色与对象存储桶由目标环境预先准备。当前数据库于 2026-12-06 完成 Agent Harness v3 单文件基线归并，以 [V1 初始 schema](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化空库（后续变更从 `V2` 起增量追加）；不提供从早期 Node 数据库或旧迁移链直接启动的兼容模式（生产存量库发版须先停写冷备并执行 [prod_cutover_v3_harness.sql](../backend/scripts/prod_cutover_v3_harness.sql)，详见[后端 V1 基线说明](../backend/docs/operations.md#v1-数据库基线)）。
+外部 PostgreSQL 连接参数、SSL 配置、数据库角色与对象存储桶由目标环境预先准备。当前数据库于 2026-12-06 完成 119 → 81 表结构整合与单文件基线归并，以 [V1 初始 schema](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化空库（81 张表、8 个视图、8 个部分 `halfvec` HNSW 索引，后续变更从 `V2` 起增量追加）；不提供从早期 Node 数据库或旧迁移链直接启动的兼容模式（现网 `V1`–`V4` 存量库发版须先停写冷备并执行 100% 无损原子切库脚本 [prod_cutover_v4_schema_consolidation.sql](../backend/scripts/prod_cutover_v4_schema_consolidation.sql)，详见[后端 V1 基线说明](../backend/docs/operations.md#v1-数据库基线)）。
 
-- **生产 `pgvector` 扩展前置条件（`V4` 迁移前）**：[V4__memory_hybrid_embeddings.sql](../backend/backend-app/src/main/resources/db/migration/V4__memory_hybrid_embeddings.sql) 依赖 `pgvector`（生产库为 `vector 0.8.2`，元数据为 `superuser = t, trusted = f`）。由于应用运行角色 `dontskb` 为非 superuser，部署含 `V4` 迁移的新镜像前，须由 `admin`（或云数据库控制台）在 `dontskb` 库预先执行一次：
+- **生产 `pgvector` 扩展前置条件**：[V1__initial_schema.sql](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 依赖 `pgvector`（生产库为 `vector 0.8.2`，元数据为 `superuser = t, trusted = f`）。由于应用运行角色 `dontskb` 为非 superuser，全新建库部署前须由 `admin`（或云数据库控制台）在目标库预先执行一次：
   ```sql
   CREATE EXTENSION IF NOT EXISTS vector;
   ```
-  `V4` 迁移内置 `IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')` 条件守卫，在预装后的生产库自动跳过建扩展步骤，在 superuser 隔离测试库中自动启用。
+  `V1__initial_schema.sql` 内置 `IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')` 条件守卫，在预装后的生产库自动跳过建扩展步骤，在 superuser 隔离测试库中自动启用；无损切库脚本 [prod_cutover_v4_schema_consolidation.sql](../backend/scripts/prod_cutover_v4_schema_consolidation.sql) 不含任何 `CREATE EXTENSION`、`COMMENT ON EXTENSION` 或 `OWNER TO` 语句，可直接以非 superuser `dontskb` 原子执行。
 - **本地开发与测试镜像**：本地开发编排 [backend/compose.dev.yaml](../backend/compose.dev.yaml) 通过 [backend/docker/postgres-pgvector.Dockerfile](../backend/docker/postgres-pgvector.Dockerfile)（基于 `postgres:17.6-alpine` 编译安装 `pgvector v0.8.2`）保持 Alpine（musl）ABI 与既有持久化卷 `postgres-data` 平滑兼容，不清理本地开发库数据；隔离集成测试与验收脚本统一使用 `pgvector/pgvector:0.8.2-pg17`。
 
 博客后台预览的可信父页面来源通过 `BACKEND_BLOG_APP_ORIGINS` 显式列出，不使用通配符。

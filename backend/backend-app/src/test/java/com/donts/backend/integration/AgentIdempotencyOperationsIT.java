@@ -32,17 +32,10 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.Statement;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -118,247 +111,27 @@ class AgentIdempotencyOperationsIT {
   }
 
   @Test
-  void v5MigratesAllNineLegacyTablesLosslesslyFiltersOrphansAndDropsOldTables() throws Exception {
-    // 1. 当前应用库已升级至 V5：确认 9 张旧表全部移除且新表存在。
+  void consolidatedV1SchemaDropsAllNineLegacyOperationTablesAndInstallsUnifiedTable() {
     for (String legacyTable : DROPPED_LEGACY_TABLES) {
       assertThat(
               jdbc.queryForObject("SELECT to_regclass('public." + legacyTable + "')", String.class))
-          .as("旧表 %s 应在 V5 后移除", legacyTable)
+          .as("旧表 %s 应在整合基线中移除", legacyTable)
           .isNull();
     }
     assertThat(
             jdbc.queryForObject(
                 "SELECT to_regclass('public.agent_idempotency_operations')", String.class))
         .isNotNull();
-
-    // 2. 在同容器独立空库执行 V1..V4 -> 写入 9 张旧表全量夹具 + 1 条孤儿记录 -> 升级至 V5 校验无损迁移。
-    String migrationDb =
-        "v5_parity_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-    try (Connection admin =
-            DriverManager.getConnection(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = admin.createStatement()) {
-      stmt.execute("CREATE DATABASE " + migrationDb);
-    }
-    String migrationUrl =
-        "jdbc:postgresql://"
-            + POSTGRES.getHost()
-            + ":"
-            + POSTGRES.getMappedPort(5432)
-            + "/"
-            + migrationDb;
-
-    Flyway v4Flyway =
-        Flyway.configure()
-            .dataSource(migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
-            .cleanDisabled(true)
-            .locations("classpath:db/migration")
-            .target("4")
-            .load();
-    assertThat(v4Flyway.migrate().migrationsExecuted).isEqualTo(4);
-
-    String owner = UUID.randomUUID().toString();
-    String orphanOwner = UUID.randomUUID().toString();
-    String conversationId = UUID.randomUUID().toString();
-    String taskId = UUID.randomUUID().toString();
-    String runId = UUID.randomUUID().toString();
-    String proposalId = UUID.randomUUID().toString();
-    String opApproval = UUID.randomUUID().toString();
-    String opApprovalSettings = UUID.randomUUID().toString();
-    String opOrphanApprovalSettings = UUID.randomUUID().toString();
-    String opConvModel = UUID.randomUUID().toString();
-    String opEmbedding = UUID.randomUUID().toString();
-    String opExecution = UUID.randomUUID().toString();
-    String opMemory = UUID.randomUUID().toString();
-    String opModelProfile = UUID.randomUUID().toString();
-    String opModelProvider = UUID.randomUUID().toString();
-    String opToolService = UUID.randomUUID().toString();
-
-    try (Connection conn =
-            DriverManager.getConnection(
-                migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = conn.createStatement()) {
-      stmt.execute(
-          "INSERT INTO identity_accounts(id, username, password_hash) VALUES('"
-              + owner
-              + "', 'v5-owner', 'hash')");
-      stmt.execute(
-          "INSERT INTO agent_conversations(id, owner_id, operation_id, title) VALUES('"
-              + conversationId
-              + "', '"
-              + owner
-              + "', '"
-              + UUID.randomUUID()
-              + "', 'v5-conv')");
-      stmt.execute(
-          "INSERT INTO agent_tasks(id, conversation_id, owner_id, operation_id, session_digest, goal, status, model_id, model_version, original_goal) VALUES('"
-              + taskId
-              + "', '"
-              + conversationId
-              + "', '"
-              + owner
-              + "', '"
-              + UUID.randomUUID()
-              + "', 'sess-digest', 'goal', 'waiting_confirmation', 'm1', 'v1', 'goal')");
-      stmt.execute(
-          "INSERT INTO agent_runs(id, task_id, fencing, status, lease_until) VALUES('"
-              + runId
-              + "', '"
-              + taskId
-              + "', 1, 'running', clock_timestamp() + interval '5 minutes')");
-      stmt.execute(
-          "INSERT INTO agent_proposals(id, task_id, owner_id, run_id, goal_revision, call_id, kind, target_id, base_revision, summary, digest, status, body) VALUES('"
-              + proposalId
-              + "', '"
-              + taskId
-              + "', '"
-              + owner
-              + "', '"
-              + runId
-              + "', 1, 'call-1', 'document_create', '"
-              + proposalId
-              + "', 0, 'summary', 'abc123digest', 'pending', '{}')");
-      stmt.execute(
-          "INSERT INTO agent_tool_service_settings(owner_id, provider, revision) VALUES('"
-              + owner
-              + "', 'tavily', 1)");
-
-      stmt.execute(
-          "INSERT INTO agent_operations(owner_id, operation_id, proposal_id, action, digest, created_at) VALUES('"
-              + owner
-              + "', '"
-              + opApproval
-              + "', '"
-              + proposalId
-              + "', 'confirm', 'abc123digest', '2026-01-15T10:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_approval_settings_operations(owner_id, operation_id, request_fingerprint, receipt, created_at) VALUES('"
-              + owner
-              + "', '"
-              + opApprovalSettings
-              + "', 'fp-approval-settings', '{\"defaultMode\":\"default\",\"revision\":1}'::jsonb, '2026-02-01T00:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_approval_settings_operations(owner_id, operation_id, request_fingerprint, receipt, created_at) VALUES('"
-              + orphanOwner
-              + "', '"
-              + opOrphanApprovalSettings
-              + "', 'fp-orphan', '{\"orphan\":true}'::jsonb, '2026-02-01T00:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_conversation_model_operations(conversation_id, owner_id, operation_id, receipt) VALUES('"
-              + conversationId
-              + "', '"
-              + owner
-              + "', '"
-              + opConvModel
-              + "', '{\"fingerprint\":\"conv-fp\"}'::jsonb)");
-      stmt.execute(
-          "INSERT INTO agent_embedding_operations(owner_id, operation_id, fingerprint, receipt, created_at) VALUES('"
-              + owner
-              + "', '"
-              + opEmbedding
-              + "', 'fp-embed', '{\"enabled\":true}'::jsonb, '2026-02-02T00:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_execution_settings_operations(owner_id, operation_id, receipt) VALUES('"
-              + owner
-              + "', '"
-              + opExecution
-              + "', '{\"revision\":1}'::jsonb)");
-      stmt.execute(
-          "INSERT INTO agent_memory_operations(owner_id, operation_id, fingerprint, result, created_at) VALUES('"
-              + owner
-              + "', '"
-              + opMemory
-              + "', 'fp-memory', '{\"id\":\"mem-1\",\"content\":\"concise\"}'::jsonb, '2026-02-03T00:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_model_profile_operations(owner_id, operation_id, receipt) VALUES('"
-              + owner
-              + "', '"
-              + opModelProfile
-              + "', '{\"requestHash\":\"hash-profile\"}'::jsonb)");
-      stmt.execute(
-          "INSERT INTO agent_model_provider_operations(owner_id, operation_id, request_hash, receipt) VALUES('"
-              + owner
-              + "', '"
-              + opModelProvider
-              + "', 'hash-provider', '{\"id\":\"prov-1\"}'::jsonb)");
-      stmt.execute(
-          "INSERT INTO agent_tool_service_operations(owner_id, provider, operation_id, receipt, created_at) VALUES('"
-              + owner
-              + "', 'tavily', '"
-              + opToolService
-              + "', '{\"provider\":\"tavily\"}'::jsonb, '2026-02-04T00:00:00Z')");
-    }
-
-    Flyway v5Flyway =
-        Flyway.configure()
-            .dataSource(migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
-            .cleanDisabled(true)
-            .locations("classpath:db/migration")
-            .target("5")
-            .load();
-    assertThat(v5Flyway.migrate().migrationsExecuted).isEqualTo(1);
-    v5Flyway.validate();
-
-    try (Connection conn =
-            DriverManager.getConnection(
-                migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = conn.createStatement()) {
-      for (String legacyTable : DROPPED_LEGACY_TABLES) {
-        try (ResultSet rs = stmt.executeQuery("SELECT to_regclass('public." + legacyTable + "')")) {
-          assertThat(rs.next()).isTrue();
-          assertThat(rs.getString(1)).isNull();
-        }
-      }
-
-      Map<String, String> migratedByScope = new LinkedHashMap<>();
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT scope, scope_key, operation_id, coalesce(fingerprint, ''), receipt::text "
-                  + "FROM agent_idempotency_operations ORDER BY scope")) {
-        while (rs.next()) {
-          String key = rs.getString(1);
-          migratedByScope.put(
-              key,
-              rs.getString(2)
-                  + "|"
-                  + rs.getString(3)
-                  + "|"
-                  + rs.getString(4)
-                  + "|"
-                  + rs.getString(5));
-        }
-      }
-      assertThat(migratedByScope).hasSize(9);
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_APPROVAL_ACTION))
-          .startsWith("|" + opApproval + "|confirm:abc123digest|")
-          .contains(proposalId);
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_APPROVAL_SETTINGS))
-          .startsWith("|" + opApprovalSettings + "|fp-approval-settings|");
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_CONVERSATION_MODEL))
-          .startsWith(conversationId + "|" + opConvModel + "||");
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_EMBEDDING_SETTINGS))
-          .startsWith("|" + opEmbedding + "|fp-embed|");
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_EXECUTION_SETTINGS))
-          .startsWith("|" + opExecution + "||");
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_MEMORY))
-          .startsWith("|" + opMemory + "|fp-memory|")
-          .contains("mem-1");
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_MODEL_PROFILE))
-          .startsWith("|" + opModelProfile + "||");
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_MODEL_PROVIDER))
-          .startsWith("|" + opModelProvider + "|hash-provider|");
-      assertThat(migratedByScope.get(AgentIdempotencyMapper.SCOPE_TOOL_SERVICE))
-          .startsWith("tavily|" + opToolService + "||");
-
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT count(*) FROM agent_idempotency_operations WHERE owner_id='"
-                  + orphanOwner
-                  + "'")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getInt(1)).isZero();
-      }
-    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT to_regclass('public.agent_idempotency_operations_model_scope_uidx')",
+                String.class))
+        .isNotNull();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT to_regclass('public.agent_idempotency_operations_scope_created_idx')",
+                String.class))
+        .isNotNull();
   }
 
   @Test

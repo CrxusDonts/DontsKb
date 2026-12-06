@@ -28,24 +28,16 @@ import com.donts.backend.agent.infrastructure.persistence.memory.MemoryEvidenceS
 import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewMapper;
 import com.donts.backend.agent.infrastructure.persistence.memory.PersonalMemoryMapper;
 import com.donts.backend.agent.infrastructure.persistence.memory.PreferenceReviewMapper;
-import com.donts.backend.agent.infrastructure.persistence.task.DelegatedTaskStepRow;
-import com.donts.backend.agent.infrastructure.persistence.task.StreamBatchReceipt;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.Statement;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -119,11 +111,10 @@ class AgentStreamAndMemoryConsolidationIT {
   }
 
   @Test
-  void v9MigratesFourTablesLosslesslyBackfillsOrdinalsPreservesLegacyQuoteAndDropsTables()
-      throws Exception {
+  void consolidatedV1SchemaDropsFourStreamMemoryDelegationTablesAndInstallsPartialIndexes() {
     for (String legacy : DROPPED_LEGACY_TABLES) {
       assertThat(jdbc.queryForObject("SELECT to_regclass('public." + legacy + "')", String.class))
-          .as("旧表 %s 应在 V9 后移除", legacy)
+          .as("旧表 %s 应在整合基线中移除", legacy)
           .isNull();
     }
     assertThat(
@@ -138,308 +129,6 @@ class AgentStreamAndMemoryConsolidationIT {
             jdbc.queryForObject(
                 "SELECT to_regclass('public.agent_memories_pending_observed_idx')", String.class))
         .isNotNull();
-
-    String migrationDb =
-        "v9_parity_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-    try (Connection admin =
-            DriverManager.getConnection(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = admin.createStatement()) {
-      stmt.execute("CREATE DATABASE " + migrationDb);
-    }
-    String migrationUrl =
-        "jdbc:postgresql://"
-            + POSTGRES.getHost()
-            + ":"
-            + POSTGRES.getMappedPort(5432)
-            + "/"
-            + migrationDb;
-
-    Flyway v8Flyway =
-        Flyway.configure()
-            .dataSource(migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
-            .cleanDisabled(true)
-            .locations("classpath:db/migration")
-            .target("8")
-            .load();
-    assertThat(v8Flyway.migrate().migrationsExecuted).isEqualTo(8);
-
-    String owner = op();
-    String conv = op();
-    String msg = op();
-    String task = op();
-    String run = op();
-    String batch1 = op();
-    String batch2 = op();
-    String activeMem = op();
-    String revokedMem = op();
-    String child = op();
-    String keyActive = "1".repeat(64);
-    String keyRevoked = "2".repeat(64);
-    String keyObsAssertion = "3".repeat(64);
-    String keyObsLegacy = "4".repeat(64);
-    String hash64 = "a".repeat(64);
-
-    try (Connection conn =
-            DriverManager.getConnection(
-                migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = conn.createStatement()) {
-      conn.setAutoCommit(false);
-      stmt.execute(
-          "INSERT INTO identity_accounts(id, username, password_hash) VALUES('"
-              + owner
-              + "', 'v9-owner', 'hash')");
-      stmt.execute(
-          "INSERT INTO agent_conversations(id, owner_id, operation_id, title) VALUES('"
-              + conv
-              + "', '"
-              + owner
-              + "', '"
-              + op()
-              + "', 'v9-conv')");
-      stmt.execute(
-          "INSERT INTO agent_conversation_messages(id, conversation_id, owner_id, operation_id, role, kind, content, action, request_fingerprint) VALUES('"
-              + msg
-              + "', '"
-              + conv
-              + "', '"
-              + owner
-              + "', '"
-              + op()
-              + "', 'user', 'user_input', '用中文回答所有问题', 'new_task', '"
-              + hash64
-              + "')");
-      stmt.execute(
-          "INSERT INTO agent_tasks(id, conversation_id, owner_id, operation_id, session_digest, goal, original_goal, model_id, model_version, status) VALUES('"
-              + task
-              + "', '"
-              + conv
-              + "', '"
-              + owner
-              + "', '"
-              + op()
-              + "', 'sess', 'goal', 'goal', 'm', 'v', 'completed')");
-      stmt.execute(
-          "INSERT INTO agent_runs(id, task_id, fencing, goal_revision, status, lease_until) VALUES('"
-              + run
-              + "', '"
-              + task
-              + "', 1, 1, 'completed', clock_timestamp() + interval '5 minutes')");
-
-      // 1. 流式批次与纯写片段夹具
-      stmt.execute(
-          "INSERT INTO agent_stream_batches(id, task_id, owner_id, run_id, goal_revision, ordinal, input_sha256) VALUES('"
-              + batch1
-              + "', '"
-              + task
-              + "', '"
-              + owner
-              + "', '"
-              + run
-              + "', 1, 1, '"
-              + hash64
-              + "'), ('"
-              + batch2
-              + "', '"
-              + task
-              + "', '"
-              + owner
-              + "', '"
-              + run
-              + "', 1, 2, '"
-              + "b".repeat(64)
-              + "')");
-      stmt.execute(
-          "INSERT INTO agent_stream_segments(batch_id, part_ordinal, message_id, kind, content) VALUES('"
-              + batch1
-              + "', 0, NULL, 'thinking', 'step')");
-
-      // 2. 长期记忆（active + revoked）与偏好观察（含 V3 assertion 及旧版 NULL assertion + quote_start/length）
-      stmt.execute(
-          "INSERT INTO agent_memories(id, owner_id, content, source_conversation_id, preference_key, preference_topic, scope, source_task_id, revoked_at) VALUES('"
-              + activeMem
-              + "', '"
-              + owner
-              + "', '始终用中文回复。', '"
-              + conv
-              + "', '"
-              + keyActive
-              + "', '语言偏好', '全局', '"
-              + task
-              + "', NULL), ('"
-              + revokedMem
-              + "', '"
-              + owner
-              + "', '', '"
-              + conv
-              + "', '"
-              + keyRevoked
-              + "', NULL, NULL, NULL, now())");
-      stmt.execute(
-          "INSERT INTO agent_preference_observations(owner_id, preference_key, assertion_hash, task_id, source_message_id, preference_topic, scope, assertion, quote_start, quote_length) VALUES('"
-              + owner
-              + "', '"
-              + keyObsAssertion
-              + "', '"
-              + hash64
-              + "', '"
-              + task
-              + "', '"
-              + msg
-              + "', '周报格式', '周报', '周报先写结论。', NULL, NULL), ('"
-              + owner
-              + "', '"
-              + keyObsLegacy
-              + "', '"
-              + "b".repeat(64)
-              + "', '"
-              + task
-              + "', '"
-              + msg
-              + "', '旧版语言', '全局', NULL, 1, 5)");
-
-      // 3. 委派子任务与乱序插入的 3 个轨迹步骤
-      stmt.execute(
-          "INSERT INTO agent_delegated_tasks(id, parent_task_id, owner_id, goal_revision, run_id, ordinal, fingerprint, goal, status) VALUES('"
-              + child
-              + "', '"
-              + task
-              + "', '"
-              + owner
-              + "', 1, '"
-              + run
-              + "', 1, '"
-              + hash64
-              + "', '子调研', 'succeeded')");
-      stmt.execute(
-          "INSERT INTO agent_delegated_task_steps(id, delegated_task_id, parent_task_id, owner_id, step_no, kind, status, title, duration_ms) VALUES('"
-              + op()
-              + "', '"
-              + child
-              + "', '"
-              + task
-              + "', '"
-              + owner
-              + "', 3, 'error', 'failed', '第三步', 30), ('"
-              + op()
-              + "', '"
-              + child
-              + "', '"
-              + task
-              + "', '"
-              + owner
-              + "', 1, 'thinking', 'completed', '第一步', 10), ('"
-              + op()
-              + "', '"
-              + child
-              + "', '"
-              + task
-              + "', '"
-              + owner
-              + "', 2, 'tool_call', 'completed', '第二步', 20)");
-      conn.commit();
-    }
-
-    Flyway v9Flyway =
-        Flyway.configure()
-            .dataSource(migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
-            .cleanDisabled(true)
-            .locations("classpath:db/migration")
-            .target("9")
-            .load();
-    assertThat(v9Flyway.migrate().migrationsExecuted).isEqualTo(1);
-    v9Flyway.validate();
-
-    try (Connection conn =
-            DriverManager.getConnection(
-                migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = conn.createStatement()) {
-      for (String legacy : DROPPED_LEGACY_TABLES) {
-        try (ResultSet rs = stmt.executeQuery("SELECT to_regclass('public." + legacy + "')")) {
-          assertThat(rs.next()).isTrue();
-          assertThat(rs.getString(1)).isNull();
-        }
-      }
-
-      // 1. 核验 agent_runs.last_stream_ordinal 回填及 stream_batch 迁移
-      try (ResultSet rs =
-          stmt.executeQuery("SELECT last_stream_ordinal FROM agent_runs WHERE id='" + run + "'")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getLong(1)).isEqualTo(2L);
-      }
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT operation_id, receipt::text, fingerprint FROM agent_idempotency_operations "
-                  + "WHERE owner_id='"
-                  + owner
-                  + "' AND scope='stream_batch' AND scope_key='"
-                  + run
-                  + "' ORDER BY (receipt->>'ordinal')::bigint")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getString(1)).isEqualTo(batch1);
-        assertThat(JsonUtils.fromJson(rs.getString(2), StreamBatchReceipt.class))
-            .isEqualTo(new StreamBatchReceipt(task, 1L, 1L));
-        assertThat(rs.getString(3)).isEqualTo(hash64);
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getString(1)).isEqualTo(batch2);
-        assertThat(JsonUtils.fromJson(rs.getString(2), StreamBatchReceipt.class))
-            .isEqualTo(new StreamBatchReceipt(task, 1L, 2L));
-        assertThat(rs.next()).isFalse();
-      }
-
-      // 2. 核验 agent_memories 状态回填与观察迁移（含旧版 assertion IS NULL 回退 '' 与原句切片保留）
-      try (ResultSet rs =
-          stmt.executeQuery("SELECT status FROM agent_memories WHERE id='" + activeMem + "'")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getString(1)).isEqualTo("active");
-      }
-      try (ResultSet rs =
-          stmt.executeQuery("SELECT status FROM agent_memories WHERE id='" + revokedMem + "'")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getString(1)).isEqualTo("revoked");
-      }
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT status, content, source_message_id FROM agent_memories WHERE owner_id='"
-                  + owner
-                  + "' AND preference_key='"
-                  + keyObsAssertion
-                  + "'")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getString(1)).isEqualTo("pending");
-        assertThat(rs.getString(2)).isEqualTo("周报先写结论。");
-        assertThat(rs.getString(3)).isEqualTo(msg);
-      }
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT status, content, quote_start, quote_length FROM agent_memories WHERE owner_id='"
-                  + owner
-                  + "' AND preference_key='"
-                  + keyObsLegacy
-                  + "'")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getString(1)).isEqualTo("pending");
-        assertThat(rs.getString(2)).isEmpty();
-        assertThat(rs.getInt(3)).isEqualTo(1);
-        assertThat(rs.getInt(4)).isEqualTo(5);
-      }
-
-      // 3. 核验委派子步骤按 step_no 升序聚合进 steps jsonb
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT steps::text FROM agent_delegated_tasks WHERE id='" + child + "'")) {
-        assertThat(rs.next()).isTrue();
-        DelegatedTaskStepRow[] steps =
-            JsonUtils.fromJson(rs.getString(1), DelegatedTaskStepRow[].class);
-        assertThat(steps).hasSize(3);
-        assertThat(List.of(steps))
-            .extracting(DelegatedTaskStepRow::stepNo, DelegatedTaskStepRow::title)
-            .containsExactly(
-                org.assertj.core.groups.Tuple.tuple(1, "第一步"),
-                org.assertj.core.groups.Tuple.tuple(2, "第二步"),
-                org.assertj.core.groups.Tuple.tuple(3, "第三步"));
-      }
-    }
   }
 
   @Test

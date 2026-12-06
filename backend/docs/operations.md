@@ -40,9 +40,9 @@ docker build -t donts-backend:local .
 
 ## V1 数据库基线
 
-2026-12-06 经用户明确授权完成 Agent Harness v3 单文件基线归并：所有新库由唯一文件 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全部活跃表（含 `agent_tasks.activated_skills` 并移除 14 张废弃 Agent 表），后续结构变更从 `V2` 起顺序增量追加。已应用历史旧迁移链的库不能直接启动当前版本。
+2026-12-06 经用户明确授权完成数据库 119 → 81 表结构整合与单文件基线归并：所有新库由唯一文件 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全部 81 张业务表、8 个视图、8 个自定义函数与 8 个部分 `halfvec` HNSW 向量索引（内含 `pg_trgm` 与非 superuser 兼容的条件 `vector` 扩展守卫，兼容 PostgreSQL 16.15+ 与 17），后续结构变更从 `V2` 起顺序增量追加。已应用历史旧迁移链的库不能直接启动当前版本。
 
-应用与部署脚本均不自动执行 Flyway `repair`、`baselineOnMigrate`、手工改写 `flyway_schema_history` 或清库适配。生产存量库发版仅允许在停写并完成全库 `pg_dump -Fc` 联合冷备后，经显式授权执行 [prod_cutover_v3_harness.sql](../scripts/prod_cutover_v3_harness.sql) 原子切库对齐（100% 保留全部非 Agent 业务表及 Agent 配置/模型/技能/记忆/MCP 表，并经 `ProdCutoverParityIT` 与全新 `V1` schema 做结构等价校验）。如需恢复旧链数据库备份，必须使用与其迁移历史匹配的原版本。
+应用与部署脚本均不自动执行 Flyway `repair`、`baselineOnMigrate`、手工改写 `flyway_schema_history` 或清库适配。现网运行 `V1`–`V4`（119 表）的存量库发版仅允许在停写并完成全库 `pg_dump -Fc` 联合冷备后，经显式授权执行 [prod_cutover_v4_schema_consolidation.sql](../scripts/prod_cutover_v4_schema_consolidation.sql) 原子无损切库对齐（单事务 100% 无损迁移全部非 Agent 业务表与 Agent 会话/任务/记忆/3072 维向量/模型/技能/MCP 数据、零 `TRUNCATE`、兼容非 superuser `dontskb`，并经 `ProdCutoverParityIT` 与全新 `V1` schema 完成逐对象结构等价及 Flyway checksum 校验；历史 V1–V30 切库脚本 [prod_cutover_v3_harness.sql](../scripts/prod_cutover_v3_harness.sql) 仅作归档留存）。如需恢复旧链数据库备份，必须使用与其迁移历史匹配的原版本。
 
 首次部署时须先准备全新的专用 PostgreSQL 空库与私有 S3 桶，使用当前已验证 JAR 的一次性无 HTTP CLI 执行迁移并创建初始 owner，再按 [首次部署与初始化](production-deployment.md#首次部署与初始化) 核对健康、认证与私有附件读写。
 

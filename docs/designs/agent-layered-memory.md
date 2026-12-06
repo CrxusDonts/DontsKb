@@ -16,14 +16,14 @@
 为了避免自然语言正则词表陷入无穷无尽的补丁循环，系统将语义判断与安全/一致性底线严格分离：
 
 - **Java 服务端只守确定性非 NLP 底线**：
-  1. **开关与来源归属**：校验 `agent_memory_settings.enabled` 与 `source.userAuthored()`（定时任务、系统合成任务禁止写记忆）。
+  1. **开关与来源归属**：校验 `agent_account_settings`（`setting_type = 'memory'`）中的 `enabled` 开关与 `source.userAuthored()`（定时任务、系统合成任务禁止写记忆）。
   2. **敏感凭据与长度拦截**：`PersonalMemoryPolicy` 拒绝密码、口令、验证码、API Key、Bearer Token、私钥块与签名链接；单条规则正文上限 1,000 字符（数据库列上限 1,024）。
   3. **容量配额**：单账号最多 **500 条生效记忆**、**500 条待印证观察**（90 天自动过期清理）。
   4. **并发、时序与版本控制**：账号咨询锁（`agent.memory`）、`id + revision` 乐观锁 CAS、清空/修改水位线（防止早于清空或更新的旧任务回写复活）、幂等与撤销脱敏。
   5. **后台纯结构清洗**：`PreferenceTextSanitizer.forReview` 仅剥离 Markdown `>` 引用块、围栏/缩进代码块、HTML 块与含凭据行，并在超长时保留首尾 8,192 字符，不维护任何中英文意图词表。
 - **LLM 负责全部自然语言语义判断**：
   - 前台 Agent 持有完整多轮上下文，用户以任何自然说法要求记住/修改/忘掉规范（包括指代上下文的“把刚才总结的记下来”），直接将完整清晰的规则正文写入 `assertion` 并立即生效；
-  - 后台静默回顾模型结合单条清洗后消息与既有 `active`/`pending` 列表，语义区分明确长期规则（`SAVE`）、日常隐式偏好（`OBSERVE`，记入 `agent_preference_observations` 持久化提炼后的 `assertion`，跨另一独立任务 `CONFIRM` 后晋升）、重复重申（`DUPLICATE`）、明确更正（`CORRECT`）与明确撤回（`FORGET`）。
+  - 后台静默回顾模型结合单条清洗后消息与既有 `active`/`pending` 列表，语义区分明确长期规则（`SAVE`）、日常隐式偏好（`OBSERVE`，以 `status = 'pending'` 记入 `agent_memories` 并持久化提炼后的 `content`/原句切片，跨另一独立任务 `CONFIRM` 后晋升为 `status = 'active'`）、重复重申（`DUPLICATE`）、明确更正（`CORRECT`）与明确撤回（`FORGET`）。
 
 ## 后台归并机制
 
@@ -43,7 +43,7 @@
 
 热层前 100 条 / 12,000 字符个人偏好维持全量直注不变；冷层检索（跨会话 `memory(action="recall")` 与超额个人记忆 `memory(action="list", query=...)`）基于 PostgreSQL `pgvector 0.8.2` 与解耦向量表实现稀疏 + 稠密混合召回：
 
-- **解耦向量索引与指纹隔离**：`V4__memory_hybrid_embeddings.sql` 新增账号配置表 `agent_embedding_settings`（直接引用既有 `agent_model_providers`，不复制密钥/端点/代理）及 `agent_memory_embeddings`、`agent_episode_embeddings`。每条向量携带 `embedding_fingerprint`（`sha256(apiStyle|normalizedBaseUrl|modelName|actualDim)`）与 `embedding_dim`，查询严格按 `(owner_id, embedding_fingerprint, embedding_dim)` 过滤，绝不混查不同模型或不同维度的向量空间。
+- **解耦向量索引与指纹隔离**：账号级向量开关与模型引用收敛于 `agent_account_settings`（`setting_type = 'embedding'`，直接引用既有 `agent_model_providers`，不复制密钥/端点/代理），解耦向量表 `agent_memory_embeddings` 与 `agent_episode_embeddings` 纳入单文件 V1 基线。向量索引与稠密检索仅作用于 `agent_memories.status = 'active' AND revoked_at IS NULL` 的生效记忆，每条向量携带 `embedding_fingerprint`（`sha256(apiStyle|normalizedBaseUrl|modelName|actualDim)`）与 `embedding_dim`，查询严格按 `(owner_id, embedding_fingerprint, embedding_dim)` 过滤，绝不混查不同模型或不同维度的向量空间。
 - **部分 `halfvec` HNSW 与迭代扫描**：两张向量表分别为 `768`、`1024`、`1536`、`3072` 四档主流维度建立 `halfvec` 部分 HNSW 表达式索引（`USING hnsw ((embedding::halfvec(N)) halfvec_cosine_ops) WHERE embedding_dim = N`），其余原生维度（如 512 / 2048）自动走 B-Tree 筛选后的精确 `vector` 余弦扫描。命中部分 HNSW 索引时，检索在只读事务内先执行 `SET LOCAL hnsw.iterative_scan = 'relaxed_order';`，防止共享索引按 `owner_id` 过滤后候选不足；稠密路统一过滤余弦距离 `> 0.78`（相似度 `< 0.22`）的噪音结果。
 - **稀疏路纯结构分词（无硬编码停用词）**：`EpisodeMemorySearch` 已移除硬编码中英文 `STOP_WORDS` 集合，保留纯结构规则（总词项上限 40）：
   - 丢弃 1 字符拉丁/ASCII 字母数字词，防止降级模式下 `LIKE '%a%'` 绕过 `pg_trgm` GIN 索引并造成全量误匹配；

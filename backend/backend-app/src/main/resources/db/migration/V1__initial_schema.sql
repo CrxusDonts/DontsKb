@@ -1,12 +1,21 @@
--- DontsBackend initial schema, PostgreSQL 17.
--- Consolidated on 2026-12-06 from the verified final schema of V1–V30 + Agent Harness v3
--- (adding agent_tasks.activated_skills and dropping 14 obsolete candidate/artifact/research/ask/correction tables).
+-- DontsBackend initial schema, PostgreSQL 16/17.
+-- Consolidated on 2026-12-06 from the verified final schema of V1–V10 (81 tables, 8 views, 8 functions, 8 HNSW indexes).
 -- Fresh empty databases only; Flyway owns its history table. Future changes start at V2.
--- No account, credential or business data is bundled in this baseline (except the singleton agent_memory_review_backfill cursor row).
+-- No account, credential, or business data is bundled in this baseline.
 
 -- Name: pg_trgm; Type: EXTENSION; Schema: -; Owner: -
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+
+-- Name: vector; Type: EXTENSION; Schema: -; Owner: -
+-- 生产库若应用角色为非 superuser，需由 admin 预先执行 CREATE EXTENSION IF NOT EXISTS vector;。
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+        CREATE EXTENSION vector WITH SCHEMA public;
+    END IF;
+END $$;
 
 -- Name: agent_task_materials; Type: TABLE; Schema: public; Owner: -
 
@@ -73,25 +82,15 @@ CREATE TABLE public.agent_workspace_outputs (
     CONSTRAINT agent_workspace_outputs_version_check CHECK ((version > 0))
 );
 
--- Name: agent_approval_settings; Type: TABLE; Schema: public; Owner: -
+-- Name: agent_account_settings; Type: TABLE; Schema: public; Owner: -
 
-CREATE TABLE public.agent_approval_settings (
-    owner_id character varying(64) NOT NULL,
-    default_mode character varying(16) DEFAULT 'default'::character varying NOT NULL,
-    revision bigint DEFAULT 1 NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT agent_approval_settings_mode_check CHECK (((default_mode)::text = ANY (ARRAY[('default'::character varying)::text, ('bypass'::character varying)::text]))),
-    CONSTRAINT agent_approval_settings_revision_check CHECK ((revision >= 0))
-);
-
--- Name: agent_approval_settings_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_approval_settings_operations (
-    owner_id character varying(64) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    request_fingerprint text NOT NULL,
-    receipt jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+CREATE TABLE public.agent_account_settings (
+    owner_id character varying(36) NOT NULL,
+    setting_type character varying(48) NOT NULL,
+    value jsonb NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
+    updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT agent_account_settings_revision_check CHECK ((revision >= 0))
 );
 
 -- Name: agent_capture_grants; Type: TABLE; Schema: public; Owner: -
@@ -167,30 +166,11 @@ CREATE TABLE public.agent_conversation_messages (
     sent_references jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT agent_conversation_messages_action_check CHECK (((action IS NULL) OR ((action)::text = ANY (ARRAY[('auto'::character varying)::text, ('new_task'::character varying)::text, ('steer'::character varying)::text, ('resume'::character varying)::text, ('status_query'::character varying)::text])))),
     CONSTRAINT agent_conversation_messages_content_check CHECK ((octet_length(content) <= 65536)),
-    CONSTRAINT agent_conversation_messages_kind_check CHECK (((kind)::text = ANY ((ARRAY['user_input'::character varying, 'status_reply'::character varying, 'compaction_summary'::character varying])::text[]))),
+    CONSTRAINT agent_conversation_messages_kind_check CHECK (((kind)::text = ANY (ARRAY[('user_input'::character varying)::text, ('status_reply'::character varying)::text, ('compaction_summary'::character varying)::text]))),
     CONSTRAINT agent_conversation_messages_refs_check CHECK ((jsonb_typeof(references_json) = 'array'::text)),
-    CONSTRAINT agent_conversation_messages_role_check CHECK (((role)::text = ANY ((ARRAY['user'::character varying, 'assistant'::character varying, 'system'::character varying])::text[]))),
+    CONSTRAINT agent_conversation_messages_role_check CHECK (((role)::text = ANY (ARRAY[('user'::character varying)::text, ('assistant'::character varying)::text, ('system'::character varying)::text]))),
     CONSTRAINT agent_conversation_messages_sent_references_check CHECK ((jsonb_typeof(sent_references) = 'array'::text)),
     CONSTRAINT agent_conversation_messages_target_rev_check CHECK (((target_goal_revision IS NULL) OR (target_goal_revision > 0)))
-);
-
--- Name: agent_conversation_model_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_conversation_model_operations (
-    conversation_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    receipt jsonb NOT NULL
-);
-
--- Name: agent_conversation_model_selections; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_conversation_model_selections (
-    conversation_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    revision bigint NOT NULL,
-    selection jsonb NOT NULL,
-    CONSTRAINT agent_conversation_model_selections_revision_check CHECK ((revision > 0))
 );
 
 -- Name: agent_conversation_references; Type: TABLE; Schema: public; Owner: -
@@ -208,6 +188,7 @@ CREATE TABLE public.agent_conversation_references (
     status character varying(32),
     ref_json jsonb NOT NULL,
     touched_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    short_handle character varying(32),
     CONSTRAINT agent_conversation_references_goal_rev_check CHECK ((goal_revision >= 0)),
     CONSTRAINT agent_conversation_references_ref_json_check CHECK ((jsonb_typeof(ref_json) = 'object'::text)),
     CONSTRAINT agent_conversation_references_type_check CHECK (((ref_type)::text = ANY (ARRAY[('material'::character varying)::text, ('document'::character varying)::text, ('capture'::character varying)::text, ('output'::character varying)::text, ('proposal'::character varying)::text, ('task'::character varying)::text])))
@@ -230,41 +211,19 @@ CREATE TABLE public.agent_conversations (
     initial_approval_mode character varying(16),
     reasoning_effort character varying(16),
     initial_reasoning_effort character varying(16),
+    attributes jsonb DEFAULT '{}'::jsonb NOT NULL,
+    model_selection_revision bigint DEFAULT 1 NOT NULL,
     CONSTRAINT agent_conversations_approval_mode_check CHECK (((approval_mode)::text = ANY (ARRAY[('default'::character varying)::text, ('bypass'::character varying)::text]))),
     CONSTRAINT agent_conversations_initial_approval_mode_check CHECK (((initial_approval_mode IS NULL) OR ((initial_approval_mode)::text = ANY (ARRAY[('default'::character varying)::text, ('bypass'::character varying)::text])))),
-    CONSTRAINT agent_conversations_initial_reasoning_effort_check CHECK (((initial_reasoning_effort IS NULL) OR ((initial_reasoning_effort)::text = ANY ((ARRAY['none'::character varying, 'minimal'::character varying, 'low'::character varying, 'medium'::character varying, 'high'::character varying, 'xhigh'::character varying, 'max'::character varying])::text[])))),
-    CONSTRAINT agent_conversations_reasoning_effort_check CHECK (((reasoning_effort IS NULL) OR ((reasoning_effort)::text = ANY ((ARRAY['none'::character varying, 'minimal'::character varying, 'low'::character varying, 'medium'::character varying, 'high'::character varying, 'xhigh'::character varying, 'max'::character varying])::text[])))),
+    CONSTRAINT agent_conversations_initial_reasoning_effort_check CHECK (((initial_reasoning_effort IS NULL) OR ((initial_reasoning_effort)::text = ANY (ARRAY[('none'::character varying)::text, ('minimal'::character varying)::text, ('low'::character varying)::text, ('medium'::character varying)::text, ('high'::character varying)::text, ('xhigh'::character varying)::text, ('max'::character varying)::text])))),
+    CONSTRAINT agent_conversations_model_selection_revision_check CHECK ((model_selection_revision > 0)),
+    CONSTRAINT agent_conversations_reasoning_effort_check CHECK (((reasoning_effort IS NULL) OR ((reasoning_effort)::text = ANY (ARRAY[('none'::character varying)::text, ('minimal'::character varying)::text, ('low'::character varying)::text, ('medium'::character varying)::text, ('high'::character varying)::text, ('xhigh'::character varying)::text, ('max'::character varying)::text])))),
     CONSTRAINT agent_conversations_sequence_check CHECK ((sequence >= 0))
 );
 
 -- Name: COLUMN agent_conversations.title_manually_set; Type: COMMENT; Schema: public; Owner: -
 
 COMMENT ON COLUMN public.agent_conversations.title_manually_set IS '用户已手动命名，首次活动不再自动设置标题';
-
--- Name: agent_delegated_task_steps; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_delegated_task_steps (
-    id character varying(36) NOT NULL,
-    delegated_task_id character varying(36) NOT NULL,
-    parent_task_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    step_no integer NOT NULL,
-    kind character varying(24) NOT NULL,
-    status character varying(16) NOT NULL,
-    title character varying(200) NOT NULL,
-    detail_summary text,
-    input_json text,
-    output_preview text,
-    material_id character varying(36),
-    duration_ms integer,
-    started_at timestamp with time zone DEFAULT now() NOT NULL,
-    finished_at timestamp with time zone,
-    CONSTRAINT agent_delegated_task_steps_duration_ms_check CHECK (((duration_ms IS NULL) OR (duration_ms >= 0))),
-    CONSTRAINT agent_delegated_task_steps_kind_check CHECK (((kind)::text = ANY ((ARRAY['thinking'::character varying, 'tool_call'::character varying, 'error'::character varying])::text[]))),
-    CONSTRAINT agent_delegated_task_steps_status_check CHECK (((status)::text = ANY ((ARRAY['running'::character varying, 'completed'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
-    CONSTRAINT agent_delegated_task_steps_step_no_check CHECK ((step_no >= 1)),
-    CONSTRAINT agent_delegated_task_steps_title_check CHECK (((char_length((title)::text) >= 1) AND (char_length((title)::text) <= 200)))
-);
 
 -- Name: agent_delegated_tasks; Type: TABLE; Schema: public; Owner: -
 
@@ -295,6 +254,7 @@ CREATE TABLE public.agent_delegated_tasks (
     started_at timestamp with time zone,
     finished_at timestamp with time zone,
     duration_ms integer,
+    steps jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT agent_delegated_tasks_duration_ms_check CHECK (((duration_ms IS NULL) OR (duration_ms >= 0))),
     CONSTRAINT agent_delegated_tasks_fingerprint_check CHECK (((fingerprint)::text ~ '^[a-f0-9]{64}$'::text)),
     CONSTRAINT agent_delegated_tasks_full_result_chars_check CHECK (((full_result_chars IS NULL) OR (full_result_chars >= 0))),
@@ -303,24 +263,26 @@ CREATE TABLE public.agent_delegated_tasks (
     CONSTRAINT agent_delegated_tasks_iteration_count_check CHECK ((iteration_count >= 0)),
     CONSTRAINT agent_delegated_tasks_max_iterations_check CHECK ((max_iterations >= 1)),
     CONSTRAINT agent_delegated_tasks_ordinal_check CHECK (((ordinal >= 1) AND (ordinal <= 24))),
-    CONSTRAINT agent_delegated_tasks_status_check CHECK (((status)::text = ANY ((ARRAY['running'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
+    CONSTRAINT agent_delegated_tasks_status_check CHECK (((status)::text = ANY (ARRAY[('running'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT agent_delegated_tasks_steps_check CHECK ((jsonb_typeof(steps) = 'array'::text)),
     CONSTRAINT agent_delegated_tasks_summary_check CHECK ((char_length(summary) <= 4000)),
     CONSTRAINT agent_delegated_tasks_tool_call_count_check CHECK ((tool_call_count >= 0)),
     CONSTRAINT agent_delegated_tasks_trace_version_check CHECK ((trace_version >= 0))
 );
 
--- Name: agent_delegation_calls; Type: TABLE; Schema: public; Owner: -
+-- Name: agent_episode_embeddings; Type: TABLE; Schema: public; Owner: -
 
-CREATE TABLE public.agent_delegation_calls (
-    parent_task_id character varying(36) NOT NULL,
+CREATE TABLE public.agent_episode_embeddings (
+    task_id character varying(36) NOT NULL,
     owner_id character varying(36) NOT NULL,
-    goal_revision bigint NOT NULL,
-    call_id character varying(200) NOT NULL,
-    fingerprint character varying(64) NOT NULL,
-    child_ids jsonb NOT NULL,
-    CONSTRAINT agent_delegation_calls_child_ids_check CHECK (((jsonb_typeof(child_ids) = 'array'::text) AND ((jsonb_array_length(child_ids) >= 1) AND (jsonb_array_length(child_ids) <= 3)))),
-    CONSTRAINT agent_delegation_calls_fingerprint_check CHECK (((fingerprint)::text ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT agent_delegation_calls_goal_revision_check CHECK ((goal_revision > 0))
+    conversation_id character varying(36) NOT NULL,
+    content_hash character varying(64) NOT NULL,
+    embedding_fingerprint character varying(64) NOT NULL,
+    embedding_dim integer NOT NULL,
+    embedding public.vector NOT NULL,
+    task_updated_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT agent_episode_embeddings_dim_check CHECK (((embedding_dim >= 64) AND (embedding_dim <= 4000)))
 );
 
 -- Name: agent_events; Type: TABLE; Schema: public; Owner: -
@@ -353,7 +315,7 @@ CREATE TABLE public.agent_execution_items (
     revision integer NOT NULL,
     summary jsonb NOT NULL,
     payload jsonb NOT NULL,
-    CONSTRAINT agent_execution_items_kind_check CHECK (((kind)::text = ANY ((ARRAY['tool'::character varying, 'message'::character varying, 'compaction'::character varying])::text[]))),
+    CONSTRAINT agent_execution_items_kind_check CHECK (((kind)::text = ANY (ARRAY[('tool'::character varying)::text, ('message'::character varying)::text, ('compaction'::character varying)::text]))),
     CONSTRAINT agent_execution_items_payload_check CHECK ((octet_length((payload)::text) <= 262144)),
     CONSTRAINT agent_execution_items_revision_check CHECK ((revision > 0)),
     CONSTRAINT agent_execution_items_summary_check CHECK ((octet_length((summary)::text) <= 16384))
@@ -368,16 +330,6 @@ ALTER TABLE public.agent_execution_items ALTER COLUMN ordinal ADD GENERATED ALWA
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
-);
-
--- Name: agent_execution_policies; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_execution_policies (
-    task_id character varying(64) NOT NULL,
-    owner_id character varying(64) NOT NULL,
-    budget_epoch integer NOT NULL,
-    snapshot jsonb NOT NULL,
-    CONSTRAINT agent_execution_policies_budget_epoch_check CHECK ((budget_epoch > 0))
 );
 
 -- Name: agent_execution_results; Type: TABLE; Schema: public; Owner: -
@@ -398,22 +350,6 @@ CREATE TABLE public.agent_execution_results (
     CONSTRAINT agent_execution_results_check CHECK (((inline_bytes IS NOT NULL) <> (temporary_id IS NOT NULL))),
     CONSTRAINT agent_execution_results_chunk_hashes_check CHECK (((temporary_id IS NULL) OR (chunk_hashes IS NOT NULL))),
     CONSTRAINT agent_execution_results_goal_revision_check CHECK ((goal_revision > 0))
-);
-
--- Name: agent_execution_settings; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_execution_settings (
-    owner_id character varying(64) NOT NULL,
-    revision bigint NOT NULL,
-    requested jsonb NOT NULL
-);
-
--- Name: agent_execution_settings_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_execution_settings_operations (
-    owner_id character varying(64) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    receipt jsonb NOT NULL
 );
 
 -- Name: agent_external_operations; Type: TABLE; Schema: public; Owner: -
@@ -457,7 +393,19 @@ CREATE TABLE public.agent_fork_messages (
     created_at timestamp with time zone NOT NULL,
     message_kind character varying(24),
     CONSTRAINT agent_fork_messages_ordinal_check CHECK ((ordinal > 0)),
-    CONSTRAINT agent_fork_messages_role_check CHECK (((role)::text = ANY ((ARRAY['user'::character varying, 'assistant'::character varying, 'system'::character varying])::text[])))
+    CONSTRAINT agent_fork_messages_role_check CHECK (((role)::text = ANY (ARRAY[('user'::character varying)::text, ('assistant'::character varying)::text, ('system'::character varying)::text])))
+);
+
+-- Name: agent_idempotency_operations; Type: TABLE; Schema: public; Owner: -
+
+CREATE TABLE public.agent_idempotency_operations (
+    owner_id character varying(36) NOT NULL,
+    scope character varying(48) NOT NULL,
+    scope_key character varying(64) DEFAULT ''::character varying NOT NULL,
+    operation_id character varying(36) NOT NULL,
+    fingerprint text,
+    receipt jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL
 );
 
 -- Name: agent_mcp_business_grants; Type: TABLE; Schema: public; Owner: -
@@ -472,25 +420,6 @@ CREATE TABLE public.agent_mcp_business_grants (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     revoked_at timestamp with time zone,
     CONSTRAINT agent_mcp_business_grants_tools_check CHECK ((jsonb_typeof(tools) = 'array'::text))
-);
-
--- Name: agent_mcp_calls; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_mcp_calls (
-    id character varying(36) NOT NULL,
-    task_id character varying(36) NOT NULL,
-    run_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    goal_revision bigint NOT NULL,
-    call_id character varying(200) NOT NULL,
-    connection_id character varying(36) NOT NULL,
-    tool_name character varying(200) NOT NULL,
-    status character varying(24) NOT NULL,
-    result_hash character varying(64),
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    input_hash character varying(64) DEFAULT repeat('0'::text, 64) NOT NULL,
-    CONSTRAINT agent_mcp_calls_status_check CHECK (((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text])))
 );
 
 -- Name: agent_mcp_connections; Type: TABLE; Schema: public; Owner: -
@@ -516,22 +445,9 @@ CREATE TABLE public.agent_mcp_connections (
     oauth_token_endpoint character varying(2048),
     oauth_refresh_nonce character varying(36),
     oauth_refresh_until timestamp with time zone,
-    CONSTRAINT agent_mcp_auth_mode_check CHECK (((auth_mode)::text = ANY ((ARRAY['none'::character varying, 'bearer'::character varying, 'oauth'::character varying])::text[])))
-);
-
--- Name: agent_mcp_oauth_states; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_mcp_oauth_states (
-    state_hash character varying(64) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    connection_id character varying(36) NOT NULL,
-    session_digest character varying(64) NOT NULL,
-    revision bigint NOT NULL,
-    issuer character varying(2048) NOT NULL,
-    token_endpoint character varying(2048) NOT NULL,
-    verifier_ciphertext text NOT NULL,
-    expires_at timestamp with time zone NOT NULL,
-    consumed_at timestamp with time zone
+    oauth_state_hash character varying(128),
+    oauth_state jsonb,
+    CONSTRAINT agent_mcp_auth_mode_check CHECK (((auth_mode)::text = ANY (ARRAY[('none'::character varying)::text, ('bearer'::character varying)::text, ('oauth'::character varying)::text])))
 );
 
 -- Name: agent_memories; Type: TABLE; Schema: public; Owner: -
@@ -550,49 +466,32 @@ CREATE TABLE public.agent_memories (
     scope character varying(100),
     source_task_id character varying(36),
     evidence_at timestamp with time zone,
-    CONSTRAINT agent_memories_active_topic_check CHECK (((revoked_at IS NOT NULL) OR ((preference_topic IS NOT NULL) AND (char_length((preference_topic)::text) > 0)))),
+    status character varying(16) DEFAULT 'active'::character varying NOT NULL,
+    assertion_hash character varying(64),
+    source_message_id character varying(36),
+    quote_start integer,
+    quote_length integer,
+    CONSTRAINT agent_memories_active_topic_check CHECK ((((status)::text <> 'active'::text) OR ((preference_topic IS NOT NULL) AND (char_length((preference_topic)::text) > 0)))),
     CONSTRAINT agent_memories_content_check CHECK ((char_length(content) <= 1024)),
     CONSTRAINT agent_memories_preference_key_check CHECK (((preference_key)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT agent_memories_revision_check CHECK ((revision > 0))
+    CONSTRAINT agent_memories_quote_length_check CHECK (((quote_length IS NULL) OR (quote_length > 0))),
+    CONSTRAINT agent_memories_quote_start_check CHECK (((quote_start IS NULL) OR (quote_start > 0))),
+    CONSTRAINT agent_memories_revision_check CHECK ((revision > 0)),
+    CONSTRAINT agent_memories_revoked_consistency_check CHECK ((((status)::text = 'revoked'::text) = (revoked_at IS NOT NULL))),
+    CONSTRAINT agent_memories_status_check CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('active'::character varying)::text, ('revoked'::character varying)::text])))
 );
 
--- Name: agent_memory_operations; Type: TABLE; Schema: public; Owner: -
+-- Name: agent_memory_embeddings; Type: TABLE; Schema: public; Owner: -
 
-CREATE TABLE public.agent_memory_operations (
+CREATE TABLE public.agent_memory_embeddings (
+    memory_id character varying(36) NOT NULL,
     owner_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    fingerprint character varying(64) NOT NULL,
-    result jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
--- Name: agent_memory_review_backfill; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_memory_review_backfill (
-    singleton boolean DEFAULT true NOT NULL,
-    cutoff timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    after_owner character varying(36) DEFAULT ''::character varying NOT NULL,
-    completed boolean DEFAULT false NOT NULL,
-    CONSTRAINT agent_memory_review_backfill_singleton_check CHECK (singleton)
-);
-
--- Name: agent_memory_settings; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_memory_settings (
-    owner_id character varying(36) NOT NULL,
-    enabled boolean DEFAULT true NOT NULL,
-    revision bigint DEFAULT 1 NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    evidence_after timestamp with time zone,
-    evidence_message_id character varying(36)
-);
-
--- Name: agent_schedule_occurrences; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_schedule_occurrences (
-    task_id character varying(36) NOT NULL,
-    schedule_id character varying(36) NOT NULL,
-    scheduled_for timestamp with time zone NOT NULL
+    content_hash character varying(64) NOT NULL,
+    embedding_fingerprint character varying(64) NOT NULL,
+    embedding_dim integer NOT NULL,
+    embedding public.vector NOT NULL,
+    updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT agent_memory_embeddings_dim_check CHECK (((embedding_dim >= 64) AND (embedding_dim <= 4000)))
 );
 
 -- Name: agent_task_actions; Type: TABLE; Schema: public; Owner: -
@@ -606,7 +505,7 @@ CREATE TABLE public.agent_task_actions (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     target_task_id character varying(36),
     target_goal_revision bigint,
-    CONSTRAINT agent_task_actions_kind_check CHECK (((kind)::text = ANY ((ARRAY['steer'::character varying, 'resume'::character varying, 'edit'::character varying, 'queue_apply'::character varying, 'queue_withdraw'::character varying])::text[]))),
+    CONSTRAINT agent_task_actions_kind_check CHECK (((kind)::text = ANY (ARRAY[('steer'::character varying)::text, ('resume'::character varying)::text, ('edit'::character varying)::text, ('queue_apply'::character varying)::text, ('queue_withdraw'::character varying)::text]))),
     CONSTRAINT agent_task_actions_queue_target_check CHECK (((((kind)::text = 'queue_apply'::text) AND (target_task_id IS NOT NULL) AND (target_goal_revision IS NOT NULL) AND (target_goal_revision > 0)) OR (((kind)::text <> 'queue_apply'::text) AND (target_task_id IS NULL) AND (target_goal_revision IS NULL))))
 );
 
@@ -648,6 +547,10 @@ CREATE TABLE public.agent_tasks (
     queue_disposition character varying(8),
     expected_approval_mode character varying(16),
     activated_skills jsonb DEFAULT '[]'::jsonb NOT NULL,
+    attributes jsonb DEFAULT '{}'::jsonb NOT NULL,
+    schedule_id character varying(36),
+    scheduled_for timestamp with time zone,
+    CONSTRAINT agent_tasks_attributes_check CHECK ((jsonb_typeof(attributes) = 'object'::text)),
     CONSTRAINT agent_tasks_budget_epoch_check CHECK ((budget_epoch > 0)),
     CONSTRAINT agent_tasks_current_message_offset_check CHECK ((current_message_offset >= 0)),
     CONSTRAINT agent_tasks_expected_approval_mode_check CHECK (((expected_approval_mode IS NULL) OR ((expected_approval_mode)::text = ANY (ARRAY[('default'::character varying)::text, ('bypass'::character varying)::text])))),
@@ -656,7 +559,8 @@ CREATE TABLE public.agent_tasks (
     CONSTRAINT agent_tasks_goal_revision_check CHECK ((goal_revision > 0)),
     CONSTRAINT agent_tasks_kind_check CHECK (((kind)::text = 'agent'::text)),
     CONSTRAINT agent_tasks_plan_check CHECK ((octet_length(plan) <= 32768)),
-    CONSTRAINT agent_tasks_queue_disposition_check CHECK (((queue_disposition)::text = ANY ((ARRAY['removed'::character varying, 'applied'::character varying])::text[]))),
+    CONSTRAINT agent_tasks_queue_disposition_check CHECK (((queue_disposition)::text = ANY (ARRAY[('removed'::character varying)::text, ('applied'::character varying)::text]))),
+    CONSTRAINT agent_tasks_schedule_pair_check CHECK (((schedule_id IS NULL) = (scheduled_for IS NULL))),
     CONSTRAINT agent_tasks_source_ref_json_check CHECK (((source_ref_json IS NULL) OR (jsonb_typeof(source_ref_json) = 'object'::text))),
     CONSTRAINT agent_tasks_status_check CHECK (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text, ('stopping'::character varying)::text, ('waiting_confirmation'::character varying)::text, ('completed'::character varying)::text, ('blocked'::character varying)::text, ('cancelled'::character varying)::text]))),
     CONSTRAINT agent_tasks_thinking_bytes_check CHECK (((thinking_bytes >= 0) AND (thinking_bytes <= 65537)))
@@ -674,10 +578,8 @@ CREATE VIEW public.agent_memory_review_sources AS
     t.status AS task_status
    FROM ((public.agent_conversation_messages m
      JOIN public.agent_tasks t ON ((((t.id)::text = (m.linked_task_id)::text) AND ((t.owner_id)::text = (m.owner_id)::text) AND ((t.conversation_id)::text = (m.conversation_id)::text))))
-     LEFT JOIN public.agent_memory_settings s ON (((s.owner_id)::text = (m.owner_id)::text)))
-  WHERE (((m.role)::text = 'user'::text) AND ((m.kind)::text = 'user_input'::text) AND (m.request_fingerprint IS NOT NULL) AND (m.operation_id IS NOT NULL) AND (t.parent_task_id IS NULL) AND (t.rework_of_task_id IS NULL) AND (t.source_ref_json IS NULL) AND (t.queue_disposition IS NULL) AND (NOT (EXISTS ( SELECT 1
-           FROM public.agent_schedule_occurrences o
-          WHERE ((o.task_id)::text = (t.id)::text)))) AND COALESCE(s.enabled, true) AND ((s.evidence_after IS NULL) OR (m.created_at > s.evidence_after) OR ((m.id)::text = (s.evidence_message_id)::text)) AND (m.created_at >= (statement_timestamp() - '90 days'::interval)) AND ((((m.action)::text = 'new_task'::text) AND ((m.id)::text = (t.trigger_message_id)::text) AND ((m.operation_id)::text = (t.operation_id)::text)) OR (((m.action)::text = 'steer'::text) AND ((m.target_task_id)::text = (t.id)::text) AND (EXISTS ( SELECT 1
+     LEFT JOIN public.agent_account_settings s ON ((((s.owner_id)::text = (m.owner_id)::text) AND ((s.setting_type)::text = 'memory'::text))))
+  WHERE (((m.role)::text = 'user'::text) AND ((m.kind)::text = 'user_input'::text) AND (m.request_fingerprint IS NOT NULL) AND (m.operation_id IS NOT NULL) AND (t.parent_task_id IS NULL) AND (t.rework_of_task_id IS NULL) AND (t.source_ref_json IS NULL) AND (t.queue_disposition IS NULL) AND (t.schedule_id IS NULL) AND COALESCE(((s.value ->> 'enabled'::text))::boolean, true) AND ((((s.value ->> 'evidenceAfter'::text))::timestamp with time zone IS NULL) OR (m.created_at > ((s.value ->> 'evidenceAfter'::text))::timestamp with time zone) OR ((m.id)::text = (s.value ->> 'evidenceMessageId'::text))) AND (m.created_at >= (statement_timestamp() - '90 days'::interval)) AND ((((m.action)::text = 'new_task'::text) AND ((m.id)::text = (t.trigger_message_id)::text) AND ((m.operation_id)::text = (t.operation_id)::text)) OR (((m.action)::text = 'steer'::text) AND ((m.target_task_id)::text = (t.id)::text) AND (EXISTS ( SELECT 1
            FROM public.agent_task_actions a
           WHERE (((a.task_id)::text = (t.id)::text) AND ((a.operation_id)::text = (m.operation_id)::text) AND ((a.kind)::text = 'steer'::text) AND (a.base_revision = m.target_goal_revision) AND (a.instruction = m.content)))))));
 
@@ -696,36 +598,28 @@ CREATE TABLE public.agent_memory_reviews (
     CONSTRAINT agent_memory_reviews_attempts_check CHECK (((attempts >= 0) AND (attempts <= 3))),
     CONSTRAINT agent_memory_reviews_check CHECK (((lease_until IS NULL) = (claim_token IS NULL))),
     CONSTRAINT agent_memory_reviews_check1 CHECK (((finished_at IS NULL) OR (claim_token IS NULL))),
-    CONSTRAINT agent_memory_reviews_last_failure_check CHECK (((last_failure)::text = ANY ((ARRAY['model_unavailable'::character varying, 'model_failed'::character varying, 'timeout'::character varying, 'processing_failed'::character varying, 'lease_expired'::character varying])::text[])))
+    CONSTRAINT agent_memory_reviews_last_failure_check CHECK (((last_failure)::text = ANY (ARRAY[('model_unavailable'::character varying)::text, ('model_failed'::character varying)::text, ('timeout'::character varying)::text, ('processing_failed'::character varying)::text, ('lease_expired'::character varying)::text])))
 );
 
--- Name: agent_model_request_bindings; Type: TABLE; Schema: public; Owner: -
+-- Name: agent_model_calls; Type: TABLE; Schema: public; Owner: -
 
-CREATE TABLE public.agent_model_request_bindings (
+CREATE TABLE public.agent_model_calls (
     request_id character varying(36) NOT NULL,
     owner_id character varying(36) NOT NULL,
     task_id character varying(36) NOT NULL,
     run_id character varying(36) NOT NULL,
-    selection_revision bigint NOT NULL,
-    binding jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
--- Name: agent_model_reservations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_model_reservations (
-    operation_id character varying(36) NOT NULL,
-    owner_id character varying(64) NOT NULL,
-    task_id character varying(64) NOT NULL,
-    run_id character varying(64) NOT NULL,
-    budget_epoch integer NOT NULL,
-    reserved_output integer NOT NULL,
-    charged_output integer NOT NULL,
+    selection_revision bigint,
+    binding jsonb,
+    budget_epoch integer,
+    reserved_output integer,
+    charged_output integer,
     input_tokens integer,
     cached_tokens integer,
     settled boolean DEFAULT false NOT NULL,
-    CONSTRAINT agent_model_reservations_charged_output_check CHECK ((charged_output >= 0)),
-    CONSTRAINT agent_model_reservations_reserved_output_check CHECK ((reserved_output > 0))
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT agent_model_calls_charged_output_check CHECK (((charged_output IS NULL) OR (charged_output >= 0))),
+    CONSTRAINT agent_model_calls_reservation_consistency_check CHECK ((((reserved_output IS NULL) = (budget_epoch IS NULL)) AND ((reserved_output IS NULL) = (charged_output IS NULL)))),
+    CONSTRAINT agent_model_calls_reserved_output_check CHECK (((reserved_output IS NULL) OR (reserved_output > 0)))
 );
 
 -- Name: agent_memory_reviews_waiting_for_model; Type: VIEW; Schema: public; Owner: -
@@ -733,45 +627,9 @@ CREATE TABLE public.agent_model_reservations (
 CREATE VIEW public.agent_memory_reviews_waiting_for_model AS
  SELECT message_id
    FROM public.agent_memory_review_sources s
-  WHERE (((task_status)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[])) AND (NOT (EXISTS ( SELECT 1
-           FROM (public.agent_model_reservations r
-             JOIN public.agent_model_request_bindings b ON ((((b.request_id)::text = (r.operation_id)::text) AND ((b.task_id)::text = (r.task_id)::text) AND ((b.owner_id)::text = (r.owner_id)::text) AND ((b.run_id)::text = (r.run_id)::text))))
-          WHERE (((r.task_id)::text = (s.task_id)::text) AND ((r.owner_id)::text = (s.owner_id)::text) AND (b.created_at >= s.created_at))))));
-
--- Name: agent_model_catalog_cursors; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_model_catalog_cursors (
-    id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    revision bigint NOT NULL,
-    after_profile_id character varying(36) NOT NULL,
-    expires_at timestamp with time zone DEFAULT (now() + '00:30:00'::interval) NOT NULL
-);
-
--- Name: agent_model_catalogs; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_model_catalogs (
-    owner_id character varying(36) NOT NULL,
-    revision bigint DEFAULT 0 NOT NULL,
-    default_source character varying(16),
-    default_profile_id character varying(36),
-    CONSTRAINT agent_model_catalogs_personal_default_check CHECK ((((default_source IS NULL) AND (default_profile_id IS NULL)) OR ((default_source IS NOT NULL) AND ((default_source)::text = 'personal'::text) AND (default_profile_id IS NOT NULL)))),
-    CONSTRAINT agent_model_catalogs_revision_check CHECK ((revision >= 0))
-);
-
--- Name: agent_model_configuration_versions; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_model_configuration_versions (
-    id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    revision bigint NOT NULL,
-    model_name character varying(200) NOT NULL,
-    enabled boolean NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    reasoning_summary boolean DEFAULT false NOT NULL,
-    provider_version_id character varying(36) NOT NULL,
-    CONSTRAINT agent_model_configuration_versions_revision_check CHECK ((revision > 0))
-);
+  WHERE (((task_status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text])) AND (NOT (EXISTS ( SELECT 1
+           FROM public.agent_model_calls c
+          WHERE (((c.task_id)::text = (s.task_id)::text) AND ((c.owner_id)::text = (s.owner_id)::text) AND (c.binding IS NOT NULL) AND (c.reserved_output IS NOT NULL) AND (c.created_at >= s.created_at))))));
 
 -- Name: agent_model_private_context; Type: TABLE; Schema: public; Owner: -
 
@@ -784,24 +642,24 @@ CREATE TABLE public.agent_model_private_context (
     CONSTRAINT agent_model_private_context_kind_check CHECK (((kind)::text = ANY (ARRAY[('reasoning'::character varying)::text, ('response'::character varying)::text])))
 );
 
--- Name: agent_model_profile_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_model_profile_operations (
-    owner_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    receipt jsonb NOT NULL
-);
-
 -- Name: agent_model_profile_versions; Type: TABLE; Schema: public; Owner: -
 
 CREATE TABLE public.agent_model_profile_versions (
-    profile_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
     version_id character varying(36) NOT NULL,
-    profile_revision bigint NOT NULL,
-    options jsonb NOT NULL,
+    owner_id character varying(36) NOT NULL,
+    profile_id character varying(36),
+    profile_revision bigint,
+    configuration_revision bigint NOT NULL,
+    model_name character varying(200) NOT NULL,
+    enabled boolean NOT NULL,
+    reasoning_summary boolean DEFAULT false NOT NULL,
+    provider_version_id character varying(36) NOT NULL,
+    options jsonb DEFAULT '{}'::jsonb NOT NULL,
     supported_efforts jsonb DEFAULT '[]'::jsonb NOT NULL,
-    supports_vision boolean
+    supports_vision boolean,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT agent_model_profile_versions_config_rev_check CHECK ((configuration_revision > 0)),
+    CONSTRAINT agent_model_profile_versions_profile_pair_check CHECK (((profile_id IS NULL) = (profile_revision IS NULL)))
 );
 
 -- Name: agent_model_profiles; Type: TABLE; Schema: public; Owner: -
@@ -818,15 +676,6 @@ CREATE TABLE public.agent_model_profiles (
     CONSTRAINT agent_model_profiles_revision_check CHECK ((revision > 0))
 );
 
--- Name: agent_model_provider_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_model_provider_operations (
-    owner_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    request_hash text NOT NULL,
-    receipt jsonb NOT NULL
-);
-
 -- Name: agent_model_provider_versions; Type: TABLE; Schema: public; Owner: -
 
 CREATE TABLE public.agent_model_provider_versions (
@@ -838,7 +687,7 @@ CREATE TABLE public.agent_model_provider_versions (
     credential text NOT NULL,
     credential_binding character varying(36) NOT NULL,
     use_proxy boolean NOT NULL,
-    CONSTRAINT agent_model_provider_versions_api_style_check CHECK (((api_style)::text = ANY ((ARRAY['responses'::character varying, 'gemini'::character varying])::text[])))
+    CONSTRAINT agent_model_provider_versions_api_style_check CHECK (((api_style)::text = ANY (ARRAY[('responses'::character varying)::text, ('gemini'::character varying)::text])))
 );
 
 -- Name: agent_model_providers; Type: TABLE; Schema: public; Owner: -
@@ -851,35 +700,6 @@ CREATE TABLE public.agent_model_providers (
     revision bigint NOT NULL,
     archived boolean DEFAULT false NOT NULL,
     CONSTRAINT agent_model_providers_revision_check CHECK ((revision > 0))
-);
-
--- Name: agent_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_operations (
-    owner_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    proposal_id character varying(36) NOT NULL,
-    action character varying(16) NOT NULL,
-    digest character varying(64) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT agent_operations_action_check CHECK (((action)::text = ANY ((ARRAY['confirm'::character varying, 'reject'::character varying, 'reconcile'::character varying, 'respond'::character varying, 'authorize_mcp'::character varying])::text[])))
-);
-
--- Name: agent_preference_observations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_preference_observations (
-    owner_id character varying(36) NOT NULL,
-    preference_key character varying(64) NOT NULL,
-    assertion_hash character varying(64) NOT NULL,
-    task_id character varying(36) NOT NULL,
-    observed_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    source_message_id character varying(36),
-    preference_topic character varying(80),
-    scope character varying(100),
-    quote_start integer,
-    quote_length integer,
-    CONSTRAINT agent_preference_observations_quote_length_check CHECK ((quote_length > 0)),
-    CONSTRAINT agent_preference_observations_quote_start_check CHECK ((quote_start > 0))
 );
 
 -- Name: agent_proposals; Type: TABLE; Schema: public; Owner: -
@@ -909,7 +729,7 @@ CREATE TABLE public.agent_proposals (
     auto_approved boolean DEFAULT false NOT NULL,
     CONSTRAINT agent_proposals_check CHECK (((body IS NULL) <> (asset_id IS NULL))),
     CONSTRAINT agent_proposals_check1 CHECK ((((status)::text = 'applied'::text) = (receipt IS NOT NULL))),
-    CONSTRAINT agent_proposals_kind_check CHECK (((kind)::text = ANY ((ARRAY['document_edit'::character varying, 'document_create'::character varying, 'capture_note'::character varying, 'mcp_action'::character varying, 'user_input'::character varying, 'mcp_access'::character varying])::text[]))),
+    CONSTRAINT agent_proposals_kind_check CHECK (((kind)::text = ANY (ARRAY[('document_edit'::character varying)::text, ('document_create'::character varying)::text, ('capture_note'::character varying)::text, ('mcp_action'::character varying)::text, ('user_input'::character varying)::text, ('mcp_access'::character varying)::text]))),
     CONSTRAINT agent_proposals_response_check CHECK (((((kind)::text <> 'user_input'::text) AND (response IS NULL)) OR (((kind)::text = 'user_input'::text) AND (((status)::text = 'applied'::text) = (response IS NOT NULL))))),
     CONSTRAINT agent_proposals_status_check CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('executing'::character varying)::text, ('unknown'::character varying)::text, ('applied'::character varying)::text, ('rejected'::character varying)::text, ('conflicted'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text])))
 );
@@ -932,26 +752,13 @@ CREATE TABLE public.agent_runs (
     tool_calls integer DEFAULT 0 NOT NULL,
     goal_revision bigint DEFAULT 1 NOT NULL,
     previous_output text DEFAULT ''::text NOT NULL,
+    last_stream_ordinal bigint DEFAULT 0 NOT NULL,
     CONSTRAINT agent_runs_active_millis_check CHECK ((active_millis >= 0)),
     CONSTRAINT agent_runs_context_omitted_check CHECK ((context_omitted >= 0)),
+    CONSTRAINT agent_runs_last_stream_ordinal_check CHECK ((last_stream_ordinal >= 0)),
     CONSTRAINT agent_runs_model_requests_check CHECK ((model_requests >= 0)),
     CONSTRAINT agent_runs_status_check CHECK (((status)::text = ANY (ARRAY[('running'::character varying)::text, ('completed'::character varying)::text, ('blocked'::character varying)::text, ('cancelled'::character varying)::text]))),
     CONSTRAINT agent_runs_tool_calls_check CHECK ((tool_calls >= 0))
-);
-
--- Name: agent_sandbox_commands; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_sandbox_commands (
-    task_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    goal_revision bigint NOT NULL,
-    call_id character varying(200) NOT NULL,
-    sandbox_run_id character varying(36) NOT NULL,
-    input_hash character varying(64) NOT NULL,
-    state character varying(24) NOT NULL,
-    payload jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT agent_sandbox_commands_state_check CHECK (((state)::text = ANY (ARRAY[('dispatched'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text])))
 );
 
 -- Name: agent_sandbox_runs; Type: TABLE; Schema: public; Owner: -
@@ -977,16 +784,6 @@ CREATE TABLE public.agent_sandbox_runs (
     CONSTRAINT agent_sandbox_runs_status_check CHECK (((status)::text = ANY (ARRAY[('creating'::character varying)::text, ('running'::character varying)::text, ('idle'::character varying)::text, ('closing'::character varying)::text, ('unknown'::character varying)::text, ('closed'::character varying)::text, ('failed'::character varying)::text])))
 );
 
--- Name: agent_schedule_calls; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_schedule_calls (
-    task_id character varying(36) NOT NULL,
-    goal_revision bigint NOT NULL,
-    call_id character varying(200) NOT NULL,
-    fingerprint character varying(64) NOT NULL,
-    result jsonb NOT NULL
-);
-
 -- Name: agent_schedules; Type: TABLE; Schema: public; Owner: -
 
 CREATE TABLE public.agent_schedules (
@@ -1009,10 +806,10 @@ CREATE TABLE public.agent_schedules (
     CONSTRAINT agent_schedules_check CHECK (((((type)::text = 'once'::text) AND (run_at IS NOT NULL) AND (cron IS NULL)) OR (((type)::text = 'cron'::text) AND (cron IS NOT NULL) AND (run_at IS NULL)))),
     CONSTRAINT agent_schedules_check1 CHECK ((((status)::text = 'paused'::text) = (pause_reason IS NOT NULL))),
     CONSTRAINT agent_schedules_check2 CHECK ((((status)::text = 'active'::text) = (next_run_at IS NOT NULL))),
-    CONSTRAINT agent_schedules_instruction_check CHECK (char_length(instruction) BETWEEN 1 AND 18000 AND octet_length(instruction) <= 65536),
-    CONSTRAINT agent_schedules_pause_reason_check CHECK (((pause_reason)::text = ANY ((ARRAY['user'::character varying, 'session_expired'::character varying, 'conversation_full'::character varying])::text[]))),
-    CONSTRAINT agent_schedules_status_check CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'paused'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[]))),
-    CONSTRAINT agent_schedules_type_check CHECK (((type)::text = ANY ((ARRAY['once'::character varying, 'cron'::character varying])::text[]))),
+    CONSTRAINT agent_schedules_instruction_check CHECK ((((char_length(instruction) >= 1) AND (char_length(instruction) <= 18000)) AND (octet_length(instruction) <= 65536))),
+    CONSTRAINT agent_schedules_pause_reason_check CHECK (((pause_reason)::text = ANY (ARRAY[('user'::character varying)::text, ('session_expired'::character varying)::text, ('conversation_full'::character varying)::text]))),
+    CONSTRAINT agent_schedules_status_check CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('paused'::character varying)::text, ('completed'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT agent_schedules_type_check CHECK (((type)::text = ANY (ARRAY[('once'::character varying)::text, ('cron'::character varying)::text]))),
     CONSTRAINT agent_schedules_version_check CHECK ((version > 0))
 );
 
@@ -1026,15 +823,6 @@ CREATE TABLE public.agent_scope_session_state (
     version bigint DEFAULT 0 NOT NULL,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
-);
-
--- Name: agent_skill_preferences; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_skill_preferences (
-    owner_id character varying(36) NOT NULL,
-    skill_id character varying(128) NOT NULL,
-    enabled boolean NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 -- Name: agent_skills; Type: TABLE; Schema: public; Owner: -
@@ -1066,21 +854,6 @@ CREATE TABLE public.agent_skills (
     CONSTRAINT agent_skills_source_kind_valid CHECK (((source_kind)::text = ANY (ARRAY[('manual'::character varying)::text, ('upload_md'::character varying)::text, ('upload_zip'::character varying)::text, ('url'::character varying)::text])))
 );
 
--- Name: agent_stream_batches; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_stream_batches (
-    id character varying(36) NOT NULL,
-    task_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    run_id character varying(36) NOT NULL,
-    goal_revision bigint NOT NULL,
-    ordinal bigint NOT NULL,
-    input_sha256 character varying(64) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT agent_stream_batches_goal_revision_check CHECK ((goal_revision > 0)),
-    CONSTRAINT agent_stream_batches_ordinal_check CHECK ((ordinal > 0))
-);
-
 -- Name: agent_stream_messages; Type: TABLE; Schema: public; Owner: -
 
 CREATE TABLE public.agent_stream_messages (
@@ -1096,37 +869,6 @@ CREATE TABLE public.agent_stream_messages (
     CONSTRAINT agent_stream_messages_content_check CHECK ((octet_length(content) <= 65536)),
     CONSTRAINT agent_stream_messages_goal_revision_check CHECK ((goal_revision > 0)),
     CONSTRAINT agent_stream_messages_ordinal_check CHECK ((ordinal > 0))
-);
-
--- Name: agent_stream_segments; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_stream_segments (
-    batch_id character varying(36) NOT NULL,
-    part_ordinal integer NOT NULL,
-    message_id character varying(36),
-    kind character varying(16) NOT NULL,
-    content text NOT NULL,
-    CONSTRAINT agent_stream_segments_content_check CHECK ((octet_length(content) <= 4096)),
-    CONSTRAINT agent_stream_segments_kind_check CHECK (((kind)::text = ANY (ARRAY[('text'::character varying)::text, ('thinking'::character varying)::text]))),
-    CONSTRAINT agent_stream_segments_part_ordinal_check CHECK ((part_ordinal >= 0))
-);
-
--- Name: agent_task_capabilities; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_task_capabilities (
-    task_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    snapshot jsonb NOT NULL
-);
-
--- Name: agent_task_context_snapshots; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_task_context_snapshots (
-    owner_id character varying(36) NOT NULL,
-    task_id character varying(36) NOT NULL,
-    goal_revision bigint NOT NULL,
-    snapshot jsonb NOT NULL,
-    CONSTRAINT agent_task_context_snapshots_snapshot_check CHECK ((jsonb_typeof(snapshot) = 'object'::text))
 );
 
 -- Name: agent_task_deliveries; Type: TABLE; Schema: public; Owner: -
@@ -1185,61 +927,50 @@ CREATE TABLE public.agent_task_mcp_business_access (
     CONSTRAINT agent_task_mcp_business_access_goal_revision_check CHECK ((goal_revision > 0))
 );
 
--- Name: agent_task_results; Type: TABLE; Schema: public; Owner: -
+-- Name: agent_task_revisions; Type: TABLE; Schema: public; Owner: -
 
-CREATE TABLE public.agent_task_results (
+CREATE TABLE public.agent_task_revisions (
     task_id character varying(36) NOT NULL,
     goal_revision bigint NOT NULL,
-    kind character varying(24) NOT NULL,
-    body text NOT NULL,
-    completion_check jsonb NOT NULL,
+    owner_id character varying(36) NOT NULL,
+    context_snapshot jsonb,
+    result_kind character varying(24),
+    result_body text,
+    completion_check jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT agent_task_results_body_check CHECK (((octet_length(body) >= 1) AND (octet_length(body) <= 65536))),
-    CONSTRAINT agent_task_results_kind_check CHECK (((kind)::text = 'answer'::text))
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT agent_task_revisions_context_snapshot_check CHECK (((context_snapshot IS NULL) OR (jsonb_typeof(context_snapshot) = 'object'::text))),
+    CONSTRAINT agent_task_revisions_goal_revision_check CHECK ((goal_revision > 0)),
+    CONSTRAINT agent_task_revisions_result_body_check CHECK (((result_body IS NULL) OR ((octet_length(result_body) >= 1) AND (octet_length(result_body) <= 65536)))),
+    CONSTRAINT agent_task_revisions_result_consistency_check CHECK ((((result_kind IS NULL) = (result_body IS NULL)) AND ((result_kind IS NULL) = (completion_check IS NULL)))),
+    CONSTRAINT agent_task_revisions_result_kind_check CHECK (((result_kind IS NULL) OR ((result_kind)::text = 'answer'::text)))
 );
 
--- Name: agent_task_sandbox; Type: TABLE; Schema: public; Owner: -
+-- Name: agent_tool_calls; Type: TABLE; Schema: public; Owner: -
 
-CREATE TABLE public.agent_task_sandbox (
-    task_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    options jsonb NOT NULL,
-    template_id character varying(100),
-    activated boolean DEFAULT false NOT NULL,
-    CONSTRAINT agent_task_sandbox_options_check CHECK ((jsonb_typeof(options) = 'object'::text))
-);
-
--- Name: agent_task_tool_services; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_task_tool_services (
-    task_id character varying(36) NOT NULL,
-    owner_id character varying(36) NOT NULL,
-    provider character varying(16) NOT NULL,
-    version_id character varying(36) NOT NULL
-);
-
--- Name: agent_tool_attempts; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_tool_attempts (
+CREATE TABLE public.agent_tool_calls (
     id character varying(36) NOT NULL,
-    task_id character varying(64) NOT NULL,
-    owner_id character varying(64) NOT NULL,
-    run_id character varying(64) NOT NULL,
-    goal_revision bigint NOT NULL,
-    call_id character varying(200) NOT NULL,
-    tool_name character varying(200) NOT NULL,
-    input_hash character varying(64) NOT NULL,
-    charged boolean NOT NULL
-);
-
--- Name: agent_tool_service_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.agent_tool_service_operations (
     owner_id character varying(36) NOT NULL,
-    provider character varying(16) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    receipt jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL
+    task_id character varying(36) NOT NULL,
+    run_id character varying(36),
+    goal_revision bigint NOT NULL,
+    call_kind character varying(24) NOT NULL,
+    call_id character varying(200) NOT NULL,
+    tool_name character varying(200),
+    target_id character varying(36),
+    input_hash character varying(64),
+    status character varying(24),
+    charged boolean,
+    result_hash character varying(64),
+    payload jsonb,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    updated_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT agent_tool_calls_call_kind_check CHECK (((call_kind)::text = ANY (ARRAY[('tool_attempt'::character varying)::text, ('schedule'::character varying)::text, ('delegation'::character varying)::text, ('mcp'::character varying)::text, ('sandbox_command'::character varying)::text]))),
+    CONSTRAINT agent_tool_calls_delegation_payload_check CHECK ((((call_kind)::text <> 'delegation'::text) OR ((jsonb_typeof(payload) = 'array'::text) AND (jsonb_array_length(payload) >= 1) AND (jsonb_array_length(payload) <= 3) AND ((input_hash)::text ~ '^[a-f0-9]{64}$'::text)))),
+    CONSTRAINT agent_tool_calls_goal_revision_check CHECK ((goal_revision > 0)),
+    CONSTRAINT agent_tool_calls_mcp_status_check CHECK ((((call_kind)::text <> 'mcp'::text) OR ((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text])))),
+    CONSTRAINT agent_tool_calls_sandbox_status_check CHECK ((((call_kind)::text <> 'sandbox_command'::text) OR ((status)::text = ANY (ARRAY[('dispatched'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text])))),
+    CONSTRAINT agent_tool_calls_tool_attempt_check CHECK ((((call_kind)::text <> 'tool_attempt'::text) OR ((tool_name IS NOT NULL) AND (charged IS NOT NULL))))
 );
 
 -- Name: agent_tool_service_settings; Type: TABLE; Schema: public; Owner: -
@@ -1280,18 +1011,18 @@ CREATE TABLE public.agent_tool_service_versions (
 -- Name: agent_workspace_model_requests; Type: VIEW; Schema: public; Owner: -
 
 CREATE VIEW public.agent_workspace_model_requests AS
- SELECT b.owner_id,
+ SELECT mc.owner_id,
     t.conversation_id,
-    b.created_at AS occurred_at,
-    NULLIF((b.binding #>> '{model,name}'::text[]), ''::text) AS model_name,
+    mc.created_at AS occurred_at,
+    NULLIF((mc.binding #>> '{model,name}'::text[]), ''::text) AS model_name,
         CASE
-            WHEN r.settled THEN ((r.input_tokens)::bigint + r.charged_output)
+            WHEN mc.settled THEN ((mc.input_tokens)::bigint + mc.charged_output)
             ELSE NULL::bigint
         END AS known_tokens
-   FROM (((public.agent_model_request_bindings b
-     JOIN public.agent_model_reservations r ON ((((r.operation_id)::text = (b.request_id)::text) AND ((r.owner_id)::text = (b.owner_id)::text) AND ((r.task_id)::text = (b.task_id)::text) AND ((r.run_id)::text = (b.run_id)::text))))
-     JOIN public.agent_tasks t ON ((((t.id)::text = (b.task_id)::text) AND ((t.owner_id)::text = (b.owner_id)::text))))
-     JOIN public.agent_conversations c ON ((((c.id)::text = (t.conversation_id)::text) AND ((c.owner_id)::text = (t.owner_id)::text))));
+   FROM ((public.agent_model_calls mc
+     JOIN public.agent_tasks t ON ((((t.id)::text = (mc.task_id)::text) AND ((t.owner_id)::text = (mc.owner_id)::text))))
+     JOIN public.agent_conversations c ON ((((c.id)::text = (t.conversation_id)::text) AND ((c.owner_id)::text = (t.owner_id)::text))))
+  WHERE ((mc.binding IS NOT NULL) AND (mc.reserved_output IS NOT NULL));
 
 -- Name: agent_workspace_activity; Type: VIEW; Schema: public; Owner: -
 
@@ -1355,9 +1086,9 @@ CREATE TABLE public.agent_workspace_output_versions (
     parent_output_id character varying(36),
     created_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT agent_workspace_output_versions_role_check CHECK (((role)::text = ANY ((ARRAY['output'::character varying, 'source'::character varying])::text[]))),
+    CONSTRAINT agent_workspace_output_versions_role_check CHECK (((role)::text = ANY (ARRAY[('output'::character varying)::text, ('source'::character varying)::text]))),
     CONSTRAINT agent_workspace_output_versions_size_check CHECK (((size >= 0) AND (size <= 6291456))),
-    CONSTRAINT agent_workspace_output_versions_source_kind_check CHECK (((source_kind)::text = ANY ((ARRAY['auto_scan'::character varying, 'explicit'::character varying])::text[]))),
+    CONSTRAINT agent_workspace_output_versions_source_kind_check CHECK (((source_kind)::text = ANY (ARRAY[('auto_scan'::character varying)::text, ('explicit'::character varying)::text]))),
     CONSTRAINT agent_workspace_output_versions_version_check CHECK ((version > 0))
 );
 
@@ -1501,7 +1232,7 @@ CREATE TABLE public.capture_enrichments (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     basis character varying(24),
     CONSTRAINT capture_enrichments_attempts_check CHECK ((attempts >= 0)),
-    CONSTRAINT capture_enrichments_basis_check CHECK (((basis)::text = ANY ((ARRAY['page_text'::character varying, 'page_description'::character varying, 'user_content'::character varying, 'image'::character varying, 'web_lookup'::character varying])::text[]))),
+    CONSTRAINT capture_enrichments_basis_check CHECK (((basis)::text = ANY (ARRAY[('page_text'::character varying)::text, ('page_description'::character varying)::text, ('user_content'::character varying)::text, ('image'::character varying)::text, ('web_lookup'::character varying)::text]))),
     CONSTRAINT capture_enrichments_image_caption_check CHECK (((image_caption IS NULL) OR (char_length(image_caption) <= 2000))),
     CONSTRAINT capture_enrichments_lease_check CHECK (((lease_owner IS NULL) = (lease_expires_at IS NULL))),
     CONSTRAINT capture_enrichments_status_check CHECK (((status)::text = ANY (ARRAY['pending'::text, 'ready'::text, 'skipped'::text, 'failed'::text]))),
@@ -1638,20 +1369,6 @@ CREATE VIEW public.capture_workspace_activity AS
    FROM public.captures
   WHERE (trashed_at IS NULL);
 
--- Name: exchange_import_operations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.exchange_import_operations (
-    owner_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    payload jsonb NOT NULL,
-    CONSTRAINT exchange_operation_payload_object CHECK ((jsonb_typeof(payload) = 'object'::text)),
-    CONSTRAINT exchange_operation_state CHECK (((payload ->> 'state'::text) = ANY (ARRAY['uploading'::text, 'failed'::text, 'completed'::text])))
-);
-
--- Name: TABLE exchange_import_operations; Type: COMMENT; Schema: public; Owner: -
-
-COMMENT ON TABLE public.exchange_import_operations IS '离线整批导入的操作状态与幂等收据；不保存文件原始字节或凭据';
-
 -- Name: identity_accounts; Type: TABLE; Schema: public; Owner: -
 
 CREATE TABLE public.identity_accounts (
@@ -1659,7 +1376,9 @@ CREATE TABLE public.identity_accounts (
     username character varying(64) NOT NULL,
     password_hash character varying(100) NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT account_username_format CHECK (((username)::text ~ '^[a-z][a-z0-9_.@-]{2,63}$'::text))
+    preferences jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT account_username_format CHECK (((username)::text ~ '^[a-z][a-z0-9_.@-]{2,63}$'::text)),
+    CONSTRAINT identity_accounts_preferences_check CHECK (((jsonb_typeof(preferences) = 'object'::text) AND ((NOT (preferences ? 'theme'::text)) OR (COALESCE((preferences ->> 'theme'::text), ''::text) = ANY (ARRAY['system'::text, 'light'::text, 'dark'::text]))) AND ((NOT (preferences ? 'documentFont'::text)) OR (COALESCE((preferences ->> 'documentFont'::text), ''::text) = ANY (ARRAY['sans'::text, 'serif'::text]))) AND ((NOT (preferences ? 'documentWidth'::text)) OR (COALESCE((preferences ->> 'documentWidth'::text), ''::text) = ANY (ARRAY['standard'::text, 'wide'::text])))))
 );
 
 -- Name: identity_device_authorizations; Type: TABLE; Schema: public; Owner: -
@@ -1693,21 +1412,6 @@ CREATE TABLE public.identity_device_sessions (
     CONSTRAINT identity_device_sessions_check CHECK ((expires_at > created_at))
 );
 
--- Name: knowledge_content_edits; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.knowledge_content_edits (
-    owner_id character varying(36) NOT NULL,
-    document_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    request_hash character(64) NOT NULL,
-    digest character(64) NOT NULL,
-    result_json jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT knowledge_content_edits_digest_check CHECK ((digest ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT knowledge_content_edits_request_hash_check CHECK ((request_hash ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT knowledge_content_edits_result_json_check CHECK (((jsonb_typeof(result_json) = 'object'::text) AND (octet_length((result_json)::text) <= 262144)))
-);
-
 -- Name: knowledge_document_attachments; Type: TABLE; Schema: public; Owner: -
 
 CREATE TABLE public.knowledge_document_attachments (
@@ -1728,17 +1432,6 @@ CREATE TABLE public.knowledge_document_blocks (
     CONSTRAINT knowledge_document_blocks_position_check CHECK (("position" >= 0))
 );
 
--- Name: knowledge_document_checkpoints; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.knowledge_document_checkpoints (
-    owner_id character varying(36) NOT NULL,
-    document_id character varying(36) NOT NULL,
-    revision bigint NOT NULL,
-    summary character varying(4000) NOT NULL,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT knowledge_document_checkpoints_revision_check CHECK ((revision >= 1))
-);
-
 -- Name: knowledge_document_content_assets; Type: TABLE; Schema: public; Owner: -
 
 CREATE TABLE public.knowledge_document_content_assets (
@@ -1747,18 +1440,6 @@ CREATE TABLE public.knowledge_document_content_assets (
     asset_id character varying(36) NOT NULL,
     "position" smallint NOT NULL,
     CONSTRAINT knowledge_document_content_assets_position_check CHECK ((("position" >= 0) AND ("position" <= 99)))
-);
-
--- Name: knowledge_document_creations; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.knowledge_document_creations (
-    owner_id character varying(36) NOT NULL,
-    operation_id character varying(36) NOT NULL,
-    request_hash character(64) NOT NULL,
-    document_id character varying(36) NOT NULL,
-    receipt_json jsonb NOT NULL,
-    CONSTRAINT knowledge_document_creations_receipt_json_check CHECK ((jsonb_typeof(receipt_json) = 'object'::text)),
-    CONSTRAINT knowledge_document_creations_request_hash_check CHECK ((request_hash ~ '^[a-f0-9]{64}$'::text))
 );
 
 -- Name: knowledge_document_links; Type: TABLE; Schema: public; Owner: -
@@ -1780,18 +1461,16 @@ CREATE TABLE public.knowledge_document_navigation (
     document_id character varying(36) NOT NULL,
     owner_id character varying(36) NOT NULL,
     parent_id character varying(36),
-    "position" integer NOT NULL,
-    CONSTRAINT knowledge_document_navigation_not_self CHECK (((parent_id IS NULL) OR ((parent_id)::text <> (document_id)::text))),
-    CONSTRAINT knowledge_document_navigation_position_check CHECK (("position" >= 0))
-);
-
--- Name: knowledge_document_navigation_state; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.knowledge_document_navigation_state (
-    owner_id character varying(36) NOT NULL,
-    document_id character varying(36) NOT NULL,
+    "position" integer,
     favorited_at timestamp with time zone,
-    visited_at timestamp with time zone
+    visited_at timestamp with time zone,
+    sibling_parent_key character varying(36) GENERATED ALWAYS AS (
+CASE
+    WHEN ("position" IS NULL) THEN NULL::character varying
+    ELSE COALESCE(parent_id, ''::character varying)
+END) STORED,
+    CONSTRAINT knowledge_document_navigation_not_self CHECK (((parent_id IS NULL) OR ((parent_id)::text <> (document_id)::text))),
+    CONSTRAINT knowledge_document_navigation_position_check CHECK (((("position" IS NULL) AND (parent_id IS NULL)) OR (("position" IS NOT NULL) AND ("position" >= 0))))
 );
 
 -- Name: knowledge_document_tags; Type: TABLE; Schema: public; Owner: -
@@ -1821,6 +1500,10 @@ CREATE TABLE public.knowledge_document_versions (
     title text NOT NULL,
     content jsonb NOT NULL,
     saved_at timestamp with time zone NOT NULL,
+    checkpoint_summary text,
+    checkpoint_created_at timestamp with time zone,
+    CONSTRAINT knowledge_document_versions_checkpoint_pair_check CHECK (((checkpoint_summary IS NULL) = (checkpoint_created_at IS NULL))),
+    CONSTRAINT knowledge_document_versions_checkpoint_summary_length_check CHECK (((checkpoint_summary IS NULL) OR (char_length(checkpoint_summary) <= 4000))),
     CONSTRAINT knowledge_document_versions_native_content_check CHECK (COALESCE(((jsonb_typeof(content) = 'object'::text) AND ((content -> 'schemaVersion'::text) = '4'::jsonb) AND (jsonb_typeof((content -> 'editor'::text)) = 'object'::text) AND (((content -> 'editor'::text) ->> 'type'::text) = 'doc'::text) AND (((content - 'schemaVersion'::text) - 'editor'::text) = '{}'::jsonb)), false)),
     CONSTRAINT knowledge_document_versions_revision_check CHECK ((revision >= 1))
 );
@@ -1841,6 +1524,35 @@ CREATE TABLE public.knowledge_documents (
     CONSTRAINT knowledge_documents_revision_check CHECK ((revision >= 1)),
     CONSTRAINT knowledge_documents_title_check CHECK ((char_length(title) <= 200))
 );
+
+-- Name: knowledge_operations; Type: TABLE; Schema: public; Owner: -
+
+CREATE TABLE public.knowledge_operations (
+    owner_id character varying(36) NOT NULL,
+    scope character varying(32) NOT NULL,
+    scope_key character varying(64) DEFAULT ''::character varying NOT NULL,
+    operation_id character varying(36) NOT NULL,
+    request_hash character varying(64),
+    digest character varying(64),
+    document_id character varying(36),
+    receipt jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT knowledge_operations_digest_check CHECK (((digest IS NULL) OR ((digest)::text ~ '^[a-f0-9]{64}$'::text))),
+    CONSTRAINT knowledge_operations_receipt_check CHECK ((jsonb_typeof(receipt) = 'object'::text)),
+    CONSTRAINT knowledge_operations_request_hash_check CHECK (((request_hash IS NULL) OR ((request_hash)::text ~ '^[a-f0-9]{64}$'::text))),
+    CONSTRAINT knowledge_operations_scope_check CHECK (((scope)::text = ANY (ARRAY['document_create'::text, 'content_edit'::text, 'exchange_import'::text]))),
+    CONSTRAINT knowledge_operations_scope_columns_check CHECK (
+CASE (scope)::text
+    WHEN 'document_create'::text THEN (((scope_key)::text = ''::text) AND (request_hash IS NOT NULL) AND (document_id IS NOT NULL))
+    WHEN 'content_edit'::text THEN ((document_id IS NOT NULL) AND ((scope_key)::text = (document_id)::text) AND (request_hash IS NOT NULL) AND (digest IS NOT NULL) AND (octet_length((receipt)::text) <= 262144))
+    WHEN 'exchange_import'::text THEN (((scope_key)::text = ''::text) AND (document_id IS NULL) AND (COALESCE((receipt ->> 'state'::text), ''::text) = ANY (ARRAY['uploading'::text, 'failed'::text, 'completed'::text])))
+    ELSE false
+END)
+);
+
+-- Name: TABLE knowledge_operations; Type: COMMENT; Schema: public; Owner: -
+
+COMMENT ON TABLE public.knowledge_operations IS '知识库与离线交换的统一幂等操作回执表（document_create / content_edit / exchange_import）';
 
 -- Name: knowledge_tags; Type: TABLE; Schema: public; Owner: -
 
@@ -1957,18 +1669,6 @@ CREATE TABLE public.publishing_versions (
     CONSTRAINT publishing_versions_version_check CHECK ((version > 0))
 );
 
--- Name: settings_preferences; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.settings_preferences (
-    owner_id character varying(36) NOT NULL,
-    theme character varying(16) DEFAULT 'system'::character varying NOT NULL,
-    document_font character varying(16) DEFAULT 'sans'::character varying NOT NULL,
-    document_width character varying(16) DEFAULT 'standard'::character varying NOT NULL,
-    CONSTRAINT settings_preferences_document_font_check CHECK (((document_font)::text = ANY (ARRAY[('sans'::character varying)::text, ('serif'::character varying)::text]))),
-    CONSTRAINT settings_preferences_document_width_check CHECK (((document_width)::text = ANY (ARRAY[('standard'::character varying)::text, ('wide'::character varying)::text]))),
-    CONSTRAINT settings_preferences_theme_check CHECK (((theme)::text = ANY (ARRAY[('system'::character varying)::text, ('light'::character varying)::text, ('dark'::character varying)::text])))
-);
-
 -- Name: workspace_object_activity; Type: VIEW; Schema: public; Owner: -
 
 CREATE VIEW public.workspace_object_activity AS
@@ -1993,15 +1693,10 @@ UNION ALL
     agent_workspace_activity.occurred_at
    FROM public.agent_workspace_activity;
 
--- Name: agent_approval_settings_operations agent_approval_settings_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_account_settings agent_account_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_approval_settings_operations
-    ADD CONSTRAINT agent_approval_settings_operations_pkey PRIMARY KEY (owner_id, operation_id);
-
--- Name: agent_approval_settings agent_approval_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_approval_settings
-    ADD CONSTRAINT agent_approval_settings_pkey PRIMARY KEY (owner_id);
+ALTER TABLE ONLY public.agent_account_settings
+    ADD CONSTRAINT agent_account_settings_pkey PRIMARY KEY (owner_id, setting_type);
 
 -- Name: agent_capture_grants agent_capture_grants_owner_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2038,16 +1733,6 @@ ALTER TABLE ONLY public.agent_conversation_document_reads
 ALTER TABLE ONLY public.agent_conversation_messages
     ADD CONSTRAINT agent_conversation_messages_pkey PRIMARY KEY (id);
 
--- Name: agent_conversation_model_operations agent_conversation_model_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_conversation_model_operations
-    ADD CONSTRAINT agent_conversation_model_operations_pkey PRIMARY KEY (conversation_id, operation_id);
-
--- Name: agent_conversation_model_selections agent_conversation_model_selections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_conversation_model_selections
-    ADD CONSTRAINT agent_conversation_model_selections_pkey PRIMARY KEY (conversation_id);
-
 -- Name: agent_conversation_references agent_conversation_references_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_conversation_references
@@ -2073,16 +1758,6 @@ ALTER TABLE ONLY public.agent_conversations
 ALTER TABLE ONLY public.agent_conversations
     ADD CONSTRAINT agent_conversations_pkey PRIMARY KEY (id);
 
--- Name: agent_delegated_task_steps agent_delegated_task_steps_delegated_task_id_step_no_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_delegated_task_steps
-    ADD CONSTRAINT agent_delegated_task_steps_delegated_task_id_step_no_key UNIQUE (delegated_task_id, step_no);
-
--- Name: agent_delegated_task_steps agent_delegated_task_steps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_delegated_task_steps
-    ADD CONSTRAINT agent_delegated_task_steps_pkey PRIMARY KEY (id);
-
 -- Name: agent_delegated_tasks agent_delegated_tasks_parent_goal_ordinal_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_delegated_tasks
@@ -2093,10 +1768,10 @@ ALTER TABLE ONLY public.agent_delegated_tasks
 ALTER TABLE ONLY public.agent_delegated_tasks
     ADD CONSTRAINT agent_delegated_tasks_pkey PRIMARY KEY (id);
 
--- Name: agent_delegation_calls agent_delegation_calls_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_episode_embeddings agent_episode_embeddings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_delegation_calls
-    ADD CONSTRAINT agent_delegation_calls_pkey PRIMARY KEY (parent_task_id, goal_revision, call_id);
+ALTER TABLE ONLY public.agent_episode_embeddings
+    ADD CONSTRAINT agent_episode_embeddings_pkey PRIMARY KEY (task_id);
 
 -- Name: agent_events agent_events_conversation_id_sequence_key; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2118,11 +1793,6 @@ ALTER TABLE ONLY public.agent_execution_items
 ALTER TABLE ONLY public.agent_execution_items
     ADD CONSTRAINT agent_execution_items_pkey PRIMARY KEY (id);
 
--- Name: agent_execution_policies agent_execution_policies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_execution_policies
-    ADD CONSTRAINT agent_execution_policies_pkey PRIMARY KEY (task_id, budget_epoch);
-
 -- Name: agent_execution_results agent_execution_results_owner_id_task_id_goal_revision_call_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_execution_results
@@ -2132,16 +1802,6 @@ ALTER TABLE ONLY public.agent_execution_results
 
 ALTER TABLE ONLY public.agent_execution_results
     ADD CONSTRAINT agent_execution_results_pkey PRIMARY KEY (ref);
-
--- Name: agent_execution_settings_operations agent_execution_settings_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_execution_settings_operations
-    ADD CONSTRAINT agent_execution_settings_operations_pkey PRIMARY KEY (owner_id, operation_id);
-
--- Name: agent_execution_settings agent_execution_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_execution_settings
-    ADD CONSTRAINT agent_execution_settings_pkey PRIMARY KEY (owner_id);
 
 -- Name: agent_external_operations agent_external_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2158,6 +1818,11 @@ ALTER TABLE ONLY public.agent_fork_messages
 ALTER TABLE ONLY public.agent_fork_messages
     ADD CONSTRAINT agent_fork_messages_pkey PRIMARY KEY (conversation_id, ordinal);
 
+-- Name: agent_idempotency_operations agent_idempotency_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.agent_idempotency_operations
+    ADD CONSTRAINT agent_idempotency_operations_pkey PRIMARY KEY (owner_id, scope, scope_key, operation_id);
+
 -- Name: agent_mcp_business_grants agent_mcp_business_grants_id_owner_id_connection_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_mcp_business_grants
@@ -2167,16 +1832,6 @@ ALTER TABLE ONLY public.agent_mcp_business_grants
 
 ALTER TABLE ONLY public.agent_mcp_business_grants
     ADD CONSTRAINT agent_mcp_business_grants_pkey PRIMARY KEY (id);
-
--- Name: agent_mcp_calls agent_mcp_calls_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_calls
-    ADD CONSTRAINT agent_mcp_calls_pkey PRIMARY KEY (id);
-
--- Name: agent_mcp_calls agent_mcp_calls_task_id_goal_revision_call_id_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_calls
-    ADD CONSTRAINT agent_mcp_calls_task_id_goal_revision_call_id_key UNIQUE (task_id, goal_revision, call_id);
 
 -- Name: agent_mcp_connections agent_mcp_connections_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2188,16 +1843,6 @@ ALTER TABLE ONLY public.agent_mcp_connections
 ALTER TABLE ONLY public.agent_mcp_connections
     ADD CONSTRAINT agent_mcp_connections_pkey PRIMARY KEY (id);
 
--- Name: agent_mcp_oauth_states agent_mcp_oauth_states_connection_id_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_oauth_states
-    ADD CONSTRAINT agent_mcp_oauth_states_connection_id_key UNIQUE (connection_id);
-
--- Name: agent_mcp_oauth_states agent_mcp_oauth_states_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_oauth_states
-    ADD CONSTRAINT agent_mcp_oauth_states_pkey PRIMARY KEY (state_hash);
-
 -- Name: agent_memories agent_memories_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_memories
@@ -2208,70 +1853,40 @@ ALTER TABLE ONLY public.agent_memories
 ALTER TABLE ONLY public.agent_memories
     ADD CONSTRAINT agent_memories_pkey PRIMARY KEY (id);
 
--- Name: agent_memory_operations agent_memory_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_memory_embeddings agent_memory_embeddings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_memory_operations
-    ADD CONSTRAINT agent_memory_operations_pkey PRIMARY KEY (owner_id, operation_id);
-
--- Name: agent_memory_review_backfill agent_memory_review_backfill_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_memory_review_backfill
-    ADD CONSTRAINT agent_memory_review_backfill_pkey PRIMARY KEY (singleton);
+ALTER TABLE ONLY public.agent_memory_embeddings
+    ADD CONSTRAINT agent_memory_embeddings_pkey PRIMARY KEY (memory_id);
 
 -- Name: agent_memory_reviews agent_memory_reviews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_memory_reviews
     ADD CONSTRAINT agent_memory_reviews_pkey PRIMARY KEY (message_id);
 
--- Name: agent_memory_settings agent_memory_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_calls agent_model_calls_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_memory_settings
-    ADD CONSTRAINT agent_memory_settings_pkey PRIMARY KEY (owner_id);
-
--- Name: agent_model_catalog_cursors agent_model_catalog_cursors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_catalog_cursors
-    ADD CONSTRAINT agent_model_catalog_cursors_pkey PRIMARY KEY (id);
-
--- Name: agent_model_catalogs agent_model_catalogs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_catalogs
-    ADD CONSTRAINT agent_model_catalogs_pkey PRIMARY KEY (owner_id);
-
--- Name: agent_model_configuration_versions agent_model_configuration_versions_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_configuration_versions
-    ADD CONSTRAINT agent_model_configuration_versions_id_owner_id_key UNIQUE (id, owner_id);
-
--- Name: agent_model_configuration_versions agent_model_configuration_versions_owner_id_revision_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_configuration_versions
-    ADD CONSTRAINT agent_model_configuration_versions_owner_id_revision_key UNIQUE (owner_id, revision);
-
--- Name: agent_model_configuration_versions agent_model_configuration_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_configuration_versions
-    ADD CONSTRAINT agent_model_configuration_versions_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.agent_model_calls
+    ADD CONSTRAINT agent_model_calls_pkey PRIMARY KEY (request_id);
 
 -- Name: agent_model_private_context agent_model_private_context_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_model_private_context
     ADD CONSTRAINT agent_model_private_context_pkey PRIMARY KEY (owner_id, conversation_id, kind, content_hash, model_version);
 
--- Name: agent_model_profile_operations agent_model_profile_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_profile_versions agent_model_profile_versions_owner_config_rev_key; Type: CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_model_profile_operations
-    ADD CONSTRAINT agent_model_profile_operations_pkey PRIMARY KEY (owner_id, operation_id);
+ALTER TABLE ONLY public.agent_model_profile_versions
+    ADD CONSTRAINT agent_model_profile_versions_owner_config_rev_key UNIQUE (owner_id, configuration_revision);
 
 -- Name: agent_model_profile_versions agent_model_profile_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_model_profile_versions
-    ADD CONSTRAINT agent_model_profile_versions_pkey PRIMARY KEY (profile_id, profile_revision);
+    ADD CONSTRAINT agent_model_profile_versions_pkey PRIMARY KEY (version_id);
 
--- Name: agent_model_profile_versions agent_model_profile_versions_version_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_profile_versions agent_model_profile_versions_version_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_model_profile_versions
-    ADD CONSTRAINT agent_model_profile_versions_version_id_key UNIQUE (version_id);
+    ADD CONSTRAINT agent_model_profile_versions_version_id_owner_id_key UNIQUE (version_id, owner_id);
 
 -- Name: agent_model_profiles agent_model_profiles_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2282,11 +1897,6 @@ ALTER TABLE ONLY public.agent_model_profiles
 
 ALTER TABLE ONLY public.agent_model_profiles
     ADD CONSTRAINT agent_model_profiles_pkey PRIMARY KEY (id);
-
--- Name: agent_model_provider_operations agent_model_provider_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_provider_operations
-    ADD CONSTRAINT agent_model_provider_operations_pkey PRIMARY KEY (owner_id, operation_id);
 
 -- Name: agent_model_provider_versions agent_model_provider_versions_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2313,26 +1923,6 @@ ALTER TABLE ONLY public.agent_model_providers
 ALTER TABLE ONLY public.agent_model_providers
     ADD CONSTRAINT agent_model_providers_pkey PRIMARY KEY (id);
 
--- Name: agent_model_request_bindings agent_model_request_bindings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_request_bindings
-    ADD CONSTRAINT agent_model_request_bindings_pkey PRIMARY KEY (request_id);
-
--- Name: agent_model_reservations agent_model_reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_reservations
-    ADD CONSTRAINT agent_model_reservations_pkey PRIMARY KEY (operation_id);
-
--- Name: agent_operations agent_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_operations
-    ADD CONSTRAINT agent_operations_pkey PRIMARY KEY (owner_id, operation_id);
-
--- Name: agent_preference_observations agent_preference_observations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_preference_observations
-    ADD CONSTRAINT agent_preference_observations_pkey PRIMARY KEY (owner_id, preference_key);
-
 -- Name: agent_proposals agent_proposals_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_proposals
@@ -2358,11 +1948,6 @@ ALTER TABLE ONLY public.agent_runs
 ALTER TABLE ONLY public.agent_runs
     ADD CONSTRAINT agent_runs_task_id_fencing_key UNIQUE (task_id, fencing);
 
--- Name: agent_sandbox_commands agent_sandbox_commands_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_sandbox_commands
-    ADD CONSTRAINT agent_sandbox_commands_pkey PRIMARY KEY (task_id, goal_revision, call_id);
-
 -- Name: agent_sandbox_runs agent_sandbox_runs_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_sandbox_runs
@@ -2378,21 +1963,6 @@ ALTER TABLE ONLY public.agent_sandbox_runs
 ALTER TABLE ONLY public.agent_sandbox_runs
     ADD CONSTRAINT agent_sandbox_runs_pkey PRIMARY KEY (id);
 
--- Name: agent_schedule_calls agent_schedule_calls_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_schedule_calls
-    ADD CONSTRAINT agent_schedule_calls_pkey PRIMARY KEY (task_id, goal_revision, call_id);
-
--- Name: agent_schedule_occurrences agent_schedule_occurrences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_schedule_occurrences
-    ADD CONSTRAINT agent_schedule_occurrences_pkey PRIMARY KEY (task_id);
-
--- Name: agent_schedule_occurrences agent_schedule_occurrences_schedule_id_scheduled_for_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_schedule_occurrences
-    ADD CONSTRAINT agent_schedule_occurrences_schedule_id_scheduled_for_key UNIQUE (schedule_id, scheduled_for);
-
 -- Name: agent_schedules agent_schedules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_schedules
@@ -2402,11 +1972,6 @@ ALTER TABLE ONLY public.agent_schedules
 
 ALTER TABLE ONLY public.agent_scope_session_state
     ADD CONSTRAINT agent_scope_session_state_pkey PRIMARY KEY (session_id, state_key, item_index);
-
--- Name: agent_skill_preferences agent_skill_preferences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_skill_preferences
-    ADD CONSTRAINT agent_skill_preferences_pkey PRIMARY KEY (owner_id, skill_id);
 
 -- Name: agent_skills agent_skills_owner_name_unique; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2418,16 +1983,6 @@ ALTER TABLE ONLY public.agent_skills
 ALTER TABLE ONLY public.agent_skills
     ADD CONSTRAINT agent_skills_pkey PRIMARY KEY (id);
 
--- Name: agent_stream_batches agent_stream_batches_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_stream_batches
-    ADD CONSTRAINT agent_stream_batches_pkey PRIMARY KEY (id);
-
--- Name: agent_stream_batches agent_stream_batches_run_id_ordinal_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_stream_batches
-    ADD CONSTRAINT agent_stream_batches_run_id_ordinal_key UNIQUE (run_id, ordinal);
-
 -- Name: agent_stream_messages agent_stream_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_stream_messages
@@ -2438,25 +1993,10 @@ ALTER TABLE ONLY public.agent_stream_messages
 ALTER TABLE ONLY public.agent_stream_messages
     ADD CONSTRAINT agent_stream_messages_task_id_ordinal_key UNIQUE (task_id, ordinal);
 
--- Name: agent_stream_segments agent_stream_segments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_stream_segments
-    ADD CONSTRAINT agent_stream_segments_pkey PRIMARY KEY (batch_id, part_ordinal);
-
 -- Name: agent_task_actions agent_task_actions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_task_actions
     ADD CONSTRAINT agent_task_actions_pkey PRIMARY KEY (task_id, operation_id);
-
--- Name: agent_task_capabilities agent_task_capabilities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_capabilities
-    ADD CONSTRAINT agent_task_capabilities_pkey PRIMARY KEY (task_id);
-
--- Name: agent_task_context_snapshots agent_task_context_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_context_snapshots
-    ADD CONSTRAINT agent_task_context_snapshots_pkey PRIMARY KEY (owner_id, task_id, goal_revision);
 
 -- Name: agent_task_deliveries agent_task_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2488,20 +2028,10 @@ ALTER TABLE ONLY public.agent_task_materials
 ALTER TABLE ONLY public.agent_task_mcp_business_access
     ADD CONSTRAINT agent_task_mcp_business_access_pkey PRIMARY KEY (task_id, goal_revision, grant_id, tool_name);
 
--- Name: agent_task_results agent_task_results_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_task_revisions agent_task_revisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_task_results
-    ADD CONSTRAINT agent_task_results_pkey PRIMARY KEY (task_id);
-
--- Name: agent_task_sandbox agent_task_sandbox_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_sandbox
-    ADD CONSTRAINT agent_task_sandbox_pkey PRIMARY KEY (task_id);
-
--- Name: agent_task_tool_services agent_task_tool_services_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_tool_services
-    ADD CONSTRAINT agent_task_tool_services_pkey PRIMARY KEY (task_id, provider);
+ALTER TABLE ONLY public.agent_task_revisions
+    ADD CONSTRAINT agent_task_revisions_pkey PRIMARY KEY (task_id, goal_revision);
 
 -- Name: agent_tasks agent_tasks_conversation_id_operation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2518,15 +2048,10 @@ ALTER TABLE ONLY public.agent_tasks
 ALTER TABLE ONLY public.agent_tasks
     ADD CONSTRAINT agent_tasks_pkey PRIMARY KEY (id);
 
--- Name: agent_tool_attempts agent_tool_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_tool_calls agent_tool_calls_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_tool_attempts
-    ADD CONSTRAINT agent_tool_attempts_pkey PRIMARY KEY (id);
-
--- Name: agent_tool_service_operations agent_tool_service_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_tool_service_operations
-    ADD CONSTRAINT agent_tool_service_operations_pkey PRIMARY KEY (owner_id, provider, operation_id);
+ALTER TABLE ONLY public.agent_tool_calls
+    ADD CONSTRAINT agent_tool_calls_pkey PRIMARY KEY (id);
 
 -- Name: agent_tool_service_settings agent_tool_service_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2703,11 +2228,6 @@ ALTER TABLE ONLY public.captures
 ALTER TABLE ONLY public.captures
     ADD CONSTRAINT captures_pkey PRIMARY KEY (id);
 
--- Name: exchange_import_operations exchange_import_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.exchange_import_operations
-    ADD CONSTRAINT exchange_import_operations_pkey PRIMARY KEY (owner_id, operation_id);
-
 -- Name: identity_accounts identity_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.identity_accounts
@@ -2738,11 +2258,6 @@ ALTER TABLE ONLY public.identity_device_authorizations
 ALTER TABLE ONLY public.identity_device_sessions
     ADD CONSTRAINT identity_device_sessions_pkey PRIMARY KEY (id);
 
--- Name: knowledge_content_edits knowledge_content_edits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_content_edits
-    ADD CONSTRAINT knowledge_content_edits_pkey PRIMARY KEY (owner_id, document_id, operation_id);
-
 -- Name: knowledge_document_attachments knowledge_document_attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.knowledge_document_attachments
@@ -2758,11 +2273,6 @@ ALTER TABLE ONLY public.knowledge_document_blocks
 ALTER TABLE ONLY public.knowledge_document_blocks
     ADD CONSTRAINT knowledge_document_blocks_pkey PRIMARY KEY (document_id, block_id);
 
--- Name: knowledge_document_checkpoints knowledge_document_checkpoints_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_checkpoints
-    ADD CONSTRAINT knowledge_document_checkpoints_pkey PRIMARY KEY (document_id, revision);
-
 -- Name: knowledge_document_content_assets knowledge_document_content_assets_document_id_position_key; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.knowledge_document_content_assets
@@ -2772,16 +2282,6 @@ ALTER TABLE ONLY public.knowledge_document_content_assets
 
 ALTER TABLE ONLY public.knowledge_document_content_assets
     ADD CONSTRAINT knowledge_document_content_assets_pkey PRIMARY KEY (document_id, asset_id);
-
--- Name: knowledge_document_creations knowledge_document_creations_document_id_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_creations
-    ADD CONSTRAINT knowledge_document_creations_document_id_key UNIQUE (document_id);
-
--- Name: knowledge_document_creations knowledge_document_creations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_creations
-    ADD CONSTRAINT knowledge_document_creations_pkey PRIMARY KEY (owner_id, operation_id);
 
 -- Name: knowledge_document_links knowledge_document_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2796,12 +2296,7 @@ ALTER TABLE ONLY public.knowledge_document_navigation
 -- Name: knowledge_document_navigation knowledge_document_navigation_sibling_position; Type: CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.knowledge_document_navigation
-    ADD CONSTRAINT knowledge_document_navigation_sibling_position UNIQUE NULLS NOT DISTINCT (owner_id, parent_id, "position") DEFERRABLE INITIALLY DEFERRED;
-
--- Name: knowledge_document_navigation_state knowledge_document_navigation_state_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_navigation_state
-    ADD CONSTRAINT knowledge_document_navigation_state_pkey PRIMARY KEY (owner_id, document_id);
+    ADD CONSTRAINT knowledge_document_navigation_sibling_position UNIQUE (owner_id, sibling_parent_key, "position") DEFERRABLE INITIALLY DEFERRED;
 
 -- Name: knowledge_document_tags knowledge_document_tags_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2832,6 +2327,11 @@ ALTER TABLE ONLY public.knowledge_documents
 
 ALTER TABLE ONLY public.knowledge_documents
     ADD CONSTRAINT knowledge_documents_pkey PRIMARY KEY (id);
+
+-- Name: knowledge_operations knowledge_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.knowledge_operations
+    ADD CONSTRAINT knowledge_operations_pkey PRIMARY KEY (owner_id, scope, scope_key, operation_id);
 
 -- Name: knowledge_tags knowledge_tags_id_owner_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 
@@ -2938,10 +2438,9 @@ ALTER TABLE ONLY public.publishing_versions
 ALTER TABLE ONLY public.publishing_versions
     ADD CONSTRAINT publishing_versions_post_id_version_key UNIQUE (post_id, version);
 
--- Name: settings_preferences settings_preferences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_account_settings_embedding_enabled_idx; Type: INDEX; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.settings_preferences
-    ADD CONSTRAINT settings_preferences_pkey PRIMARY KEY (owner_id);
+CREATE INDEX agent_account_settings_embedding_enabled_idx ON public.agent_account_settings USING btree (updated_at DESC) WHERE (((setting_type)::text = 'embedding'::text) AND (((value ->> 'enabled'::text))::boolean = true));
 
 -- Name: agent_capture_grants_active; Type: INDEX; Schema: public; Owner: -
 
@@ -2975,13 +2474,33 @@ CREATE INDEX agent_conversations_owner_updated ON public.agent_conversations USI
 
 CREATE INDEX agent_episode_delivery_label_idx ON public.agent_task_deliveries USING gin (lower((label)::text) public.gin_trgm_ops);
 
+-- Name: agent_episode_embeddings_hnsw_1024_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_episode_embeddings_hnsw_1024_idx ON public.agent_episode_embeddings USING hnsw (((embedding)::public.halfvec(1024)) public.halfvec_cosine_ops) WHERE (embedding_dim = 1024);
+
+-- Name: agent_episode_embeddings_hnsw_1536_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_episode_embeddings_hnsw_1536_idx ON public.agent_episode_embeddings USING hnsw (((embedding)::public.halfvec(1536)) public.halfvec_cosine_ops) WHERE (embedding_dim = 1536);
+
+-- Name: agent_episode_embeddings_hnsw_3072_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_episode_embeddings_hnsw_3072_idx ON public.agent_episode_embeddings USING hnsw (((embedding)::public.halfvec(3072)) public.halfvec_cosine_ops) WHERE (embedding_dim = 3072);
+
+-- Name: agent_episode_embeddings_hnsw_768_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_episode_embeddings_hnsw_768_idx ON public.agent_episode_embeddings USING hnsw (((embedding)::public.halfvec(768)) public.halfvec_cosine_ops) WHERE (embedding_dim = 768);
+
+-- Name: agent_episode_embeddings_owner_fp_dim_updated_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_episode_embeddings_owner_fp_dim_updated_idx ON public.agent_episode_embeddings USING btree (owner_id, embedding_fingerprint, embedding_dim, task_updated_at DESC);
+
 -- Name: agent_episode_owner_tasks_idx; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX agent_episode_owner_tasks_idx ON public.agent_tasks USING btree (owner_id, updated_at DESC, id) WHERE (status IN ('completed', 'blocked', 'cancelled'));
+CREATE INDEX agent_episode_owner_tasks_idx ON public.agent_tasks USING btree (owner_id, updated_at DESC, id) WHERE ((status)::text = ANY ((ARRAY['completed'::character varying, 'blocked'::character varying, 'cancelled'::character varying])::text[]));
 
 -- Name: agent_episode_task_text_idx; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX agent_episode_task_text_idx ON public.agent_tasks USING gin (lower(((((goal || ' '::text) || original_goal) || ' '::text) || COALESCE(answer, ''::text))) public.gin_trgm_ops) WHERE (status IN ('completed', 'blocked', 'cancelled'));
+CREATE INDEX agent_episode_task_text_idx ON public.agent_tasks USING gin (lower(((((goal || ' '::text) || original_goal) || ' '::text) || COALESCE(answer, ''::text))) public.gin_trgm_ops) WHERE ((status)::text = ANY ((ARRAY['completed'::character varying, 'blocked'::character varying, 'cancelled'::character varying])::text[]));
 
 -- Name: agent_events_expiring_idx; Type: INDEX; Schema: public; Owner: -
 
@@ -3011,6 +2530,14 @@ CREATE INDEX agent_external_operations_dispatch ON public.agent_external_operati
 
 CREATE INDEX agent_external_operations_task_idx ON public.agent_external_operations USING btree (task_id);
 
+-- Name: agent_idempotency_operations_model_scope_uidx; Type: INDEX; Schema: public; Owner: -
+
+CREATE UNIQUE INDEX agent_idempotency_operations_model_scope_uidx ON public.agent_idempotency_operations USING btree (owner_id, operation_id) WHERE ((scope)::text = ANY ((ARRAY['model_profile'::character varying, 'model_provider'::character varying])::text[]));
+
+-- Name: agent_idempotency_operations_scope_created_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_idempotency_operations_scope_created_idx ON public.agent_idempotency_operations USING btree (scope, created_at);
+
 -- Name: agent_material_capture; Type: INDEX; Schema: public; Owner: -
 
 CREATE UNIQUE INDEX agent_material_capture ON public.agent_task_materials USING btree (task_id, capture_id) WHERE (capture_id IS NOT NULL);
@@ -3019,21 +2546,53 @@ CREATE UNIQUE INDEX agent_material_capture ON public.agent_task_materials USING 
 
 CREATE UNIQUE INDEX agent_mcp_business_grants_active_uq ON public.agent_mcp_business_grants USING btree (owner_id, connection_id, resource) WHERE (revoked_at IS NULL);
 
+-- Name: agent_mcp_connections_oauth_state_hash_uidx; Type: INDEX; Schema: public; Owner: -
+
+CREATE UNIQUE INDEX agent_mcp_connections_oauth_state_hash_uidx ON public.agent_mcp_connections USING btree (oauth_state_hash) WHERE (oauth_state_hash IS NOT NULL);
+
 -- Name: agent_memories_active; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX agent_memories_active ON public.agent_memories USING btree (owner_id, updated_at) WHERE (revoked_at IS NULL);
+CREATE INDEX agent_memories_active ON public.agent_memories USING btree (owner_id, updated_at) WHERE (((status)::text = 'active'::text) AND (revoked_at IS NULL));
 
 -- Name: agent_memories_active_preference_key; Type: INDEX; Schema: public; Owner: -
 
-CREATE UNIQUE INDEX agent_memories_active_preference_key ON public.agent_memories USING btree (owner_id, preference_key) WHERE (revoked_at IS NULL);
+CREATE UNIQUE INDEX agent_memories_active_preference_key ON public.agent_memories USING btree (owner_id, preference_key) WHERE ((status)::text = 'active'::text);
 
 -- Name: agent_memories_duplicate_text; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX agent_memories_duplicate_text ON public.agent_memories USING btree (owner_id, scope, md5(btrim(content))) WHERE (revoked_at IS NULL);
+CREATE INDEX agent_memories_duplicate_text ON public.agent_memories USING btree (owner_id, scope, md5(btrim(content))) WHERE ((status)::text = 'active'::text);
+
+-- Name: agent_memories_pending_observed_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_memories_pending_observed_idx ON public.agent_memories USING btree (owner_id, evidence_at DESC) WHERE ((status)::text = 'pending'::text);
+
+-- Name: agent_memories_pending_preference_key; Type: INDEX; Schema: public; Owner: -
+
+CREATE UNIQUE INDEX agent_memories_pending_preference_key ON public.agent_memories USING btree (owner_id, preference_key) WHERE ((status)::text = 'pending'::text);
 
 -- Name: agent_memories_preference_history; Type: INDEX; Schema: public; Owner: -
 
 CREATE INDEX agent_memories_preference_history ON public.agent_memories USING btree (owner_id, preference_key, updated_at DESC);
+
+-- Name: agent_memory_embeddings_hnsw_1024_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_memory_embeddings_hnsw_1024_idx ON public.agent_memory_embeddings USING hnsw (((embedding)::public.halfvec(1024)) public.halfvec_cosine_ops) WHERE (embedding_dim = 1024);
+
+-- Name: agent_memory_embeddings_hnsw_1536_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_memory_embeddings_hnsw_1536_idx ON public.agent_memory_embeddings USING hnsw (((embedding)::public.halfvec(1536)) public.halfvec_cosine_ops) WHERE (embedding_dim = 1536);
+
+-- Name: agent_memory_embeddings_hnsw_3072_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_memory_embeddings_hnsw_3072_idx ON public.agent_memory_embeddings USING hnsw (((embedding)::public.halfvec(3072)) public.halfvec_cosine_ops) WHERE (embedding_dim = 3072);
+
+-- Name: agent_memory_embeddings_hnsw_768_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_memory_embeddings_hnsw_768_idx ON public.agent_memory_embeddings USING hnsw (((embedding)::public.halfvec(768)) public.halfvec_cosine_ops) WHERE (embedding_dim = 768);
+
+-- Name: agent_memory_embeddings_owner_fp_dim_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_memory_embeddings_owner_fp_dim_idx ON public.agent_memory_embeddings USING btree (owner_id, embedding_fingerprint, embedding_dim);
 
 -- Name: agent_memory_reviews_available; Type: INDEX; Schema: public; Owner: -
 
@@ -3055,17 +2614,21 @@ CREATE INDEX agent_memory_reviews_owner_pending ON public.agent_memory_reviews U
 
 CREATE INDEX agent_messages_activity_idx ON public.agent_conversation_messages USING btree (owner_id, created_at, conversation_id);
 
--- Name: agent_model_catalog_cursors_owner; Type: INDEX; Schema: public; Owner: -
+-- Name: agent_model_calls_owner_created_idx; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX agent_model_catalog_cursors_owner ON public.agent_model_catalog_cursors USING btree (owner_id, expires_at);
+CREATE INDEX agent_model_calls_owner_created_idx ON public.agent_model_calls USING btree (owner_id, created_at) WHERE (binding IS NOT NULL);
+
+-- Name: agent_model_calls_task_epoch_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_model_calls_task_epoch_idx ON public.agent_model_calls USING btree (task_id, budget_epoch) WHERE (budget_epoch IS NOT NULL);
+
+-- Name: agent_model_profile_versions_profile_rev_uidx; Type: INDEX; Schema: public; Owner: -
+
+CREATE UNIQUE INDEX agent_model_profile_versions_profile_rev_uidx ON public.agent_model_profile_versions USING btree (profile_id, profile_revision) WHERE (profile_id IS NOT NULL);
 
 -- Name: agent_model_profiles_owner_page; Type: INDEX; Schema: public; Owner: -
 
 CREATE INDEX agent_model_profiles_owner_page ON public.agent_model_profiles USING btree (owner_id, id) WHERE (NOT archived);
-
--- Name: agent_model_reservations_epoch; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX agent_model_reservations_epoch ON public.agent_model_reservations USING btree (task_id, budget_epoch);
 
 -- Name: agent_one_active_task; Type: INDEX; Schema: public; Owner: -
 
@@ -3075,10 +2638,6 @@ CREATE UNIQUE INDEX agent_one_active_task ON public.agent_tasks USING btree (con
 
 CREATE INDEX agent_proposals_pending ON public.agent_proposals USING btree (task_id, goal_revision) WHERE ((status)::text = 'pending'::text);
 
--- Name: agent_requests_activity_idx; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX agent_requests_activity_idx ON public.agent_model_request_bindings USING btree (owner_id, created_at);
-
 -- Name: agent_runs_running_lease_idx; Type: INDEX; Schema: public; Owner: -
 
 CREATE INDEX agent_runs_running_lease_idx ON public.agent_runs USING btree (lease_until) WHERE ((status)::text = 'running'::text);
@@ -3086,10 +2645,6 @@ CREATE INDEX agent_runs_running_lease_idx ON public.agent_runs USING btree (leas
 -- Name: agent_sandbox_cleanup; Type: INDEX; Schema: public; Owner: -
 
 CREATE INDEX agent_sandbox_cleanup ON public.agent_sandbox_runs USING btree (updated_at) WHERE ((status)::text = ANY (ARRAY[('creating'::character varying)::text, ('running'::character varying)::text, ('idle'::character varying)::text, ('closing'::character varying)::text, ('unknown'::character varying)::text]));
-
--- Name: agent_sandbox_commands_goal_order_idx; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX agent_sandbox_commands_goal_order_idx ON public.agent_sandbox_commands USING btree (owner_id, task_id, goal_revision, created_at, call_id);
 
 -- Name: agent_sandbox_idle_lookup; Type: INDEX; Schema: public; Owner: -
 
@@ -3102,10 +2657,6 @@ CREATE INDEX agent_sandbox_latest_task ON public.agent_sandbox_runs USING btree 
 -- Name: agent_sandbox_owner_slot; Type: INDEX; Schema: public; Owner: -
 
 CREATE UNIQUE INDEX agent_sandbox_owner_slot ON public.agent_sandbox_runs USING btree (owner_id) WHERE ((status)::text = ANY (ARRAY[('creating'::character varying)::text, ('running'::character varying)::text, ('idle'::character varying)::text, ('closing'::character varying)::text, ('unknown'::character varying)::text]));
-
--- Name: agent_sandbox_run_commands; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX agent_sandbox_run_commands ON public.agent_sandbox_commands USING btree (owner_id, sandbox_run_id, created_at, call_id);
 
 -- Name: agent_schedules_account_page; Type: INDEX; Schema: public; Owner: -
 
@@ -3163,9 +2714,25 @@ CREATE INDEX agent_tasks_conversation_created_idx ON public.agent_tasks USING bt
 
 CREATE INDEX agent_tasks_queue ON public.agent_tasks USING btree (conversation_id, created_at, id) WHERE ((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text, ('stopping'::character varying)::text]));
 
--- Name: agent_tool_attempts_task_run_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: agent_tasks_schedule_scheduled_for_uidx; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX agent_tool_attempts_task_run_idx ON public.agent_tool_attempts USING btree (task_id, run_id);
+CREATE UNIQUE INDEX agent_tasks_schedule_scheduled_for_uidx ON public.agent_tasks USING btree (schedule_id, scheduled_for) WHERE (schedule_id IS NOT NULL);
+
+-- Name: agent_tool_calls_idempotent_call_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE UNIQUE INDEX agent_tool_calls_idempotent_call_idx ON public.agent_tool_calls USING btree (task_id, goal_revision, call_kind, call_id) WHERE ((call_kind)::text <> 'tool_attempt'::text);
+
+-- Name: agent_tool_calls_sandbox_goal_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_tool_calls_sandbox_goal_idx ON public.agent_tool_calls USING btree (owner_id, task_id, goal_revision, created_at, call_id) WHERE ((call_kind)::text = 'sandbox_command'::text);
+
+-- Name: agent_tool_calls_sandbox_run_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_tool_calls_sandbox_run_idx ON public.agent_tool_calls USING btree (owner_id, target_id, created_at, call_id) WHERE ((call_kind)::text = 'sandbox_command'::text);
+
+-- Name: agent_tool_calls_task_run_kind_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX agent_tool_calls_task_run_kind_idx ON public.agent_tool_calls USING btree (task_id, run_id) WHERE ((call_kind)::text = 'tool_attempt'::text);
 
 -- Name: agent_workspace_checkpoints_saved_lookup_idx; Type: INDEX; Schema: public; Owner: -
 
@@ -3307,13 +2874,13 @@ CREATE INDEX identity_device_sessions_owner_time ON public.identity_device_sessi
 
 CREATE INDEX idx_agent_conversation_compactions_conv_created ON public.agent_conversation_compactions USING btree (owner_id, conversation_id, created_at DESC);
 
--- Name: idx_agent_delegated_task_steps_task_step; Type: INDEX; Schema: public; Owner: -
+-- Name: idx_agent_conversation_references_handle; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX idx_agent_delegated_task_steps_task_step ON public.agent_delegated_task_steps USING btree (delegated_task_id, step_no);
+CREATE UNIQUE INDEX idx_agent_conversation_references_handle ON public.agent_conversation_references USING btree (owner_id, conversation_id, short_handle) WHERE (short_handle IS NOT NULL);
 
--- Name: idx_agent_model_reservations_task_settled_tokens; Type: INDEX; Schema: public; Owner: -
+-- Name: idx_agent_model_calls_task_settled_tokens; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX idx_agent_model_reservations_task_settled_tokens ON public.agent_model_reservations USING btree (task_id) INCLUDE (input_tokens, cached_tokens) WHERE ((settled = true) AND (input_tokens IS NOT NULL) AND (input_tokens > 0));
+CREATE INDEX idx_agent_model_calls_task_settled_tokens ON public.agent_model_calls USING btree (task_id) INCLUDE (input_tokens, cached_tokens) WHERE ((settled = true) AND (input_tokens IS NOT NULL) AND (input_tokens > 0));
 
 -- Name: knowledge_document_attachments_order_idx; Type: INDEX; Schema: public; Owner: -
 
@@ -3326,6 +2893,14 @@ CREATE INDEX knowledge_document_blocks_text_trgm_idx ON public.knowledge_documen
 -- Name: knowledge_document_links_target; Type: INDEX; Schema: public; Owner: -
 
 CREATE INDEX knowledge_document_links_target ON public.knowledge_document_links USING btree (owner_id, target_document_id);
+
+-- Name: knowledge_document_navigation_favorites_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX knowledge_document_navigation_favorites_idx ON public.knowledge_document_navigation USING btree (owner_id, favorited_at DESC, document_id DESC) WHERE (favorited_at IS NOT NULL);
+
+-- Name: knowledge_document_navigation_recent_idx; Type: INDEX; Schema: public; Owner: -
+
+CREATE INDEX knowledge_document_navigation_recent_idx ON public.knowledge_document_navigation USING btree (owner_id, visited_at DESC, document_id DESC) WHERE (visited_at IS NOT NULL);
 
 -- Name: knowledge_document_tags_owner_tag_idx; Type: INDEX; Schema: public; Owner: -
 
@@ -3351,13 +2926,13 @@ CREATE INDEX knowledge_documents_search_text_trgm_idx ON public.knowledge_docume
 
 CREATE INDEX knowledge_documents_title_trgm_idx ON public.knowledge_documents USING gin (lower(title) public.gin_trgm_ops) WHERE (trashed_at IS NULL);
 
--- Name: knowledge_navigation_state_favorites_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: knowledge_operations_created_at_idx; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX knowledge_navigation_state_favorites_idx ON public.knowledge_document_navigation_state USING btree (owner_id, favorited_at DESC, document_id DESC) WHERE (favorited_at IS NOT NULL);
+CREATE INDEX knowledge_operations_created_at_idx ON public.knowledge_operations USING btree (created_at, scope);
 
--- Name: knowledge_navigation_state_recent_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: knowledge_operations_document_create_doc_idx; Type: INDEX; Schema: public; Owner: -
 
-CREATE INDEX knowledge_navigation_state_recent_idx ON public.knowledge_document_navigation_state USING btree (owner_id, visited_at DESC, document_id DESC) WHERE (visited_at IS NOT NULL);
+CREATE UNIQUE INDEX knowledge_operations_document_create_doc_idx ON public.knowledge_operations USING btree (document_id) WHERE (((scope)::text = 'document_create'::text) AND (document_id IS NOT NULL));
 
 -- Name: knowledge_tags_name_trgm_idx; Type: INDEX; Schema: public; Owner: -
 
@@ -3381,7 +2956,44 @@ CREATE UNIQUE INDEX publishing_site_versions ON public.publishing_versions USING
 
 -- Name: uq_agent_delegated_tasks_active_fp; Type: INDEX; Schema: public; Owner: -
 
-CREATE UNIQUE INDEX uq_agent_delegated_tasks_active_fp ON public.agent_delegated_tasks USING btree (parent_task_id, goal_revision, fingerprint) WHERE (status IN ('running', 'succeeded'));
+CREATE UNIQUE INDEX uq_agent_delegated_tasks_active_fp ON public.agent_delegated_tasks USING btree (parent_task_id, goal_revision, fingerprint) WHERE ((status)::text = ANY ((ARRAY['running'::character varying, 'succeeded'::character varying])::text[]));
+
+-- Name: agent_assign_reference_handle(); Type: FUNCTION; Schema: public; Owner: -
+
+CREATE FUNCTION public.agent_assign_reference_handle() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $_$
+DECLARE
+    prefix text;
+    next_num integer;
+BEGIN
+    IF NEW.short_handle IS NOT NULL AND NEW.short_handle <> '' THEN
+        RETURN NEW;
+    END IF;
+    PERFORM pg_advisory_xact_lock(
+        hashtext('agent.ref.handle:' || NEW.owner_id || ':' || NEW.conversation_id),
+        hashtext(NEW.ref_type)
+    );
+    prefix := CASE NEW.ref_type
+        WHEN 'material' THEN 'm'
+        WHEN 'document' THEN 'd'
+        WHEN 'capture' THEN 'c'
+        WHEN 'output' THEN 'o'
+        WHEN 'proposal' THEN 'p'
+        WHEN 'task' THEN 't'
+        ELSE 'r'
+    END;
+    SELECT COALESCE(MAX(substring(short_handle FROM 2)::integer), 0) + 1
+    INTO next_num
+    FROM public.agent_conversation_references
+    WHERE owner_id = NEW.owner_id
+      AND conversation_id = NEW.conversation_id
+      AND ref_type = NEW.ref_type
+      AND short_handle ~ ('^' || prefix || '[0-9]+$');
+    NEW.short_handle := prefix || next_num;
+    RETURN NEW;
+END;
+$_$;
 
 -- Name: agent_budget_limit(character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 
@@ -3393,10 +3005,14 @@ BEGIN
  IF metric IS NULL OR metric NOT IN ('model','tools','millis') THEN
   RAISE EXCEPTION 'Unknown agent budget metric' USING ERRCODE='22023';
  END IF;
- SELECT (p.snapshot->'limits'->>CASE metric WHEN 'model' THEN 'modelRequests' WHEN 'tools' THEN 'toolCalls' ELSE 'activeMillis' END)::integer
- INTO value FROM agent_tasks t JOIN agent_execution_policies p ON p.task_id=t.id AND p.budget_epoch=t.budget_epoch WHERE t.id=task;
+ SELECT (t.attributes->'executionPolicies'->(t.budget_epoch::text)->'limits'->>
+         CASE metric WHEN 'model' THEN 'modelRequests' WHEN 'tools' THEN 'toolCalls' ELSE 'activeMillis' END)::integer,
+        COALESCE((t.attributes->'sandbox'->>'activated')::boolean, false)
+ INTO value, activated
+ FROM public.agent_tasks t
+ WHERE t.id = task;
  IF value IS NOT NULL THEN RETURN value; END IF;
- SELECT COALESCE((SELECT a.activated FROM agent_task_sandbox a WHERE task_id=task),false) INTO activated;
+ activated := COALESCE(activated, false);
  RETURN CASE metric
  WHEN 'model' THEN CASE WHEN activated THEN 30 ELSE 12 END
  WHEN 'tools' THEN CASE WHEN activated THEN 80 ELSE 32 END
@@ -3530,6 +3146,15 @@ CREATE TRIGGER agent_record_output_reference AFTER INSERT OR UPDATE OF version, 
 
 CREATE TRIGGER agent_record_workspace_output_version AFTER INSERT OR UPDATE ON public.agent_workspace_outputs FOR EACH ROW EXECUTE FUNCTION public.agent_record_workspace_output_version();
 
+-- Name: agent_conversation_references trg_agent_assign_reference_handle; Type: TRIGGER; Schema: public; Owner: -
+
+CREATE TRIGGER trg_agent_assign_reference_handle BEFORE INSERT ON public.agent_conversation_references FOR EACH ROW EXECUTE FUNCTION public.agent_assign_reference_handle();
+
+-- Name: agent_account_settings agent_account_settings_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.agent_account_settings
+    ADD CONSTRAINT agent_account_settings_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+
 -- Name: agent_capture_grants agent_capture_grants_conversation_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_capture_grants
@@ -3580,26 +3205,6 @@ ALTER TABLE ONLY public.agent_conversation_messages
 ALTER TABLE ONLY public.agent_conversation_messages
     ADD CONSTRAINT agent_conversation_messages_target_task_fkey FOREIGN KEY (target_task_id) REFERENCES public.agent_tasks(id);
 
--- Name: agent_conversation_model_operations agent_conversation_model_operations_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_conversation_model_operations
-    ADD CONSTRAINT agent_conversation_model_operations_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id);
-
--- Name: agent_conversation_model_operations agent_conversation_model_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_conversation_model_operations
-    ADD CONSTRAINT agent_conversation_model_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_conversation_model_selections agent_conversation_model_selections_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_conversation_model_selections
-    ADD CONSTRAINT agent_conversation_model_selections_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.agent_conversations(id);
-
--- Name: agent_conversation_model_selections agent_conversation_model_selections_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_conversation_model_selections
-    ADD CONSTRAINT agent_conversation_model_selections_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
 -- Name: agent_conversation_references agent_conversation_references_conv_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_conversation_references
@@ -3609,16 +3214,6 @@ ALTER TABLE ONLY public.agent_conversation_references
 
 ALTER TABLE ONLY public.agent_conversations
     ADD CONSTRAINT agent_conversations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_delegated_task_steps agent_delegated_task_steps_delegated_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_delegated_task_steps
-    ADD CONSTRAINT agent_delegated_task_steps_delegated_task_id_fkey FOREIGN KEY (delegated_task_id) REFERENCES public.agent_delegated_tasks(id) ON DELETE CASCADE;
-
--- Name: agent_delegated_task_steps agent_delegated_task_steps_parent_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_delegated_task_steps
-    ADD CONSTRAINT agent_delegated_task_steps_parent_task_id_owner_id_fkey FOREIGN KEY (parent_task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
 
 -- Name: agent_delegated_tasks agent_delegated_tasks_parent_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3630,10 +3225,10 @@ ALTER TABLE ONLY public.agent_delegated_tasks
 ALTER TABLE ONLY public.agent_delegated_tasks
     ADD CONSTRAINT agent_delegated_tasks_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.agent_runs(id);
 
--- Name: agent_delegation_calls agent_delegation_calls_parent_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_episode_embeddings agent_episode_embeddings_task_owner_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_delegation_calls
-    ADD CONSTRAINT agent_delegation_calls_parent_task_id_owner_id_fkey FOREIGN KEY (parent_task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
+ALTER TABLE ONLY public.agent_episode_embeddings
+    ADD CONSTRAINT agent_episode_embeddings_task_owner_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id) ON DELETE CASCADE;
 
 -- Name: agent_events agent_events_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3655,11 +3250,6 @@ ALTER TABLE ONLY public.agent_execution_items
 ALTER TABLE ONLY public.agent_execution_items
     ADD CONSTRAINT agent_execution_items_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
 
--- Name: agent_execution_policies agent_execution_policies_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_execution_policies
-    ADD CONSTRAINT agent_execution_policies_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
 -- Name: agent_execution_results agent_execution_results_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_execution_results
@@ -3669,16 +3259,6 @@ ALTER TABLE ONLY public.agent_execution_results
 
 ALTER TABLE ONLY public.agent_execution_results
     ADD CONSTRAINT agent_execution_results_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
--- Name: agent_execution_settings_operations agent_execution_settings_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_execution_settings_operations
-    ADD CONSTRAINT agent_execution_settings_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_execution_settings agent_execution_settings_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_execution_settings
-    ADD CONSTRAINT agent_execution_settings_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
 -- Name: agent_external_operations agent_external_operations_connection_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3700,6 +3280,11 @@ ALTER TABLE ONLY public.agent_external_operations
 ALTER TABLE ONLY public.agent_fork_messages
     ADD CONSTRAINT agent_fork_messages_conversation_id_owner_id_fkey FOREIGN KEY (conversation_id, owner_id) REFERENCES public.agent_conversations(id, owner_id) ON DELETE CASCADE;
 
+-- Name: agent_idempotency_operations agent_idempotency_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.agent_idempotency_operations
+    ADD CONSTRAINT agent_idempotency_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+
 -- Name: agent_mcp_business_grants agent_mcp_business_grants_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_mcp_business_grants
@@ -3710,30 +3295,10 @@ ALTER TABLE ONLY public.agent_mcp_business_grants
 ALTER TABLE ONLY public.agent_mcp_business_grants
     ADD CONSTRAINT agent_mcp_business_grants_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
--- Name: agent_mcp_calls agent_mcp_calls_connection_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_calls
-    ADD CONSTRAINT agent_mcp_calls_connection_id_owner_id_fkey FOREIGN KEY (connection_id, owner_id) REFERENCES public.agent_mcp_connections(id, owner_id);
-
--- Name: agent_mcp_calls agent_mcp_calls_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_calls
-    ADD CONSTRAINT agent_mcp_calls_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.agent_runs(id);
-
--- Name: agent_mcp_calls agent_mcp_calls_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_calls
-    ADD CONSTRAINT agent_mcp_calls_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
 -- Name: agent_mcp_connections agent_mcp_connections_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_mcp_connections
     ADD CONSTRAINT agent_mcp_connections_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_mcp_oauth_states agent_mcp_oauth_states_connection_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_mcp_oauth_states
-    ADD CONSTRAINT agent_mcp_oauth_states_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES public.agent_mcp_connections(id) ON DELETE CASCADE;
 
 -- Name: agent_memories agent_memories_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3745,15 +3310,20 @@ ALTER TABLE ONLY public.agent_memories
 ALTER TABLE ONLY public.agent_memories
     ADD CONSTRAINT agent_memories_source_conversation_id_owner_id_fkey FOREIGN KEY (source_conversation_id, owner_id) REFERENCES public.agent_conversations(id, owner_id);
 
+-- Name: agent_memories agent_memories_source_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.agent_memories
+    ADD CONSTRAINT agent_memories_source_message_id_fkey FOREIGN KEY (source_message_id) REFERENCES public.agent_conversation_messages(id) ON DELETE SET NULL;
+
 -- Name: agent_memories agent_memories_source_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_memories
     ADD CONSTRAINT agent_memories_source_task_id_fkey FOREIGN KEY (source_task_id) REFERENCES public.agent_tasks(id) ON DELETE SET NULL;
 
--- Name: agent_memory_operations agent_memory_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_memory_embeddings agent_memory_embeddings_memory_owner_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_memory_operations
-    ADD CONSTRAINT agent_memory_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+ALTER TABLE ONLY public.agent_memory_embeddings
+    ADD CONSTRAINT agent_memory_embeddings_memory_owner_fkey FOREIGN KEY (memory_id, owner_id) REFERENCES public.agent_memories(id, owner_id) ON DELETE CASCADE;
 
 -- Name: agent_memory_reviews agent_memory_reviews_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3765,30 +3335,20 @@ ALTER TABLE ONLY public.agent_memory_reviews
 ALTER TABLE ONLY public.agent_memory_reviews
     ADD CONSTRAINT agent_memory_reviews_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
--- Name: agent_memory_settings agent_memory_settings_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_calls agent_model_calls_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_memory_settings
-    ADD CONSTRAINT agent_memory_settings_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+ALTER TABLE ONLY public.agent_model_calls
+    ADD CONSTRAINT agent_model_calls_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
--- Name: agent_model_catalog_cursors agent_model_catalog_cursors_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_calls agent_model_calls_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_model_catalog_cursors
-    ADD CONSTRAINT agent_model_catalog_cursors_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+ALTER TABLE ONLY public.agent_model_calls
+    ADD CONSTRAINT agent_model_calls_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.agent_runs(id);
 
--- Name: agent_model_catalogs agent_model_catalogs_default_profile_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_calls agent_model_calls_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_model_catalogs
-    ADD CONSTRAINT agent_model_catalogs_default_profile_id_owner_id_fkey FOREIGN KEY (default_profile_id, owner_id) REFERENCES public.agent_model_profiles(id, owner_id);
-
--- Name: agent_model_catalogs agent_model_catalogs_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_catalogs
-    ADD CONSTRAINT agent_model_catalogs_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_model_configuration_versions agent_model_configuration_versions_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_configuration_versions
-    ADD CONSTRAINT agent_model_configuration_versions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+ALTER TABLE ONLY public.agent_model_calls
+    ADD CONSTRAINT agent_model_calls_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
 
 -- Name: agent_model_private_context agent_model_private_context_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3800,25 +3360,25 @@ ALTER TABLE ONLY public.agent_model_private_context
 ALTER TABLE ONLY public.agent_model_private_context
     ADD CONSTRAINT agent_model_private_context_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
--- Name: agent_model_profile_operations agent_model_profile_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_profile_versions agent_model_profile_versions_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_model_profile_operations
-    ADD CONSTRAINT agent_model_profile_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+ALTER TABLE ONLY public.agent_model_profile_versions
+    ADD CONSTRAINT agent_model_profile_versions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
 -- Name: agent_model_profile_versions agent_model_profile_versions_profile_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_model_profile_versions
     ADD CONSTRAINT agent_model_profile_versions_profile_id_owner_id_fkey FOREIGN KEY (profile_id, owner_id) REFERENCES public.agent_model_profiles(id, owner_id);
 
--- Name: agent_model_profile_versions agent_model_profile_versions_version_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_model_profile_versions agent_model_profile_versions_provider_version_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_model_profile_versions
-    ADD CONSTRAINT agent_model_profile_versions_version_id_owner_id_fkey FOREIGN KEY (version_id, owner_id) REFERENCES public.agent_model_configuration_versions(id, owner_id);
+    ADD CONSTRAINT agent_model_profile_versions_provider_version_fkey FOREIGN KEY (provider_version_id, owner_id) REFERENCES public.agent_model_provider_versions(id, owner_id);
 
 -- Name: agent_model_profiles agent_model_profiles_current_version_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_model_profiles
-    ADD CONSTRAINT agent_model_profiles_current_version_id_owner_id_fkey FOREIGN KEY (current_version_id, owner_id) REFERENCES public.agent_model_configuration_versions(id, owner_id);
+    ADD CONSTRAINT agent_model_profiles_current_version_id_owner_id_fkey FOREIGN KEY (current_version_id, owner_id) REFERENCES public.agent_model_profile_versions(version_id, owner_id) DEFERRABLE INITIALLY DEFERRED;
 
 -- Name: agent_model_profiles agent_model_profiles_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3835,11 +3395,6 @@ ALTER TABLE ONLY public.agent_model_profiles
 ALTER TABLE ONLY public.agent_model_providers
     ADD CONSTRAINT agent_model_provider_current_fk FOREIGN KEY (current_version_id, owner_id, id) REFERENCES public.agent_model_provider_versions(id, owner_id, provider_id) DEFERRABLE INITIALLY DEFERRED;
 
--- Name: agent_model_provider_operations agent_model_provider_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_provider_operations
-    ADD CONSTRAINT agent_model_provider_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
 -- Name: agent_model_provider_versions agent_model_provider_versions_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_model_provider_versions
@@ -3854,56 +3409,6 @@ ALTER TABLE ONLY public.agent_model_provider_versions
 
 ALTER TABLE ONLY public.agent_model_providers
     ADD CONSTRAINT agent_model_providers_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_model_request_bindings agent_model_request_bindings_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_request_bindings
-    ADD CONSTRAINT agent_model_request_bindings_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_model_request_bindings agent_model_request_bindings_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_request_bindings
-    ADD CONSTRAINT agent_model_request_bindings_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.agent_runs(id);
-
--- Name: agent_model_request_bindings agent_model_request_bindings_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_request_bindings
-    ADD CONSTRAINT agent_model_request_bindings_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
--- Name: agent_model_reservations agent_model_reservations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_reservations
-    ADD CONSTRAINT agent_model_reservations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_model_reservations agent_model_reservations_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_reservations
-    ADD CONSTRAINT agent_model_reservations_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.agent_runs(id);
-
--- Name: agent_model_reservations agent_model_reservations_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_reservations
-    ADD CONSTRAINT agent_model_reservations_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
--- Name: agent_operations agent_operations_proposal_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_operations
-    ADD CONSTRAINT agent_operations_proposal_id_owner_id_fkey FOREIGN KEY (proposal_id, owner_id) REFERENCES public.agent_proposals(id, owner_id);
-
--- Name: agent_preference_observations agent_preference_observations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_preference_observations
-    ADD CONSTRAINT agent_preference_observations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_preference_observations agent_preference_observations_source_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_preference_observations
-    ADD CONSTRAINT agent_preference_observations_source_message_id_fkey FOREIGN KEY (source_message_id) REFERENCES public.agent_conversation_messages(id) ON DELETE CASCADE;
-
--- Name: agent_preference_observations agent_preference_observations_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_preference_observations
-    ADD CONSTRAINT agent_preference_observations_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id) ON DELETE CASCADE;
 
 -- Name: agent_proposals agent_proposals_asset_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3935,16 +3440,6 @@ ALTER TABLE ONLY public.agent_proposals
 ALTER TABLE ONLY public.agent_runs
     ADD CONSTRAINT agent_runs_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
 
--- Name: agent_sandbox_commands agent_sandbox_commands_sandbox_run_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_sandbox_commands
-    ADD CONSTRAINT agent_sandbox_commands_sandbox_run_id_owner_id_fkey FOREIGN KEY (sandbox_run_id, owner_id) REFERENCES public.agent_sandbox_runs(id, owner_id);
-
--- Name: agent_sandbox_commands agent_sandbox_commands_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_sandbox_commands
-    ADD CONSTRAINT agent_sandbox_commands_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
-
 -- Name: agent_sandbox_runs agent_sandbox_runs_agent_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_sandbox_runs
@@ -3954,21 +3449,6 @@ ALTER TABLE ONLY public.agent_sandbox_runs
 
 ALTER TABLE ONLY public.agent_sandbox_runs
     ADD CONSTRAINT agent_sandbox_runs_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
-
--- Name: agent_schedule_calls agent_schedule_calls_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_schedule_calls
-    ADD CONSTRAINT agent_schedule_calls_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
--- Name: agent_schedule_occurrences agent_schedule_occurrences_schedule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_schedule_occurrences
-    ADD CONSTRAINT agent_schedule_occurrences_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES public.agent_schedules(id);
-
--- Name: agent_schedule_occurrences agent_schedule_occurrences_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_schedule_occurrences
-    ADD CONSTRAINT agent_schedule_occurrences_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
 
 -- Name: agent_schedules agent_schedules_conversation_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -3980,11 +3460,6 @@ ALTER TABLE ONLY public.agent_schedules
 ALTER TABLE ONLY public.agent_schedules
     ADD CONSTRAINT agent_schedules_created_by_task_id_owner_id_fkey FOREIGN KEY (created_by_task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
 
--- Name: agent_skill_preferences agent_skill_preferences_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_skill_preferences
-    ADD CONSTRAINT agent_skill_preferences_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
 -- Name: agent_skills agent_skills_bundle_asset_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_skills
@@ -3995,30 +3470,10 @@ ALTER TABLE ONLY public.agent_skills
 ALTER TABLE ONLY public.agent_skills
     ADD CONSTRAINT agent_skills_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
--- Name: agent_stream_batches agent_stream_batches_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_stream_batches
-    ADD CONSTRAINT agent_stream_batches_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.agent_runs(id);
-
--- Name: agent_stream_batches agent_stream_batches_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_stream_batches
-    ADD CONSTRAINT agent_stream_batches_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
-
 -- Name: agent_stream_messages agent_stream_messages_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_stream_messages
     ADD CONSTRAINT agent_stream_messages_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
-
--- Name: agent_stream_segments agent_stream_segments_batch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_stream_segments
-    ADD CONSTRAINT agent_stream_segments_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES public.agent_stream_batches(id);
-
--- Name: agent_stream_segments agent_stream_segments_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_stream_segments
-    ADD CONSTRAINT agent_stream_segments_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.agent_stream_messages(id);
 
 -- Name: agent_task_actions agent_task_actions_target_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4029,21 +3484,6 @@ ALTER TABLE ONLY public.agent_task_actions
 
 ALTER TABLE ONLY public.agent_task_actions
     ADD CONSTRAINT agent_task_actions_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
--- Name: agent_task_capabilities agent_task_capabilities_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_capabilities
-    ADD CONSTRAINT agent_task_capabilities_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
-
--- Name: agent_task_context_snapshots agent_task_context_snapshots_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_context_snapshots
-    ADD CONSTRAINT agent_task_context_snapshots_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_task_context_snapshots agent_task_context_snapshots_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_context_snapshots
-    ADD CONSTRAINT agent_task_context_snapshots_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
 
 -- Name: agent_task_deliveries agent_task_deliveries_task_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4075,25 +3515,10 @@ ALTER TABLE ONLY public.agent_task_mcp_business_access
 ALTER TABLE ONLY public.agent_task_mcp_business_access
     ADD CONSTRAINT agent_task_mcp_business_access_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
 
--- Name: agent_task_results agent_task_results_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_task_revisions agent_task_revisions_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_task_results
-    ADD CONSTRAINT agent_task_results_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
--- Name: agent_task_sandbox agent_task_sandbox_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_sandbox
-    ADD CONSTRAINT agent_task_sandbox_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
-
--- Name: agent_task_tool_services agent_task_tool_services_owner_id_provider_version_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_tool_services
-    ADD CONSTRAINT agent_task_tool_services_owner_id_provider_version_id_fkey FOREIGN KEY (owner_id, provider, version_id) REFERENCES public.agent_tool_service_versions(owner_id, provider, id);
-
--- Name: agent_task_tool_services agent_task_tool_services_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_task_tool_services
-    ADD CONSTRAINT agent_task_tool_services_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id);
+ALTER TABLE ONLY public.agent_task_revisions
+    ADD CONSTRAINT agent_task_revisions_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id) ON DELETE CASCADE;
 
 -- Name: agent_tasks agent_tasks_conversation_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4110,30 +3535,20 @@ ALTER TABLE ONLY public.agent_tasks
 ALTER TABLE ONLY public.agent_tasks
     ADD CONSTRAINT agent_tasks_rework_of_task_id_fkey FOREIGN KEY (rework_of_task_id) REFERENCES public.agent_tasks(id);
 
+-- Name: agent_tasks agent_tasks_schedule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.agent_tasks
+    ADD CONSTRAINT agent_tasks_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES public.agent_schedules(id);
+
 -- Name: agent_tasks agent_tasks_trigger_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.agent_tasks
     ADD CONSTRAINT agent_tasks_trigger_message_id_fkey FOREIGN KEY (trigger_message_id) REFERENCES public.agent_conversation_messages(id);
 
--- Name: agent_tool_attempts agent_tool_attempts_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: agent_tool_calls agent_tool_calls_task_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
-ALTER TABLE ONLY public.agent_tool_attempts
-    ADD CONSTRAINT agent_tool_attempts_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_tool_attempts agent_tool_attempts_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_tool_attempts
-    ADD CONSTRAINT agent_tool_attempts_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.agent_runs(id);
-
--- Name: agent_tool_attempts agent_tool_attempts_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_tool_attempts
-    ADD CONSTRAINT agent_tool_attempts_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.agent_tasks(id);
-
--- Name: agent_tool_service_operations agent_tool_service_operations_owner_id_provider_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_tool_service_operations
-    ADD CONSTRAINT agent_tool_service_operations_owner_id_provider_fkey FOREIGN KEY (owner_id, provider) REFERENCES public.agent_tool_service_settings(owner_id, provider);
+ALTER TABLE ONLY public.agent_tool_calls
+    ADD CONSTRAINT agent_tool_calls_task_id_owner_id_fkey FOREIGN KEY (task_id, owner_id) REFERENCES public.agent_tasks(id, owner_id) ON DELETE CASCADE;
 
 -- Name: agent_tool_service_settings agent_tool_service_settings_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4285,11 +3700,6 @@ ALTER TABLE ONLY public.capture_tags
 ALTER TABLE ONLY public.captures
     ADD CONSTRAINT captures_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
--- Name: exchange_import_operations exchange_import_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.exchange_import_operations
-    ADD CONSTRAINT exchange_import_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
 -- Name: identity_device_authorizations identity_device_authorizations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.identity_device_authorizations
@@ -4299,11 +3709,6 @@ ALTER TABLE ONLY public.identity_device_authorizations
 
 ALTER TABLE ONLY public.identity_device_sessions
     ADD CONSTRAINT identity_device_sessions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: knowledge_content_edits knowledge_content_edits_document_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_content_edits
-    ADD CONSTRAINT knowledge_content_edits_document_id_owner_id_fkey FOREIGN KEY (document_id, owner_id) REFERENCES public.knowledge_documents(id, owner_id);
 
 -- Name: knowledge_document_attachments knowledge_document_attachments_asset_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4320,11 +3725,6 @@ ALTER TABLE ONLY public.knowledge_document_attachments
 ALTER TABLE ONLY public.knowledge_document_blocks
     ADD CONSTRAINT knowledge_document_blocks_document_id_owner_id_fkey FOREIGN KEY (document_id, owner_id) REFERENCES public.knowledge_documents(id, owner_id);
 
--- Name: knowledge_document_checkpoints knowledge_document_checkpoint_document_id_revision_owner_i_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_checkpoints
-    ADD CONSTRAINT knowledge_document_checkpoint_document_id_revision_owner_i_fkey FOREIGN KEY (document_id, revision, owner_id) REFERENCES public.knowledge_document_versions(document_id, revision, owner_id);
-
 -- Name: knowledge_document_content_assets knowledge_document_content_assets_asset_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.knowledge_document_content_assets
@@ -4334,11 +3734,6 @@ ALTER TABLE ONLY public.knowledge_document_content_assets
 
 ALTER TABLE ONLY public.knowledge_document_content_assets
     ADD CONSTRAINT knowledge_document_content_assets_document_id_owner_id_fkey FOREIGN KEY (document_id, owner_id) REFERENCES public.knowledge_documents(id, owner_id);
-
--- Name: knowledge_document_creations knowledge_document_creations_document_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_creations
-    ADD CONSTRAINT knowledge_document_creations_document_id_owner_id_fkey FOREIGN KEY (document_id, owner_id) REFERENCES public.knowledge_documents(id, owner_id);
 
 -- Name: knowledge_document_links knowledge_document_links_source_document_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4354,16 +3749,6 @@ ALTER TABLE ONLY public.knowledge_document_navigation
 
 ALTER TABLE ONLY public.knowledge_document_navigation
     ADD CONSTRAINT knowledge_document_navigation_parent_id_owner_id_fkey FOREIGN KEY (parent_id, owner_id) REFERENCES public.knowledge_documents(id, owner_id);
-
--- Name: knowledge_document_navigation_state knowledge_document_navigation_state_document_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_navigation_state
-    ADD CONSTRAINT knowledge_document_navigation_state_document_id_owner_id_fkey FOREIGN KEY (document_id, owner_id) REFERENCES public.knowledge_documents(id, owner_id);
-
--- Name: knowledge_document_navigation_state knowledge_document_navigation_state_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.knowledge_document_navigation_state
-    ADD CONSTRAINT knowledge_document_navigation_state_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
 -- Name: knowledge_document_tags knowledge_document_tags_document_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4395,15 +3780,20 @@ ALTER TABLE ONLY public.knowledge_document_versions
 ALTER TABLE ONLY public.knowledge_documents
     ADD CONSTRAINT knowledge_documents_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
 
+-- Name: knowledge_operations knowledge_operations_document_id_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.knowledge_operations
+    ADD CONSTRAINT knowledge_operations_document_id_owner_id_fkey FOREIGN KEY (document_id, owner_id) REFERENCES public.knowledge_documents(id, owner_id);
+
+-- Name: knowledge_operations knowledge_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+
+ALTER TABLE ONLY public.knowledge_operations
+    ADD CONSTRAINT knowledge_operations_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
+
 -- Name: knowledge_tags knowledge_tags_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
 ALTER TABLE ONLY public.knowledge_tags
     ADD CONSTRAINT knowledge_tags_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_model_configuration_versions model_provider_version_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.agent_model_configuration_versions
-    ADD CONSTRAINT model_provider_version_fk FOREIGN KEY (provider_version_id, owner_id) REFERENCES public.agent_model_provider_versions(id, owner_id);
 
 -- Name: publishing_operations publishing_operations_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 
@@ -4484,12 +3874,3 @@ ALTER TABLE ONLY public.publishing_versions
 
 ALTER TABLE ONLY public.publishing_versions
     ADD CONSTRAINT publishing_versions_site_id_owner_id_fkey FOREIGN KEY (site_id, owner_id) REFERENCES public.publishing_sites(id, owner_id);
-
--- Name: settings_preferences settings_preferences_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.settings_preferences
-    ADD CONSTRAINT settings_preferences_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.identity_accounts(id);
-
--- Name: agent_memory_review_backfill; Type: SEED; Schema: public; Owner: -
-
-INSERT INTO public.agent_memory_review_backfill DEFAULT VALUES;

@@ -18,29 +18,16 @@ import com.donts.backend.agent.application.skill.port.AgentSkillStore;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
-import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.ApprovalValue;
-import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.EmbeddingValue;
-import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.ExecutionValue;
-import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.MemoryValue;
-import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.ModelCatalogValue;
-import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingValues.SkillPreferencesValue;
 import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingsMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.Statement;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -114,12 +101,10 @@ class AgentAccountSettingsKvIT {
   }
 
   @Test
-  void v6MigratesSixSettingTablesLosslesslyRebuildsReviewViewAndDropsSevenTables()
-      throws Exception {
-    // 1. 核验当前库 V6 状态：7 张旧表全部移除，新表与部分索引存在
+  void consolidatedV1SchemaDropsSevenLegacySettingTablesAndInstallsAccountSettingsKv() {
     for (String legacy : DROPPED_LEGACY_TABLES) {
       assertThat(jdbc.queryForObject("SELECT to_regclass('public." + legacy + "')", String.class))
-          .as("旧表 %s 应在 V6 后移除", legacy)
+          .as("旧表 %s 应在整合基线中移除", legacy)
           .isNull();
     }
     assertThat(
@@ -131,215 +116,10 @@ class AgentAccountSettingsKvIT {
                 "SELECT to_regclass('public.agent_account_settings_embedding_enabled_idx')",
                 String.class))
         .isNotNull();
-
-    // 2. 在同容器独立空库执行 V1..V5 -> 灌入 6 张旧配置表夹具 + 1 条孤儿 approval_settings -> 升级 V6 核对无损迁移
-    String migrationDb =
-        "v6_parity_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-    try (Connection admin =
-            DriverManager.getConnection(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = admin.createStatement()) {
-      stmt.execute("CREATE DATABASE " + migrationDb);
-    }
-    String migrationUrl =
-        "jdbc:postgresql://"
-            + POSTGRES.getHost()
-            + ":"
-            + POSTGRES.getMappedPort(5432)
-            + "/"
-            + migrationDb;
-
-    Flyway v5Flyway =
-        Flyway.configure()
-            .dataSource(migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
-            .cleanDisabled(true)
-            .locations("classpath:db/migration")
-            .target("5")
-            .load();
-    assertThat(v5Flyway.migrate().migrationsExecuted).isEqualTo(5);
-
-    String owner = UUID.randomUUID().toString();
-    String orphanOwner = UUID.randomUUID().toString();
-    String providerId = UUID.randomUUID().toString();
-    String providerVersionId = UUID.randomUUID().toString();
-    String profileId = UUID.randomUUID().toString();
-    String configVersionId = UUID.randomUUID().toString();
-    String evidenceMessageId = UUID.randomUUID().toString();
-
-    try (Connection conn =
-            DriverManager.getConnection(
-                migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = conn.createStatement()) {
-      conn.setAutoCommit(false);
-      stmt.execute(
-          "INSERT INTO identity_accounts(id, username, password_hash) VALUES('"
-              + owner
-              + "', 'v6-owner', 'hash')");
-      stmt.execute(
-          "INSERT INTO agent_model_providers(id, owner_id, name, current_version_id, revision, archived) VALUES('"
-              + providerId
-              + "', '"
-              + owner
-              + "', 'OpenAI', '"
-              + providerVersionId
-              + "', 1, false)");
-      stmt.execute(
-          "INSERT INTO agent_model_provider_versions(id, owner_id, provider_id, api_style, base_url, credential, credential_binding, use_proxy) VALUES('"
-              + providerVersionId
-              + "', '"
-              + owner
-              + "', '"
-              + providerId
-              + "', 'responses', 'https://api.example/v1', 'enc', '"
-              + providerId
-              + "', false)");
-      stmt.execute(
-          "INSERT INTO agent_model_configuration_versions(id, owner_id, revision, model_name, enabled, reasoning_summary, provider_version_id) VALUES('"
-              + configVersionId
-              + "', '"
-              + owner
-              + "', 1, 'gpt-5', true, false, '"
-              + providerVersionId
-              + "')");
-      stmt.execute(
-          "INSERT INTO agent_model_profiles(id, owner_id, revision, name, current_version_id, archived, provider_id) VALUES('"
-              + profileId
-              + "', '"
-              + owner
-              + "', 1, 'Main', '"
-              + configVersionId
-              + "', false, '"
-              + providerId
-              + "')");
-
-      stmt.execute(
-          "INSERT INTO agent_approval_settings(owner_id, default_mode, revision, updated_at) VALUES('"
-              + owner
-              + "', 'bypass', 2, '2026-03-01T00:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_approval_settings(owner_id, default_mode, revision, updated_at) VALUES('"
-              + orphanOwner
-              + "', 'default', 0, '2026-03-01T00:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_execution_settings(owner_id, revision, requested) VALUES('"
-              + owner
-              + "', 0, '"
-              + JsonUtils.toJson(ExecutionLimits.defaults())
-              + "'::jsonb)");
-      stmt.execute(
-          "INSERT INTO agent_memory_settings(owner_id, enabled, revision, updated_at, evidence_after, evidence_message_id) VALUES('"
-              + owner
-              + "', true, 3, '2026-03-02T00:00:00Z', '2026-03-01T12:30:00Z', '"
-              + evidenceMessageId
-              + "')");
-      stmt.execute(
-          "INSERT INTO agent_embedding_settings(owner_id, enabled, provider_id, model_name, dimensions, revision, updated_at) VALUES('"
-              + owner
-              + "', true, '"
-              + providerId
-              + "', 'text-embedding-3-large', 1536, 4, '2026-03-03T00:00:00Z')");
-      stmt.execute(
-          "INSERT INTO agent_model_catalogs(owner_id, revision, default_source, default_profile_id) VALUES('"
-              + owner
-              + "', 5, 'personal', '"
-              + profileId
-              + "')");
-      stmt.execute(
-          "INSERT INTO agent_skill_preferences(owner_id, skill_id, enabled, updated_at) VALUES('"
-              + owner
-              + "', 'builtin:alpha', false, '2026-03-04T00:00:00Z'), ('"
-              + owner
-              + "', 'builtin:beta', true, '2026-03-05T00:00:00Z')");
-      conn.commit();
-    }
-
-    Flyway v6Flyway =
-        Flyway.configure()
-            .dataSource(migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword())
-            .cleanDisabled(true)
-            .locations("classpath:db/migration")
-            .target("6")
-            .load();
-    assertThat(v6Flyway.migrate().migrationsExecuted).isEqualTo(1);
-    v6Flyway.validate();
-
-    try (Connection conn =
-            DriverManager.getConnection(
-                migrationUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement stmt = conn.createStatement()) {
-      for (String legacy : DROPPED_LEGACY_TABLES) {
-        try (ResultSet rs = stmt.executeQuery("SELECT to_regclass('public." + legacy + "')")) {
-          assertThat(rs.next()).isTrue();
-          assertThat(rs.getString(1)).isNull();
-        }
-      }
-
-      Map<String, String> valuesByType = new LinkedHashMap<>();
-      Map<String, Long> revisionsByType = new LinkedHashMap<>();
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT setting_type, value::text, revision FROM agent_account_settings WHERE owner_id='"
-                  + owner
-                  + "' ORDER BY setting_type")) {
-        while (rs.next()) {
-          valuesByType.put(rs.getString(1), rs.getString(2));
-          revisionsByType.put(rs.getString(1), rs.getLong(3));
-        }
-      }
-      assertThat(valuesByType).hasSize(6);
-
-      assertThat(revisionsByType.get(AgentAccountSettingsMapper.TYPE_APPROVAL)).isEqualTo(2L);
-      assertThat(
-              JsonUtils.fromJson(
-                  valuesByType.get(AgentAccountSettingsMapper.TYPE_APPROVAL), ApprovalValue.class))
-          .isEqualTo(new ApprovalValue("bypass"));
-
-      assertThat(revisionsByType.get(AgentAccountSettingsMapper.TYPE_EXECUTION)).isZero();
-      assertThat(
-              JsonUtils.fromJson(
-                      valuesByType.get(AgentAccountSettingsMapper.TYPE_EXECUTION),
-                      ExecutionValue.class)
-                  .requested())
-          .isEqualTo(ExecutionLimits.defaults());
-
-      assertThat(revisionsByType.get(AgentAccountSettingsMapper.TYPE_MEMORY)).isEqualTo(3L);
-      MemoryValue migratedMemory =
-          JsonUtils.fromJson(
-              valuesByType.get(AgentAccountSettingsMapper.TYPE_MEMORY), MemoryValue.class);
-      assertThat(migratedMemory.enabled()).isTrue();
-      assertThat(migratedMemory.evidenceAfter()).isEqualTo(Instant.parse("2026-03-01T12:30:00Z"));
-      assertThat(migratedMemory.evidenceMessageId()).isEqualTo(evidenceMessageId);
-
-      assertThat(revisionsByType.get(AgentAccountSettingsMapper.TYPE_EMBEDDING)).isEqualTo(4L);
-      assertThat(
-              JsonUtils.fromJson(
-                  valuesByType.get(AgentAccountSettingsMapper.TYPE_EMBEDDING),
-                  EmbeddingValue.class))
-          .isEqualTo(new EmbeddingValue(true, providerId, "text-embedding-3-large", 1536));
-
-      assertThat(revisionsByType.get(AgentAccountSettingsMapper.TYPE_MODEL_CATALOG)).isEqualTo(5L);
-      assertThat(
-              JsonUtils.fromJson(
-                  valuesByType.get(AgentAccountSettingsMapper.TYPE_MODEL_CATALOG),
-                  ModelCatalogValue.class))
-          .isEqualTo(new ModelCatalogValue("personal", profileId));
-
-      assertThat(revisionsByType.get(AgentAccountSettingsMapper.TYPE_SKILL_PREFERENCES))
-          .isEqualTo(1L);
-      assertThat(
-              JsonUtils.fromJson(
-                      valuesByType.get(AgentAccountSettingsMapper.TYPE_SKILL_PREFERENCES),
-                      SkillPreferencesValue.class)
-                  .overrides())
-          .containsExactlyInAnyOrderEntriesOf(Map.of("builtin:alpha", false, "builtin:beta", true));
-
-      try (ResultSet rs =
-          stmt.executeQuery(
-              "SELECT count(*) FROM agent_account_settings WHERE owner_id='" + orphanOwner + "'")) {
-        assertThat(rs.next()).isTrue();
-        assertThat(rs.getInt(1)).isZero();
-      }
-    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT to_regclass('public.agent_memory_review_sources')", String.class))
+        .isNotNull();
   }
 
   @Test
