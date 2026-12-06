@@ -4977,7 +4977,7 @@ paths:
     post:
       tags: [Agent]
       operationId: archiveAgentModelProvider
-      summary: 归档没有活动模型的服务商
+      summary: 归档没有活动模型且未被启用的语义检索所引用的服务商
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelArchiveMutation'}}}
@@ -6297,6 +6297,68 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentMemorySettingsMutation'
+  /api/v1/agent/embedding-settings:
+    get:
+      tags: [Agent]
+      operationId: getAgentEmbeddingSettings
+      summary: 读取当前账号语义检索 Embedding 配置、引用服务商状态与后台索引进度
+      responses:
+        '200':
+          description: 当前语义检索配置与索引状态（不返回任何密钥）
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentEmbeddingSettingsResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      tags: [Agent]
+      operationId: updateAgentEmbeddingSettings
+      summary: 按修订号与操作标识幂等保存当前账号语义检索 Embedding 配置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentEmbeddingSettingsMutation'
+      responses:
+        '200':
+          description: 已保存的新版本配置或同操作标识精确重放回执
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentEmbeddingSettingsResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/embedding-settings/test:
+    post:
+      tags: [Agent]
+      operationId: testAgentEmbeddingSettings
+      summary: 使用选定模型服务商与向量模型执行一次连通性测试（不落库、不回显密钥）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentEmbeddingTestRequest'
+      responses:
+        '200':
+          description: 连通性测试结果与安全错误分类码
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentEmbeddingTestApiResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/mcp/oauth/callback:
     get:
       operationId: completeAgentMcpOAuth
@@ -15275,6 +15337,192 @@ components:
           const: 成功
         data:
           $ref: '#/components/schemas/AgentMemorySettings'
+    AgentEmbeddingIndexStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - state
+        - indexedMemories
+        - totalMemories
+        - indexedEpisodes
+        - totalEpisodes
+      properties:
+        state:
+          type: string
+          enum: [disabled, indexing, ready, provider_unavailable, error]
+          description: 当前语义检索后台向量索引状态
+        indexedMemories:
+          type: integer
+          minimum: 0
+          description: 已按当前指纹向量化的个人记忆数
+        totalMemories:
+          type: integer
+          minimum: 0
+          description: 当前有效个人记忆总数
+        indexedEpisodes:
+          type: integer
+          minimum: 0
+          description: 已按当前指纹向量化的历史任务数
+        totalEpisodes:
+          type: integer
+          minimum: 0
+          description: 纳入检索范围的历史任务总数
+        activeDimensions:
+          type: [integer, 'null']
+          minimum: 64
+          maximum: 4000
+          description: 当前索引实际向量维度；尚未产出向量或未启用时为空
+        lastErrorCode:
+          type: [string, 'null']
+          description: 最近一次后台向量化失败的安全分类错误码（不含密钥或敏感上游回显）；无错误时为空
+    AgentEmbeddingSettingsView:
+      type: object
+      additionalProperties: false
+      required:
+        - enabled
+        - providerAvailable
+        - revision
+        - status
+      properties:
+        enabled:
+          type: boolean
+          description: 是否启用语义检索与后台向量化
+        providerId:
+          type: [string, 'null']
+          format: uuid
+          description: 引用的模型服务商标识；未绑定时为空
+        providerName:
+          type: [string, 'null']
+          description: 服务商展示名称；服务商不存在或已归档时为空
+        providerApiStyle:
+          type: [string, 'null']
+          enum: [responses, gemini, null]
+          description: 服务商协议风格；服务商不存在或已归档时为空
+        providerAvailable:
+          type: boolean
+          description: 所引用服务商是否仍然存在、未归档且具备凭据
+        modelName:
+          type: [string, 'null']
+          maxLength: 200
+          description: 向量模型 ID；未配置时为空
+        dimensions:
+          type: [integer, 'null']
+          minimum: 64
+          maximum: 4000
+          description: 可选请求输出维度（64..4000）；留空表示使用模型原生维度
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 乐观锁修订号
+        status:
+          $ref: '#/components/schemas/AgentEmbeddingIndexStatus'
+    AgentEmbeddingSettingsMutation:
+      type: object
+      additionalProperties: false
+      required:
+        - operationId
+        - baseRevision
+        - enabled
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+        enabled:
+          type: boolean
+        providerId:
+          type: [string, 'null']
+          format: uuid
+          description: 引用的模型服务商标识；启用语义检索时必填
+        modelName:
+          type: [string, 'null']
+          maxLength: 200
+          description: 向量模型名称；启用语义检索时必填
+        dimensions:
+          type: [integer, 'null']
+          minimum: 64
+          maximum: 4000
+          description: 可选输出维度（64..4000，留空表示模型原生维度）
+    AgentEmbeddingTestRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - providerId
+        - modelName
+      properties:
+        providerId:
+          type: string
+          format: uuid
+          description: 引用的模型服务商标识
+        modelName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 待测试的向量模型名称
+        dimensions:
+          type: [integer, 'null']
+          minimum: 64
+          maximum: 4000
+          description: 可选输出维度（64..4000，留空表示模型原生维度）
+    AgentEmbeddingTestResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - latencyMs
+      properties:
+        ok:
+          type: boolean
+          description: 是否连通并返回合法向量
+        dimensions:
+          type: [integer, 'null']
+          minimum: 64
+          maximum: 4000
+          description: 上游返回的实际向量维度；失败时为空
+        latencyMs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 请求耗时（毫秒）
+        errorCode:
+          type: [string, 'null']
+          description: 失败时的安全分类错误码（不含密钥或敏感上游回显）；成功时为空
+    AgentEmbeddingSettingsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentEmbeddingSettingsView'
+    AgentEmbeddingTestApiResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentEmbeddingTestResponse'
     AgentMcpAccessDecision:
       type: object
       additionalProperties: false

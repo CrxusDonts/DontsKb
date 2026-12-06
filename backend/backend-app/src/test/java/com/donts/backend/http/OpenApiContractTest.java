@@ -18,6 +18,9 @@ import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.embedding.dto.EmbeddingIndexStatus;
+import com.donts.backend.agent.application.embedding.dto.EmbeddingSettingsView;
+import com.donts.backend.agent.application.embedding.dto.EmbeddingTestResult;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
@@ -38,6 +41,8 @@ import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.interfaces.http.conversation.dto.CompactConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
+import com.donts.backend.agent.interfaces.http.embedding.dto.SaveEmbeddingSettingsRequest;
+import com.donts.backend.agent.interfaces.http.embedding.dto.TestEmbeddingSettingsRequest;
 import com.donts.backend.capture.application.dto.CaptureAssetView;
 import com.donts.backend.capture.application.dto.CaptureCardView;
 import com.donts.backend.capture.application.dto.CaptureCreateResult;
@@ -976,6 +981,109 @@ class OpenApiContractTest {
           new com.donts.backend.agent.application.approval.dto.McpActionDetail(
               "Linear", "create_issue", "write", Map.of("title", "测试"));
       assertMatchesRequired(schemas, "AgentMcpActionDetail", mcpAction);
+    }
+  }
+
+  @Test
+  void embeddingSettingsEndpointsAndSchemasMatchActualSerializationWithoutSecrets()
+      throws Exception {
+    EmbeddingIndexStatus disabledStatus =
+        EmbeddingIndexStatus.builder()
+            .state("disabled")
+            .indexedMemories(0)
+            .totalMemories(12)
+            .indexedEpisodes(0)
+            .totalEpisodes(5)
+            .activeDimensions(null)
+            .lastErrorCode(null)
+            .build();
+    EmbeddingSettingsView defaultView =
+        EmbeddingSettingsView.builder()
+            .enabled(false)
+            .providerId(null)
+            .providerName(null)
+            .providerApiStyle(null)
+            .providerAvailable(false)
+            .modelName(null)
+            .dimensions(null)
+            .revision(1L)
+            .status(disabledStatus)
+            .build();
+    EmbeddingIndexStatus activeStatus =
+        EmbeddingIndexStatus.builder()
+            .state("indexing")
+            .indexedMemories(8)
+            .totalMemories(12)
+            .indexedEpisodes(3)
+            .totalEpisodes(5)
+            .activeDimensions(1536)
+            .lastErrorCode(null)
+            .build();
+    EmbeddingSettingsView activeView =
+        EmbeddingSettingsView.builder()
+            .enabled(true)
+            .providerId("00000000-0000-4000-8000-000000000301")
+            .providerName("OpenRouter")
+            .providerApiStyle("responses")
+            .providerAvailable(true)
+            .modelName("openai/text-embedding-3-small")
+            .dimensions(1536)
+            .revision(2L)
+            .status(activeStatus)
+            .build();
+    SaveEmbeddingSettingsRequest mutation =
+        SaveEmbeddingSettingsRequest.builder()
+            .operationId("00000000-0000-4000-8000-000000000302")
+            .baseRevision(1L)
+            .enabled(true)
+            .providerId("00000000-0000-4000-8000-000000000301")
+            .modelName("openai/text-embedding-3-small")
+            .dimensions(1536)
+            .build();
+    TestEmbeddingSettingsRequest testRequest =
+        new TestEmbeddingSettingsRequest(
+            "00000000-0000-4000-8000-000000000301", "openai/text-embedding-3-small", 1536);
+    EmbeddingTestResult okResult = new EmbeddingTestResult(true, 1536, 142L, null);
+    EmbeddingTestResult failResult = new EmbeddingTestResult(false, null, 88L, "auth_failed");
+
+    assertThatThrownBy(
+            () ->
+                JsonUtils.fromJson(
+                    "{\"operationId\":\"00000000-0000-4000-8000-000000000302\",\"baseRevision\":1,\"enabled\":false,\"apiKey\":\"secret\"}",
+                    SaveEmbeddingSettingsRequest.class))
+        .isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(
+            () ->
+                JsonUtils.fromJson(
+                    "{\"providerId\":\"00000000-0000-4000-8000-000000000301\",\"modelName\":\"m\",\"apiKey\":\"secret\"}",
+                    TestEmbeddingSettingsRequest.class))
+        .isInstanceOf(RuntimeException.class);
+
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      Map<?, ?> settingsPath = (Map<?, ?>) paths.get("/api/v1/agent/embedding-settings");
+      assertThat(settingsPath).isNotNull();
+      assertThat(settingsPath.keySet()).extracting(Object::toString).contains("get", "put");
+      Map<?, ?> testPath = (Map<?, ?>) paths.get("/api/v1/agent/embedding-settings/test");
+      assertThat(testPath).isNotNull();
+      assertThat(testPath.keySet()).extracting(Object::toString).contains("post");
+
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      assertMatchesRequired(schemas, "AgentEmbeddingIndexStatus", disabledStatus);
+      assertMatchesRequired(schemas, "AgentEmbeddingIndexStatus", activeStatus);
+      assertMatchesRequired(schemas, "AgentEmbeddingSettingsView", defaultView);
+      assertMatchesRequired(schemas, "AgentEmbeddingSettingsView", activeView);
+      assertMatchesRequired(schemas, "AgentEmbeddingSettingsMutation", mutation);
+      assertMatchesRequired(schemas, "AgentEmbeddingTestRequest", testRequest);
+      assertMatchesRequired(schemas, "AgentEmbeddingTestResponse", okResult);
+      assertMatchesRequired(schemas, "AgentEmbeddingTestResponse", failResult);
+
+      Map<?, ?> viewProps =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEmbeddingSettingsView")).get("properties");
+      assertThat(viewProps.keySet())
+          .extracting(Object::toString)
+          .doesNotContain("apiKey", "credential", "ownerId", "baseUrl");
     }
   }
 }

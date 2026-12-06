@@ -1896,7 +1896,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 归档没有活动模型的服务商 */
+        /** 归档没有活动模型且未被启用的语义检索所引用的服务商 */
         post: operations["archiveAgentModelProvider"];
         delete?: never;
         options?: never;
@@ -2625,6 +2625,41 @@ export interface paths {
         get: operations["getAgentMemorySettings"];
         put: operations["updateAgentMemorySettings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/embedding-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取当前账号语义检索 Embedding 配置、引用服务商状态与后台索引进度 */
+        get: operations["getAgentEmbeddingSettings"];
+        /** 按修订号与操作标识幂等保存当前账号语义检索 Embedding 配置 */
+        put: operations["updateAgentEmbeddingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/embedding-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 使用选定模型服务商与向量模型执行一次连通性测试（不落库、不回显密钥） */
+        post: operations["testAgentEmbeddingSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6401,6 +6436,107 @@ export interface components {
             /** @constant */
             desc: "成功";
             data: components["schemas"]["AgentMemorySettings"];
+        };
+        AgentEmbeddingIndexStatus: {
+            /**
+             * @description 当前语义检索后台向量索引状态
+             * @enum {string}
+             */
+            state: "disabled" | "indexing" | "ready" | "provider_unavailable" | "error";
+            /** @description 已按当前指纹向量化的个人记忆数 */
+            indexedMemories: number;
+            /** @description 当前有效个人记忆总数 */
+            totalMemories: number;
+            /** @description 已按当前指纹向量化的历史任务数 */
+            indexedEpisodes: number;
+            /** @description 纳入检索范围的历史任务总数 */
+            totalEpisodes: number;
+            /** @description 当前索引实际向量维度；尚未产出向量或未启用时为空 */
+            activeDimensions?: number | null;
+            /** @description 最近一次后台向量化失败的安全分类错误码（不含密钥或敏感上游回显）；无错误时为空 */
+            lastErrorCode?: string | null;
+        };
+        AgentEmbeddingSettingsView: {
+            /** @description 是否启用语义检索与后台向量化 */
+            enabled: boolean;
+            /**
+             * Format: uuid
+             * @description 引用的模型服务商标识；未绑定时为空
+             */
+            providerId?: string | null;
+            /** @description 服务商展示名称；服务商不存在或已归档时为空 */
+            providerName?: string | null;
+            /**
+             * @description 服务商协议风格；服务商不存在或已归档时为空
+             * @enum {string|null}
+             */
+            providerApiStyle?: "responses" | "gemini" | null;
+            /** @description 所引用服务商是否仍然存在、未归档且具备凭据 */
+            providerAvailable: boolean;
+            /** @description 向量模型 ID；未配置时为空 */
+            modelName?: string | null;
+            /** @description 可选请求输出维度（64..4000）；留空表示使用模型原生维度 */
+            dimensions?: number | null;
+            /**
+             * Format: int64
+             * @description 乐观锁修订号
+             */
+            revision: number;
+            status: components["schemas"]["AgentEmbeddingIndexStatus"];
+        };
+        AgentEmbeddingSettingsMutation: {
+            /** Format: uuid */
+            operationId: string;
+            /** Format: int64 */
+            baseRevision: number;
+            enabled: boolean;
+            /**
+             * Format: uuid
+             * @description 引用的模型服务商标识；启用语义检索时必填
+             */
+            providerId?: string | null;
+            /** @description 向量模型名称；启用语义检索时必填 */
+            modelName?: string | null;
+            /** @description 可选输出维度（64..4000，留空表示模型原生维度） */
+            dimensions?: number | null;
+        };
+        AgentEmbeddingTestRequest: {
+            /**
+             * Format: uuid
+             * @description 引用的模型服务商标识
+             */
+            providerId: string;
+            /** @description 待测试的向量模型名称 */
+            modelName: string;
+            /** @description 可选输出维度（64..4000，留空表示模型原生维度） */
+            dimensions?: number | null;
+        };
+        AgentEmbeddingTestResponse: {
+            /** @description 是否连通并返回合法向量 */
+            ok: boolean;
+            /** @description 上游返回的实际向量维度；失败时为空 */
+            dimensions?: number | null;
+            /**
+             * Format: int64
+             * @description 请求耗时（毫秒）
+             */
+            latencyMs: number;
+            /** @description 失败时的安全分类错误码（不含密钥或敏感上游回显）；成功时为空 */
+            errorCode?: string | null;
+        };
+        AgentEmbeddingSettingsResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentEmbeddingSettingsView"];
+        };
+        AgentEmbeddingTestApiResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentEmbeddingTestResponse"];
         };
         AgentMcpAccessDecision: {
             /** Format: uuid */
@@ -12828,6 +12964,80 @@ export interface operations {
                     "application/json": components["schemas"]["AgentMemorySettingsResponse"];
                 };
             };
+        };
+    };
+    getAgentEmbeddingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前语义检索配置与索引状态（不返回任何密钥） */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentEmbeddingSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentEmbeddingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentEmbeddingSettingsMutation"];
+            };
+        };
+        responses: {
+            /** @description 已保存的新版本配置或同操作标识精确重放回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentEmbeddingSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    testAgentEmbeddingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentEmbeddingTestRequest"];
+            };
+        };
+        responses: {
+            /** @description 连通性测试结果与安全错误分类码 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentEmbeddingTestApiResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
         };
     };
     completeAgentMcpOAuth: {
