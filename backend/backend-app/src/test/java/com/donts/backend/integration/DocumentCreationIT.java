@@ -121,10 +121,10 @@ class DocumentCreationIT extends BackendTestSupport {
           """
           CREATE FUNCTION reject_creation_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
           BEGIN
-            IF NEW.receipt_json->>'title' = 'creation-receipt-failure' THEN RAISE EXCEPTION 'test-only receipt failure'; END IF;
+            IF NEW.scope = 'document_create' AND NEW.receipt->>'title' = 'creation-receipt-failure' THEN RAISE EXCEPTION 'test-only receipt failure'; END IF;
             RETURN NEW;
           END $$;
-          CREATE TRIGGER reject_creation_receipt BEFORE INSERT ON knowledge_document_creations
+          CREATE TRIGGER reject_creation_receipt BEFORE INSERT ON knowledge_operations
           FOR EACH ROW EXECUTE FUNCTION reject_creation_receipt();
           """);
       try {
@@ -136,7 +136,7 @@ class DocumentCreationIT extends BackendTestSupport {
             .isEqualTo(before);
       } finally {
         sql.execute(
-            "DROP TRIGGER reject_creation_receipt ON knowledge_document_creations; DROP FUNCTION reject_creation_receipt()");
+            "DROP TRIGGER reject_creation_receipt ON knowledge_operations; DROP FUNCTION reject_creation_receipt()");
       }
     }
     assertThat(request("POST", "/api/v1/documents", token, command).statusCode()).isEqualTo(201);
@@ -147,7 +147,7 @@ class DocumentCreationIT extends BackendTestSupport {
     try (Connection connection = database();
         PreparedStatement sql =
             connection.prepareStatement(
-                "SELECT count(*) FROM knowledge_document_creations WHERE operation_id = ?")) {
+                "SELECT count(*) FROM knowledge_operations WHERE scope = 'document_create' AND operation_id = ?")) {
       sql.setString(1, operation);
       try (ResultSet result = sql.executeQuery()) {
         result.next();

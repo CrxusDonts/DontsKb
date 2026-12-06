@@ -245,7 +245,7 @@ class ContentOperationsIT extends BackendTestSupport {
       sql.execute(
           "CREATE FUNCTION reject_content_edit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test receipt rollback'; END $$");
       sql.execute(
-          "CREATE TRIGGER reject_content_edit BEFORE INSERT ON knowledge_content_edits FOR EACH ROW EXECUTE FUNCTION reject_content_edit()");
+          "CREATE TRIGGER reject_content_edit BEFORE INSERT ON knowledge_operations FOR EACH ROW WHEN (NEW.scope = 'content_edit') EXECUTE FUNCTION reject_content_edit()");
       try {
         assertThat(request("POST", path + "/edits/commit", token, commit).statusCode())
             .isEqualTo(500);
@@ -264,7 +264,7 @@ class ContentOperationsIT extends BackendTestSupport {
                     .size())
             .isZero();
       } finally {
-        sql.execute("DROP TRIGGER reject_content_edit ON knowledge_content_edits");
+        sql.execute("DROP TRIGGER reject_content_edit ON knowledge_operations");
         sql.execute("DROP FUNCTION reject_content_edit()");
       }
     }

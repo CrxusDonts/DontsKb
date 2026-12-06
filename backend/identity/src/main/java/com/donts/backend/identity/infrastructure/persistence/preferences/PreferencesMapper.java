@@ -1,40 +1,35 @@
 package com.donts.backend.identity.infrastructure.persistence.preferences;
 
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface PreferencesMapper {
   @Select(
       """
-      SELECT theme, document_font, document_width
-      FROM settings_preferences WHERE owner_id = #{ownerId}
+      SELECT preferences::text
+      FROM identity_accounts
+      WHERE id = #{ownerId}
       """)
-  @Arg(column = "theme", javaType = String.class)
-  @Arg(column = "document_font", javaType = String.class)
-  @Arg(column = "document_width", javaType = String.class)
-  PreferencesRow findOwned(@Param("ownerId") String ownerId);
+  String findOwned(@Param("ownerId") String ownerId);
 
   @Select(
       value =
           """
-        INSERT INTO settings_preferences (owner_id, theme, document_font, document_width)
-        VALUES (#{ownerId}, COALESCE(#{theme,jdbcType=VARCHAR}, 'system'),
-                COALESCE(#{documentFont,jdbcType=VARCHAR}, 'sans'),
-                COALESCE(#{documentWidth,jdbcType=VARCHAR}, 'standard'))
-        ON CONFLICT (owner_id) DO UPDATE
-        SET theme = COALESCE(#{theme,jdbcType=VARCHAR}, settings_preferences.theme),
-            document_font = COALESCE(#{documentFont,jdbcType=VARCHAR}, settings_preferences.document_font),
-            document_width = COALESCE(#{documentWidth,jdbcType=VARCHAR}, settings_preferences.document_width)
-        RETURNING theme, document_font, document_width
-        """,
+          UPDATE identity_accounts
+          SET preferences = jsonb_build_object(
+                'theme', 'system',
+                'documentFont', 'sans',
+                'documentWidth', 'standard'
+              )
+              || identity_accounts.preferences
+              || jsonb_strip_nulls(CAST(#{patchJson} AS jsonb))
+          WHERE id = #{ownerId}
+          RETURNING preferences::text
+          """,
       affectData = true)
   @Options(flushCache = Options.FlushCachePolicy.TRUE)
-  @Arg(column = "theme", javaType = String.class)
-  @Arg(column = "document_font", javaType = String.class)
-  @Arg(column = "document_width", javaType = String.class)
-  PreferencesRow patchOwned(
-      @Param("ownerId") String ownerId,
-      @Param("theme") String theme,
-      @Param("documentFont") String documentFont,
-      @Param("documentWidth") String documentWidth);
+  String patchOwned(@Param("ownerId") String ownerId, @Param("patchJson") String patchJson);
 }

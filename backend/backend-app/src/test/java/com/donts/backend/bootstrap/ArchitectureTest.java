@@ -536,7 +536,7 @@ class ArchitectureTest {
   }
 
   private static String tableOwner(String table) {
-    if (table.startsWith("identity_") || table.equals("settings_preferences")) {
+    if (table.startsWith("identity_")) {
       return "identity";
     }
     if (table.startsWith("asset_") || table.equals("assets")) {

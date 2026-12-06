@@ -75,6 +75,8 @@ public class MybatisTrash implements TrashRepository {
 
   @Override
   public void clearNavigation(String ownerId, String documentId, boolean detachChildren) {
+    // 先清理无收藏/访问状态的目录行，其余保留收藏与访问时刻并清除树定位与父子关系。
+    mapper.deleteEmptyNavigation(ownerId, documentId, detachChildren);
     mapper.clearNavigation(ownerId, documentId, detachChildren);
   }
 }

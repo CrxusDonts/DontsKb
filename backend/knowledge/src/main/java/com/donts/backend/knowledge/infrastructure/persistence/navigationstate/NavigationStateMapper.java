@@ -3,17 +3,21 @@ package com.donts.backend.knowledge.infrastructure.persistence.navigationstate;
 import com.donts.backend.knowledge.domain.navigationstate.model.NavigationStateEntry;
 import java.time.Instant;
 import java.util.List;
-import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.annotations.Arg;
+import org.apache.ibatis.annotations.ConstructorArgs;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface NavigationStateMapper {
   @Select(
       """
       SELECT d.id, d.title, d.revision, d.updated_at, n.parent_id, n.position,
-             s.favorited_at, s.visited_at
+             n.favorited_at, n.visited_at
       FROM knowledge_documents d
       LEFT JOIN knowledge_document_navigation n ON n.document_id = d.id AND n.owner_id = d.owner_id
-      LEFT JOIN knowledge_document_navigation_state s ON s.document_id = d.id AND s.owner_id = d.owner_id
       WHERE d.owner_id = #{ownerId} AND d.trashed_at IS NULL
       ORDER BY d.created_at, d.id
       LIMIT #{limit}
@@ -33,11 +37,11 @@ public interface NavigationStateMapper {
 
   @Insert(
       """
-      INSERT INTO knowledge_document_navigation_state (owner_id, document_id, favorited_at)
-      SELECT d.owner_id, d.id, #{favoritedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE}
+      INSERT INTO knowledge_document_navigation (document_id, owner_id, favorited_at)
+      SELECT d.id, d.owner_id, #{favoritedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE}
       FROM knowledge_documents d
       WHERE d.owner_id = #{ownerId} AND d.id = #{documentId} AND d.trashed_at IS NULL
-      ON CONFLICT (owner_id, document_id)
+      ON CONFLICT (document_id, owner_id)
       DO UPDATE SET favorited_at = EXCLUDED.favorited_at
       """)
   int favorite(
@@ -47,11 +51,11 @@ public interface NavigationStateMapper {
 
   @Insert(
       """
-      INSERT INTO knowledge_document_navigation_state (owner_id, document_id, visited_at)
-      SELECT d.owner_id, d.id, #{visitedAt}
+      INSERT INTO knowledge_document_navigation (document_id, owner_id, visited_at)
+      SELECT d.id, d.owner_id, #{visitedAt}
       FROM knowledge_documents d
       WHERE d.owner_id = #{ownerId} AND d.id = #{documentId} AND d.trashed_at IS NULL
-      ON CONFLICT (owner_id, document_id)
+      ON CONFLICT (document_id, owner_id)
       DO UPDATE SET visited_at = EXCLUDED.visited_at
       """)
   int visit(

@@ -9,9 +9,12 @@ import org.apache.ibatis.annotations.Select;
 public interface ContentEditMapper {
   @Select(
       """
-      SELECT request_hash AS "requestHash", digest, result_json::text AS "resultJson"
-      FROM knowledge_content_edits
-      WHERE owner_id = #{ownerId} AND document_id = #{documentId} AND operation_id = #{operationId}
+      SELECT request_hash AS "requestHash", digest, receipt::text AS "resultJson"
+      FROM knowledge_operations
+      WHERE owner_id = #{ownerId}
+        AND scope = 'content_edit'
+        AND scope_key = #{documentId}
+        AND operation_id = #{operationId}
       """)
   StoredEdit find(
       @Param("ownerId") String ownerId,
@@ -20,8 +23,13 @@ public interface ContentEditMapper {
 
   @Insert(
       """
-      INSERT INTO knowledge_content_edits(owner_id, document_id, operation_id, request_hash, digest, result_json)
-      VALUES (#{ownerId}, #{documentId}, #{operationId}, #{requestHash}, #{digest}, CAST(#{resultJson} AS jsonb))
+      INSERT INTO knowledge_operations(
+        owner_id, scope, scope_key, operation_id, request_hash, digest, document_id, receipt
+      )
+      VALUES (
+        #{ownerId}, 'content_edit', #{documentId}, #{operationId},
+        #{requestHash}, #{digest}, #{documentId}, CAST(#{resultJson} AS jsonb)
+      )
       """)
   void insert(
       @Param("ownerId") String ownerId,

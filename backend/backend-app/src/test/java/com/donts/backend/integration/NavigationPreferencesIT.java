@@ -44,8 +44,8 @@ class NavigationPreferencesIT extends BackendTestSupport {
     try (Connection connection = database();
         PreparedStatement query =
             connection.prepareStatement(
-                "SELECT count(*) FROM settings_preferences p JOIN identity_accounts a ON p.owner_id"
-                    + " = a.id WHERE a.username = ?")) {
+                "SELECT count(*) FROM identity_accounts WHERE username = ? AND preferences <>"
+                    + " '{}'::jsonb")) {
       query.setString(1, username);
       try (ResultSet result = query.executeQuery()) {
         result.next();

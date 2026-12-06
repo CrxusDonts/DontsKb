@@ -74,6 +74,22 @@ public interface TrashMapper {
       WHERE owner_id = #{ownerId}
         AND (document_id = #{documentId}
           <if test="detachChildren">OR parent_id = #{documentId}</if>)
+        AND favorited_at IS NULL AND visited_at IS NULL
+      </script>
+      """)
+  int deleteEmptyNavigation(
+      @Param("ownerId") String ownerId,
+      @Param("documentId") String documentId,
+      @Param("detachChildren") boolean detachChildren);
+
+  @Update(
+      """
+      <script>
+      UPDATE knowledge_document_navigation
+      SET parent_id = NULL, "position" = NULL
+      WHERE owner_id = #{ownerId}
+        AND (document_id = #{documentId}
+          <if test="detachChildren">OR parent_id = #{documentId}</if>)
       </script>
       """)
   int clearNavigation(

@@ -1382,7 +1382,7 @@ class UnifiedAgentIT extends BackendTestSupport {
       try (var connection = database();
           var sql =
               connection.prepareStatement(
-                  "SELECT count(*) FROM knowledge_document_creations WHERE owner_id=? AND operation_id=?")) {
+                  "SELECT count(*) FROM knowledge_operations WHERE owner_id=? AND scope='document_create' AND scope_key='' AND operation_id=?")) {
         sql.setString(1, owner);
         sql.setString(2, operation);
         try (var rows = sql.executeQuery()) {
