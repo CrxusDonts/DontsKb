@@ -39,6 +39,9 @@ AgentSnapshot? buildAgentStreamSnapshot(
         .toList(),
     visibleRefs: snapshot.visibleRefs,
     contextUsage: snapshot.contextUsage,
+    memoryUpdates: snapshot.memoryUpdates
+        .where((update) => update.taskId == focusTask)
+        .toList(),
   );
 }
 
@@ -180,6 +183,7 @@ class AgentScreenMainColumn extends StatelessWidget {
     required this.onCompactConversation,
     required this.onCreateConversation,
     required this.onSettings,
+    this.onOpenMemorySettings,
     required this.onExpand,
     required this.onClose,
     required this.onFillPrompt,
@@ -247,6 +251,7 @@ class AgentScreenMainColumn extends StatelessWidget {
   onCompactConversation;
   final VoidCallback onCreateConversation;
   final VoidCallback onSettings;
+  final VoidCallback? onOpenMemorySettings;
   final VoidCallback? onExpand;
   final VoidCallback? onClose;
   final ValueChanged<String> onFillPrompt;
@@ -464,6 +469,9 @@ class AgentScreenMainColumn extends StatelessWidget {
                           onEditLocalMessage: onEditLocalMessage,
                           onDiscardLocalMessage: onDiscardLocalMessage,
                           onOpenSettings: onSettings,
+                          onRevokeMemory: vm.revokeMemoryUpdate,
+                          onOpenMemorySettings:
+                              onOpenMemorySettings ?? onSettings,
                           runBuilder: (_, task, answer, menu) =>
                               buildRun(task, answer, menu),
                         ),

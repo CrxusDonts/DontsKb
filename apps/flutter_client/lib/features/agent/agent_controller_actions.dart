@@ -81,6 +81,7 @@ extension _AgentControllerInternals on AgentController {
       _syncTaskStreams();
       _notify();
     },
+    onConversationTitleChanged: _conversations.applyLiveTitle,
     onStreamDeltasFlushed: _handleStreamDeltasFlushed,
   );
 
@@ -247,5 +248,68 @@ extension _AgentControllerInternals on AgentController {
       return;
     }
     await taskRequests.cancel(taskId);
+  }
+
+  Future<AgentMemoryRevokeResult> _revokeMemoryUpdateImpl(
+    String memoryId,
+    int baseRevision,
+  ) async {
+    final trimmedId = memoryId.trim();
+    if (trimmedId.isEmpty) {
+      return const AgentMemoryRevokeResult(revoked: false, message: '无效的记忆标识');
+    }
+    final scope = _conversationScope(id);
+    try {
+      await api.delete(
+        '/api/v1/agent/memories/${Uri.encodeComponent(trimmedId)}',
+        data: <String, dynamic>{
+          'operationId': _uuid.v4(),
+          'baseRevision': baseRevision,
+        },
+      );
+      if (scope.isCurrent()) {
+        final current = snapshot;
+        if (current != null) {
+          final updated = current.withMemoryRevoked(trimmedId);
+          if (!identical(updated, current)) {
+            snapshot = updated;
+            _notify();
+          }
+        }
+      }
+      return const AgentMemoryRevokeResult(revoked: true, message: '已撤销这条记忆');
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        if (scope.isCurrent()) {
+          final current = snapshot;
+          if (current != null) {
+            final updated = current.withMemoryRevoked(trimmedId);
+            if (!identical(updated, current)) {
+              snapshot = updated;
+              _notify();
+            }
+          }
+        }
+        return const AgentMemoryRevokeResult(
+          revoked: true,
+          message: '这条记忆已被撤销',
+        );
+      }
+      if (e.statusCode == 409) {
+        return const AgentMemoryRevokeResult(
+          revoked: false,
+          message: '记忆内容已变化，请前往「管理记忆」处理',
+        );
+      }
+      return AgentMemoryRevokeResult(
+        revoked: false,
+        message: e.message.isNotEmpty ? e.message : '撤销记忆失败，请重试',
+      );
+    } catch (_) {
+      return const AgentMemoryRevokeResult(
+        revoked: false,
+        message: '撤销记忆失败，请稍后重试',
+      );
+    }
   }
 }

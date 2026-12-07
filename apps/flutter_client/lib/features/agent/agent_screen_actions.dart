@@ -277,6 +277,21 @@ extension _AgentScreenActions on _AgentScreenState {
           ),
         );
       }
+    } else if (initialTab == AgentSettingsTab.memory) {
+      if (widget.onOpenSettingsSection case final openSection?) {
+        await openSection(vm.id, 'memory');
+      } else if (widget.onOpenSettings case final open?) {
+        await open(vm.id);
+      } else {
+        await showKbDialog<void>(
+          context: context,
+          builder: (_) => AgentSettings(
+            api: widget.api,
+            conversationId: vm.id,
+            initialTab: AgentSettingsTab.memory,
+          ),
+        );
+      }
     } else if (widget.onOpenSettings case final open?) {
       await open(vm.id);
     } else {

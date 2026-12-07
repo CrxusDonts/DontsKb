@@ -182,6 +182,11 @@ class AgentController extends ChangeNotifier {
     int baseRevision,
   ) => restoreDocumentVersionApi(api, documentId, revision, baseRevision);
 
+  Future<AgentMemoryRevokeResult> revokeMemoryUpdate(
+    String memoryId,
+    int baseRevision,
+  ) => _revokeMemoryUpdateImpl(memoryId, baseRevision);
+
   bool get hasUncreatedSubmission => _outbox.hasUncreatedSubmission;
   Map<String, dynamic>? get uncreatedMessage => _outbox.uncreatedMessage;
 

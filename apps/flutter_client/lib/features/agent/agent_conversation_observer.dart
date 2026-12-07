@@ -29,6 +29,7 @@ class AgentConversationObserver with WidgetsBindingObserver {
     required this.bumpExecutionHistoryVersion,
     required this.loadList,
     required this.notifyChanged,
+    this.onConversationTitleChanged,
     this.onStreamDeltasFlushed,
     this.deltaCoalesceDuration = const Duration(milliseconds: 28),
     this.backoffDelays = const <Duration>[
@@ -63,6 +64,8 @@ class AgentConversationObserver with WidgetsBindingObserver {
   final VoidCallback bumpExecutionHistoryVersion;
   final Future<void> Function() loadList;
   final VoidCallback notifyChanged;
+  final void Function(String conversationId, String title)?
+  onConversationTitleChanged;
   final void Function(Set<String> taskIds)? onStreamDeltasFlushed;
   final Duration deltaCoalesceDuration;
   final List<Duration> backoffDelays;
@@ -313,6 +316,15 @@ class AgentConversationObserver with WidgetsBindingObserver {
           }
           _cancelPendingDeltas();
           if (next != previous) {
+            if (event.kind == 'title_changed') {
+              final nextTitle = next.conversation['title'];
+              if (nextTitle is String && nextTitle.trim().isNotEmpty) {
+                onConversationTitleChanged?.call(
+                  conversationId,
+                  nextTitle.trim(),
+                );
+              }
+            }
             _notifyNewAutoApplied(next);
             if (AgentConversationSchedules.shouldReload(event)) {
               unawaited(readSchedules()?.reload());

@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
+import 'agent_memory_update_pill.dart';
 import 'agent_protocol.dart';
 import 'agent_thread_entries.dart';
 import 'agent_thread_support.dart';
@@ -61,6 +62,8 @@ class AgentThreadView extends StatefulWidget {
     this.onEditLocalMessage,
     this.onDiscardLocalMessage,
     this.onOpenSettings,
+    this.onRevokeMemory,
+    this.onOpenMemorySettings,
   });
 
   final AgentSnapshot snapshot;
@@ -85,6 +88,8 @@ class AgentThreadView extends StatefulWidget {
   final ValueChanged<String>? onEditLocalMessage;
   final ValueChanged<String>? onDiscardLocalMessage;
   final VoidCallback? onOpenSettings;
+  final AgentMemoryRevokeCallback? onRevokeMemory;
+  final VoidCallback? onOpenMemorySettings;
 
   @override
   State<AgentThreadView> createState() => _AgentThreadViewState();
@@ -347,8 +352,28 @@ class _AgentThreadViewState extends State<AgentThreadView> {
         'waiting_confirmation',
       }.contains(task['status']),
     );
+    final renderedTaskIds = <String>{
+      for (final entry in entries)
+        if (entry is AgentRunTurn && entry.task['id'] is String)
+          entry.task['id'] as String,
+    };
+    final memoryUpdatesByTask = <String, List<AgentMemoryUpdateEvent>>{};
+    final orphanMemoryUpdates = <AgentMemoryUpdateEvent>[];
+    for (final update in widget.snapshot.memoryUpdates) {
+      if (update.items.isEmpty) continue;
+      final tid = update.taskId;
+      if (tid != null && renderedTaskIds.contains(tid)) {
+        (memoryUpdatesByTask[tid] ??= <AgentMemoryUpdateEvent>[]).add(update);
+      } else {
+        orphanMemoryUpdates.add(update);
+      }
+    }
+    const orphanMemoryEntryKey = '__memory_updates_orphan__';
+    final hasOrphanMemoryUpdates = orphanMemoryUpdates.isNotEmpty;
+    final totalItemCount = entries.length + (hasOrphanMemoryUpdates ? 1 : 0);
     final indexById = <String, int>{
       for (var i = 0; i < entries.length; i++) entries[i].id: i,
+      if (hasOrphanMemoryUpdates) orphanMemoryEntryKey: entries.length,
     };
 
     return LayoutBuilder(
@@ -376,7 +401,36 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                   ),
                   childrenDelegate: SliverChildBuilderDelegate(
                     (context, index) {
+                      if (index == entries.length && hasOrphanMemoryUpdates) {
+                        return KeyedSubtree(
+                          key: const ValueKey(orphanMemoryEntryKey),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 768),
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  left: widget.compact ? 0 : 40,
+                                  bottom: 12,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: AgentMemoryUpdatePill(
+                                    events: orphanMemoryUpdates,
+                                    onRevokeMemory: widget.onRevokeMemory,
+                                    onOpenMemorySettings:
+                                        widget.onOpenMemorySettings,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }
                       final entry = entries[index];
+                      final turnMemoryUpdates = entry is AgentRunTurn
+                          ? (memoryUpdatesByTask[entry.task['id'] as String?] ??
+                                const <AgentMemoryUpdateEvent>[])
+                          : const <AgentMemoryUpdateEvent>[];
                       return KeyedSubtree(
                         key: ValueKey(entry.id),
                         child: Center(
@@ -402,6 +456,10 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                               onDiscardLocalMessage:
                                   widget.onDiscardLocalMessage,
                               onOpenSettings: widget.onOpenSettings,
+                              memoryUpdates: turnMemoryUpdates,
+                              onRevokeMemory: widget.onRevokeMemory,
+                              onOpenMemorySettings:
+                                  widget.onOpenMemorySettings,
                               isLastEntry: index == entries.length - 1,
                               hasActiveTask: hasActiveTask,
                             ),
@@ -409,7 +467,7 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                         ),
                       );
                     },
-                    childCount: entries.length,
+                    childCount: totalItemCount,
                     findChildIndexCallback: (key) {
                       if (key is ValueKey<String>) {
                         return indexById[key.value];

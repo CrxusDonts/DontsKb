@@ -131,6 +131,8 @@ extension _AgentScreenBuild on _AgentScreenState {
               : null,
           onCreateConversation: _newDraft,
           onSettings: _openSettings,
+          onOpenMemorySettings: () =>
+              unawaited(_openSettings(initialTab: AgentSettingsTab.memory)),
           onExpand: () => _expandToFullPage(context),
           onClose: widget.onClose,
           onFillPrompt: _composer.fillPrompt,

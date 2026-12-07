@@ -21,6 +21,7 @@ import '../features/agent/agent_conversation_draft.dart';
 import '../features/agent/agent_excerpt.dart';
 import '../features/agent/agent_location.dart';
 import '../features/agent/agent_screen.dart';
+import '../features/agent/agent_settings.dart';
 import '../features/agent/agent_workflow.dart';
 import '../features/blog/blog_screen.dart';
 import '../features/captures/android_share_inbox.dart';

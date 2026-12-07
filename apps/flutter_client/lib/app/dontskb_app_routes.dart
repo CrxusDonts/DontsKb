@@ -150,6 +150,8 @@ extension _DontsKbAppRoutes on _DontsKbAppState {
                   SettingsCategory.values
                       .asNameMap()[state.uri.queryParameters['section']] ??
                   SettingsCategory.general,
+              initialAgentTab: AgentSettingsTab.values
+                  .asNameMap()[state.uri.queryParameters['tab']],
               conversationId: state.uri.queryParameters['conversation'],
               onClose: _router.canPop() ? _router.pop : null,
               onOpenAgent: () => _navigate('/agent'),

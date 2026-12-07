@@ -28,6 +28,7 @@ class SettingsScreen extends StatefulWidget {
     required this.api,
     this.accountPreferences,
     this.initialCategory = SettingsCategory.general,
+    this.initialAgentTab,
     this.conversationId,
     this.onClose,
     this.onOpenAgent,
@@ -39,6 +40,7 @@ class SettingsScreen extends StatefulWidget {
 
   final ApiClient api;
   final SettingsCategory initialCategory;
+  final AgentSettingsTab? initialAgentTab;
   final String? conversationId;
   final VoidCallback? onClose;
   final VoidCallback? onOpenAgent;
@@ -195,6 +197,7 @@ class SettingsScreenState extends State<SettingsScreen> {
         api: widget.api,
         conversationId: widget.conversationId,
         inline: true,
+        initialTab: widget.initialAgentTab,
         onOpenModels: () => showCategory(SettingsCategory.models),
         tabs: const [
           AgentSettingsTab.skills,

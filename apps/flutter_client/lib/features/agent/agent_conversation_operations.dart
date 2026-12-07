@@ -106,6 +106,36 @@ class AgentConversationOperations {
     };
   }
 
+  /// Applies a live `title_changed` SSE update to the in-memory conversation
+  /// list so sidebars and mobile history drawers update immediately without a
+  /// full reload.
+  void applyLiveTitle(String conversationId, String title) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    var changed = false;
+    final next = <Map<String, dynamic>>[
+      for (final item in conversations)
+        if (item['id'] == conversationId)
+          () {
+            if (item['title'] == trimmed) return item;
+            changed = true;
+            return <String, dynamic>{...item, 'title': trimmed};
+          }()
+        else
+          item,
+    ];
+    if (changed) {
+      conversations = next;
+    }
+    final scope = goalScopeFor(conversationId);
+    if (scope != null && _renamedConversations.containsKey(scope)) {
+      _renamedConversations[scope] = {
+        ..._renamedConversations[scope]!,
+        'title': trimmed,
+      };
+    }
+  }
+
   Future<AgentSnapshot> readSnapshotFromServer(String conversationId) async {
     final fresh = AgentSnapshot.fromJson(
       await api.get(

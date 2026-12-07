@@ -8,6 +8,8 @@ export 'agent_protocol_events.dart';
 AgentSnapshot applyAgentEvent(AgentSnapshot snapshot, AgentEvent event) =>
     snapshot.apply(event);
 
+const Object _agentSnapshotUnset = Object();
+
 class AgentSnapshot {
   AgentSnapshot(
     this.conversation,
@@ -16,6 +18,7 @@ class AgentSnapshot {
     this.messages = const [],
     this.visibleRefs = const [],
     this.contextUsage,
+    this.memoryUpdates = const [],
   });
 
   final Map<String, dynamic> conversation;
@@ -23,7 +26,28 @@ class AgentSnapshot {
   final List<Map<String, dynamic>> tasks;
   final List<Map<String, dynamic>> visibleRefs;
   final Map<String, dynamic>? contextUsage;
+  final List<AgentMemoryUpdateEvent> memoryUpdates;
   final int sequence;
+
+  AgentSnapshot copyWith({
+    Map<String, dynamic>? conversation,
+    List<Map<String, dynamic>>? tasks,
+    int? sequence,
+    List<Map<String, dynamic>>? messages,
+    List<Map<String, dynamic>>? visibleRefs,
+    Object? contextUsage = _agentSnapshotUnset,
+    List<AgentMemoryUpdateEvent>? memoryUpdates,
+  }) => AgentSnapshot(
+    conversation ?? this.conversation,
+    tasks ?? this.tasks,
+    sequence ?? this.sequence,
+    messages: messages ?? this.messages,
+    visibleRefs: visibleRefs ?? this.visibleRefs,
+    contextUsage: identical(contextUsage, _agentSnapshotUnset)
+        ? this.contextUsage
+        : contextUsage as Map<String, dynamic>?,
+    memoryUpdates: memoryUpdates ?? this.memoryUpdates,
+  );
 
   List<Map<String, dynamic>> get references => visibleRefs;
 
@@ -43,7 +67,8 @@ class AgentSnapshot {
         v['sequence'] is! int ||
         v['tasks'] is! List ||
         (v['messages'] != null && v['messages'] is! List) ||
-        (v['references'] != null && v['references'] is! List)) {
+        (v['references'] != null && v['references'] is! List) ||
+        (v['memoryUpdates'] != null && v['memoryUpdates'] is! List)) {
       throw ResyncRequired();
     }
     final rawContextUsage = v['contextUsage'];
@@ -54,20 +79,45 @@ class AgentSnapshot {
       messages: agentList(v['messages']),
       visibleRefs: agentList(v['references']),
       contextUsage: rawContextUsage is Map ? agentMap(rawContextUsage) : null,
+      memoryUpdates: parseAgentMemoryUpdates(v['memoryUpdates']),
     );
   }
 
   AgentSnapshot withConversation(Map<String, dynamic> summary) =>
       identical(summary, conversation)
       ? this
-      : AgentSnapshot(
-          summary,
-          tasks,
-          sequence,
-          messages: messages,
-          visibleRefs: visibleRefs,
-          contextUsage: contextUsage,
-        );
+      : copyWith(conversation: summary);
+
+  AgentSnapshot withMemoryRevoked(String memoryId) {
+    if (memoryId.isEmpty || memoryUpdates.isEmpty) return this;
+    var changed = false;
+    final nextUpdates = <AgentMemoryUpdateEvent>[
+      for (final event in memoryUpdates)
+        () {
+          var eventChanged = false;
+          final nextItems = <AgentMemoryUpdateItem>[
+            for (final item in event.items)
+              if (item.id == memoryId && !item.revoked)
+                () {
+                  eventChanged = true;
+                  changed = true;
+                  return item.copyWith(revoked: true);
+                }()
+              else
+                item,
+          ];
+          return eventChanged
+              ? event.copyWith(
+                  items: List<AgentMemoryUpdateItem>.unmodifiable(nextItems),
+                )
+              : event;
+        }(),
+    ];
+    if (!changed) return this;
+    return copyWith(
+      memoryUpdates: List<AgentMemoryUpdateEvent>.unmodifiable(nextUpdates),
+    );
+  }
 
   AgentSnapshot retainingActivityFrom(AgentSnapshot previous) {
     if (previous.conversation['id'] != conversation['id']) return this;
@@ -98,20 +148,14 @@ class AgentSnapshot {
       messages: reconciled,
       visibleRefs: visibleRefs,
       contextUsage: contextUsage,
+      memoryUpdates: memoryUpdates,
     );
   }
 
   AgentSnapshot withPendingMessage(Map<String, dynamic> message) {
     final next = messages.map((m) => Map<String, dynamic>.from(m)).toList();
     upsertAgentSnapshotMessage(next, message);
-    return AgentSnapshot(
-      conversation,
-      tasks,
-      sequence,
-      messages: next,
-      visibleRefs: visibleRefs,
-      contextUsage: contextUsage,
-    );
+    return copyWith(messages: next);
   }
 
   AgentSnapshot markMessageStatus(
@@ -146,14 +190,7 @@ class AgentSnapshot {
       }
       return updated;
     }).toList();
-    return AgentSnapshot(
-      conversation,
-      tasks,
-      sequence,
-      messages: next,
-      visibleRefs: visibleRefs,
-      contextUsage: contextUsage,
-    );
+    return copyWith(messages: next);
   }
 
   AgentSnapshot markMessageFailed(String operationId) =>
@@ -167,14 +204,7 @@ class AgentSnapshot {
         )
         .toList();
     if (next.length == messages.length) return this;
-    return AgentSnapshot(
-      conversation,
-      tasks,
-      sequence,
-      messages: next,
-      visibleRefs: visibleRefs,
-      contextUsage: contextUsage,
-    );
+    return copyWith(messages: next);
   }
 
   /// Synchronously merges a single updated delegated task (e.g. from single-stop)
@@ -206,14 +236,7 @@ class AgentSnapshot {
       return {...task, 'delegatedTasks': nextChildren};
     }).toList();
     if (!changed) return this;
-    return AgentSnapshot(
-      conversation,
-      nextTasks,
-      sequence,
-      messages: messages,
-      visibleRefs: visibleRefs,
-      contextUsage: contextUsage,
-    );
+    return copyWith(tasks: nextTasks);
   }
 
   /// Idempotently merges messages and any created/updated task returned in
@@ -246,12 +269,9 @@ class AgentSnapshot {
       nextTasks.add(acceptedTask);
     }
     final rawContextUsage = accepted['contextUsage'];
-    return AgentSnapshot(
-      conversation,
-      nextTasks,
-      sequence,
+    return copyWith(
+      tasks: nextTasks,
       messages: nextMessages,
-      visibleRefs: visibleRefs,
       contextUsage: rawContextUsage is Map
           ? agentMap(rawContextUsage)
           : contextUsage,
@@ -292,12 +312,8 @@ class AgentSnapshot {
         'createdAt': compaction['createdAt'],
     });
     final rawContextUsage = compaction['contextUsage'];
-    return AgentSnapshot(
-      conversation,
-      tasks,
-      sequence,
+    return copyWith(
       messages: nextMessages,
-      visibleRefs: visibleRefs,
       contextUsage: rawContextUsage is Map
           ? agentMap(rawContextUsage)
           : contextUsage,
@@ -312,6 +328,7 @@ class AgentSnapshot {
       messages: messages,
       visibleRefs: visibleRefs,
       contextUsage: contextUsage,
+      memoryUpdates: memoryUpdates,
       event: event,
     );
     if (next == null) return this;
@@ -322,6 +339,7 @@ class AgentSnapshot {
       messages: next.messages,
       visibleRefs: next.visibleRefs,
       contextUsage: next.contextUsage,
+      memoryUpdates: next.memoryUpdates,
     );
   }
 }

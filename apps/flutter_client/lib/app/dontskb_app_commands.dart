@@ -47,9 +47,11 @@ extension _DontsKbAppCommands on _DontsKbAppState {
     String section,
   ) async {
     if (!await _canLeave() || !mounted) return;
+    final resolvedSection = section == 'memory' ? 'agent' : section;
     await _router.push<void>(
       _appLocation('/settings', {
-        'section': section,
+        'section': resolvedSection,
+        if (section == 'memory') 'tab': 'memory',
         'conversation': ?conversationId,
       }),
     );
@@ -90,6 +92,9 @@ extension _DontsKbAppCommands on _DontsKbAppState {
               onImported: _refreshImportedDocuments,
               onTrashRestored: _refreshRestoredItems,
               initialCategory: category,
+              initialAgentTab: section == 'memory'
+                  ? AgentSettingsTab.memory
+                  : null,
               conversationId: conversationId,
               onClose: () => Navigator.pop(context),
               onOpenAgent: () {

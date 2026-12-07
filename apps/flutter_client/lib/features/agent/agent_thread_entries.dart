@@ -8,6 +8,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_local_submission_bar.dart';
+import 'agent_memory_update_pill.dart';
 import 'agent_protocol.dart';
 import 'agent_schedule_time.dart';
 import 'agent_thread_support.dart';
@@ -70,6 +71,9 @@ Widget buildAgentThreadEntry(
   ValueChanged<String>? onEditLocalMessage,
   ValueChanged<String>? onDiscardLocalMessage,
   VoidCallback? onOpenSettings,
+  List<AgentMemoryUpdateEvent> memoryUpdates = const [],
+  AgentMemoryRevokeCallback? onRevokeMemory,
+  VoidCallback? onOpenMemorySettings,
   bool inlineMenu = true,
   bool isLastEntry = false,
   bool hasActiveTask = false,
@@ -367,66 +371,84 @@ Widget buildAgentThreadEntry(
     AgentRunTurn(:final task, :final interim, :final answer) => Padding(
       key: keyForTask(task['id'] as String),
       padding: const EdgeInsets.only(bottom: 16),
-      child: runBuilder(
-        context,
-        task,
-        interim.isEmpty && answer == null
-            ? null
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final note in interim)
-                    KeyedSubtree(
-                      key: ValueKey(note.id),
-                      child: buildAgentThreadEntry(
-                        context,
-                        entry: note,
-                        contentWidth: contentWidth,
-                        compact: compact,
-                        forkEnabled: forkEnabled,
-                        onFork: onFork,
-                        onScheduledTask: onScheduledTask,
-                        onOpenWorkRef: onOpenWorkRef,
-                        onOpenSentReference: onOpenSentReference,
-                        onShowMaterial: onShowMaterial,
-                        taskStreamFor: taskStreamFor,
-                        describeWorkRef: describeWorkRef,
-                        keyForTask: keyForTask,
-                        runBuilder: runBuilder,
-                        usedSources: agentList(task['usedSources']),
-                      ),
-                    ),
-                  if (answer != null)
-                    KeyedSubtree(
-                      key: ValueKey(answer.id),
-                      child: buildAgentThreadEntry(
-                        context,
-                        entry: answer,
-                        contentWidth: contentWidth,
-                        compact: compact,
-                        forkEnabled: forkEnabled,
-                        onFork: onFork,
-                        onScheduledTask: onScheduledTask,
-                        onOpenWorkRef: onOpenWorkRef,
-                        onOpenSentReference: onOpenSentReference,
-                        onShowMaterial: onShowMaterial,
-                        taskStreamFor: taskStreamFor,
-                        describeWorkRef: describeWorkRef,
-                        keyForTask: keyForTask,
-                        runBuilder: runBuilder,
-                        inlineMenu: false,
-                        usedSources: agentList(task['usedSources']),
-                        streamTaskId: task['id'] as String?,
-                      ),
-                    ),
-                ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          runBuilder(
+            context,
+            task,
+            interim.isEmpty && answer == null
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final note in interim)
+                        KeyedSubtree(
+                          key: ValueKey(note.id),
+                          child: buildAgentThreadEntry(
+                            context,
+                            entry: note,
+                            contentWidth: contentWidth,
+                            compact: compact,
+                            forkEnabled: forkEnabled,
+                            onFork: onFork,
+                            onScheduledTask: onScheduledTask,
+                            onOpenWorkRef: onOpenWorkRef,
+                            onOpenSentReference: onOpenSentReference,
+                            onShowMaterial: onShowMaterial,
+                            taskStreamFor: taskStreamFor,
+                            describeWorkRef: describeWorkRef,
+                            keyForTask: keyForTask,
+                            runBuilder: runBuilder,
+                            usedSources: agentList(task['usedSources']),
+                          ),
+                        ),
+                      if (answer != null)
+                        KeyedSubtree(
+                          key: ValueKey(answer.id),
+                          child: buildAgentThreadEntry(
+                            context,
+                            entry: answer,
+                            contentWidth: contentWidth,
+                            compact: compact,
+                            forkEnabled: forkEnabled,
+                            onFork: onFork,
+                            onScheduledTask: onScheduledTask,
+                            onOpenWorkRef: onOpenWorkRef,
+                            onOpenSentReference: onOpenSentReference,
+                            onShowMaterial: onShowMaterial,
+                            taskStreamFor: taskStreamFor,
+                            describeWorkRef: describeWorkRef,
+                            keyForTask: keyForTask,
+                            runBuilder: runBuilder,
+                            inlineMenu: false,
+                            usedSources: agentList(task['usedSources']),
+                            streamTaskId: task['id'] as String?,
+                          ),
+                        ),
+                    ],
+                  ),
+            buildAgentThreadMessageMenu(
+              context,
+              anchor: answer?.forkAnchor,
+              onFork: onFork,
+              forkEnabled: forkEnabled,
+            ),
+          ),
+          if (memoryUpdates.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(left: compact ? 0 : 40, top: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AgentMemoryUpdatePill(
+                  events: memoryUpdates,
+                  onRevokeMemory: onRevokeMemory,
+                  onOpenMemorySettings: onOpenMemorySettings,
+                ),
               ),
-        buildAgentThreadMessageMenu(
-          context,
-          anchor: answer?.forkAnchor,
-          onFork: onFork,
-          forkEnabled: forkEnabled,
-        ),
+            ),
+        ],
       ),
     ),
     AgentCompactionSummary(

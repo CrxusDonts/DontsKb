@@ -17,7 +17,20 @@ typedef ReducedAgentSnapshot = ({
   List<Map<String, dynamic>> messages,
   List<Map<String, dynamic>> visibleRefs,
   Map<String, dynamic>? contextUsage,
+  List<AgentMemoryUpdateEvent> memoryUpdates,
 });
+
+List<AgentMemoryUpdateEvent> appendAgentMemoryUpdate(
+  List<AgentMemoryUpdateEvent> existing,
+  AgentMemoryUpdateEvent incoming,
+) {
+  if (incoming.items.isEmpty) return existing;
+  final key = incoming.dedupKey;
+  if (existing.any((entry) => entry.dedupKey == key)) {
+    return existing;
+  }
+  return List<AgentMemoryUpdateEvent>.unmodifiable([...existing, incoming]);
+}
 
 ReducedAgentSnapshot? reduceAgentSnapshotEvent({
   required Map<String, dynamic> conversation,
@@ -26,6 +39,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
   required List<Map<String, dynamic>> messages,
   required List<Map<String, dynamic>> visibleRefs,
   required Map<String, dynamic>? contextUsage,
+  List<AgentMemoryUpdateEvent> memoryUpdates = const [],
   required AgentEvent event,
 }) {
   if (event.conversationId != conversation['id']) throw ResyncRequired();
@@ -40,6 +54,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
       messages: messages,
       visibleRefs: visibleRefs,
       contextUsage: nextContextUsage,
+      memoryUpdates: memoryUpdates,
     );
   }
   if (event.kind == 'schedule_changed') {
@@ -50,6 +65,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
       messages: messages,
       visibleRefs: visibleRefs,
       contextUsage: nextContextUsage,
+      memoryUpdates: memoryUpdates,
     );
   }
   if (event.kind == 'approval_mode_changed') {
@@ -68,6 +84,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
       messages: messages,
       visibleRefs: visibleRefs,
       contextUsage: nextContextUsage,
+      memoryUpdates: memoryUpdates,
     );
   }
   if (event.kind == 'reasoning_effort_changed') {
@@ -88,6 +105,42 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
       messages: messages,
       visibleRefs: visibleRefs,
       contextUsage: nextContextUsage,
+      memoryUpdates: memoryUpdates,
+    );
+  }
+  if (event.kind == 'title_changed') {
+    final rawTitle = event.payload['title'];
+    if (rawTitle != null && rawTitle is! String) {
+      throw ResyncRequired();
+    }
+    final title = rawTitle is String ? rawTitle.trim() : '';
+    return (
+      conversation: {
+        ...conversation,
+        if (title.isNotEmpty) 'title': title,
+        'sequence': event.sequence,
+      },
+      tasks: tasks,
+      sequence: event.sequence,
+      messages: messages,
+      visibleRefs: visibleRefs,
+      contextUsage: nextContextUsage,
+      memoryUpdates: memoryUpdates,
+    );
+  }
+  if (event.kind == 'memory_updated') {
+    final update = event.memoryUpdate;
+    final nextUpdates = (update != null && update.items.isNotEmpty)
+        ? appendAgentMemoryUpdate(memoryUpdates, update)
+        : memoryUpdates;
+    return (
+      conversation: {...conversation, 'sequence': event.sequence},
+      tasks: tasks,
+      sequence: event.sequence,
+      messages: messages,
+      visibleRefs: visibleRefs,
+      contextUsage: nextContextUsage,
+      memoryUpdates: nextUpdates,
     );
   }
   List<Map<String, dynamic>>? nextTasks;
@@ -348,6 +401,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
     messages: nextMessages ?? messages,
     visibleRefs: nextRefs ?? visibleRefs,
     contextUsage: nextContextUsage,
+    memoryUpdates: memoryUpdates,
   );
 }
 
