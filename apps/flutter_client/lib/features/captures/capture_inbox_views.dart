@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import 'package:dontskb_client/app/workspace_navigation.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
 import 'capture_inbox_controller.dart';
@@ -96,6 +95,8 @@ class CaptureInboxList extends StatelessWidget {
     required this.reserveBottomSpace,
     required this.buildCard,
     this.compactGrouped = false,
+    this.masonryColumns,
+    this.horizontalPadding = 16.0,
     this.onRefresh,
   });
 
@@ -104,20 +105,21 @@ class CaptureInboxList extends StatelessWidget {
   final bool reserveBottomSpace;
   final Widget Function(Map<String, dynamic>) buildCard;
   final bool compactGrouped;
+  final int? masonryColumns;
+  final double horizontalPadding;
   final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    final navClearance =
-        WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
     return LayoutBuilder(
       key: const ValueKey('capture-list'),
       builder: (context, constraints) {
-        final width = (constraints.maxWidth - 32)
+        final width = (constraints.maxWidth - horizontalPadding * 2)
             .clamp(0.0, masonry ? 1080.0 : 760.0)
             .toDouble();
         final inset = (constraints.maxWidth - width) / 2;
-        final bottomPadding = (reserveBottomSpace ? 88.0 : 28.0) + navClearance;
+        final bottomPadding = (reserveBottomSpace ? 76.0 : 20.0) + safeBottom;
         final scrollView = CustomScrollView(
           key: const PageStorageKey('capture-card-scroll'),
           physics: onRefresh != null
@@ -131,7 +133,7 @@ class CaptureInboxList extends StatelessWidget {
             if (controller.hasNextPage)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsets.only(bottom: 24 + navClearance),
+                  padding: EdgeInsets.only(bottom: 24 + safeBottom),
                   child: Center(
                     child: CaptureActionButton(
                       label: '加载更多',
@@ -270,7 +272,8 @@ class CaptureInboxList extends StatelessWidget {
 
     if (masonry) {
       return SliverMasonryGrid.count(
-        crossAxisCount: width >= 840 ? 3 : (width >= 540 ? 2 : 1),
+        crossAxisCount:
+            masonryColumns ?? (width >= 840 ? 3 : (width >= 540 ? 2 : 1)),
         crossAxisSpacing: 12,
         mainAxisSpacing: 2,
         childCount: items.length,

@@ -1,12 +1,56 @@
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
+import 'package:dontskb_client/app/responsive_layout.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import 'capture_images.dart';
+
+/// Responsive viewport tiers for the captures workbench across cover phone,
+/// foldable portrait, wide-foldable split-pane, and desktop surfaces.
+enum CaptureViewportMode {
+  compact,
+  foldablePortrait,
+  foldableWide,
+  desktop;
+
+  bool get isMobileSinglePane =>
+      this == compact || this == foldablePortrait;
+
+  bool get isTouchLayout => this != desktop;
+}
+
+/// Resolves whether the captures workbench should use touch-mobile layout rules.
+bool resolveCaptureTouchMobile({bool? isMobileOverride}) {
+  if (isMobileOverride != null) return isMobileOverride;
+  if (kIsWeb) return false;
+  return Platform.isAndroid || Platform.isIOS;
+}
+
+/// Resolves the active [CaptureViewportMode] from viewport width and platform.
+CaptureViewportMode captureViewportModeOf(
+  BuildContext context, {
+  bool? isMobileOverride,
+}) {
+  final width = MediaQuery.sizeOf(context).width;
+  final touchMobile = isTouchMobileDevice(
+    context,
+    isMobileOverride: isMobileOverride,
+  );
+  if (touchMobile) {
+    if (width >= 720) return CaptureViewportMode.foldableWide;
+    if (width >= 600) return CaptureViewportMode.foldablePortrait;
+    return CaptureViewportMode.compact;
+  }
+  return width < kCompactViewportBreakpoint
+      ? CaptureViewportMode.compact
+      : CaptureViewportMode.desktop;
+}
 
 /// Actions available on an individual capture card or detail view.
 enum CaptureCardAction { pin, archive, trash, restore, delete }
@@ -101,6 +145,14 @@ String captureKindLabel(Object? kind) => switch (kind) {
   'quote' => '摘录',
   'image' => '图片',
   _ => '想法',
+};
+
+String captureFilterKindLabel(Object? kind) => switch (kind) {
+  'note' => '文字',
+  'link' => '链接',
+  'quote' => '引用',
+  'image' => '图片',
+  _ => '全部',
 };
 
 IconData captureKindIcon(Object? kind) => switch (kind) {

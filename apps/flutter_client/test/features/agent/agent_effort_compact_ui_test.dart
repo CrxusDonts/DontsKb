@@ -580,7 +580,13 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          await tester.tap(find.byKey(const ValueKey('agent-model-picker')));
+          await tester.tap(
+            find.byKey(const ValueKey('agent-mobile-composer-plus')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('agent-composer-sheet-model')),
+          );
           await tester.pumpAndSettle();
 
           expect(find.text('模型与思考强度'), findsOneWidget);

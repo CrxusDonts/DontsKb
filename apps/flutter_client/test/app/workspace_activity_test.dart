@@ -382,9 +382,9 @@ void main() {
     ('conversation', '当天会话', '/api/v1/agent/conversations/day-item/snapshot'),
   ]) {
     testWidgets(
-      'mobile day activity paginates and opens $kind through the shell',
+      'day activity paginates and opens $kind through the shell',
       (tester) async {
-        tester.view.physicalSize = const Size(390, 844);
+        tester.view.physicalSize = const Size(1024, 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);

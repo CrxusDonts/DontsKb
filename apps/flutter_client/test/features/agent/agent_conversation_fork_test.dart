@@ -179,8 +179,14 @@ Future<void> _open(
 
 Future<void> _selectSource(WidgetTester tester) async {
   if (find.text('原始会话').evaluate().isEmpty) {
-    await tester.tap(find.byTooltip('会话历史'));
-    await tester.pumpAndSettle();
+    final back = find.byKey(const ValueKey('agent-mobile-back-home'));
+    if (back.evaluate().isNotEmpty) {
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+    } else {
+      await tester.tap(find.byTooltip('会话历史'));
+      await tester.pumpAndSettle();
+    }
   }
   await tester.tap(find.text('原始会话').first);
   await tester.pumpAndSettle();
@@ -190,7 +196,7 @@ Future<void> _selectSource(WidgetTester tester) async {
   await _waitFor(
     tester,
     compact
-        ? find.byKey(const ValueKey('agent-mobile-header-overflow'))
+        ? find.byKey(const ValueKey('agent-mobile-title-trigger'))
         : find.byTooltip('重命名对话'),
   );
 }
@@ -265,7 +271,7 @@ void registerForkInteraction([Size? size]) {
       if (size != null && size.width < 600) {
         await _waitFor(
           tester,
-          find.byKey(const ValueKey('agent-mobile-header-overflow')),
+          find.byKey(const ValueKey('agent-mobile-title-trigger')),
         );
       } else {
         await _waitFor(tester, find.byTooltip('重命名对话'));

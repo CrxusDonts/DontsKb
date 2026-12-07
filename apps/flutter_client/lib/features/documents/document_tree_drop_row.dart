@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'document_tree_move.dart';
 
@@ -15,6 +16,7 @@ class DocumentTreeDropRow extends StatefulWidget {
     required this.onDrop,
     required this.onDraggingChanged,
     this.dragEnabled = true,
+    this.touchDragDisabled,
   });
   final String documentId;
   final String title;
@@ -23,6 +25,7 @@ class DocumentTreeDropRow extends StatefulWidget {
   final ValueChanged<TreeDropIntent> onDrop;
   final ValueChanged<bool> onDraggingChanged;
   final bool dragEnabled;
+  final bool? touchDragDisabled;
   @override
   State<DocumentTreeDropRow> createState() => _DocumentTreeDropRowState();
 }
@@ -49,6 +52,11 @@ class _DocumentTreeDropRowState extends State<DocumentTreeDropRow> {
 
   @override
   Widget build(BuildContext context) {
+    final disableTouchDrag =
+        widget.touchDragDisabled ?? isTouchDragDisabled(context);
+    if (!widget.dragEnabled || disableTouchDrag) {
+      return widget.child;
+    }
     final kb = context.kb;
     return DragTarget<String>(
       onWillAcceptWithDetails: (details) => TreeDropKind.values

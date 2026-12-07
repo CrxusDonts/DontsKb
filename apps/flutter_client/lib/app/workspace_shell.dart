@@ -8,6 +8,10 @@ import '../ui/core/ui_core.dart';
 export 'workspace_context_panel_host.dart';
 export 'workspace_floating_sidebar_shell.dart'
     show WorkspaceFloatingSidebarShell;
+export 'workspace_foldable_rail.dart';
+export 'workspace_mobile_account_sheet.dart';
+export 'workspace_mobile_shell_scope.dart';
+export 'workspace_quick_capture_sheet.dart';
 export 'workspace_shell_controls.dart';
 export 'workspace_sidebar_frame.dart';
 export 'workspace_sidebar_slot.dart';

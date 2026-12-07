@@ -87,7 +87,7 @@ class WorkspaceSidebarFrame extends StatefulWidget {
   }
 
   @override
-  State<WorkspaceSidebarFrame> createState() => _WorkspaceSidebarFrameState();
+  State<WorkspaceSidebarFrame> createState() => WorkspaceSidebarFrameState();
 }
 
 class _WorkspaceShellExpandHost extends InheritedWidget {
@@ -110,7 +110,7 @@ class _WorkspaceShellExpandHost extends InheritedWidget {
       handlesCollapsedExpand != oldWidget.handlesCollapsedExpand;
 }
 
-class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
+class WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
   static const _sidebarAreaId = 'workspace-sidebar';
   static const _contentAreaId = 'workspace-content';
 
@@ -260,17 +260,26 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
     }
   }
 
+  /// Closes the mobile slide-over drawer when currently open and returns
+  /// `true` if the back gesture was consumed.
+  bool closeMobileDrawerIfOpen() {
+    if (!_mobileDrawerOpen) return false;
+    _closeMobileDrawer();
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final compact = isCompactViewport(context);
+    final singlePane = isMobileSinglePane(context);
+    final foldableWide = isFoldableWide(context);
     final hasSidebar = widget.sidebar != null;
-    final showSidebar = !compact && !widget.hidden && hasSidebar;
+    final showSidebar = !singlePane && !widget.hidden && hasSidebar;
     final ancestorHandlesExpand = _WorkspaceShellExpandHost.of(context);
     final handlesExpandHere =
-        !compact && !ancestorHandlesExpand && widget.onExpandSidebar != null;
+        !singlePane && !ancestorHandlesExpand && widget.onExpandSidebar != null;
 
-    if (compact) {
+    if (singlePane) {
       final viewportWidth = MediaQuery.sizeOf(context).width;
       final drawerWidth = (viewportWidth * 0.84).clamp(240.0, 304.0);
       final inherited = WorkspaceMobileDrawerScope.maybeOf(context);
@@ -412,6 +421,7 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
                                   // Flutter-over-Atmosphere glass sidebar (strictly beside content).
                                   child: WorkspaceFloatingSidebarShell(
                                     chromeController: widget.chromeController,
+                                    applyMacTopClearance: !foldableWide,
                                     child: widget.sidebar!,
                                   ),
                                 ),

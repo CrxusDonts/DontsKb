@@ -15,6 +15,7 @@ import 'agent_conversation_draft.dart';
 import 'agent_conversation_navigation.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_files.dart';
+import 'agent_mobile_composer_sheet.dart';
 import 'agent_transcript.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
@@ -165,6 +166,24 @@ class AgentComposerInteraction {
     focus.requestFocus();
   }
 
+  /// Inserts a `/` trigger at the caret so the native skill/command quick menu
+  /// opens immediately (used by the mobile `[+]` sheet's「应用技能 (/)」action).
+  void insertSlashTrigger() {
+    final current = _draft.input.text;
+    final next = current.isEmpty
+        ? '/'
+        : current.endsWith(' ') || current.endsWith('\n')
+        ? '$current/'
+        : '$current /';
+    _draft.input.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    _draft.schedulePersist();
+    focus.requestFocus();
+    _onChanged();
+  }
+
   void _change(VoidCallback update) {
     update();
     _draft.schedulePersist();
@@ -185,6 +204,7 @@ class AgentComposerInteraction {
     required BuildContext context,
     required VoidCallback? onOrganizeCapture,
     Widget? contextMeterControl,
+    AgentMobileComposerConfig? mobileConfig,
   }) {
     final ids = _contextIds();
     final activeTask = _activeTask;
@@ -287,6 +307,7 @@ class AgentComposerInteraction {
       approvalControl: AgentApprovalModePicker(controller: _controller),
       modelControl: AgentModelPicker(model: _model),
       contextMeterControl: contextMeterControl,
+      mobileConfig: mobileConfig,
     );
   }
 

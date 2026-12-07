@@ -1,24 +1,37 @@
 part of 'captures_screen.dart';
 
 extension _CapturesScreenWorkbench on CapturesScreenState {
-  Widget _workbench(bool sidebar, {bool reserveFabSpace = false}) {
-    final compactViewport = isCompactViewport(context);
+  Widget _workbench(
+    bool sidebar, {
+    required CaptureViewportMode viewportMode,
+    bool reserveFabSpace = false,
+  }) {
+    final isDesktop = viewportMode == CaptureViewportMode.desktop;
+    final isFoldablePortrait =
+        viewportMode == CaptureViewportMode.foldablePortrait;
+    final isFoldableWide = viewportMode == CaptureViewportMode.foldableWide;
+    final useMasonry = isDesktop ? _masonry : isFoldablePortrait;
+    final useCompactGrouped = isFoldableWide;
+
     Widget mainColumn({required bool visible}) => Column(
       children: [
         CaptureTopbar(
           inbox: _inbox,
+          viewportMode: viewportMode,
           masonry: _masonry,
           hideSidebar: widget.hideSidebar,
           hasSidebarHeader: widget.sidebarHeader != null,
+          mobileTopBar: widget.mobileTopBar,
+          itemCount: _resolvedMobileCount,
           onSearchWorkspace: widget.onSearchWorkspace,
           onChangeLayout: _changeLayout,
           onRefresh: () {
             _refreshSidebar();
             _inbox.applySearch(refresh: true);
           },
-          onCreate: createDialog,
+          onCreate: isDesktop ? createDialog : _triggerQuickCapture,
         ),
-        if (!compactViewport)
+        if (isDesktop)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Center(
@@ -56,7 +69,12 @@ extension _CapturesScreenWorkbench on CapturesScreenState {
               ),
             ),
           ),
-        CaptureFilterToolbar(inbox: _inbox, sidebarVisible: sidebar),
+        CaptureFilterToolbar(
+          inbox: _inbox,
+          viewportMode: viewportMode,
+          sidebarVisible: sidebar,
+          onOpenMobileFilterSheet: _openMobileFilterSheet,
+        ),
         if (error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -71,25 +89,27 @@ extension _CapturesScreenWorkbench on CapturesScreenState {
           ),
         Expanded(
           child: KbViewTransition(
-            destination: compactViewport ? false : _masonry,
+            destination: (viewportMode, useMasonry),
             duration: KbMotion.expand,
             slideOffsetY: 6.0,
             child: CaptureInboxList(
               controller: _inbox,
-              masonry: compactViewport ? false : _masonry,
-              compactGrouped: compactViewport,
+              masonry: useMasonry,
+              masonryColumns: isFoldablePortrait ? 2 : null,
+              compactGrouped: useCompactGrouped,
+              horizontalPadding: isFoldableWide ? 12.0 : 16.0,
               reserveBottomSpace:
                   _inbox.selectedIds.isNotEmpty ||
                   _activeToast != null ||
                   reserveFabSpace,
-              onRefresh: compactViewport
+              onRefresh: viewportMode.isTouchLayout
                   ? () async {
                       _refreshSidebar();
                       await _inbox.load();
                     }
                   : null,
               buildCard: (card) =>
-                  _buildCaptureCard(card, groupedRow: compactViewport),
+                  _buildCaptureCard(card, groupedRow: useCompactGrouped),
             ),
           ),
         ),
@@ -98,7 +118,37 @@ extension _CapturesScreenWorkbench on CapturesScreenState {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 720;
+        if (isFoldableWide) {
+          final kb = context.kb;
+          final leftPaneWidth = constraints.maxWidth >= 660
+              ? 330.0
+              : (constraints.maxWidth * 0.44).clamp(260.0, 330.0);
+          return Row(
+            key: const ValueKey('capture-foldable-wide-split'),
+            children: [
+              SizedBox(
+                key: const ValueKey('capture-foldable-wide-list-pane'),
+                width: leftPaneWidth,
+                child: mainColumn(visible: true),
+              ),
+              Expanded(
+                key: const ValueKey('capture-foldable-wide-detail-pane'),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 10, 12, 10),
+                  child: KbGlassPanel.reading(
+                    radius: kb.radiusPanel,
+                    shadows: kb.shadowGlass,
+                    child: _selectedId != null
+                        ? _buildDetailPane(showBackButton: false)
+                        : _buildFoldableWideEmptyDetail(context),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        final narrow =
+            viewportMode.isMobileSinglePane || constraints.maxWidth < 720;
         final detailWidth = narrow
             ? constraints.maxWidth
             : constraints.maxWidth >= 1024
@@ -114,6 +164,21 @@ extension _CapturesScreenWorkbench on CapturesScreenState {
               : _buildDetailPane(showBackButton: narrow),
         );
       },
+    );
+  }
+
+  Widget _buildFoldableWideEmptyDetail(BuildContext context) {
+    return Center(
+      child: KbEmptyState(
+        icon: LucideIcons.inbox,
+        title: '选择一张卡片查看详情',
+        description: '从左侧收集列表中点选卡片以阅读、追记或交给 Agent 整理。',
+        action: CaptureActionButton(
+          label: '随手记',
+          icon: LucideIcons.plus,
+          onPressed: _triggerQuickCapture,
+        ),
+      ),
     );
   }
 

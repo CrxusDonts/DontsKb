@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_overview_hub_panel.dart';
 import 'agent_overview_summary.dart';
 import 'agent_ui_kit.dart';
@@ -156,7 +157,8 @@ class _AgentOverviewHubState extends State<AgentOverviewHub> {
 
   @override
   Widget build(BuildContext context) {
-    final compact = isCompactViewport(context);
+    final compact =
+        agentIsCompactMobile(context) || isCompactViewport(context);
     final trigger = AgentOverviewTrigger(
       key: const ValueKey('agent-overview-trigger'),
       summary: widget.summary,
@@ -340,6 +342,13 @@ class _AgentOverviewTriggerState extends State<AgentOverviewTrigger> {
     }
 
     final minHeight = widget.compact ? 44.0 : 32.0;
+    final transparentIdleIcon =
+        widget.compact &&
+        widget.iconOnly &&
+        !widget.workspaceOpen &&
+        !widget.popoverOpen &&
+        !_hovered &&
+        !_pressed;
 
     return Semantics(
       button: true,
@@ -375,13 +384,15 @@ class _AgentOverviewTriggerState extends State<AgentOverviewTrigger> {
                       : (widget.iconOnly ? 32.0 : 0),
                 ),
                 padding: EdgeInsets.symmetric(
-                  horizontal: widget.iconOnly ? 8 : (widget.compact ? 12 : 11),
-                  vertical: widget.compact ? 8 : 5,
+                  horizontal: widget.iconOnly ? 8 : (widget.compact ? 10 : 11),
+                  vertical: widget.compact ? 6 : 5,
                 ),
                 decoration: BoxDecoration(
-                  color: bg,
+                  color: transparentIdleIcon ? Colors.transparent : bg,
                   borderRadius: kb.borderRadiusFull,
-                  border: Border.all(color: borderColor, width: borderWidth),
+                  border: transparentIdleIcon
+                      ? null
+                      : Border.all(color: borderColor, width: borderWidth),
                 ),
                 child: Center(
                   widthFactor: 1,

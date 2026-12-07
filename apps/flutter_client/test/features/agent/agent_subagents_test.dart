@@ -8,6 +8,7 @@ import 'package:dontskb_client/features/agent/agent_delegated_tasks.dart';
 import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
+import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_workspace.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_subagents.dart';
@@ -501,12 +502,22 @@ void main() {
       await tester.pumpAndSettle();
 
       // Unified grouped Native panel visible in main chat; ZERO on-demand detail calls yet!
+      final chatThread = find.byType(AgentThreadView);
       expect(find.textContaining('子智能体 · 1/3 已完成'), findsOneWidget);
       expect(find.textContaining('1 超时'), findsOneWidget);
       expect(find.text('并行委派'), findsNothing);
-      expect(find.text('知识调研'), findsOneWidget);
-      expect(find.text('协议对照'), findsOneWidget);
-      expect(find.text('内容审阅'), findsOneWidget);
+      expect(
+        find.descendant(of: chatThread, matching: find.text('知识调研')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chatThread, matching: find.text('协议对照')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chatThread, matching: find.text('内容审阅')),
+        findsOneWidget,
+      );
       // Tool ID in live activity is humanized and raw goal/summary stay out of chat rows.
       expect(find.text('读取文章 · 第 2/3 页'), findsOneWidget);
       expect(find.text('↳ read_doc · 第 2/3 页'), findsNothing);

@@ -7,7 +7,6 @@ import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/data/session.dart';
-import 'package:dontskb_client/features/agent/agent_approval_mode_picker.dart';
 import 'package:dontskb_client/features/agent/agent_citations.dart';
 import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_context_meter.dart';
@@ -400,7 +399,7 @@ void main() {
   );
 
   testWidgets(
-    'AgentComposerCard keeps single-row toolbar with embedded AgentContextMeter (absent from header) at 360x800',
+    'AgentComposerCard keeps slim single-row pill (context meter in [+] sheet, absent from header) at 360x800',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -428,36 +427,52 @@ void main() {
       expect(composerFinder, findsOneWidget);
       expect(headerFinder, findsOneWidget);
 
-      // ContextMeter lives inside the composer toolbar, NOT inside the top header.
-      final meterInComposer = find.descendant(
-        of: composerFinder,
-        matching: find.byType(AgentContextMeter),
-      );
+      // ContextMeter is absent from top header AND hidden from default single-row pill (<60% usage).
       final meterInHeader = find.descendant(
         of: headerFinder,
         matching: find.byType(AgentContextMeter),
       );
-      expect(meterInComposer, findsOneWidget);
       expect(meterInHeader, findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-mobile-composer-row')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-mobile-composer-status-strip')),
+        findsNothing,
+      );
 
-      // Single-row alignment: approval picker, context meter, and send button share one horizontal band.
-      final approvalFinder = find.descendant(
-        of: composerFinder,
-        matching: find.byType(AgentApprovalModePicker),
+      // Single-row alignment: [+] button and send button share one horizontal band.
+      final plusFinder = find.byKey(
+        const ValueKey('agent-mobile-composer-plus'),
       );
       final sendFinder = find.descendant(
         of: composerFinder,
         matching: find.byTooltip('发送'),
       );
-      expect(approvalFinder, findsOneWidget);
+      expect(plusFinder, findsOneWidget);
       expect(sendFinder, findsOneWidget);
+      expect(
+        (tester.getCenter(plusFinder).dy - tester.getCenter(sendFinder).dy)
+            .abs(),
+        lessThan(6.0),
+      );
 
-      final approvalCenterY = tester.getCenter(approvalFinder).dy;
-      final meterCenterY = tester.getCenter(meterInComposer).dy;
-      final sendCenterY = tester.getCenter(sendFinder).dy;
-      expect((approvalCenterY - sendCenterY).abs(), lessThan(6.0));
-      expect((meterCenterY - sendCenterY).abs(), lessThan(6.0));
-      expect(tester.getSize(sendFinder).width, closeTo(32.0, 1.0));
+      // Tapping [+] opens the control sheet exposing context usage, model, and approval mode.
+      await tester.tap(plusFinder);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('agent-composer-sheet-context')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-composer-sheet-model')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-composer-sheet-approval')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

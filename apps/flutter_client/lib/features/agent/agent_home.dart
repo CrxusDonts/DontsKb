@@ -2,12 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_draft_start.dart';
 import 'agent_home_widgets.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_protocol.dart';
 
 class AgentHome extends StatelessWidget {
@@ -19,8 +19,12 @@ class AgentHome extends StatelessWidget {
     required this.onSettings,
     required this.onConversation,
     required this.onHistory,
+    this.onLocateAttention,
     this.onNewConversation,
     this.onFillPrompt,
+    this.onToggleSidebar,
+    this.sidebarVisible = true,
+    this.mobileTopBar,
     this.composer,
     this.starterPills,
   });
@@ -28,9 +32,14 @@ class AgentHome extends StatelessWidget {
   final List<Map<String, dynamic>> conversations;
   final bool loading;
   final VoidCallback onSchedules, onSettings, onHistory;
+  final void Function(String conversationId, Map<String, dynamic> target)?
+  onLocateAttention;
   final VoidCallback? onNewConversation;
   final ValueChanged<String> onConversation;
   final ValueChanged<String>? onFillPrompt;
+  final VoidCallback? onToggleSidebar;
+  final bool sidebarVisible;
+  final Widget? mobileTopBar;
   final Widget? composer;
   final Widget? starterPills;
 
@@ -55,12 +64,13 @@ class AgentHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = isCompactViewport(context);
+    final compact = agentIsCompactMobile(context);
     return compact ? _buildMobile(context) : _buildDesktop(context);
   }
 
   Widget _buildDesktop(BuildContext context) {
     final kb = context.kb;
+    final foldableWide = agentIsFoldableWide(context);
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final quickResume = _prioritizedConversations(conversations, limit: 2);
     final pills =
@@ -78,11 +88,32 @@ class AgentHome extends StatelessWidget {
         children: <Widget>[
           WindowDragArea(
             child: Container(
-              height: kMacTitlebarHeight + 4,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              height: foldableWide ? 48.0 : kMacTitlebarHeight + 4,
+              padding: EdgeInsets.symmetric(horizontal: foldableWide ? 10 : 16),
               child: Row(
                 children: <Widget>[
-                  if (sidebarCollapsed) ...const <Widget>[
+                  if (foldableWide && onToggleSidebar != null) ...<Widget>[
+                    Tooltip(
+                      message: sidebarVisible ? '收起会话列表' : '展开会话列表',
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: IconButton(
+                          key: const ValueKey('agent-foldable-toggle-sidebar'),
+                          padding: EdgeInsets.zero,
+                          onPressed: onToggleSidebar,
+                          icon: Icon(
+                            sidebarVisible
+                                ? LucideIcons.panelLeftClose
+                                : LucideIcons.panelLeftOpen,
+                            size: 18,
+                            color: kb.ink2,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ] else if (sidebarCollapsed) ...const <Widget>[
                     MacTrafficLightSpacer(),
                     SizedBox(width: 48),
                   ],
@@ -92,27 +123,29 @@ class AgentHome extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(
-                        fontSize: 14,
+                        fontSize: foldableWide ? 15 : 14,
                         fontWeight: FontWeight.w600,
                         color: kb.ink,
                       ),
                     ),
                   ),
-                  KbGlassCircleButton(
-                    tooltip: '定时任务',
-                    icon: LucideIcons.calendarClock,
-                    size: 36,
-                    iconSize: 16,
-                    onPressed: onSchedules,
-                  ),
-                  const SizedBox(width: 8),
-                  KbGlassCircleButton(
-                    tooltip: 'Agent 设置',
-                    icon: LucideIcons.slidersHorizontal,
-                    size: 36,
-                    iconSize: 16,
-                    onPressed: onSettings,
-                  ),
+                  if (!foldableWide) ...<Widget>[
+                    KbGlassCircleButton(
+                      tooltip: '定时任务',
+                      icon: LucideIcons.calendarClock,
+                      size: 36,
+                      iconSize: 16,
+                      onPressed: onSchedules,
+                    ),
+                    const SizedBox(width: 8),
+                    KbGlassCircleButton(
+                      tooltip: 'Agent 设置',
+                      icon: LucideIcons.slidersHorizontal,
+                      size: 36,
+                      iconSize: 16,
+                      onPressed: onSettings,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -190,14 +223,72 @@ class AgentHome extends StatelessWidget {
 
   Widget _buildMobile(BuildContext context) {
     final kb = context.kb;
-    final quickResume = _prioritizedConversations(conversations, limit: 3);
+    final quickResume = _prioritizedConversations(conversations, limit: 4);
+    final hasAttention =
+        AgentHomeAttentionPill.resolve(conversations) != null;
+    final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
+    final hasDrawer = drawer != null && drawer.hasDrawer;
     final pills =
         starterPills ??
         AgentDraftStart(
           showHeading: false,
           centered: false,
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           fill: onFillPrompt ?? (_) {},
+        );
+
+    final Widget header =
+        mobileTopBar ??
+        Container(
+          key: const ValueKey('agent-mobile-home-header'),
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: <Widget>[
+              if (hasDrawer)
+                const WorkspaceMobileDrawerButton()
+              else
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: IconButton(
+                    key: const ValueKey('agent-mobile-drawer-trigger'),
+                    tooltip: '会话列表',
+                    padding: EdgeInsets.zero,
+                    onPressed: onHistory,
+                    icon: Icon(LucideIcons.menu, size: 20, color: kb.ink),
+                  ),
+                ),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'Agent',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: kb.ink,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: IconButton(
+                  tooltip: 'Agent 设置',
+                  padding: EdgeInsets.zero,
+                  onPressed: onSettings,
+                  icon: Icon(
+                    LucideIcons.slidersHorizontal,
+                    size: 18,
+                    color: kb.ink2,
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
 
     return Material(
@@ -205,154 +296,33 @@ class AgentHome extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Container(
-            height: 54,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final narrow = constraints.maxWidth < 360;
-                return Row(
-                  children: <Widget>[
-                    const WorkspaceMobileDrawerButton(),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Agent',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                          color: kb.ink,
-                        ),
-                      ),
-                    ),
-                    KbGlassCircleButton(
-                      tooltip: '历史对话',
-                      icon: LucideIcons.history,
-                      size: 38,
-                      iconSize: 17,
-                      onPressed: onHistory,
-                    ),
-                    const SizedBox(width: 6),
-                    KbGlassCircleButton(
-                      tooltip: '定时任务',
-                      icon: LucideIcons.calendarClock,
-                      size: 38,
-                      iconSize: 17,
-                      onPressed: onSchedules,
-                    ),
-                    const SizedBox(width: 6),
-                    KbGlassCircleButton(
-                      tooltip: 'Agent 设置',
-                      icon: LucideIcons.slidersHorizontal,
-                      size: 38,
-                      iconSize: 17,
-                      onPressed: onSettings,
-                    ),
-                    const SizedBox(width: 6),
-                    if (narrow)
-                      KbGlassCircleButton(
-                        key: const ValueKey('agent-mobile-new-conversation'),
-                        tooltip: '新对话',
-                        icon: LucideIcons.plus,
-                        size: 38,
-                        iconSize: 17,
-                        iconColor: kb.amber,
-                        onPressed: onNewConversation ?? () {},
-                      )
-                    else
-                      AgentHomeMobileNewConversationPill(
-                        key: const ValueKey('agent-mobile-new-conversation'),
-                        onPressed: onNewConversation ?? () {},
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
+          header,
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 108),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Semantics(
-                        container: true,
-                        header: true,
-                        headingLevel: 1,
-                        child: Text(
-                          '随时提问或整理收集',
-                          style: kb.uiTextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
-                            color: kb.ink,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '基于你的个人知识库与近期灵感，保持专注与秩序。',
-                        style: kb.uiTextStyle(
-                          fontSize: 14.5,
-                          height: 1.5,
-                          color: kb.ink2,
-                        ),
-                      ),
-                    ],
+                if (hasAttention) ...<Widget>[
+                  AgentHomeAttentionPill(
+                    conversations: conversations,
+                    onTapConversation: onConversation,
+                    onLocateAttention: onLocateAttention,
                   ),
-                ),
-                const SizedBox(height: 18),
-                pills,
-                if (quickResume.isNotEmpty || loading) ...<Widget>[
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 10, 8),
-                    child: Row(
-                      children: <Widget>[
-                        Semantics(
-                          container: true,
-                          header: true,
-                          headingLevel: 2,
-                          child: Text(
-                            '继续最近对话',
-                            style: kb.uiTextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: kb.ink2,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: kb.ink2,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            minimumSize: const Size(0, 28),
-                          ),
-                          onPressed: onHistory,
-                          child: Text(
-                            '全部',
-                            style: kb.uiTextStyle(fontSize: 13, color: kb.ink2),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  AgentHomeQuickResumePanel(
-                    conversations: quickResume,
-                    compact: true,
-                    loading: loading,
-                    onConversation: onConversation,
-                  ),
+                  const SizedBox(height: 12),
                 ],
+                AgentHomeQuickResumePanel(
+                  conversations: quickResume,
+                  compact: true,
+                  loading: loading,
+                  title: '最近对话',
+                  onViewAll: onHistory,
+                  onConversation: onConversation,
+                ),
               ],
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: pills,
           ),
         ],
       ),

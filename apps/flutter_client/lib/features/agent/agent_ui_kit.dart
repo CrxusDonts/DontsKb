@@ -8,6 +8,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../app/responsive_layout.dart';
 import '../../app/workspace_theme.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_mobile_layout.dart';
 
 export '../../app/workspace_theme.dart' show ensureKbShadTheme;
 export 'agent_citations.dart';
@@ -29,7 +30,7 @@ Future<T?> showAgentAdaptiveSheet<T>({
   bool barrierDismissible = true,
   bool scrollable = false,
 }) {
-  final compact = isCompactViewport(context);
+  final compact = agentUsesTouchUi(context) || isCompactViewport(context);
   if (compact) {
     return showKbBottomSheet<T>(
       context: context,
@@ -234,7 +235,7 @@ class _AgentMenuOptionState extends State<AgentMenuOption> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final compact = isCompactViewport(context);
+    final compact = agentUsesTouchUi(context) || isCompactViewport(context);
     final bg = widget.selected
         ? kb.tint
         : _hovered

@@ -28,19 +28,69 @@ class BlogScreenTopbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
-    final compact = isCompactViewport(context);
+    final singlePane = isMobileSinglePane(context);
+    final mobileShell = WorkspaceMobileShellScope.maybeOf(context);
+
+    if (singlePane) {
+      final backAction = showBackButton
+          ? onBack
+          : mobileShell?.onBackToPrimary;
+      return SizedBox(
+        height: kWorkspaceMobileTopBarHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: <Widget>[
+              if (backAction != null) ...<Widget>[
+                KbGlassCircleButton(
+                  key: const ValueKey('blog-mobile-back-button'),
+                  tooltip: showBackButton ? backButtonLabel : '返回',
+                  semanticLabel: showBackButton ? backButtonLabel : '返回',
+                  icon: LucideIcons.arrowLeft,
+                  size: 40,
+                  iconSize: 18,
+                  onPressed: backAction,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  isPostEditor ? '发布到博客' : '博客管理',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                    color: kb.fg,
+                  ),
+                ),
+              ),
+              if (hasUnsaved) ...<Widget>[
+                const SizedBox(width: 8),
+                const KbStatusPill(
+                  label: '有未保存修改',
+                  tone: KbStatusTone.warning,
+                  showDot: true,
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return WindowDragArea(
       child: Container(
-        height: compact ? 56 : kMacTitlebarHeight,
+        height: kMacTitlebarHeight,
         padding: EdgeInsets.fromLTRB(
-          compact || sidebarCollapsed ? 16 : 36,
+          sidebarCollapsed ? 16 : 36,
           0,
-          compact ? 16 : 36,
+          36,
           0,
         ),
         child: Row(
           children: <Widget>[
-            const WorkspaceMobileDrawerButton(),
             if (sidebarCollapsed) ...<Widget>[
               const MacTrafficLightSpacer(),
               const SizedBox(width: 40),
@@ -60,9 +110,9 @@ class BlogScreenTopbar extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: kb.uiTextStyle(
-                  fontSize: compact ? 30 : 18,
+                  fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: compact ? -0.6 : -0.25,
+                  letterSpacing: -0.25,
                   height: 1.08,
                   color: kb.fg,
                 ),

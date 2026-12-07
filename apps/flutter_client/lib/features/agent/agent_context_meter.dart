@@ -8,6 +8,7 @@ import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_context_meter_metrics.dart';
 import 'agent_context_meter_panel.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 
@@ -16,9 +17,48 @@ export 'agent_context_meter_metrics.dart'
         AgentContextMeterRingPainter,
         agentCompactionInstructionMaxLength,
         agentContextMeterColor,
+        computeAgentContextPct,
         formatAgentSessionDuration,
         formatAgentTokens,
         resolveAgentCompactionEligibility;
+
+/// Opens the native context-window telemetry & compaction sheet directly.
+/// Reused by both [AgentContextMeter] and the mobile `[+]` composer sheet.
+Future<void> showAgentContextMeterSheet(
+  BuildContext context, {
+  required AgentSnapshot? snapshot,
+  bool compacting = false,
+  bool switching = false,
+  bool hasPendingSubmission = false,
+  VoidCallback? onPrefillCompact,
+}) async {
+  final state = ValueNotifier<AgentContextMeterLiveState>(
+    AgentContextMeterLiveState(
+      snapshot: snapshot,
+      compacting: compacting,
+      switching: switching,
+      hasPendingSubmission: hasPendingSubmission,
+      onPrefillCompact: onPrefillCompact,
+    ),
+  );
+  try {
+    await showAgentAdaptiveSheet<void>(
+      context: context,
+      scrollable: true,
+      contentPadding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+      builder: (sheetContext) => AgentContextMeterPanel(
+        stateListenable: state,
+        onClose: () {
+          if (sheetContext.mounted) {
+            Navigator.of(sheetContext).pop();
+          }
+        },
+      ),
+    );
+  } finally {
+    state.dispose();
+  }
+}
 
 /// Lean read-only Native telemetry popover/sheet for context window occupancy,
 /// token breakdown, settled prompt-cache hit rate, session usage footer, and a
@@ -101,7 +141,7 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final compact = isCompactViewport(context);
+    final compact = agentUsesTouchUi(context) || isCompactViewport(context);
     final usage = widget.snapshot?.contextUsage;
     final pct = computeAgentContextPct(usage);
     final pctInt = (pct * 100).round();

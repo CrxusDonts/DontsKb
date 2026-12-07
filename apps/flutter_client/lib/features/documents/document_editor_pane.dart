@@ -102,6 +102,11 @@ class DocumentEditorPane extends StatelessWidget {
     required this.onInternalLink,
     required this.onPeekInternalLink,
     required this.onCopyBlockLink,
+    this.mobileSlimMode = false,
+    this.onBack,
+    this.foldableWide = false,
+    this.treePaneOpen = true,
+    this.onToggleTreePane,
   });
 
   final ApiClient api;
@@ -141,6 +146,11 @@ class DocumentEditorPane extends StatelessWidget {
   final void Function(String documentId, String? blockId) onInternalLink;
   final void Function(String documentId, [String? blockId]) onPeekInternalLink;
   final ValueChanged<String> onCopyBlockLink;
+  final bool mobileSlimMode;
+  final VoidCallback? onBack;
+  final bool foldableWide;
+  final bool treePaneOpen;
+  final VoidCallback? onToggleTreePane;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +182,11 @@ class DocumentEditorPane extends StatelessWidget {
           onShareDocument: onShareDocument,
           onOpenBlog: onOpenBlog,
           onTrashCurrent: onTrashCurrent,
+          mobileSlimMode: mobileSlimMode,
+          onBack: onBack,
+          foldableWide: foldableWide,
+          treePaneOpen: treePaneOpen,
+          onToggleTreePane: onToggleTreePane,
         ),
         if (session.status == SaveStatus.conflict ||
             session.status == SaveStatus.unknown ||
@@ -182,7 +197,16 @@ class DocumentEditorPane extends StatelessWidget {
           ),
         Expanded(
           child: Padding(
-            padding: compact
+            padding: mobileSlimMode
+                ? EdgeInsets.fromLTRB(
+                    6,
+                    2,
+                    6,
+                    6 + MediaQuery.paddingOf(context).bottom,
+                  )
+                : foldableWide
+                ? const EdgeInsets.fromLTRB(4, 2, 10, 10)
+                : compact
                 ? const EdgeInsets.fromLTRB(8, 2, 8, 8)
                 : EdgeInsets.fromLTRB(
                     focusMode ? 16 : 4,

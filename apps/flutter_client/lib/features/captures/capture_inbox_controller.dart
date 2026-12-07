@@ -55,6 +55,7 @@ class CaptureInboxController extends ChangeNotifier {
   late final Set<String> selectedIds = UnmodifiableSetView(_selectedIds);
   String get view => _view;
   String get kind => _kind;
+  String get appliedSearch => _appliedSearch;
   bool get hasNextPage => _nextPageQuery != null;
   bool get hasActiveFilter =>
       _appliedSearch.isNotEmpty ||
@@ -71,6 +72,39 @@ class CaptureInboxController extends ChangeNotifier {
       if (view != null) _view = view;
       if (kind != null) _kind = kind;
       if (tag != null) tagFilter.text = tag;
+      if (clearSelection) _selectedIds.clear();
+    });
+    applySearch(refresh: true);
+  }
+
+  /// Applies keyword, view, kind, and tag filters in a single inbox refresh
+  /// without scheduling a duplicate debounce timer.
+  void applyFilters({
+    String? view,
+    String? kind,
+    String? tag,
+    String? query,
+    bool clearSelection = false,
+  }) {
+    _searchDelay?.cancel();
+    _update(() {
+      if (view != null) _view = view;
+      if (kind != null) _kind = kind;
+      if (tag != null) tagFilter.text = tag.trim();
+      if (query != null) {
+        final trimmed = query.trim();
+        final safe = trimmed.runes.length > maxSearchCodePoints
+            ? String.fromCharCodes(trimmed.runes.take(maxSearchCodePoints))
+            : trimmed;
+        _observedSearch = (safe, false);
+        _appliedSearch = safe;
+        if (search.text != safe) {
+          search.value = TextEditingValue(
+            text: safe,
+            selection: TextSelection.collapsed(offset: safe.length),
+          );
+        }
+      }
       if (clearSelection) _selectedIds.clear();
     });
     applySearch(refresh: true);
@@ -140,10 +174,12 @@ class CaptureInboxController extends ChangeNotifier {
     unawaited(load());
   }
 
-  void clearSearch() {
+  void clearSearch({bool requestFocus = true}) {
+    _searchDelay?.cancel();
+    _observedSearch = ('', false);
     search.clear();
     applySearch();
-    searchFocus.requestFocus();
+    if (requestFocus) searchFocus.requestFocus();
   }
 
   KeyEventResult searchKeys(FocusNode node, KeyEvent event) {

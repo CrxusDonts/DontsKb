@@ -6,7 +6,75 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_ui_kit.dart';
+
+/// Opens the native approval-mode selector sheet. Reused by both
+/// [AgentApprovalModePicker] and the mobile `[+]` composer control sheet.
+Future<void> showAgentApprovalModeSheet(
+  BuildContext context,
+  AgentController controller,
+) {
+  return showAgentAdaptiveSheet<void>(
+    context: context,
+    title: '本对话执行与写入审批策略',
+    scrollable: true,
+    builder: (sheetContext) => ListenableBuilder(
+      listenable: controller,
+      builder: (ctx, _) {
+        final kb = ctx.kb;
+        final bypass = controller.approvalMode == 'bypass';
+        Future<void> select(String nextMode) async {
+          if (sheetContext.mounted) {
+            Navigator.of(sheetContext).pop();
+          }
+          if (nextMode != controller.approvalMode) {
+            await controller.setApprovalMode(nextMode);
+          }
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (controller.approvalModeError case final err?)
+              Container(
+                margin: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: kb.dangerTint,
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+                child: Text(
+                  err,
+                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.danger),
+                ),
+              ),
+            _ApprovalOptionRow(
+              icon: LucideIcons.shieldCheck,
+              iconColor: kb.ink2,
+              title: '默认审批',
+              description: '新建、修改文章和外部写入前先暂停确认',
+              selected: !bypass,
+              checkColor: kb.amber,
+              onTap: () => select('default'),
+            ),
+            const SizedBox(height: 4),
+            _ApprovalOptionRow(
+              icon: LucideIcons.zap,
+              iconColor: kb.amber,
+              title: 'Bypass 免审批',
+              description: '文章写入、收集和已授权操作自动执行；提问澄清与新授权仍暂停',
+              selected: bypass,
+              checkColor: kb.amber,
+              onTap: () => select('bypass'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
 
 /// Compact Cuelark-inspired conversation approval mode selector (`default` vs `bypass`).
 class AgentApprovalModePicker extends StatefulWidget {
@@ -43,7 +111,7 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
 
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
-    final compact = isCompactViewport(context);
+    final compact = agentUsesTouchUi(context) || isCompactViewport(context);
     final vm = widget.controller;
     final mode = vm.approvalMode;
     final bypass = mode == 'bypass';
@@ -130,19 +198,7 @@ class _AgentApprovalModePickerState extends State<AgentApprovalModePicker> {
               ? null
               : () {
                   if (compact) {
-                    showAgentAdaptiveSheet<void>(
-                      context: context,
-                      title: '本对话执行与写入审批策略',
-                      scrollable: true,
-                      builder: (sheetContext) => buildOptions(
-                        showHeader: false,
-                        close: () {
-                          if (sheetContext.mounted) {
-                            Navigator.of(sheetContext).pop();
-                          }
-                        },
-                      ),
-                    );
+                    showAgentApprovalModeSheet(context, vm);
                   } else {
                     _popover.toggle();
                   }
@@ -251,7 +307,7 @@ class _ApprovalOptionRowState extends State<_ApprovalOptionRow> {
 
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
-    final compact = isCompactViewport(context);
+    final compact = agentUsesTouchUi(context) || isCompactViewport(context);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),

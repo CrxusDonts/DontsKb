@@ -25,34 +25,56 @@ class AgentDraftStart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final suggestions = [
+    final suggestions = <({
+      String label,
+      IconData icon,
+      VoidCallback? select,
+      bool highlighted,
+    })>[
       if (capture && organize != null)
         (
           label: '按卡片生成文章',
           icon: LucideIcons.inbox,
           select: organizing ? null : organize,
+          highlighted: true,
         )
       else if (document)
         (
           label: '概括这篇文章',
           icon: LucideIcons.fileText,
           select: () => fill('请概括这篇文章的主要观点。'),
+          highlighted: true,
         )
-      else
+      else ...<({
+        String label,
+        IconData icon,
+        VoidCallback? select,
+        bool highlighted,
+      })>[
+        (
+          label: '记成收集卡片',
+          icon: LucideIcons.sparkles,
+          select: () => fill('请帮我把下面内容整理并保存为一条收集卡片：'),
+          highlighted: true,
+        ),
         (
           label: '整理收集箱',
           icon: LucideIcons.inbox,
           select: () => fill('请整理最近的收集条目，并列出建议归档的主题。'),
+          highlighted: false,
         ),
+      ],
       (
         label: '检索知识库',
         icon: LucideIcons.search,
         select: () => fill('请在知识库查找与以下问题相关的依据：'),
+        highlighted: false,
       ),
       (
         label: '起草笔记',
         icon: LucideIcons.filePenLine,
         select: () => fill('请结合我的知识库，起草一篇结构清晰的主题笔记：'),
+        highlighted: false,
       ),
     ];
     final chips = SingleChildScrollView(
@@ -62,35 +84,74 @@ class AgentDraftStart extends StatelessWidget {
         spacing: 8,
         children: [
           for (final item in suggestions)
-            KbGlassCapsule(
-              material: KbGlassMaterial.glass,
-              enableBlur: false,
-              child: InkWell(
-                borderRadius: kb.borderRadiusFull,
-                onTap: item.select,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(item.icon, size: 14, color: kb.ink2),
-                      const SizedBox(width: 7),
-                      Text(
-                        item.label,
-                        style: kb.uiTextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: kb.ink,
+            item.highlighted
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: kb.glow.withValues(alpha: 0.22),
+                      borderRadius: kb.borderRadiusFull,
+                      border: Border.all(
+                        color: kb.amber.withValues(alpha: 0.35),
+                        width: 0.5,
+                      ),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: kb.borderRadiusFull,
+                        onTap: item.select,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(item.icon, size: 14, color: kb.amber),
+                              const SizedBox(width: 7),
+                              Text(
+                                item.label,
+                                style: kb.uiTextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: kb.ink,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ],
+                    ),
+                  )
+                : KbGlassCapsule(
+                    material: KbGlassMaterial.glass,
+                    enableBlur: false,
+                    child: InkWell(
+                      borderRadius: kb.borderRadiusFull,
+                      onTap: item.select,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(item.icon, size: 14, color: kb.ink2),
+                            const SizedBox(width: 7),
+                            Text(
+                              item.label,
+                              style: kb.uiTextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: kb.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
         ],
       ),
     );

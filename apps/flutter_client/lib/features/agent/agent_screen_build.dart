@@ -2,19 +2,31 @@ part of 'agent_screen.dart';
 
 extension _AgentScreenBuild on _AgentScreenState {
   Widget _buildWorkspace(BuildContext context) {
-    final compact = isCompactViewport(context);
-    final usesShellSidebar = _usesShellSidebarSlot;
+    final compact = agentIsCompactMobile(
+      context,
+      isMobileOverride: widget.isMobile,
+    );
+    final foldableWide =
+        widget.onClose == null &&
+        agentIsFoldableWide(context, isMobileOverride: widget.isMobile);
+    final usesShellSidebar = !foldableWide && _usesShellSidebarSlot;
     final outerCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final sidebarVisible =
-        !compact && !usesShellSidebar && !widget.hideSidebar && showHistory;
+        !compact &&
+        !usesShellSidebar &&
+        (foldableWide || !widget.hideSidebar) &&
+        showHistory;
     final unifiedSidebar =
-        usesShellSidebar || (!compact && widget.sidebarHeader != null);
+        !foldableWide &&
+        (usesShellSidebar || (!compact && widget.sidebarHeader != null));
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 700;
         final historyWidth = sidebarVisible
-            ? (unifiedSidebar
+            ? (foldableWide
+                  ? kAgentFoldableSidebarWidth
+                  : unifiedSidebar
                   ? kWorkspaceSidebarDefaultWidth
                   : (narrow ? 196.0 : 220.0))
             : 0.0;
@@ -135,6 +147,8 @@ extension _AgentScreenBuild on _AgentScreenState {
               unawaited(_openSettings(initialTab: AgentSettingsTab.memory)),
           onExpand: () => _expandToFullPage(context),
           onClose: widget.onClose,
+          onLocateAttention: _locateAttention,
+          mobileTopBar: widget.mobileTopBar,
           onFillPrompt: _composer.fillPrompt,
           onFork:
               streamConversation == null ||
@@ -179,10 +193,12 @@ extension _AgentScreenBuild on _AgentScreenState {
           sidebarVisible: sidebarVisible,
           narrow: narrow,
           standalone: widget.onClose == null,
+          foldableWide: foldableWide,
           preferences: widget.workspacePreferences,
           sidebar: _buildSidebarWidget(
-            header: widget.sidebarHeader,
-            footer: widget.sidebarFooter,
+            header: foldableWide ? null : widget.sidebarHeader,
+            footer: foldableWide ? null : widget.sidebarFooter,
+            touchMode: foldableWide ? true : null,
           ),
           content: ExcludeSemantics(
             excluding: modal,

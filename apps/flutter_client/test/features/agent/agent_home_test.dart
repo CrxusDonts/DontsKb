@@ -88,7 +88,7 @@ void main() {
   );
 
   testWidgets(
-    'mobile home shows serif greeting, subtitle, up to 3 rows with attention pill, and top bar actions',
+    'mobile home shows slim 48dp header, attention pill, up to 4 compact rows, and drawer/all actions',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -97,8 +97,7 @@ void main() {
 
       final opened = <String>[];
       var historyTapped = false;
-      var schedulesTapped = false;
-      var newTapped = false;
+      var settingsTapped = false;
       await tester.pumpWidget(
         buildWorkspaceShadApp(
           themeMode: ThemeMode.light,
@@ -127,14 +126,19 @@ void main() {
                   },
                   {
                     'id': 'c4',
-                    'title': '第四条超出上限',
+                    'title': '第四条正常展示',
                     'updatedAt': '2026-11-01T12:00:00',
                   },
+                  {
+                    'id': 'c5',
+                    'title': '第五条超出上限',
+                    'updatedAt': '2026-10-28T12:00:00',
+                  },
                 ],
-                onSchedules: () => schedulesTapped = true,
-                onSettings: () {},
+                onSchedules: () {},
+                onSettings: () => settingsTapped = true,
                 onHistory: () => historyTapped = true,
-                onNewConversation: () => newTapped = true,
+                onNewConversation: () {},
                 onConversation: opened.add,
               ),
             ),
@@ -142,24 +146,24 @@ void main() {
         ),
       );
 
-      for (final (title, level) in [('随时提问或整理收集', 1), ('继续最近对话', 2)]) {
-        final node = tester.getSemantics(find.bySemanticsLabel(title));
-        expect(node.getSemanticsData().flagsCollection.isHeader, isTrue);
-        expect(node.getSemanticsData().headingLevel, level);
-      }
-      expect(find.text('基于你的个人知识库与近期灵感，保持专注与秩序。'), findsOneWidget);
-      expect(find.text('待确认'), findsOneWidget);
-      expect(find.text('第四条超出上限'), findsNothing);
-
-      await tester.tap(find.byTooltip('历史对话'));
-      await tester.tap(find.byTooltip('定时任务'));
-      await tester.tap(
-        find.byKey(const ValueKey('agent-mobile-new-conversation')),
+      expect(find.text('随时提问或整理收集'), findsNothing);
+      expect(find.text('基于你的个人知识库与近期灵感，保持专注与秩序。'), findsNothing);
+      final recentHeader = tester.getSemantics(find.bySemanticsLabel('最近对话'));
+      expect(recentHeader.getSemanticsData().flagsCollection.isHeader, isTrue);
+      expect(recentHeader.getSemanticsData().headingLevel, 2);
+      expect(
+        find.byKey(const ValueKey('agent-home-attention-pill')),
+        findsOneWidget,
       );
+      expect(find.text('待确认'), findsOneWidget);
+      expect(find.text('第四条正常展示'), findsOneWidget);
+      expect(find.text('第五条超出上限'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('agent-home-view-all')));
+      await tester.tap(find.byTooltip('Agent 设置'));
       await tester.pump();
       expect(historyTapped, isTrue);
-      expect(schedulesTapped, isTrue);
-      expect(newTapped, isTrue);
+      expect(settingsTapped, isTrue);
 
       tester.semantics.performAction(
         find.semantics.byLabel('本周阅读摘录归档'),

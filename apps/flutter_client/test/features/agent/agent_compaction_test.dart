@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
-import 'package:dontskb_client/features/agent/agent_context_meter.dart';
 import 'package:dontskb_client/features/agent/agent_execution_details.dart';
 import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
@@ -822,13 +821,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final meterFinder = find.byKey(
-          const ValueKey('agent-context-meter-button'),
+        await tester.tap(
+          find.byKey(const ValueKey('agent-mobile-composer-plus')),
         );
-        expect(meterFinder, findsOneWidget);
-        expect(find.byType(AgentContextMeter), findsOneWidget);
-
-        await tester.tap(meterFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('agent-composer-sheet-context')),
+        );
         await tester.pumpAndSettle();
 
         await tester.tap(

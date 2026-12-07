@@ -18,6 +18,54 @@ extension _AgentScreenRunComposer on _AgentScreenState {
     organizing: _composerRequests.loadingCaptureSource,
   );
 
+  AgentMobileComposerConfig _buildMobileComposerConfig(
+    AgentSnapshot? snapshot,
+  ) {
+    final pickerState = resolveAgentModelPickerState(_model);
+    final baseLabel = pickerState.currentChoice != null
+        ? '${pickerState.currentChoice!['name']}'
+        : (pickerState.choices.isEmpty ? '默认模型' : '选择模型');
+    final eff = pickerState.supportedEfforts.length >= 2
+        ? pickerState.effortState.effectiveEffort
+        : null;
+    final modelSummary = eff != null
+        ? '$baseLabel · ${agentEffortShortLabel(eff)}'
+        : baseLabel;
+    final contextPct = computeAgentContextPct(snapshot?.contextUsage);
+    final prefillCompact =
+        vm.hasCurrentConversation && !_navigation.switching
+        ? _composer.prefillCompactCommand
+        : null;
+    return AgentMobileComposerConfig(
+      modelSummary: modelSummary,
+      bypassApproval: vm.approvalMode == 'bypass',
+      contextPct: contextPct,
+      hasContextSnapshot: snapshot != null,
+      inActiveConversation: vm.hasCurrentConversation,
+      onOpenModelSheet: () => unawaited(
+        showAgentModelPickerSheet(context, _model),
+      ),
+      onOpenApprovalSheet: () => unawaited(
+        showAgentApprovalModeSheet(context, vm),
+      ),
+      onOpenContextSheet: () => unawaited(
+        showAgentContextMeterSheet(
+          context,
+          snapshot: snapshot,
+          compacting: vm.compacting,
+          switching: _navigation.switching,
+          hasPendingSubmission:
+              vm.hasUnresolvedSubmission || _submission.preparing,
+          onPrefillCompact: prefillCompact,
+        ),
+      ),
+      onApplySkill: _composer.insertSlashTrigger,
+      onOpenQuickCapture: widget.onOpenQuickCapture,
+      onFillQuickCapturePrompt: () =>
+          _composer.fillPrompt('请帮我把下面内容整理并保存为一条收集卡片：'),
+    );
+  }
+
   Widget _buildComposer() {
     final snapshot = vm.snapshot;
     final hasRunningTask =
@@ -32,6 +80,7 @@ extension _AgentScreenRunComposer on _AgentScreenState {
       onOrganizeCapture: _singleCaptureId == null
           ? null
           : () => _composerRequests.organizeCapture(context, _singleCaptureId!),
+      mobileConfig: _buildMobileComposerConfig(snapshot),
       contextMeterControl: snapshot == null
           ? null
           : AgentContextMeter(
@@ -172,6 +221,8 @@ extension _AgentScreenRunComposer on _AgentScreenState {
         messageMenu: menu,
         insert: widget.onInsertAnswer,
         open: widget.onOpenDocument,
+        onOpenCapture: widget.onOpenCapture,
+        onCaptureCreated: widget.onCaptureCreated,
         beforeSend: widget.beforeSend,
         onQuickSend: _composer.canQuickSend
             ? (prompt) => unawaited(_composer.sendQuickPrompt(prompt))

@@ -7,6 +7,8 @@ import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_mobile_conversation_header.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_overview_hub.dart';
 import 'agent_overview_summary.dart';
 import 'agent_protocol.dart';
@@ -47,6 +49,7 @@ class AgentConversationHeader extends StatefulWidget {
     this.hasPendingSubmission = false,
     this.onCompactConversation,
     this.onOpenHistory,
+    this.onBackToHome,
     this.onExpand,
     this.onClose,
   });
@@ -79,7 +82,11 @@ class AgentConversationHeader extends StatefulWidget {
       onOpenConnections,
       onOpenSchedules,
       onCloseWorkspace;
-  final VoidCallback? onExpand, onClose, onOpenHistory, onRenameConversation;
+  final VoidCallback? onExpand,
+      onClose,
+      onOpenHistory,
+      onBackToHome,
+      onRenameConversation;
   final Future<Map<String, dynamic>?> Function({String? instruction})?
   onCompactConversation;
 
@@ -352,8 +359,49 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     if (widget.onClose != null) {
       return _buildCompanionHeader(context);
     }
-    final compact = isCompactViewport(context);
+    final compactMobile = agentIsCompactMobile(context);
+    final foldableWide = agentIsFoldableWide(context);
     final summary = _resolveOverviewSummary();
+    if (compactMobile) {
+      final hasActivity =
+          summary.totalPendingCount > 0 || summary.runningActivityCount > 0;
+      return AgentMobileConversationHeader(
+        snapshot: widget.snapshot,
+        summary: summary,
+        overviewHub: _buildOverviewHub(
+          summary,
+          companion: false,
+          iconOnly: !hasActivity,
+          narrowBadge: true,
+        ),
+        onBackToHome: widget.onBackToHome ?? widget.onCreateConversation,
+        onCreateConversation: widget.onCreateConversation,
+        onOpenHistory: widget.onOpenHistory,
+        onRenameConversation: widget.onRenameConversation,
+        onCompactConversation: widget.onCompactConversation,
+        compacting: widget.compacting,
+        switching: widget.switching,
+        hasPendingSubmission: widget.hasPendingSubmission,
+      );
+    }
+    if (foldableWide) {
+      final hasActivity =
+          summary.totalPendingCount > 0 || summary.runningActivityCount > 0;
+      return AgentFoldableConversationHeader(
+        snapshot: widget.snapshot,
+        sidebarVisible: widget.sidebarVisible,
+        overviewHub: _buildOverviewHub(
+          summary,
+          companion: false,
+          iconOnly: !hasActivity,
+          narrowBadge: true,
+        ),
+        onToggleSidebar: widget.onToggleSidebar,
+        onCreateConversation: widget.onCreateConversation,
+        onRenameConversation: widget.onRenameConversation,
+      );
+    }
+    final compact = isCompactViewport(context);
     final openHistory = widget.onOpenHistory;
     final sidebarCollapsed =
         WorkspaceSidebarChromeScope.isCollapsedOf(context) ||

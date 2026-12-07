@@ -11,10 +11,12 @@ class AgentConversationSearchField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onChanged,
+    this.touch = false,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final bool touch;
 
   @override
   Widget build(BuildContext context) {
@@ -22,44 +24,54 @@ class AgentConversationSearchField extends StatelessWidget {
     return TextField(
       controller: controller,
       onChanged: onChanged,
-      style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
+      style: kb.uiTextStyle(fontSize: touch ? 13.5 : 12.5, color: kb.fg),
       decoration: InputDecoration(
         isDense: true,
         filled: true,
-        fillColor: kb.subtle,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: 7.5,
+        fillColor: touch ? kb.well.withValues(alpha: 0.7) : kb.subtle,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: touch ? 10 : 8,
+          vertical: touch ? 10 : 7.5,
         ),
-        prefixIcon: Icon(LucideIcons.search, size: 14, color: kb.fgFaint),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 30,
-          minHeight: 28,
+        prefixIcon: Icon(
+          LucideIcons.search,
+          size: touch ? 15 : 14,
+          color: kb.fgFaint,
+        ),
+        prefixIconConstraints: BoxConstraints(
+          minWidth: touch ? 34 : 30,
+          minHeight: touch ? 36 : 28,
         ),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
                 tooltip: '清空搜索',
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                constraints: BoxConstraints(
+                  minWidth: touch ? 36 : 26,
+                  minHeight: touch ? 36 : 26,
+                ),
                 onPressed: () {
                   controller.clear();
                   onChanged('');
                 },
                 icon: Icon(LucideIcons.x, size: 13, color: kb.fgFaint),
               ),
-        hintText: '搜索会话',
-        hintStyle: kb.uiTextStyle(fontSize: 12.5, color: kb.fgFaint),
+        hintText: touch ? '搜索历史对话…' : '搜索会话',
+        hintStyle: kb.uiTextStyle(
+          fontSize: touch ? 13.5 : 12.5,
+          color: kb.fgFaint,
+        ),
         border: OutlineInputBorder(
-          borderRadius: kb.borderRadiusControl,
+          borderRadius: touch ? kb.borderRadiusFull : kb.borderRadiusControl,
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: kb.borderRadiusControl,
+          borderRadius: touch ? kb.borderRadiusFull : kb.borderRadiusControl,
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: kb.borderRadiusControl,
+          borderRadius: touch ? kb.borderRadiusFull : kb.borderRadiusControl,
           borderSide: BorderSide.none,
         ),
       ),
@@ -279,32 +291,37 @@ class _AgentConversationTileState extends State<AgentConversationTile> {
                 InkWell(
                   borderRadius: tileRadius,
                   onTap: widget.onSelect,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: widget.touch ? 48 : 0,
                     ),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            '${widget.conversation['title'] ?? '新会话'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontSize: 13,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: selected ? kb.ink : kb.ink2,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: widget.touch ? 10 : 8,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              '${widget.conversation['title'] ?? '新会话'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: widget.touch ? 14 : 13,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: selected ? kb.ink : kb.ink2,
+                              ),
                             ),
                           ),
-                        ),
-                        if (attention.isNotEmpty) ...<Widget>[
-                          const SizedBox(width: 6),
-                          buildInlineStatus(),
+                          if (attention.isNotEmpty) ...<Widget>[
+                            const SizedBox(width: 6),
+                            buildInlineStatus(),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

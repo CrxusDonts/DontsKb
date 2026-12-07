@@ -37,6 +37,8 @@ class WorkspaceSidebarSlotController extends ChangeNotifier {
 
   bool isForceHiddenFor(String path) => _entries[path]?.forceHidden ?? false;
 
+  bool hasEntryFor(String path) => _entries.containsKey(path);
+
   Widget buildFor(BuildContext context, String path) {
     final entry = _entries[path];
     if (entry == null) return const SizedBox.shrink();
@@ -53,7 +55,8 @@ class WorkspaceSidebarSlotController extends ChangeNotifier {
     if (_disposed) return;
     final previous = _entries[path];
     final sameOwner = previous != null && identical(previous.owner, owner);
-    final visibilityChanged = (previous?.forceHidden ?? false) != forceHidden;
+    final visibilityChanged =
+        previous == null || (previous.forceHidden != forceHidden);
     final contentChanged =
         !sameOwner ||
         previous.signature == null ||
@@ -74,9 +77,8 @@ class WorkspaceSidebarSlotController extends ChangeNotifier {
     if (_disposed) return;
     final current = _entries[path];
     if (current == null || !identical(current.owner, owner)) return;
-    final wasHidden = current.forceHidden;
     _entries.remove(path);
-    _scheduleNotify(visibilityChanged: wasHidden);
+    _scheduleNotify(visibilityChanged: true);
   }
 
   void _scheduleNotify({required bool visibilityChanged}) {

@@ -8,6 +8,7 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_delegated_tasks.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_proposal_flow.dart';
 import 'agent_workspace.dart';
 import 'agent_workspace_article_flow.dart';
@@ -91,154 +92,196 @@ class AgentScreenWorkspaceOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return Stack(
-      children: <Widget>[
-        Positioned.fill(
-          right: taskId != null && docked ? paneWidth + 1 : 0,
-          child: conversation,
-        ),
-        if (modal)
-          Positioned.fill(
-            left: fullScreen ? 0 : historyWidth,
-            child: ModalBarrier(
-              color: kb.scrim,
-              onDismiss: () => onCloseWorkspace(restoreComposer: desktopInput),
-              semanticsLabel: '关闭预览',
-            ),
+    final compactMobileSheet = modal && agentIsCompactMobile(context);
+
+    Widget buildWorkspaceBody() => Material(
+      color: Colors.transparent,
+      child: FocusScope(
+        autofocus: modal,
+        onKeyEvent: (_, event) {
+          if (modal &&
+              event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape) {
+            if (fullScreen) {
+              pane.toggleFullScreen();
+            } else {
+              onCloseWorkspace(restoreComposer: true);
+            }
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: AgentWorkspace(
+          key: ValueKey(scope),
+          api: api,
+          controller: controller,
+          initialTaskId: taskId!,
+          fullScreen: fullScreen,
+          onToggleFullScreen: !compactMobileSheet && (paneDocked || fullScreen)
+              ? pane.toggleFullScreen
+              : null,
+          selection: selection,
+          onSelectionChanged: (next) {
+            if (_isScopeCurrent) pane.select(next);
+          },
+          onReviewProposal: onReviewProposal,
+          isMaterialScopeCurrent: () => _isScopeCurrent,
+          buildProposalReview: (proposal, close) => proposalFlow.buildReview(
+            proposal,
+            close,
+            conversationId: workspaceConversation,
+            account: workspaceAccount,
+            embedded: true,
+            closeForAdjustment: modal
+                ? () => onCloseWorkspace(restoreComposer: true)
+                : null,
           ),
-        if (taskId != null)
-          Positioned(
-            key: const ValueKey('agent-workspace-pane'),
-            top: docked ? kWorkspaceFloatingMargin : 0,
-            bottom: docked ? kWorkspaceFloatingMargin : 0,
-            right: docked ? kWorkspaceFloatingMargin : 0,
-            width: docked
-                ? (paneWidth - kWorkspaceFloatingMargin).clamp(180.0, paneWidth)
-                : paneWidth,
-            child: KbGlassPanel.reading(
-              borderRadius: fullScreen
-                  ? BorderRadius.zero
-                  : modal
-                  ? BorderRadius.horizontal(
-                      left: Radius.circular(kb.radiusHeroPanel),
-                    )
-                  : kb.borderRadiusPanel,
-              solid: fullScreen,
-              showShadow: !fullScreen,
-              shadows: modal ? kb.shadowOverlay : kb.shadowGlass,
-              child: Material(
-                color: Colors.transparent,
-                child: FocusScope(
-                  autofocus: modal,
-                  onKeyEvent: (_, event) {
-                    if (modal &&
-                        event is KeyDownEvent &&
-                        event.logicalKey == LogicalKeyboardKey.escape) {
-                      if (fullScreen) {
-                        pane.toggleFullScreen();
-                      } else {
-                        onCloseWorkspace(restoreComposer: true);
-                      }
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
-                  },
-                  child: AgentWorkspace(
-                    key: ValueKey(scope),
-                    api: api,
-                    controller: controller,
-                    initialTaskId: taskId!,
-                    fullScreen: fullScreen,
-                    onToggleFullScreen: (paneDocked || fullScreen)
-                        ? pane.toggleFullScreen
-                        : null,
-                    selection: selection,
-                    onSelectionChanged: (next) {
-                      if (_isScopeCurrent) pane.select(next);
-                    },
-                    onReviewProposal: onReviewProposal,
-                    isMaterialScopeCurrent: () => _isScopeCurrent,
-                    buildProposalReview: (proposal, close) =>
-                        proposalFlow.buildReview(
-                          proposal,
-                          close,
-                          conversationId: workspaceConversation,
-                          account: workspaceAccount,
-                          embedded: true,
-                          closeForAdjustment: modal
-                              ? () => onCloseWorkspace(restoreComposer: true)
-                              : null,
-                        ),
-                    onOpenDocument: onOpenDocument,
-                    allowArticleActions: allowArticleActions,
-                    onClose: () => onCloseWorkspace(
-                      restoreComposer: modal && desktopInput,
-                    ),
-                    onModifyOutput: (task, output) {
-                      if (!_isScopeCurrent) return;
-                      onModifyOutput(task, output);
-                      if (modal) onCloseWorkspace(restoreComposer: true);
-                    },
-                    onLocateTask: (id) {
-                      if (!_isScopeCurrent) return;
-                      onLocateTask(id);
-                      if (modal) onCloseWorkspace();
-                    },
-                    onDelegatedRedelegate: (child) {
-                      if (!_isScopeCurrent) return;
-                      onPrefillDelegatedPrompt(
-                        agentDelegatedRedelegatePrompt(child),
-                        closeModal: modal,
-                      );
-                    },
-                    onDelegatedAdjust: (child) {
-                      if (!_isScopeCurrent) return;
-                      onPrefillDelegatedPrompt(
-                        agentDelegatedAdjustPrompt(child),
-                        closeModal: modal,
-                      );
-                    },
-                    onDelegatedFollowUp: (child) {
-                      if (!_isScopeCurrent) return;
-                      onPrefillDelegatedPrompt(
-                        agentDelegatedFollowUpPrompt(child),
-                        closeModal: modal,
-                      );
-                    },
-                    onWorkspaceLoaded: (loadedTaskId, detail) {
-                      if (_isScopeCurrent) {
-                        onWorkspaceLoaded(loadedTaskId, detail);
-                      }
-                    },
-                    onArticleRequest: (request) async {
-                      final staged = await onStageWorkspaceArticle(
-                        request,
-                        workspaceConversation,
-                        workspaceAccount,
-                      );
-                      if (staged && modal && _isScopeCurrent) {
-                        onCloseWorkspace(restoreComposer: true);
-                      }
-                    },
-                    articleActionBusy: articleActionBusy,
+          onOpenDocument: onOpenDocument,
+          allowArticleActions: allowArticleActions,
+          onClose: () =>
+              onCloseWorkspace(restoreComposer: modal && desktopInput),
+          onModifyOutput: (task, output) {
+            if (!_isScopeCurrent) return;
+            onModifyOutput(task, output);
+            if (modal) onCloseWorkspace(restoreComposer: true);
+          },
+          onLocateTask: (id) {
+            if (!_isScopeCurrent) return;
+            onLocateTask(id);
+            if (modal) onCloseWorkspace();
+          },
+          onDelegatedRedelegate: (child) {
+            if (!_isScopeCurrent) return;
+            onPrefillDelegatedPrompt(
+              agentDelegatedRedelegatePrompt(child),
+              closeModal: modal,
+            );
+          },
+          onDelegatedAdjust: (child) {
+            if (!_isScopeCurrent) return;
+            onPrefillDelegatedPrompt(
+              agentDelegatedAdjustPrompt(child),
+              closeModal: modal,
+            );
+          },
+          onDelegatedFollowUp: (child) {
+            if (!_isScopeCurrent) return;
+            onPrefillDelegatedPrompt(
+              agentDelegatedFollowUpPrompt(child),
+              closeModal: modal,
+            );
+          },
+          onWorkspaceLoaded: (loadedTaskId, detail) {
+            if (_isScopeCurrent) {
+              onWorkspaceLoaded(loadedTaskId, detail);
+            }
+          },
+          onArticleRequest: (request) async {
+            final staged = await onStageWorkspaceArticle(
+              request,
+              workspaceConversation,
+              workspaceAccount,
+            );
+            if (staged && modal && _isScopeCurrent) {
+              onCloseWorkspace(restoreComposer: true);
+            }
+          },
+          articleActionBusy: articleActionBusy,
+        ),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(
+        children: <Widget>[
+          Positioned.fill(
+            right: taskId != null && docked ? paneWidth + 1 : 0,
+            child: conversation,
+          ),
+          if (modal)
+            Positioned.fill(
+              left: compactMobileSheet || fullScreen ? 0 : historyWidth,
+              child: ModalBarrier(
+                color: kb.scrim,
+                onDismiss: () =>
+                    onCloseWorkspace(restoreComposer: desktopInput),
+                semanticsLabel: '关闭预览',
+              ),
+            ),
+          if (taskId != null && compactMobileSheet)
+            Positioned(
+              key: const ValueKey('agent-workspace-pane'),
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: constraints.maxHeight * 0.92,
+              child: KbGlassPanel.reading(
+                key: const ValueKey('agent-workspace-mobile-sheet'),
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(kb.radiusHeroPanel),
+                ),
+                showShadow: true,
+                shadows: kb.shadowOverlay,
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onVerticalDragEnd: (details) {
+                          if ((details.primaryVelocity ?? 0) > 240) {
+                            onCloseWorkspace(restoreComposer: false);
+                          }
+                        },
+                        child: const KbSheetGrabber(),
+                      ),
+                      Expanded(child: buildWorkspaceBody()),
+                    ],
                   ),
                 ),
               ),
+            )
+          else if (taskId != null)
+            Positioned(
+              key: const ValueKey('agent-workspace-pane'),
+              top: docked ? kWorkspaceFloatingMargin : 0,
+              bottom: docked ? kWorkspaceFloatingMargin : 0,
+              right: docked ? kWorkspaceFloatingMargin : 0,
+              width: docked
+                  ? (paneWidth - kWorkspaceFloatingMargin).clamp(
+                      180.0,
+                      paneWidth,
+                    )
+                  : paneWidth,
+              child: KbGlassPanel.reading(
+                borderRadius: fullScreen
+                    ? BorderRadius.zero
+                    : modal
+                    ? BorderRadius.horizontal(
+                        left: Radius.circular(kb.radiusHeroPanel),
+                      )
+                    : kb.borderRadiusPanel,
+                solid: fullScreen,
+                showShadow: !fullScreen,
+                shadows: modal ? kb.shadowOverlay : kb.shadowGlass,
+                child: buildWorkspaceBody(),
+              ),
             ),
-          ),
-        if (taskId != null && docked)
-          Positioned(
-            right: paneWidth - 3,
-            top: 0,
-            bottom: 0,
-            width: 8,
-            child: AgentWorkspaceDivider(
-              pane: pane,
-              width: paneWidth,
-              maxWidth: paneMaxWidth,
+          if (taskId != null && docked)
+            Positioned(
+              right: paneWidth - 3,
+              top: 0,
+              bottom: 0,
+              width: 8,
+              child: AgentWorkspaceDivider(
+                pane: pane,
+                width: paneWidth,
+                maxWidth: paneMaxWidth,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -265,64 +308,96 @@ Future<AgentWorkspaceArticleRequest?> showAgentWorkspaceDialog(
   onWorkspaceLoaded,
 }) {
   var selection = initialSelection;
+  Widget buildDialogBody(
+    BuildContext dialogContext,
+    StateSetter setDialogState, {
+    required bool asSheet,
+  }) => AgentWorkspace(
+    api: api,
+    controller: controller,
+    initialTaskId: taskId,
+    selection: selection,
+    onSelectionChanged: (next) => setDialogState(() => selection = next),
+    onReviewProposal: onReviewProposal,
+    isMaterialScopeCurrent: () => matchesScope(conversationId, account),
+    buildProposalReview: (proposal, close) => proposalFlow.buildReview(
+      proposal,
+      close,
+      conversationId: conversationId,
+      account: account,
+      embedded: true,
+      closeForAdjustment: () => Navigator.pop(dialogContext),
+    ),
+    onOpenDocument: onOpenDocument,
+    allowArticleActions: allowArticleActions,
+    articleActionBusy: articleActionBusy,
+    onClose: asSheet ? () => Navigator.pop(dialogContext) : null,
+    onModifyOutput: (task, output) {
+      if (matchesScope(conversationId, account)) {
+        Navigator.pop(dialogContext);
+        onModifyOutput(task, output);
+      }
+    },
+    onLocateTask: (id) {
+      if (matchesScope(conversationId, account)) {
+        Navigator.pop(dialogContext);
+        onLocateTask(id);
+      }
+    },
+    onDelegatedRedelegate: (child) {
+      if (matchesScope(conversationId, account)) {
+        Navigator.pop(dialogContext);
+        onPrefillDelegatedPrompt(agentDelegatedRedelegatePrompt(child));
+      }
+    },
+    onDelegatedAdjust: (child) {
+      if (matchesScope(conversationId, account)) {
+        Navigator.pop(dialogContext);
+        onPrefillDelegatedPrompt(agentDelegatedAdjustPrompt(child));
+      }
+    },
+    onDelegatedFollowUp: (child) {
+      if (matchesScope(conversationId, account)) {
+        Navigator.pop(dialogContext);
+        onPrefillDelegatedPrompt(agentDelegatedFollowUpPrompt(child));
+      }
+    },
+    onWorkspaceLoaded: (loadedTaskId, detail) {
+      if (matchesScope(conversationId, account)) {
+        onWorkspaceLoaded(loadedTaskId, detail);
+      }
+    },
+  );
+
+  if (agentIsTouchMobile(context) && agentIsCompactMobile(context)) {
+    return showKbBottomSheet<AgentWorkspaceArticleRequest>(
+      context: context,
+      builder: (sheetContext) => SizedBox(
+        key: const ValueKey('agent-workspace-mobile-sheet'),
+        height: MediaQuery.sizeOf(sheetContext).height * 0.92,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const KbSheetGrabber(),
+              Expanded(
+                child: StatefulBuilder(
+                  builder: (ctx, setState) =>
+                      buildDialogBody(ctx, setState, asSheet: true),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
   return showKbDialog<AgentWorkspaceArticleRequest>(
     context: context,
     builder: (_) => StatefulBuilder(
-      builder: (context, setDialogState) => AgentWorkspace(
-        api: api,
-        controller: controller,
-        initialTaskId: taskId,
-        selection: selection,
-        onSelectionChanged: (next) => setDialogState(() => selection = next),
-        onReviewProposal: onReviewProposal,
-        isMaterialScopeCurrent: () => matchesScope(conversationId, account),
-        buildProposalReview: (proposal, close) => proposalFlow.buildReview(
-          proposal,
-          close,
-          conversationId: conversationId,
-          account: account,
-          embedded: true,
-          closeForAdjustment: () => Navigator.pop(context),
-        ),
-        onOpenDocument: onOpenDocument,
-        allowArticleActions: allowArticleActions,
-        articleActionBusy: articleActionBusy,
-        onModifyOutput: (task, output) {
-          if (matchesScope(conversationId, account)) {
-            Navigator.pop(context);
-            onModifyOutput(task, output);
-          }
-        },
-        onLocateTask: (id) {
-          if (matchesScope(conversationId, account)) {
-            Navigator.pop(context);
-            onLocateTask(id);
-          }
-        },
-        onDelegatedRedelegate: (child) {
-          if (matchesScope(conversationId, account)) {
-            Navigator.pop(context);
-            onPrefillDelegatedPrompt(agentDelegatedRedelegatePrompt(child));
-          }
-        },
-        onDelegatedAdjust: (child) {
-          if (matchesScope(conversationId, account)) {
-            Navigator.pop(context);
-            onPrefillDelegatedPrompt(agentDelegatedAdjustPrompt(child));
-          }
-        },
-        onDelegatedFollowUp: (child) {
-          if (matchesScope(conversationId, account)) {
-            Navigator.pop(context);
-            onPrefillDelegatedPrompt(agentDelegatedFollowUpPrompt(child));
-          }
-        },
-        onWorkspaceLoaded: (loadedTaskId, detail) {
-          if (matchesScope(conversationId, account)) {
-            onWorkspaceLoaded(loadedTaskId, detail);
-          }
-        },
-      ),
+      builder: (ctx, setState) =>
+          buildDialogBody(ctx, setState, asSheet: false),
     ),
   );
 }

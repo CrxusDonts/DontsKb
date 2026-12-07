@@ -20,12 +20,16 @@ class AllDocumentsView extends StatefulWidget {
     required this.onOpenDocument,
     required this.onCreate,
     this.onPeekDocument,
+    this.embedded = false,
+    this.extraBottomPadding = 0.0,
   });
   final ApiClient api;
   final List<dynamic> tree;
   final ValueChanged<String> onOpenDocument;
   final ValueChanged<String>? onPeekDocument;
   final VoidCallback onCreate;
+  final bool embedded;
+  final double extraBottomPadding;
   @override
   State<AllDocumentsView> createState() => _AllDocumentsViewState();
 }
@@ -198,42 +202,45 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
           : (a['id'] as String).compareTo(b['id'] as String);
     });
 
-    final compact = isCompactViewport(context);
-    final bottomClearance =
-        WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0;
+    final compact = widget.embedded || isCompactViewport(context);
+    final bottomClearance = widget.embedded
+        ? widget.extraBottomPadding
+        : (WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0);
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
     final compactDrawerAvailable =
-        drawer != null && drawer.isCompact && drawer.hasDrawer;
+        !widget.embedded && drawer != null && drawer.isCompact && drawer.hasDrawer;
 
     return ensureKbShadTheme(
       context,
       child: Column(
         children: [
-          if (compactDrawerAvailable)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-              child: Row(
-                children: [
-                  const WorkspaceMobileDrawerButton(size: 44),
-                  const Spacer(),
-                  ShadButton(
-                    size: ShadButtonSize.sm,
-                    onPressed: widget.onCreate,
-                    leading: const Icon(LucideIcons.plus, size: 15),
-                    child: const Text('新建页面'),
-                  ),
-                ],
+          if (!widget.embedded) ...[
+            if (compactDrawerAvailable)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                child: Row(
+                  children: [
+                    const WorkspaceMobileDrawerButton(size: 44),
+                    const Spacer(),
+                    ShadButton(
+                      size: ShadButtonSize.sm,
+                      onPressed: widget.onCreate,
+                      leading: const Icon(LucideIcons.plus, size: 15),
+                      child: const Text('新建页面'),
+                    ),
+                  ],
+                ),
+              )
+            else
+              WindowDragArea(
+                child: SizedBox(
+                  height: sidebarCollapsed
+                      ? kMacTitlebarHeight
+                      : kMacTitlebarHeight / 2,
+                ),
               ),
-            )
-          else
-            WindowDragArea(
-              child: SizedBox(
-                height: sidebarCollapsed
-                    ? kMacTitlebarHeight
-                    : kMacTitlebarHeight / 2,
-              ),
-            ),
+          ],
           Expanded(
             child: SingleChildScrollView(
               child: Center(
@@ -242,69 +249,101 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
                       compact ? 16 : 28,
-                      compact ? 8 : 20,
+                      widget.embedded ? 8 : (compact ? 8 : 20),
                       compact ? 16 : 28,
-                      48 + bottomClearance,
+                      widget.embedded
+                          ? bottomClearance
+                          : 48 + bottomClearance,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '全部文档',
-                                    style: kb.uiTextStyle(
-                                      fontSize: compact ? 32 : 28,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: compact ? -0.6 : -0.4,
-                                      height: 1.15,
-                                      color: kb.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 10,
-                                    runSpacing: 4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        '共 ${items.length} 篇文档',
-                                        style: kb.tabularTextStyle(
-                                          color: kb.ink2,
-                                          fontSize: 13.5,
-                                        ),
+                        if (!widget.embedded) ...[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '全部文档',
+                                      style: kb.uiTextStyle(
+                                        fontSize: compact ? 32 : 28,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: compact ? -0.6 : -0.4,
+                                        height: 1.15,
+                                        color: kb.ink,
                                       ),
-                                      if (loading && items.isNotEmpty)
-                                        KbLoadingStatus(
-                                          '正在更新…',
-                                          style: kb.uiTextStyle(
-                                            fontSize: 12,
-                                            color: kb.ink3,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 10,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          '共 ${items.length} 篇文档',
+                                          style: kb.tabularTextStyle(
+                                            color: kb.ink2,
+                                            fontSize: 13.5,
                                           ),
                                         ),
-                                    ],
+                                        if (loading && items.isNotEmpty)
+                                          KbLoadingStatus(
+                                            '正在更新…',
+                                            style: kb.uiTextStyle(
+                                              fontSize: 12,
+                                              color: kb.ink3,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!compactDrawerAvailable)
+                                ShadButton(
+                                  size: compact
+                                      ? ShadButtonSize.sm
+                                      : ShadButtonSize.regular,
+                                  onPressed: widget.onCreate,
+                                  leading: const Icon(
+                                    LucideIcons.plus,
+                                    size: 15,
+                                  ),
+                                  child: const Text('新建页面'),
+                                ),
+                            ],
+                          ),
+                          SizedBox(height: compact ? 14 : 20),
+                        ] else ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              children: [
+                                Text(
+                                  '共 ${items.length} 篇文档',
+                                  style: kb.tabularTextStyle(
+                                    color: kb.ink2,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                if (loading && items.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  KbLoadingStatus(
+                                    '正在更新…',
+                                    style: kb.uiTextStyle(
+                                      fontSize: 12,
+                                      color: kb.ink3,
+                                    ),
                                   ),
                                 ],
-                              ),
+                              ],
                             ),
-                            if (!compactDrawerAvailable)
-                              ShadButton(
-                                size: compact
-                                    ? ShadButtonSize.sm
-                                    : ShadButtonSize.regular,
-                                onPressed: widget.onCreate,
-                                leading: const Icon(LucideIcons.plus, size: 15),
-                                child: const Text('新建页面'),
-                              ),
-                          ],
-                        ),
-                        SizedBox(height: compact ? 14 : 20),
+                          ),
+                        ],
                         AllDocumentsToolbar(
                           compact: compact,
                           filter: filter,

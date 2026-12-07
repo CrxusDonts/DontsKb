@@ -1275,11 +1275,14 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      final outputsRow = find.byKey(
+        const ValueKey('agent-overview-row-outputs'),
       );
+      if (outputsRow.evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(outputsRow);
       await tester.pumpAndSettle();
       final materials = find.descendant(
         of: find.byType(AgentWorkspace),
@@ -1662,8 +1665,14 @@ void main() {
       );
       await tester.pump();
       if (find.text('测试会话').evaluate().isEmpty) {
-        await tester.tap(find.byTooltip('会话历史'));
-        await tester.pumpAndSettle();
+        final back = find.byKey(const ValueKey('agent-mobile-back-home'));
+        if (back.evaluate().isNotEmpty) {
+          await tester.tap(back);
+          await tester.pumpAndSettle();
+        } else {
+          await tester.tap(find.byTooltip('会话历史'));
+          await tester.pumpAndSettle();
+        }
       }
       await tapLabel(tester, '测试会话');
       api.addEvent(1, 'thinking_delta', {'text': '先核对合成文件索引。'});
@@ -1804,15 +1813,20 @@ void main() {
 
       final toggle = find.byKey(const ValueKey('agent-execution-toggle'));
       final tool = find.byKey(const ValueKey('agent-tool-trigger-step'));
-      final headerSpinner = find.descendant(
+      final headerActiveDot = find.descendant(
         of: toggle,
-        matching: find.byType(KbSpinner),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+        ),
       );
       await show('running', 0);
-      expect(headerSpinner, findsOneWidget);
+      expect(headerActiveDot, findsOneWidget);
       expect(api.historyCursors, [null]);
       await show('blocked', 1);
-      expect(headerSpinner, findsNothing);
+      expect(headerActiveDot, findsNothing);
       api.history.complete({
         'items': [api.item('step', 1, 'work/article.txt', 'completed')],
       });
@@ -1833,9 +1847,9 @@ void main() {
       await tester.pumpAndSettle();
       await show('running', 5);
       expect(tool, findsNothing);
-      expect(headerSpinner, findsOneWidget);
+      expect(headerActiveDot, findsOneWidget);
       await show('blocked', 6);
-      expect(headerSpinner, findsNothing);
+      expect(headerActiveDot, findsNothing);
       expect(tool, findsNothing);
       await api.events.close();
     },
@@ -2220,7 +2234,7 @@ void main() {
         find.byKey(const ValueKey('agent-tool-trigger-saved')),
         findsOneWidget,
       );
-      await tapLabel(tester, '查看更早步骤');
+      await tapLabel(tester, '展开更早步骤');
       expect(find.text('读取文件 · 2 次'), findsOneWidget);
       await tester.tap(find.text('读取文件 · 2 次'));
       await tester.pumpAndSettle();
@@ -2356,11 +2370,14 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(pane, findsNothing);
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      final outputsRow = find.byKey(
+        const ValueKey('agent-overview-row-outputs'),
       );
+      if (outputsRow.evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(outputsRow);
       await tester.pumpAndSettle();
       expect(pane, findsOneWidget);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
@@ -2412,11 +2429,11 @@ void main() {
       );
       await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('agent-overview-row-outputs')),
-      );
+      if (outputsRow.evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(outputsRow);
       await tester.pumpAndSettle();
       expect(pane, findsOneWidget);
       expect(
@@ -2540,11 +2557,14 @@ void main() {
       expect(paneDivider, findsNothing);
       expect(pane, findsNothing);
       expect(composer.hitTestable(), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('agent-overview-row-outputs')),
+      final outputsRow = find.byKey(
+        const ValueKey('agent-overview-row-outputs'),
       );
+      if (outputsRow.evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(outputsRow);
       await tester.pumpAndSettle();
       expect(composer.hitTestable(), findsNothing);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);

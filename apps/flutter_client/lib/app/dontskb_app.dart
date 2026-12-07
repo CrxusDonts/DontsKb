@@ -73,11 +73,17 @@ class DontsKbApp extends StatefulWidget {
 
 class _DontsKbAppState extends State<DontsKbApp> {
   static const _lifecycle = MethodChannel('dontskb/lifecycle');
+  static const Set<String> _primaryPaths = <String>{
+    '/agent',
+    '/captures',
+    '/documents',
+  };
   final _documents = GlobalKey<DocumentsScreenState>();
   final _captures = GlobalKey<CapturesScreenState>();
   final _blog = GlobalKey<BlogScreenState>();
   final _tool = GlobalKey<ToolWorkspaceState>();
   final _settings = GlobalKey<SettingsScreenState>();
+  final _sidebarFrame = GlobalKey<WorkspaceSidebarFrameState>();
   late final GoRouter _router;
   final _navigator = GlobalKey<NavigatorState>();
   late final _assets = AssetService(widget.session.api);
@@ -101,10 +107,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
     _sidebarHidden,
     _sidebarSlot.visibilityListenable,
   ]);
-  late final _mobileNavListenable = Listenable.merge([
-    _mobileNavSlot,
+  late final _mobileShellListenable = Listenable.merge([
     _captureCount,
     _agentHasAttention,
+    widget.session,
+    _themePreference,
   ]);
   late final _sidebarFooterListenable = Listenable.merge([
     _themePreference,
@@ -123,8 +130,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
         !widget.session.reauthenticationRequired,
   );
 
-  bool get _isMobile => widget.isMobile ?? Platform.isAndroid;
-  String get _defaultHomePath => '/documents';
+  bool get _isMobile =>
+      widget.isMobile ?? (Platform.isAndroid || Platform.isIOS);
+  String get _defaultHomePath => _isMobile ? '/agent' : '/documents';
+  late String _lastPrimaryPath = _defaultHomePath;
 
   AgentDraftBook _agentDrafts = {};
   String? _draftOwner;
@@ -279,18 +288,52 @@ class _DontsKbAppState extends State<DontsKbApp> {
     }
   }
 
+  void _recordPrimaryPath(String path) {
+    if (_primaryPaths.contains(path)) {
+      _lastPrimaryPath = path;
+    }
+  }
+
+  Future<void> _backToPrimary() async {
+    if (_router.canPop()) {
+      _router.pop();
+      return;
+    }
+    final target = _primaryPaths.contains(_lastPrimaryPath)
+        ? _lastPrimaryPath
+        : _defaultHomePath;
+    await _navigate(target);
+  }
+
   Future<void> _handleBackNavigation(Uri uri) async {
     final path = uri.path;
+    // 1. Close open companion Agent Sheet / split pane.
     if (_agentContext.value != null) {
       _agentContext.value = null;
+      return;
+    }
+    // 2. Close open mobile slide-over drawer (Agent session drawer).
+    if (_sidebarFrame.currentState?.closeMobileDrawerIfOpen() ?? false) {
+      return;
+    }
+    // 3. Secondary page back navigation.
+    if (path == '/agent' && readAgentLocation(uri).view != AgentView.home) {
+      await _navigate('/agent');
       return;
     }
     if (path == '/captures' &&
         (await _captures.currentState?.handleBack() ?? false)) {
       return;
     }
-    if (path == '/blog' &&
-        (await _blog.currentState?.closePostEditor() ?? false)) {
+    if (path == '/blog') {
+      if (await _blog.currentState?.closePostEditor() ?? false) {
+        return;
+      }
+      await _backToPrimary();
+      return;
+    }
+    if (path == '/settings') {
+      await _backToPrimary();
       return;
     }
     if (path == '/documents' &&
@@ -299,10 +342,12 @@ class _DontsKbAppState extends State<DontsKbApp> {
       await _navigate('/documents');
       return;
     }
+    // 4. Non-default primary tab returns to default home (/agent on mobile).
     if (path != _defaultHomePath) {
       await _navigate(_defaultHomePath);
       return;
     }
+    // 5. Already on default home root -> confirm canLeave then exit app.
     if (await _canLeave(keepLocked: true) && mounted) {
       await SystemNavigator.pop();
     }
@@ -322,32 +367,35 @@ class _DontsKbAppState extends State<DontsKbApp> {
         Provider.value(value: widget.session.api),
         Provider.value(value: _assets),
       ],
-      child: buildWorkspaceShadApp(
-        themeMode: themeMode,
-        appBuilder: (context) => MaterialApp.router(
-          title: 'DontsKb',
-          debugShowCheckedModeBanner: false,
-          theme: _lightTheme,
-          darkTheme: _darkTheme,
+      child: WorkspaceDeviceScope(
+        isMobile: _isMobile,
+        child: buildWorkspaceShadApp(
           themeMode: themeMode,
-          routerConfig: _router,
-          builder: (context, child) => ShadAppBuilder(
-            child: EditorAppearance(
-              serif: values?['documentFont'] == 'serif',
-              wide: values?['documentWidth'] == 'wide',
-              child: AndroidUpdateNotice(
-                session: widget.session,
-                bridge: widget.androidUpdaterBridge,
-                onOpenSettings: (version) => unawaited(
-                  _navigate(_appLocation('/settings', {'update': version})),
-                ),
-                child: AndroidShareInbox(
+          appBuilder: (context) => MaterialApp.router(
+            title: 'DontsKb',
+            debugShowCheckedModeBanner: false,
+            theme: _lightTheme,
+            darkTheme: _darkTheme,
+            themeMode: themeMode,
+            routerConfig: _router,
+            builder: (context, child) => ShadAppBuilder(
+              child: EditorAppearance(
+                serif: values?['documentFont'] == 'serif',
+                wide: values?['documentWidth'] == 'wide',
+                child: AndroidUpdateNotice(
                   session: widget.session,
-                  assets: _assets,
-                  bridge: widget.androidShareBridge,
-                  navigatorKey: _navigator,
-                  onSaved: () => unawaited(_captures.currentState?.load()),
-                  child: child ?? const SizedBox.shrink(),
+                  bridge: widget.androidUpdaterBridge,
+                  onOpenSettings: (version) => unawaited(
+                    _navigate(_appLocation('/settings', {'update': version})),
+                  ),
+                  child: AndroidShareInbox(
+                    session: widget.session,
+                    assets: _assets,
+                    bridge: widget.androidShareBridge,
+                    navigatorKey: _navigator,
+                    onSaved: () => unawaited(_captures.currentState?.load()),
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),

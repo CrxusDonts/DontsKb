@@ -79,32 +79,6 @@ extension _CapturesScreenSidebar on CapturesScreenState {
     return KeyEventResult.ignored;
   }
 
-  void _syncMobileNavSlot({
-    required bool showTrailingFab,
-    required bool hideBottomNav,
-  }) {
-    final mobileSlot = _mobileNavSlot;
-    if (mobileSlot == null) return;
-    final signature = (showTrailingFab, hideBottomNav);
-    if (_lastMobileNavSignature == signature) return;
-    _lastMobileNavSignature = signature;
-    mobileSlot.bind(
-      '/captures',
-      _mobileNavOwner,
-      overlayContent: true,
-      hideBottomNav: hideBottomNav,
-      trailingAction: showTrailingFab
-          ? WorkspaceMobileTrailingAction(
-              key: const ValueKey('mobile-quick-capture-fab'),
-              icon: LucideIcons.plus,
-              tooltip: '随手记',
-              glow: true,
-              onPressed: createDialog,
-            )
-          : null,
-    );
-  }
-
   void _refreshSidebar() {
     if (!_hasSidebarSlot) return;
     unawaited(_loadCaptureCounts());
@@ -157,7 +131,6 @@ extension _CapturesScreenSidebar on CapturesScreenState {
     String? nextKind,
     String? nextTag,
   }) async {
-    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
     if (_changingSidebar ||
         busy ||
         entrySaving ||
@@ -232,7 +205,6 @@ extension _CapturesScreenSidebar on CapturesScreenState {
       tags: _scopedTags,
       onView: enabled
           ? (value) {
-              WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
               unawaited(
                 _changeSidebarFilter(
                   nextView: value,
@@ -244,13 +216,11 @@ extension _CapturesScreenSidebar on CapturesScreenState {
           : null,
       onKind: enabled
           ? (value) {
-              WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
               unawaited(_changeSidebarFilter(nextKind: value));
             }
           : null,
       onTag: enabled
           ? (value) {
-              WorkspaceMobileDrawerScope.maybeOf(sidebarContext)?.closeDrawer();
               unawaited(_changeSidebarFilter(nextTag: value));
             }
           : null,

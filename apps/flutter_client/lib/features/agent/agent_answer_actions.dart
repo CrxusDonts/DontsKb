@@ -2,12 +2,14 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../app/responsive_layout.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
+import '../captures/capture_repository.dart';
 import 'agent_composer_submission.dart';
 import 'agent_excerpt.dart';
 import 'agent_protocol.dart';
@@ -28,6 +30,9 @@ class AgentAnswerActions extends ChangeNotifier {
   final AgentComposerSubmission _submission;
   final _pendingAnswerPages = <String, Map<String, dynamic>>{};
   final _createdAnswerPages = <String, String>{};
+  final _pendingAnswerCaptures = <String, Map<String, dynamic>>{};
+  final _createdAnswerCaptures = <String, String>{};
+  String? _savingCaptureTaskId;
   bool _insertingAnswer = false;
   bool _disposed = false;
 
@@ -36,12 +41,51 @@ class AgentAnswerActions extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _setSavingCapture(String? taskId) {
+    _savingCaptureTaskId = taskId;
+    notifyListeners();
+  }
+
+  /// Extracts an optional leading Markdown `# heading` as capture `title` and
+  /// returns the remaining body as `rawText` (falling back to the full answer
+  /// when the answer consists solely of a heading).
+  static ({String? title, String rawText}) extractCapturePayload(
+    String markdown,
+  ) {
+    final trimmed = markdown.trim();
+    final lines = trimmed.split(RegExp(r'\r?\n'));
+    if (lines.isNotEmpty) {
+      final match = RegExp(r'^\s*#{1,6}\s+(.+)$').firstMatch(lines.first);
+      if (match != null) {
+        final heading = match
+            .group(1)!
+            .replaceAll(RegExp(r'[`*_~\[\]]'), '')
+            .trim();
+        final rest = lines.skip(1).join('\n').trim();
+        if (heading.isNotEmpty) {
+          final safeTitle = String.fromCharCodes(heading.runes.take(120));
+          final body = rest.isNotEmpty ? rest : trimmed;
+          return (
+            title: safeTitle,
+            rawText: String.fromCharCodes(body.runes.take(20000)),
+          );
+        }
+      }
+    }
+    return (
+      title: null,
+      rawText: String.fromCharCodes(trimmed.runes.take(20000)),
+    );
+  }
+
   Widget? build(
     BuildContext context,
     Map<String, dynamic> task, {
     Widget? messageMenu,
     AgentAnswerInsert? insert,
     ValueChanged<String>? open,
+    ValueChanged<String>? onOpenCapture,
+    ValueChanged<int>? onCaptureCreated,
     Future<bool> Function()? beforeSend,
     ValueChanged<String>? onQuickSend,
   }) {
@@ -49,6 +93,8 @@ class AgentAnswerActions extends ChangeNotifier {
     if (markdown == null) return messageMenu;
     final taskId = '${task['id']}';
     final kb = context.kb;
+    final savedCaptureId = _createdAnswerCaptures[taskId];
+    final savingCapture = _savingCaptureTaskId == taskId;
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 2,
@@ -74,6 +120,20 @@ class AgentAnswerActions extends ChangeNotifier {
               );
             }
           },
+        ),
+        _AnswerSaveCaptureButton(
+          key: ValueKey('agent-answer-save-capture-$taskId'),
+          saved: savedCaptureId != null,
+          saving: savingCapture,
+          onTap: savingCapture || (_savingCaptureTaskId != null)
+              ? null
+              : () => _saveAnswerAsCapture(
+                  context,
+                  taskId,
+                  markdown,
+                  onOpenCapture: onOpenCapture,
+                  onCaptureCreated: onCaptureCreated,
+                ),
         ),
         ?messageMenu,
         if (onQuickSend != null)
@@ -228,6 +288,53 @@ class AgentAnswerActions extends ChangeNotifier {
     }
   }
 
+  Future<void> _saveAnswerAsCapture(
+    BuildContext context,
+    String taskId,
+    String markdown, {
+    ValueChanged<String>? onOpenCapture,
+    ValueChanged<int>? onCaptureCreated,
+  }) async {
+    if (_savingCaptureTaskId != null || _disposed) return;
+    if (_createdAnswerCaptures[taskId] case final cardId?) {
+      if (onOpenCapture != null) {
+        onOpenCapture(cardId);
+      } else {
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          router.go('/captures?id=${Uri.encodeComponent(cardId)}');
+        }
+      }
+      return;
+    }
+    _setSavingCapture(taskId);
+    try {
+      final body = _pendingAnswerCaptures.putIfAbsent(taskId, () {
+        final extracted = extractCapturePayload(markdown);
+        return <String, dynamic>{
+          'clientOperationId': const Uuid().v4(),
+          'rawText': extracted.rawText,
+          if (extracted.title != null && extracted.title!.isNotEmpty)
+            'title': extracted.title,
+        };
+      });
+      final raw = await _api.post('/api/v1/captures', data: body);
+      if (!context.mounted || _disposed) return;
+      final receipt = captureCreationReceipt(raw);
+      final cardId = receipt['id'] as String;
+      _pendingAnswerCaptures.remove(taskId);
+      _createdAnswerCaptures[taskId] = cardId;
+      onCaptureCreated?.call(1);
+      showKbToast(context, '已存为收集卡片。', tone: KbStatusTone.success);
+    } catch (_) {
+      if (context.mounted && !_disposed) {
+        showKbToast(context, '保存收集卡片失败，可再次点击重试。', tone: KbStatusTone.danger);
+      }
+    } finally {
+      if (!_disposed) _setSavingCapture(null);
+    }
+  }
+
   String? _completedAnswer(Map<String, dynamic> task) {
     final status = task['status'];
     final deliveries = agentList(task['deliveries']);
@@ -368,6 +475,91 @@ class _AnswerVisualizeButtonState extends State<_AnswerVisualizeButton> {
             ),
         ],
         child: _buildPill(kb),
+      ),
+    );
+  }
+}
+
+class _AnswerSaveCaptureButton extends StatefulWidget {
+  const _AnswerSaveCaptureButton({
+    super.key,
+    required this.saved,
+    required this.saving,
+    required this.onTap,
+  });
+
+  final bool saved;
+  final bool saving;
+  final VoidCallback? onTap;
+
+  @override
+  State<_AnswerSaveCaptureButton> createState() =>
+      _AnswerSaveCaptureButtonState();
+}
+
+class _AnswerSaveCaptureButtonState extends State<_AnswerSaveCaptureButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final label = widget.saving
+        ? '保存中…'
+        : widget.saved
+        ? '查看卡片'
+        : '存为收集卡片';
+    final fg = widget.saved
+        ? kb.amber
+        : _hovered
+        ? kb.fg
+        : kb.fgMuted;
+    return Tooltip(
+      message: widget.saved ? '查看已保存的收集卡片' : '将本回答存为收集卡片',
+      child: MouseRegion(
+        cursor: widget.onTap == null
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: InkWell(
+          borderRadius: kb.borderRadiusFull,
+          onTap: widget.onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: widget.saved
+                  ? kb.glow.withValues(alpha: 0.18)
+                  : _hovered
+                  ? kb.hover
+                  : Colors.transparent,
+              borderRadius: kb.borderRadiusFull,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (widget.saving)
+                  KbSpinner(color: kb.amber, label: '正在保存收集卡片')
+                else
+                  Icon(
+                    widget.saved ? LucideIcons.check : LucideIcons.inbox,
+                    size: 13.5,
+                    color: fg,
+                  ),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: widget.saved
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

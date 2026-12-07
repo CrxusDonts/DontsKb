@@ -287,8 +287,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       if (find.text('合成交付').evaluate().isEmpty) {
-        await tester.tap(find.byTooltip('会话历史'));
-        await tester.pumpAndSettle();
+        final back = find.byKey(const ValueKey('agent-mobile-back-home'));
+        if (back.evaluate().isNotEmpty) {
+          await tester.tap(back);
+          await tester.pumpAndSettle();
+        } else {
+          await tester.tap(find.byTooltip('会话历史'));
+          await tester.pumpAndSettle();
+        }
       }
       await tester.tap(find.text('合成交付'));
       await tester.pumpAndSettle();
@@ -1041,8 +1047,29 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('会话历史'));
-        await tester.pumpAndSettle();
+        Future<void> openHistory() async {
+          if (companion) {
+            await tester.tap(find.byTooltip('会话历史'));
+            await tester.pumpAndSettle();
+            return;
+          }
+          final titleTrigger = find.byKey(
+            const ValueKey('agent-mobile-title-trigger'),
+          );
+          if (titleTrigger.evaluate().isNotEmpty) {
+            await tester.tap(titleTrigger);
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('agent-mobile-sheet-switch')));
+            await tester.pumpAndSettle();
+            return;
+          }
+          await tester.tap(find.byKey(const ValueKey('agent-mobile-back-home')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('agent-home-view-all')));
+          await tester.pumpAndSettle();
+        }
+
+        await openHistory();
 
         final list = find.descendant(
           of: find.byType(AgentConversationList),
@@ -1062,15 +1089,13 @@ void main() {
         expect(find.byType(AgentConversationList), findsNothing);
         expect(find.text('历史回答正文'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('会话历史'));
-        await tester.pumpAndSettle();
+        await openHistory();
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text('历史回答正文'), findsOneWidget);
         expect(find.byType(AgentConversationList), findsNothing);
 
-        await tester.tap(find.byTooltip('会话历史'));
-        await tester.pumpAndSettle();
+        await openHistory();
         await tester.tap(find.text('新对话'));
         await tester.pumpAndSettle();
         expect(find.byType(AgentConversationList), findsNothing);
@@ -1085,11 +1110,16 @@ void main() {
         if (companion) {
           await tester.tap(find.byTooltip('新对话'));
         } else {
-          await tester.tap(
-            find.byKey(const ValueKey('agent-mobile-header-overflow')),
+          final newChatBtn = find.byKey(
+            const ValueKey('agent-mobile-header-new-chat'),
           );
-          await tester.pumpAndSettle();
-          await tester.tap(find.widgetWithText(PopupMenuItem<String>, '新对话'));
+          if (newChatBtn.evaluate().isNotEmpty) {
+            await tester.tap(newChatBtn);
+          } else {
+            await tester.tap(find.byKey(const ValueKey('agent-home-view-all')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('新对话'));
+          }
         }
         await tester.pumpAndSettle();
         expect(api.createCount, 0);

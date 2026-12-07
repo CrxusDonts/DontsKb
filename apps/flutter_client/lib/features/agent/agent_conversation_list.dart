@@ -7,6 +7,7 @@ import '../../app/workspace_shell.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_list_items.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_quick_menu.dart';
 import 'agent_ui_kit.dart';
 
@@ -116,8 +117,10 @@ class AgentConversationList extends StatelessWidget {
     required this.onSearchChanged,
     required this.onToggleGroup,
     this.fullHistory = false,
+    this.touchMode,
     this.loading = false,
     this.onSchedules,
+    this.onSettings,
     this.schedulesSelected = false,
     this.header,
     this.footer,
@@ -137,16 +140,19 @@ class AgentConversationList extends StatelessWidget {
   final Widget? header;
   final Widget? footer;
   final bool fullHistory;
+  final bool? touchMode;
   final bool loading;
   final VoidCallback? onSchedules;
+  final VoidCallback? onSettings;
   final bool schedulesSelected;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final isTouch = touchMode ?? (fullHistory || agentUsesTouchUi(context));
     final query = searchController.text;
     final searching = query.isNotEmpty;
-    final expandedByDefault = searching || fullHistory;
+    final expandedByDefault = searching || fullHistory || isTouch;
     final entries =
         conversations
             .where(
@@ -166,53 +172,94 @@ class AgentConversationList extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          ?header,
+          if (!isTouch) ?header,
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+            padding: isTouch
+                ? const EdgeInsets.fromLTRB(12, 12, 12, 8)
+                : const EdgeInsets.fromLTRB(10, 10, 10, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    foregroundColor: kb.ink,
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: Icon(LucideIcons.squarePen, size: 15, color: kb.ink2),
-                  onPressed: () {
-                    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
-                    onCreateConversation();
-                  },
-                  label: const Text('新对话'),
-                ),
-                if (onSchedules != null)
+                if (isTouch)
+                  Material(
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusFull,
+                    child: InkWell(
+                      key: const ValueKey('agent-touch-new-conversation'),
+                      borderRadius: kb.borderRadiusFull,
+                      onTap: () {
+                        WorkspaceMobileDrawerScope.maybeOf(
+                          context,
+                        )?.closeDrawer();
+                        onCreateConversation();
+                      },
+                      child: SizedBox(
+                        height: 44,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Icon(LucideIcons.plus, size: 16, color: kb.amber),
+                            const SizedBox(width: 6),
+                            Text(
+                              '新对话',
+                              style: kb.uiTextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: kb.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else ...<Widget>[
                   TextButton.icon(
-                    key: const ValueKey('agent-sidebar-schedules'),
                     style: TextButton.styleFrom(
                       alignment: Alignment.centerLeft,
-                      backgroundColor: schedulesSelected
-                          ? kb.well
-                          : Colors.transparent,
-                      foregroundColor: schedulesSelected ? kb.ink : kb.ink2,
+                      foregroundColor: kb.ink,
                       shape: const StadiumBorder(),
                     ),
+                    icon: Icon(LucideIcons.squarePen, size: 15, color: kb.ink2),
                     onPressed: () {
-                      WorkspaceMobileDrawerScope.maybeOf(context)
-                          ?.closeDrawer();
-                      onSchedules!();
+                      WorkspaceMobileDrawerScope.maybeOf(
+                        context,
+                      )?.closeDrawer();
+                      onCreateConversation();
                     },
-                    icon: Icon(
-                      LucideIcons.calendarClock,
-                      size: 16,
-                      color: schedulesSelected ? kb.amber : kb.ink2,
-                    ),
-                    label: const Text('定时任务'),
+                    label: const Text('新对话'),
                   ),
+                  if (onSchedules != null)
+                    TextButton.icon(
+                      key: const ValueKey('agent-sidebar-schedules'),
+                      style: TextButton.styleFrom(
+                        alignment: Alignment.centerLeft,
+                        backgroundColor: schedulesSelected
+                            ? kb.well
+                            : Colors.transparent,
+                        foregroundColor: schedulesSelected ? kb.ink : kb.ink2,
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: () {
+                        WorkspaceMobileDrawerScope.maybeOf(
+                          context,
+                        )?.closeDrawer();
+                        onSchedules!();
+                      },
+                      icon: Icon(
+                        LucideIcons.calendarClock,
+                        size: 16,
+                        color: schedulesSelected ? kb.amber : kb.ink2,
+                      ),
+                      label: const Text('定时任务'),
+                    ),
+                ],
                 if (conversations.isNotEmpty || searching) ...<Widget>[
-                  const SizedBox(height: 8),
+                  SizedBox(height: isTouch ? 10 : 8),
                   AgentConversationSearchField(
                     controller: searchController,
                     onChanged: onSearchChanged,
+                    touch: isTouch,
                   ),
                 ],
               ],
@@ -233,13 +280,13 @@ class AgentConversationList extends StatelessWidget {
                         : Text(
                             searching ? '没有匹配的会话' : '暂无历史会话',
                             style: kb.uiTextStyle(
-                              fontSize: 12,
+                              fontSize: isTouch ? 13 : 12,
                               color: kb.fgFaint,
                             ),
                           ),
                   )
                 : ListView(
-                    keyboardDismissBehavior: fullHistory
+                    keyboardDismissBehavior: isTouch
                         ? ScrollViewKeyboardDismissBehavior.onDrag
                         : ScrollViewKeyboardDismissBehavior.manual,
                     padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
@@ -258,17 +305,19 @@ class AgentConversationList extends StatelessWidget {
                             : expandedGroups.contains(group.label))
                           for (final conversation in group.items)
                             AgentConversationTile(
-                              touch: fullHistory,
+                              touch: isTouch,
                               conversation: conversation,
                               selected: conversation['id'] == selectedId,
                               onSelect: () {
-                                WorkspaceMobileDrawerScope.maybeOf(context)
-                                    ?.closeDrawer();
+                                WorkspaceMobileDrawerScope.maybeOf(
+                                  context,
+                                )?.closeDrawer();
                                 onSelectConversation('${conversation['id']}');
                               },
                               onLocateAttention: (target) {
-                                WorkspaceMobileDrawerScope.maybeOf(context)
-                                    ?.closeDrawer();
+                                WorkspaceMobileDrawerScope.maybeOf(
+                                  context,
+                                )?.closeDrawer();
                                 onLocateAttention(
                                   '${conversation['id']}',
                                   target,
@@ -279,8 +328,106 @@ class AgentConversationList extends StatelessWidget {
                     ],
                   ),
           ),
-          ?footer,
+          if (isTouch && (onSchedules != null || onSettings != null))
+            SafeArea(
+              top: false,
+              child: Container(
+                key: const ValueKey('agent-touch-drawer-footer'),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: kb.hairline, width: 0.5),
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  children: <Widget>[
+                    if (onSchedules != null)
+                      Expanded(
+                        child: _TouchDrawerFooterButton(
+                          key: const ValueKey('agent-sidebar-schedules'),
+                          icon: LucideIcons.calendarClock,
+                          label: '定时任务',
+                          selected: schedulesSelected,
+                          onTap: () {
+                            WorkspaceMobileDrawerScope.maybeOf(
+                              context,
+                            )?.closeDrawer();
+                            onSchedules!();
+                          },
+                        ),
+                      ),
+                    if (onSettings != null)
+                      Expanded(
+                        child: _TouchDrawerFooterButton(
+                          key: const ValueKey('agent-sidebar-settings'),
+                          icon: LucideIcons.slidersHorizontal,
+                          label: 'Agent 设置',
+                          selected: false,
+                          onTap: () {
+                            WorkspaceMobileDrawerScope.maybeOf(
+                              context,
+                            )?.closeDrawer();
+                            onSettings!();
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            )
+          else if (!isTouch)
+            ?footer,
         ],
+      ),
+    );
+  }
+}
+
+class _TouchDrawerFooterButton extends StatelessWidget {
+  const _TouchDrawerFooterButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Material(
+      color: selected ? kb.well : Colors.transparent,
+      borderRadius: kb.borderRadiusFull,
+      child: InkWell(
+        borderRadius: kb.borderRadiusFull,
+        onTap: onTap,
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(icon, size: 15, color: selected ? kb.amber : kb.ink2),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? kb.ink : kb.ink2,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

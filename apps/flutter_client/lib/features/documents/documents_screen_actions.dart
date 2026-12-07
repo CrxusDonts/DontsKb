@@ -340,4 +340,144 @@ extension _DocumentsScreenActions on DocumentsScreenState {
       await _navigate(target.documentId, blockId: target.blockId);
     }
   }
+
+  Future<void> _handleMobileBack() async {
+    if (!await canLeave(keepLocked: false) || !mounted) return;
+    if (widget.onBack != null) {
+      widget.onBack!();
+    } else {
+      await Navigator.maybePop(context);
+    }
+  }
+
+  Future<void> _shareDocumentById(String id, String title) =>
+      showDocumentShareDialog(
+        context,
+        api: widget.api,
+        documentId: id,
+        documentTitle: title,
+        beforeShare: id == widget.documentId
+            ? () => canLeave(keepLocked: false)
+            : null,
+      );
+
+  Future<void> _trashDocumentById(DocumentTreeItem item) async {
+    if (item.id == widget.documentId && session != null) {
+      await _trashCurrent();
+      return;
+    }
+    final api = widget.api;
+    final account = widget.authenticatedScope?.call();
+    if (!_isWorkspaceScope(api, account)) return;
+    final accept = await showTrashDocumentConfirmDialog(context);
+    if (accept != true || !_isWorkspaceScope(api, account)) return;
+    try {
+      final doc = await api.get(
+        '/api/v1/documents/${Uri.encodeComponent(item.id)}',
+      );
+      if (!_isWorkspaceScope(api, account)) return;
+      final revision = doc is Map ? doc['revision'] : null;
+      await api.post(
+        '/api/v1/documents/${Uri.encodeComponent(item.id)}/trash',
+        data: {'baseRevision': ?revision},
+      );
+      if (!_isWorkspaceScope(api, account)) return;
+      await Future.wait([_tree.refresh(), _navigation.refresh()]);
+      if (mounted) {
+        showKbToast(context, '已移到回收站');
+      }
+    } catch (e) {
+      if (_isWorkspaceScope(api, account)) {
+        await _showError('移到回收站失败，请刷新后核对', e);
+      }
+    }
+  }
+
+  Widget _buildDocumentEditorPane(
+    DocumentSession s, {
+    required List<Map<String, dynamic>> visibleAncestors,
+    required bool compact,
+    required bool mobileSlimMode,
+    required bool foldableWide,
+  }) => DocumentEditorPane(
+    api: widget.api,
+    documentId: widget.documentId!,
+    initialBlockId: widget.initialBlockId,
+    session: s,
+    editorController: editorController,
+    visibleAncestors: visibleAncestors,
+    focusMode: _focusMode,
+    showTrafficLightSpacer:
+        WorkspaceSidebarChromeScope.isCollapsedOf(context) ||
+        (widget.hideSidebar && widget.sidebarHeader != null),
+    outlineOpen: _outlineOpen,
+    compact: compact,
+    mobileSlimMode: mobileSlimMode,
+    onBack: mobileSlimMode ? () => unawaited(_handleMobileBack()) : null,
+    foldableWide: foldableWide,
+    treePaneOpen: !_foldablePaneCollapsed,
+    onToggleTreePane: foldableWide
+        ? () => _updateState(
+            () => _foldablePaneCollapsed = !_foldablePaneCollapsed,
+          )
+        : null,
+    favorite: _favorite,
+    moreMenuController: _moreMenuController,
+    canFindReplace: _canFindReplace,
+    onToggleFocusMode: (value) {
+      _updateState(() => _focusMode = value);
+      _syncSidebarSlot();
+      _syncMobileNavSlot();
+    },
+    onToggleOutline: () => _updateState(() => _outlineOpen = !_outlineOpen),
+    onNavigate: _navigate,
+    onResolveConflict: () => _editor.resolveConflict(s),
+    onOpenAgent: () => widget.onOpenAgent(widget.documentId!),
+    onHistory: _history,
+    onExportPage: () => _exportPage(s),
+    onExportMarkdown: _exportMarkdown,
+    onMove: () => _move(s.id),
+    onCopyPageLink: () => _copyPageLink(s.id),
+    onOpenFindReplace: () {
+      if (session == s) unawaited(openFindReplace());
+    },
+    onShowShortcuts: () {
+      if (session == s && !s.composing) {
+        unawaited(showKeyboardShortcuts(context));
+      }
+    },
+    onAttachments: _attachments,
+    onBacklinks: _backlinks,
+    onShareDocument: () {
+      final id = widget.documentId;
+      if (id == null) return;
+      unawaited(_shareDocumentById(id, s.current.title));
+    },
+    onOpenBlog: widget.onOpenBlog == null
+        ? null
+        : () async {
+            if (await canLeave(keepLocked: true) && mounted) {
+              widget.onOpenBlog?.call(widget.documentId!);
+            }
+          },
+    onTrashCurrent: _trashCurrent,
+    onComposingChanged: _editor.compositionChanged,
+    onAvailabilityChanged: (available) {
+      if (available && session == s && _focusCreatedDocument == s.id) {
+        _focusCreatedDocument = null;
+        unawaited(editorController.focusTitle());
+      }
+      if (mounted) _updateState(() {});
+    },
+    onAskAgent: widget.onAskAgentSelection == null
+        ? null
+        : (excerpt) => widget.onAskAgentSelection!(s.id, excerpt),
+    onAskAgentDiagram: widget.onAskAgentDiagram == null
+        ? null
+        : (id) => _askAgentDiagram(s, id),
+    onInternalLink: (id, block) => _navigate(id, blockId: block),
+    onPeekInternalLink: _peekReference,
+    onCopyBlockLink: (blockId) =>
+        _copyPageLink(s.id, blockId: blockId, linkedDocument: s),
+  );
 }

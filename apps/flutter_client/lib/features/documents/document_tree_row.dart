@@ -23,6 +23,8 @@ class DocumentTreeRow extends StatefulWidget {
     this.onCreateChild,
     this.keyboardDrop,
     this.agentReference,
+    this.touchMode = false,
+    this.onTouchMenu,
   });
 
   final DocumentTreeItem item;
@@ -37,6 +39,8 @@ class DocumentTreeRow extends StatefulWidget {
   final VoidCallback? onCreateChild;
   final TreeDropKind? keyboardDrop;
   final AgentPageReference? agentReference;
+  final bool touchMode;
+  final VoidCallback? onTouchMenu;
 
   @override
   State<DocumentTreeRow> createState() => _DocumentTreeRowState();
@@ -53,6 +57,9 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (widget.touchMode) {
+      return _buildTouchRow(context);
+    }
     final kb = context.kb;
     final drop = widget.keyboardDrop;
     final item = widget.item;
@@ -207,6 +214,132 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
                       const SizedBox(width: 2),
                     ],
                   ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTouchRow(BuildContext context) {
+    final kb = context.kb;
+    final item = widget.item;
+    final indent = min(item.depth, 5) * 14.0 + 4.0;
+    final iconColor = widget.selected ? kb.amber : kb.ink2;
+
+    void openActionSheet(BuildContext triggerContext) {
+      if (widget.onTouchMenu != null) {
+        widget.onTouchMenu!();
+        return;
+      }
+      final box = triggerContext.findRenderObject();
+      if (box is RenderBox && box.hasSize) {
+        widget.onMenu(box.localToGlobal(box.size.bottomRight(Offset.zero)));
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Semantics(
+        selected: widget.selected,
+        expanded: item.hasChildren ? widget.expanded : null,
+        child: Material(
+          color: widget.selected ? kb.well : Colors.transparent,
+          borderRadius: kb.borderRadiusFull,
+          child: Builder(
+            builder: (rowContext) => InkWell(
+              key: ValueKey('tree-touch-row-${item.id}'),
+              focusNode: widget.focus,
+              borderRadius: kb.borderRadiusFull,
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: kb.hover,
+              onTap: widget.onOpen,
+              onLongPress: () => openActionSheet(rowContext),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    SizedBox(width: indent),
+                    if (item.hasChildren)
+                      SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Tooltip(
+                          message:
+                              '${widget.expanded ? '折叠' : '展开'}页面：${item.title}',
+                          child: GestureDetector(
+                            key: ValueKey('tree-touch-toggle-${item.id}'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: widget.onToggle,
+                            child: Center(
+                              child: AnimatedRotation(
+                                turns: widget.expanded ? 0.25 : 0,
+                                duration: KbMotion.viewOf(context),
+                                curve: KbMotion.easeOut,
+                                child: Icon(
+                                  LucideIcons.chevronRight,
+                                  size: 16,
+                                  color: kb.ink2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      const SizedBox(width: 24),
+                    Icon(
+                      item.hasChildren
+                          ? (widget.expanded
+                                ? LucideIcons.folderOpen
+                                : LucideIcons.folder)
+                          : LucideIcons.fileText,
+                      size: 17,
+                      color: iconColor,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kb.uiTextStyle(
+                          fontSize: 15,
+                          fontWeight: widget.selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: kb.ink,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Tooltip(
+                        message: '页面操作：${item.title}',
+                        child: Semantics(
+                          button: true,
+                          label: '页面操作：${item.title}',
+                          child: Builder(
+                            builder: (btnContext) => GestureDetector(
+                              key: ValueKey('tree-touch-more-${item.id}'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => openActionSheet(btnContext),
+                              child: Center(
+                                child: Icon(
+                                  LucideIcons.ellipsis,
+                                  size: 17,
+                                  color: kb.ink3,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

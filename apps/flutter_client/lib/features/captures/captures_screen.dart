@@ -8,8 +8,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:dontskb_client/app/responsive_layout.dart';
-import 'package:dontskb_client/app/workspace_navigation.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
@@ -28,11 +26,13 @@ import 'capture_filter_toolbar.dart';
 import 'capture_inbox_controller.dart';
 import 'capture_inbox_views.dart';
 import 'capture_markdown.dart';
+import 'capture_mobile_filter_sheet.dart';
 import 'capture_models.dart';
 import 'capture_quick_bar.dart';
 import 'capture_repository.dart';
 import 'capture_sidebar.dart';
 import 'capture_tags.dart';
+import 'capture_widgets.dart';
 import 'capture_workbench_chrome.dart';
 
 part 'captures_screen_actions.dart';
@@ -57,6 +57,9 @@ class CapturesScreen extends StatefulWidget {
     this.onCloseAgent,
     this.onCaptureCountChanged,
     this.onSearchWorkspace,
+    this.mobileTopBar,
+    this.onOpenQuickCapture,
+    this.isMobile,
   });
 
   final ApiClient api;
@@ -73,6 +76,9 @@ class CapturesScreen extends StatefulWidget {
   final VoidCallback? onCloseAgent;
   final ValueChanged<int>? onCaptureCountChanged;
   final VoidCallback? onSearchWorkspace;
+  final Widget? mobileTopBar;
+  final VoidCallback? onOpenQuickCapture;
+  final bool? isMobile;
 
   @override
   CapturesScreenState createState() => CapturesScreenState();
@@ -112,9 +118,6 @@ class CapturesScreenState extends State<CapturesScreen> {
   Timer? _sidebarRefresh;
   final Object _sidebarSlotOwner = Object();
   WorkspaceSidebarSlotController? _sidebarSlot;
-  final Object _mobileNavOwner = Object();
-  WorkspaceMobileNavSlotController? _mobileNavSlot;
-  (bool, bool)? _lastMobileNavSignature;
   bool _sidebarInitialized = false;
   int _sidebarRevision = 0;
 
@@ -282,12 +285,6 @@ class CapturesScreenState extends State<CapturesScreen> {
       _sidebarSlot?.unbind('/captures', _sidebarSlotOwner);
       _sidebarSlot = slot;
     }
-    final mobileSlot = WorkspaceMobileNavScope.maybeOf(context)?.controller;
-    if (!identical(_mobileNavSlot, mobileSlot)) {
-      _mobileNavSlot?.unbind('/captures', _mobileNavOwner);
-      _mobileNavSlot = mobileSlot;
-      _lastMobileNavSignature = null;
-    }
     if (_hasSidebarSlot && !_sidebarInitialized) {
       _sidebarInitialized = true;
       _refreshSidebar();
@@ -303,7 +300,6 @@ class CapturesScreenState extends State<CapturesScreen> {
   @override
   void dispose() {
     _sidebarSlot?.unbind('/captures', _sidebarSlotOwner);
-    _mobileNavSlot?.unbind('/captures', _mobileNavOwner);
     _detailEditor.tagFocus.removeListener(_onTagFocus);
     _detailEditor.dispose();
     _sidebarRefresh?.cancel();
@@ -347,7 +343,49 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   Future<void> addQuickFiles(List<XFile> files) => _composer.addFiles(files);
 
-  Future<void> openQuickCapture() => createDialog();
+  Future<void> openQuickCapture() async {
+    if (widget.onOpenQuickCapture case final onOpen?) {
+      onOpen();
+      return;
+    }
+    await createDialog();
+  }
+
+  void _triggerQuickCapture() {
+    if (widget.onOpenQuickCapture case final onOpen?) {
+      onOpen();
+      return;
+    }
+    unawaited(createDialog());
+  }
+
+  Future<void> _openMobileFilterSheet() => showCaptureMobileFilterSheet(
+    context: context,
+    inbox: _inbox,
+    initialTags: _scopedTags,
+    loadTags: () async {
+      await _loadCaptureTags();
+      return _scopedTags;
+    },
+  );
+
+  int? get _resolvedMobileCount {
+    final stats = _captureCounts;
+    final scope = widget.authenticatedScope?.call();
+    if (stats != null && stats.$1 == scope) {
+      final key = switch (_inbox.view) {
+        'pinned' => 'pinned',
+        'archived' => 'archived',
+        'trashed' => 'trashed',
+        _ => 'total',
+      };
+      if (stats.$2[key] case final count?) return count;
+    }
+    if (_inbox.items.isNotEmpty || !_inbox.loading) {
+      return _inbox.items.length;
+    }
+    return null;
+  }
 
   Future<void> createDialog({bool fromQuick = false}) => _composer.openForm(
     context,
@@ -394,52 +432,53 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final viewportMode = captureViewportModeOf(
+      context,
+      isMobileOverride: widget.isMobile,
+    );
+    final isDesktop = viewportMode == CaptureViewportMode.desktop;
     final usesShellSidebar = _sidebarSlot != null;
     if (usesShellSidebar) {
-      _syncSidebarSlot();
+      if (isDesktop) {
+        _syncSidebarSlot();
+      } else {
+        _sidebarSlot?.unbind('/captures', _sidebarSlotOwner);
+      }
     }
     final hasSidebarSlot = _hasSidebarSlot;
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final sidebarVisible =
-        !widget.hideSidebar && !sidebarCollapsed && hasSidebarSlot;
+        isDesktop && !widget.hideSidebar && !sidebarCollapsed && hasSidebarSlot;
     final selected = _inbox.selectedIds;
-    final compact = isCompactViewport(context);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 120;
     final showMobileQuickCaptureFab =
-        compact &&
+        viewportMode.isMobileSinglePane &&
         !keyboardOpen &&
         _selectedId == null &&
         selected.isEmpty &&
         _activeToast == null;
-    final hasMobileNavScope = _mobileNavSlot != null;
-    final navClearance =
-        WorkspaceMobileNavScope.maybeOf(context)?.bottomClearance ?? 0;
-    _syncMobileNavSlot(
-      showTrailingFab: showMobileQuickCaptureFab,
-      hideBottomNav: _selectedId != null,
-    );
 
     final workbenchStack = CaptureWorkbenchOverlays(
       selectedCount: selected.length,
       trashedView: _inbox.view == 'trashed',
       busy: busy,
-      showFallbackMobileFab: !hasMobileNavScope && showMobileQuickCaptureFab,
-      navClearance: navClearance,
+      showMobileFab: showMobileQuickCaptureFab,
       activeToast: _activeToast,
       onOrganizeWithAgent: _organizeSelectedWithAgent,
       onArchiveSelected: () => _runBatchAction(CaptureCardAction.archive),
       onTrashSelected: () => _runBatchAction(CaptureCardAction.trash),
       onRestoreSelected: () => _runBatchAction(CaptureCardAction.restore),
       onClearSelection: _inbox.clearSelection,
-      onCreate: createDialog,
+      onCreate: _triggerQuickCapture,
       onDismissToast: _dismissToast,
       child: _workbench(
         sidebarVisible,
-        reserveFabSpace: !hasMobileNavScope && showMobileQuickCaptureFab,
+        viewportMode: viewportMode,
+        reserveFabSpace: showMobileQuickCaptureFab,
       ),
     );
 
-    final body = !usesShellSidebar && widget.sidebarHeader != null
+    final body = isDesktop && !usesShellSidebar && widget.sidebarHeader != null
         ? WorkspaceSidebarFrame(
             hidden: widget.hideSidebar,
             contentKey: const ValueKey('capture-workbench'),

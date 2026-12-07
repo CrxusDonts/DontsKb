@@ -123,7 +123,77 @@ extension _DontsKbAppCommands on _DontsKbAppState {
     if (current.toString() != target) _router.go(target);
   }
 
+  Future<void> _openMobileAccountSheet() async {
+    final context = _navigator.currentContext;
+    if (!mounted || context == null) return;
+    ShadToaster.maybeOf(context)?.hide();
+    await showWorkspaceMobileAccountSheet(
+      context: context,
+      api: widget.session.api,
+      authorized: () => _authenticatedAccount() != null,
+      cacheScope: widget.session.account?.id,
+      username: widget.session.account?.username ?? '',
+      themePreference: _themePreference.value,
+      onSelectTheme: (next) => unawaited(_setThemePreference(next)),
+      onSearch: () => unawaited(_search()),
+      onOpenBlog: () => unawaited(_navigate('/blog')),
+      onOpenTrash: () =>
+          unawaited(_openWorkspaceSettings(SettingsCategory.trash)),
+      onOpenSettings: () =>
+          unawaited(_openWorkspaceSettings(SettingsCategory.general)),
+      onSignOut: () => unawaited(_signOut()),
+    );
+  }
+
+  Future<void> _openMobileQuickCapture() async {
+    final context = _navigator.currentContext;
+    if (!mounted || context == null) return;
+    ShadToaster.maybeOf(context)?.hide();
+    final result = await showWorkspaceQuickCaptureSheet(
+      context: context,
+      api: widget.session.api,
+      assets: _assets,
+      authenticatedScope: _authenticatedAccount,
+    );
+    if (!mounted || result == null) return;
+    _updateCaptureCount(_captureCount.value + 1);
+    unawaited(_captures.currentState?.load());
+    if (result.openInAgent) {
+      final currentPath = _router.routeInformationProvider.value.uri.path;
+      final navContext = _navigator.currentContext;
+      if (navContext != null &&
+          navContext.mounted &&
+          isFoldableWide(navContext) &&
+          currentPath == '/captures') {
+        _agentContext.value = (
+          path: '/captures',
+          id: result.captureId,
+          captureIds: List<String>.unmodifiable(<String>[result.captureId]),
+          excerpt: null,
+          workflow: null,
+        );
+        return;
+      }
+      await _navigate(_appLocation('/agent', {'capture': result.captureId}));
+      return;
+    }
+    final toastContext = _navigator.currentContext;
+    if (toastContext != null && toastContext.mounted) {
+      showKbToast(
+        toastContext,
+        '已保存为收集卡片',
+        tone: KbStatusTone.success,
+        actionLabel: '查看',
+        onAction: () => unawaited(_openCaptureResult(result.captureId)),
+      );
+    }
+  }
+
   Future<void> _quickCapture() async {
+    if (_isMobile) {
+      await _openMobileQuickCapture();
+      return;
+    }
     final captures = _captures.currentState;
     if (captures != null) {
       captures.openQuickCapture();

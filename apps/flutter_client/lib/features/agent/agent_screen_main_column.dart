@@ -10,6 +10,7 @@ import 'agent_controller.dart';
 import 'agent_conversation_header.dart';
 import 'agent_home.dart';
 import 'agent_location.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_protocol.dart';
 import 'agent_schedule_library.dart';
 import 'agent_thread_view.dart';
@@ -92,6 +93,7 @@ class AgentScreenSidebarFrame extends StatelessWidget {
     required this.preferences,
     required this.sidebar,
     required this.content,
+    this.foldableWide = false,
   });
 
   final bool usesShellSidebar;
@@ -99,6 +101,7 @@ class AgentScreenSidebarFrame extends StatelessWidget {
   final bool sidebarVisible;
   final bool narrow;
   final bool standalone;
+  final bool foldableWide;
   final dynamic preferences;
   final Widget sidebar;
   final Widget content;
@@ -114,6 +117,9 @@ class AgentScreenSidebarFrame extends StatelessWidget {
         content: content,
       );
     }
+    final width = foldableWide
+        ? kAgentFoldableSidebarWidth
+        : (narrow ? 196.0 : 220.0);
     return ColoredBox(
       color: Colors.transparent,
       child: Row(
@@ -121,8 +127,11 @@ class AgentScreenSidebarFrame extends StatelessWidget {
         children: <Widget>[
           if (sidebarVisible)
             WorkspaceFloatingSidebarShell(
-              width: narrow ? 196 : 220,
-              applyMacTopClearance: standalone,
+              key: foldableWide
+                  ? const ValueKey('agent-foldable-session-pane')
+                  : null,
+              width: width,
+              applyMacTopClearance: !foldableWide && standalone,
               child: sidebar,
             ),
           Expanded(child: content),
@@ -186,6 +195,8 @@ class AgentScreenMainColumn extends StatelessWidget {
     this.onOpenMemorySettings,
     required this.onExpand,
     required this.onClose,
+    this.onLocateAttention,
+    this.mobileTopBar,
     required this.onFillPrompt,
     required this.onFork,
     required this.onScheduledTask,
@@ -254,6 +265,9 @@ class AgentScreenMainColumn extends StatelessWidget {
   final VoidCallback? onOpenMemorySettings;
   final VoidCallback? onExpand;
   final VoidCallback? onClose;
+  final void Function(String conversationId, Map<String, dynamic> target)?
+  onLocateAttention;
+  final Widget? mobileTopBar;
   final ValueChanged<String> onFillPrompt;
   final ValueChanged<AgentForkAnchor>? onFork;
   final ValueChanged<String> onScheduledTask;
@@ -318,6 +332,7 @@ class AgentScreenMainColumn extends StatelessWidget {
                     )
                   : null,
               onOpenHistory: compact ? onOpenHistory : null,
+              onBackToHome: () => onNavigate(agentLocation(AgentView.home)),
               onToggleSidebar: onToggleSidebar,
               onOpenReview: onOpenReview,
               onLocatePendingOther: onLocatePendingOther,
@@ -380,8 +395,11 @@ class AgentScreenMainColumn extends StatelessWidget {
                 onSettings: onSettings,
                 onConversation: onSelectConversation,
                 onHistory: onOpenHistory ?? () {},
+                onLocateAttention: onLocateAttention,
                 onNewConversation: onCreateConversation,
                 onFillPrompt: onFillPrompt,
+                onToggleSidebar: onToggleSidebar,
+                sidebarVisible: sidebarVisible,
                 starterPills: buildDraftStart(
                   showHeading: false,
                   centered: true,
@@ -418,12 +436,14 @@ class AgentScreenMainColumn extends StatelessWidget {
                         onSettings: onSettings,
                         onConversation: onSelectConversation,
                         onHistory: onOpenHistory ?? () {},
+                        onLocateAttention: onLocateAttention,
                         onNewConversation: onCreateConversation,
                         onFillPrompt: onFillPrompt,
+                        mobileTopBar: mobileTopBar,
                         starterPills: buildDraftStart(
                           showHeading: false,
                           centered: false,
-                          padding: EdgeInsets.zero,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
                         ),
                         composer: null,
                       )

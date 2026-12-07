@@ -9,10 +9,32 @@ import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_composer_model_state.dart';
 import 'agent_effort_options.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_model_picker_panel.dart';
 import 'agent_ui_kit.dart';
 
 export 'agent_composer_model_state.dart';
+export 'agent_model_picker_panel.dart' show resolveAgentModelPickerState;
+
+/// Opens the native Bottom Sheet (or dialog on desktop) for switching the model
+/// and reasoning effort. Reused by both [AgentModelPicker] and the mobile `[+]`
+/// composer control sheet.
+Future<void> showAgentModelPickerSheet(
+  BuildContext context,
+  AgentComposerModel model,
+) {
+  final vm = model.controller;
+  return showAgentAdaptiveSheet<void>(
+    context: context,
+    title: '模型与思考强度',
+    scrollable: false,
+    contentPadding: EdgeInsets.zero,
+    builder: (sheetContext) => ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[model, vm]),
+      builder: (ctx, _) => AgentModelPickerPanel(model: model, isSheet: true),
+    ),
+  );
+}
 
 class AgentModelPicker extends StatefulWidget {
   const AgentModelPicker({super.key, required this.model});
@@ -65,7 +87,7 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
                 vm.busy ||
                 vm.hasUnresolvedSubmission);
         final canOpenMenu = !disabled && state.choices.isNotEmpty;
-        final compact = isCompactViewport(context);
+        final compact = agentUsesTouchUi(context) || isCompactViewport(context);
         final hasReasoningEfforts = state.supportedEfforts.length >= 2;
         final effectiveEffort = state.effortState.effectiveEffort;
         final showEffortSuffixBase =
@@ -129,23 +151,7 @@ class _AgentModelPickerState extends State<AgentModelPicker> {
                               ? () {
                                   Tooltip.dismissAllToolTips();
                                   if (compact) {
-                                    showAgentAdaptiveSheet<void>(
-                                      context: context,
-                                      title: '模型与思考强度',
-                                      scrollable: false,
-                                      contentPadding: EdgeInsets.zero,
-                                      builder: (sheetContext) =>
-                                          ListenableBuilder(
-                                            listenable: Listenable.merge(
-                                              <Listenable>[model, vm],
-                                            ),
-                                            builder: (ctx, _) =>
-                                                AgentModelPickerPanel(
-                                                  model: model,
-                                                  isSheet: true,
-                                                ),
-                                          ),
-                                    );
+                                    showAgentModelPickerSheet(context, model);
                                   } else {
                                     _modelPopover.toggle();
                                   }

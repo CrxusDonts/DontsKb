@@ -89,7 +89,10 @@ extension _AgentScreenActions on _AgentScreenState {
     if (widget.onClose != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_composesNew) return;
-      if (_desktopInput) {
+      final isTouchOrCompact =
+          agentIsTouchMobile(context, isMobileOverride: widget.isMobile) ||
+          agentIsCompactMobile(context, isMobileOverride: widget.isMobile);
+      if (!isTouchOrCompact && _desktopInput) {
         _composer.focus.requestFocus();
       }
     });
@@ -118,7 +121,19 @@ extension _AgentScreenActions on _AgentScreenState {
   void _selectConversation(String id) =>
       unawaited(_go(agentLocation(AgentView.conversation, conversation: id)));
 
-  void _newDraft() => unawaited(_go(agentLocation(AgentView.draft)));
+  void _newDraft() {
+    final hasPresetContext =
+        widget.documentId != null || _effectiveCaptureIds.isNotEmpty;
+    final mobileStandalone =
+        widget.onClose == null &&
+        (agentIsCompactMobile(context, isMobileOverride: widget.isMobile) ||
+            agentIsTouchMobile(context, isMobileOverride: widget.isMobile));
+    if (mobileStandalone && !hasPresetContext) {
+      unawaited(_go(agentLocation(AgentView.home)));
+      return;
+    }
+    unawaited(_go(agentLocation(AgentView.draft)));
+  }
 
   void _scheduleWorkflow() {
     final workflow = widget.workflow;
@@ -167,27 +182,32 @@ extension _AgentScreenActions on _AgentScreenState {
     return vm.compactConversation(instruction: instruction);
   }
 
-  Widget _buildSidebarWidget({Widget? header, Widget? footer}) =>
-      AgentConversationList(
-        key: const ValueKey('agent-sidebar-context'),
-        conversations: vm.conversations,
-        loading: vm.loadingConversations,
-        selectedId: _overview ? null : vm.id,
-        searchController: _navigation.search,
-        expandedGroups: _navigation.expandedGroups,
-        collapsedSearchGroups: _navigation.collapsedSearchGroups,
-        onCreateConversation: _newDraft,
-        onSelectConversation: _selectConversation,
-        onSchedules: () => _go(agentLocation(AgentView.schedules)),
-        schedulesSelected:
-            _location.view == AgentView.schedules ||
-            _location.view == AgentView.runs,
-        onLocateAttention: _locateAttention,
-        onSearchChanged: _navigation.searchChanged,
-        onToggleGroup: _navigation.toggleGroup,
-        header: header,
-        footer: footer,
-      );
+  Widget _buildSidebarWidget({
+    Widget? header,
+    Widget? footer,
+    bool? touchMode,
+  }) => AgentConversationList(
+    key: const ValueKey('agent-sidebar-context'),
+    conversations: vm.conversations,
+    loading: vm.loadingConversations,
+    selectedId: _overview ? null : vm.id,
+    searchController: _navigation.search,
+    expandedGroups: _navigation.expandedGroups,
+    collapsedSearchGroups: _navigation.collapsedSearchGroups,
+    touchMode: touchMode,
+    onCreateConversation: _newDraft,
+    onSelectConversation: _selectConversation,
+    onSchedules: () => _go(agentLocation(AgentView.schedules)),
+    onSettings: () => unawaited(_openSettings()),
+    schedulesSelected:
+        _location.view == AgentView.schedules ||
+        _location.view == AgentView.runs,
+    onLocateAttention: _locateAttention,
+    onSearchChanged: _navigation.searchChanged,
+    onToggleGroup: _navigation.toggleGroup,
+    header: header,
+    footer: footer,
+  );
 
   void _syncSidebarSlot({bool force = false}) {
     final slot = _sidebarSlot;

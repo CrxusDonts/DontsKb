@@ -346,8 +346,9 @@ class CaptureDetailBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: EdgeInsets.fromLTRB(14, 10, 14, 10 + safeBottom),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
       ),

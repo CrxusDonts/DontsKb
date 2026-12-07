@@ -1,6 +1,38 @@
 part of 'dontskb_app.dart';
 
 extension _DontsKbAppWorkspace on _DontsKbAppState {
+  Widget _buildSearchMobileTopBar() => WorkspaceMobileTopBar(
+    leading: KbGlassCircleButton(
+      key: const ValueKey('mobile-top-bar-search'),
+      tooltip: '搜索',
+      semanticLabel: '搜索',
+      icon: LucideIcons.search,
+      size: 40,
+      iconSize: 18,
+      onPressed: () => unawaited(_search()),
+    ),
+  );
+
+  Widget _buildAgentMobileTopBar() => WorkspaceMobileTopBar(
+    leading: Builder(
+      builder: (barContext) => KbGlassCircleButton(
+        key: const ValueKey('mobile-drawer-open-button'),
+        tooltip: '会话列表',
+        semanticLabel: '会话列表',
+        icon: LucideIcons.menu,
+        size: 40,
+        iconSize: 18,
+        onPressed: () =>
+            WorkspaceMobileDrawerScope.maybeOf(barContext)?.openDrawer(),
+      ),
+    ),
+  );
+
+  void _handleAgentCaptureCreated(int delta) {
+    _updateCaptureCount(_captureCount.value + delta);
+    unawaited(_captures.currentState?.load());
+  }
+
   Widget _sidebarHeader(
     String path, {
     required bool homeSelected,
@@ -82,6 +114,27 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
                     AgentInsertResult.unavailable
               : null,
           onClose: () => _agentContext.value = null,
+          onOpenFullPage: () {
+            final current = _agentContext.value;
+            _agentContext.value = null;
+            if (current == null) return;
+            if (current.path == '/documents') {
+              unawaited(
+                _navigate(_appLocation('/agent', {'document': current.id})),
+              );
+            } else if (current.captureIds.isNotEmpty) {
+              unawaited(
+                _navigate(
+                  Uri(
+                    path: '/agent',
+                    queryParameters: {'capture': current.captureIds},
+                  ).toString(),
+                ),
+              );
+            } else {
+              unawaited(_navigate('/agent'));
+            }
+          },
           onOpenDocument: (id) =>
               _navigate(_appLocation('/documents', {'id': id})),
           beforeSend: document
@@ -96,6 +149,13 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
           onBusinessApplied: document
               ? () => _documents.currentState?.refreshAfterAgent(target)
               : () => _captures.currentState?.load(),
+          isMobile: _isMobile,
+          onOpenQuickCapture: () => unawaited(_openMobileQuickCapture()),
+          onOpenCapture: (id) {
+            _agentContext.value = null;
+            unawaited(_openCaptureResult(id));
+          },
+          onCaptureCreated: _handleAgentCaptureCreated,
         );
       }
 
@@ -111,6 +171,7 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
 
   Widget _workspace(Uri uri, Widget content) {
     final path = uri.path;
+    _recordPrimaryPath(path);
     final documentId = uri.queryParameters['id'];
     final showAllDocuments = uri.queryParameters['view'] == 'all';
     final homeActive =
@@ -124,11 +185,10 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
         : KbAtmosphereVariant.quiet;
     final scaffold = Builder(
       builder: (context) {
-        final compact = isCompactViewport(context);
-        final mediaPadding = MediaQuery.paddingOf(context);
-        final topInset = mediaPadding.top;
-        final bottomInset = mediaPadding.bottom;
-        final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 120;
+        final mode = workspaceViewportModeOf(context);
+        final isDesktop = mode == WorkspaceViewportMode.desktop;
+        final isFoldableWideMode = mode == WorkspaceViewportMode.foldableWide;
+        final topInset = MediaQuery.paddingOf(context).top;
 
         return PopScope(
           canPop: !_isMobile,
@@ -138,7 +198,7 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
             }
           },
           // Paint Native atmosphere behind SafeArea so mist & warm glow flow
-          // edge-to-edge under the Android status bar and floating bottom bar.
+          // edge-to-edge under the Android status bar.
           child: KbAtmosphereBackdrop(
             variant: atmosphereVariant,
             child: Scaffold(
@@ -147,129 +207,156 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
                 top: topInset > 0,
                 bottom: false,
                 child: _sessionGate(
-                  WorkspaceSidebarSlotScope(
-                    controller: _sidebarSlot,
-                    child: ListenableBuilder(
-                      listenable: _sidebarVisibilityListenable,
-                      child: _contextPanel(
-                        path,
-                        ListenableBuilder(
-                          listenable: _mobileNavListenable,
-                          child: KbViewTransition(
-                            destination: path,
-                            enabled: !editingDocument,
-                            child: content,
+                  ListenableBuilder(
+                    listenable: _mobileShellListenable,
+                    child: WorkspaceSidebarSlotScope(
+                      controller: _sidebarSlot,
+                      child: ListenableBuilder(
+                        listenable: _sidebarVisibilityListenable,
+                        child: _contextPanel(
+                          path,
+                          WorkspaceMobileNavScope(
+                            controller: _mobileNavSlot,
+                            bottomClearance: 0.0,
+                            child: KbViewTransition(
+                              destination: path,
+                              enabled: !editingDocument,
+                              child: content,
+                            ),
                           ),
-                          builder: (context, routeContent) {
-                            final routeHidesNav = _mobileNavSlot
-                                .hidesBottomNavFor(path);
-                            final showBottomNav =
-                                compact && !keyboardOpen && !routeHidesNav;
-                            final overlayContent =
-                                _mobileNavSlot.overlaysContentFor(path) ||
-                                homeActive;
-                            final contentBottomInset =
-                                showBottomNav && !overlayContent
-                                ? kWorkspaceMobileBottomBarSpace + bottomInset
-                                : 0.0;
-                            return WorkspaceMobileNavScope(
-                              controller: _mobileNavSlot,
-                              bottomClearance: showBottomNav
-                                  ? kWorkspaceMobileBottomNavClearance +
-                                        bottomInset
-                                  : 0.0,
-                              child: Stack(
-                                fit: StackFit.expand,
+                        ),
+                        builder: (context, panelContent) {
+                          final forceHidden = _sidebarSlot.isForceHiddenFor(
+                            path,
+                          );
+                          final hasRouteSidebar = _sidebarSlot.hasEntryFor(
+                            path,
+                          );
+                          Widget? buildSidebar() {
+                            if (isDesktop) {
+                              return Column(
                                 children: <Widget>[
-                                  Positioned(
-                                    top: 0,
-                                    left: 0,
-                                    right: 0,
-                                    bottom: contentBottomInset,
-                                    child: MediaQuery.removePadding(
-                                      context: context,
-                                      removeBottom:
-                                          showBottomNav && !overlayContent,
-                                      child: routeContent!,
+                                  ValueListenableBuilder<int>(
+                                    valueListenable: _captureCount,
+                                    builder: (context, captureCount, _) =>
+                                        _sidebarHeader(
+                                          path,
+                                          homeSelected: homeActive,
+                                          captureCount: captureCount,
+                                        ),
+                                  ),
+                                  Expanded(
+                                    child: ListenableBuilder(
+                                      listenable: _sidebarSlot,
+                                      builder: (context, _) =>
+                                          _sidebarSlot.buildFor(context, path),
                                     ),
                                   ),
-                                  Positioned(
-                                    left: 0,
-                                    right: 0,
-                                    bottom: 0,
-                                    child: ClipRect(
-                                      child: AnimatedSize(
-                                        duration: KbMotion.fastOf(context),
-                                        curve: KbMotion.curve,
-                                        alignment: Alignment.bottomCenter,
-                                        child: showBottomNav
-                                            ? WorkspaceMobileBottomNav(
-                                                key: const ValueKey(
-                                                  'mobile-bottom-nav',
-                                                ),
-                                                currentPath: path,
-                                                captureCount:
-                                                    _captureCount.value,
-                                                agentHasAttention:
-                                                    _agentHasAttention.value,
-                                                trailingAction: _mobileNavSlot
-                                                    .trailingActionFor(path),
-                                                // Never blur over active EditorView.
-                                                enableBlur: !editingDocument,
-                                                showBottomScrim: overlayContent,
-                                                onSelect: (target) => unawaited(
-                                                  _navigate(target),
-                                                ),
-                                                onSearch: _search,
-                                              )
-                                            : const SizedBox(
-                                                width: double.infinity,
-                                                height: 0,
-                                              ),
-                                      ),
-                                    ),
+                                  ListenableBuilder(
+                                    listenable: _sidebarFooterListenable,
+                                    builder: (context, _) =>
+                                        _sidebarFooter(path),
                                   ),
                                 ],
-                              ),
+                              );
+                            }
+                            // On foldableWide, primary screens (/agent, /captures,
+                            // /documents) render their own touch-native split panes
+                            // beside the 64dp rail; never mount a duplicate sidebar.
+                            if (isFoldableWideMode) {
+                              return null;
+                            }
+                            // On compact / foldablePortrait, NEVER mount desktop mixed
+                            // header/footer; only Agent mounts its clean session drawer.
+                            if (path != '/agent' || !hasRouteSidebar) {
+                              return null;
+                            }
+                            return ListenableBuilder(
+                              listenable: _sidebarSlot,
+                              builder: (context, _) =>
+                                  _sidebarSlot.buildFor(context, path),
                             );
-                          },
-                        ),
-                      ),
-                      builder: (context, panelContent) {
-                        final forceHidden = _sidebarSlot.isForceHiddenFor(path);
-                        return WorkspaceSidebarFrame(
-                          key: const ValueKey('workspace-sidebar-frame'),
-                          hidden: _sidebarHidden.value || forceHidden,
-                          onExpandSidebar: forceHidden ? null : _toggleSidebar,
-                          contentKey: const ValueKey('workspace-content'),
-                          sidebar: Column(
+                          }
+
+                          final sidebarFrame = WorkspaceSidebarFrame(
+                            key: _sidebarFrame,
+                            hidden: isDesktop
+                                ? (_sidebarHidden.value || forceHidden)
+                                : forceHidden,
+                            onExpandSidebar: (!isDesktop || forceHidden)
+                                ? null
+                                : _toggleSidebar,
+                            defaultWidth: isFoldableWideMode
+                                ? 268.0
+                                : kWorkspaceSidebarDefaultWidth,
+                            preferenceKey: isFoldableWideMode
+                                ? 'workspace.foldableSidebarWidth'
+                                : kWorkspaceSidebarWidthPreferenceKey,
+                            contentKey: const ValueKey('workspace-content'),
+                            sidebar: buildSidebar(),
+                            content: panelContent!,
+                          );
+
+                          if (!isFoldableWideMode) return sidebarFrame;
+
+                          return Row(
                             children: <Widget>[
-                              ValueListenableBuilder<int>(
-                                valueListenable: _captureCount,
-                                builder: (context, captureCount, _) =>
-                                    _sidebarHeader(
-                                      path,
-                                      homeSelected: homeActive,
-                                      captureCount: captureCount,
-                                    ),
-                              ),
-                              Expanded(
-                                child: ListenableBuilder(
-                                  listenable: _sidebarSlot,
+                              if (!forceHidden)
+                                ListenableBuilder(
+                                  listenable: _mobileShellListenable,
                                   builder: (context, _) =>
-                                      _sidebarSlot.buildFor(context, path),
+                                      WorkspaceFoldableRail(
+                                        currentPath: path,
+                                        captureCount: _captureCount.value,
+                                        agentHasAttention:
+                                            _agentHasAttention.value,
+                                        username:
+                                            widget.session.account?.username ??
+                                            '',
+                                        primaryActionTooltip:
+                                            path == '/documents'
+                                            ? '新建文档'
+                                            : '随手记',
+                                        enableBlur: !editingDocument,
+                                        onNavigate: (target) =>
+                                            unawaited(_navigate(target)),
+                                        onPrimaryAction: () => unawaited(
+                                          path == '/documents'
+                                              ? _runDocumentCommand(
+                                                  DocumentWorkspaceCommand
+                                                      .create,
+                                                )
+                                              : _openMobileQuickCapture(),
+                                        ),
+                                        onSearch: () => unawaited(_search()),
+                                        onOpenAccountSheet: () => unawaited(
+                                          _openMobileAccountSheet(),
+                                        ),
+                                      ),
                                 ),
-                              ),
-                              ListenableBuilder(
-                                listenable: _sidebarFooterListenable,
-                                builder: (context, _) => _sidebarFooter(path),
-                              ),
+                              Expanded(child: sidebarFrame),
                             ],
-                          ),
-                          content: panelContent!,
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
+                    builder: (context, workspaceChild) =>
+                        WorkspaceMobileShellScope(
+                          mode: mode,
+                          isMobile: _isMobile,
+                          currentPath: path,
+                          captureCount: _captureCount.value,
+                          agentHasAttention: _agentHasAttention.value,
+                          username: widget.session.account?.username ?? '',
+                          onNavigate: (target) => unawaited(_navigate(target)),
+                          onSearch: () => unawaited(_search()),
+                          onOpenAccountSheet: () =>
+                              unawaited(_openMobileAccountSheet()),
+                          onOpenQuickCapture: () =>
+                              unawaited(_openMobileQuickCapture()),
+                          onBackToPrimary: () => unawaited(_backToPrimary()),
+                          child: workspaceChild!,
+                        ),
                   ),
                 ),
               ),

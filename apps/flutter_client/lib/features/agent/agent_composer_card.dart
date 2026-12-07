@@ -11,8 +11,11 @@ import 'agent_composer_quick_results.dart';
 import 'agent_composer_toolbar.dart';
 import 'agent_excerpt.dart';
 import 'agent_input_uploads.dart';
+import 'agent_mobile_composer_sheet.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
+import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
 
 /// Dual-mode Native 28px-radius floating glass composer card (`hero` for
@@ -73,6 +76,7 @@ class AgentComposerCard extends StatefulWidget {
     this.canCompact = false,
     this.compacting = false,
     this.compactDisabledReason,
+    this.mobileConfig,
   });
 
   final TextEditingController inputController;
@@ -128,6 +132,7 @@ class AgentComposerCard extends StatefulWidget {
   final bool canCompact;
   final bool compacting;
   final String? compactDisabledReason;
+  final AgentMobileComposerConfig? mobileConfig;
 
   @override
   State<AgentComposerCard> createState() => _AgentComposerCardState();
@@ -206,18 +211,37 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                 final outerWidth = outerConstraints.hasBoundedWidth
                     ? outerConstraints.maxWidth
                     : MediaQuery.sizeOf(context).width;
+                final compactMobile = agentIsCompactMobile(context);
+                final foldableWide = agentIsFoldableWide(context);
+                final useSingleRowPill =
+                    widget.mobileConfig != null &&
+                    (compactMobile || foldableWide);
+                final card = _buildCard(
+                  context,
+                  draggingPage: draggingPage,
+                  composerWidth: outerWidth,
+                  useSingleRowPill: useSingleRowPill,
+                  showInlineModelPill:
+                      foldableWide &&
+                      !(AgentMobileScope.maybeOf(context)?.isCompanion ??
+                          false),
+                );
                 return ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 768),
-                  child: Padding(
-                    padding: isCompactViewport(context)
-                        ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
-                        : const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                    child: _buildCard(
-                      context,
-                      draggingPage: draggingPage,
-                      composerWidth: outerWidth,
-                    ),
-                  ),
+                  child: useSingleRowPill
+                      ? SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                            child: card,
+                          ),
+                        )
+                      : Padding(
+                          padding: isCompactViewport(context)
+                              ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
+                              : const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                          child: card,
+                        ),
                 );
               },
             ),
@@ -231,12 +255,19 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     BuildContext context, {
     required bool draggingPage,
     required double composerWidth,
+    required bool useSingleRowPill,
+    required bool showInlineModelPill,
   }) {
     final kb = context.kb;
     final activeDrag = _draggingFiles || draggingPage;
     final surfaceColor = kb.readingSurface;
-    final composerRadius = kb.borderRadiusHeroPanel;
-    final innerClipRadius = BorderRadius.circular(kb.radiusHeroPanel - 1);
+    final composerRadius = useSingleRowPill
+        ? BorderRadius.circular(kb.radiusPanel)
+        : kb.borderRadiusHeroPanel;
+    final innerClipRadius = BorderRadius.circular(
+      (useSingleRowPill ? kb.radiusPanel : kb.radiusHeroPanel) - 1,
+    );
+    final mobileConfig = widget.mobileConfig;
     return AnimatedContainer(
       duration: KbMotion.fastOf(context),
       curve: KbMotion.curve,
@@ -312,69 +343,185 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                     selectedSkills: widget.selectedSkills,
                     onSelect: widget.onSelectQuickItem,
                   ),
-                TextField(
-                  focusNode: widget.focusNode,
-                  readOnly: widget.hasPendingSteer,
-                  controller: widget.inputController,
-                  minLines: 1,
-                  maxLines: 6,
-                  style: kb.uiTextStyle(
-                    fontSize: 14,
-                    height: 1.5,
-                    color: kb.ink,
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: false,
-                    hintText: widget.workflow is ReplaceArticleDiagram
-                        ? '描述你想怎样修改这张图…'
-                        : widget.targetRefLabel != null
-                        ? '描述你想如何修改这份内容…'
-                        : isCompactViewport(context)
-                        ? '向 Agent 提问…'
-                        : '向 Agent 提问…（@ 引用页面或收集，/ 命令与技能）',
-                    hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.ink3),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.fromLTRB(
-                      16,
-                      _hasChips ? 8 : 12,
-                      16,
-                      6,
+                if (useSingleRowPill && mobileConfig != null)
+                  ListenableBuilder(
+                    listenable: widget.inputController,
+                    builder: (context, _) {
+                      final value = widget.inputController.value;
+                      final hasText = value.text.trim().isNotEmpty;
+                      final isCompactCmd =
+                          parseAgentSlashCommand(value.text) != null;
+                      final composing =
+                          value.composing.isValid &&
+                          !value.composing.isCollapsed;
+                      final supplementButton =
+                          hasText &&
+                              !isCompactCmd &&
+                              widget.onSupplement != null
+                          ? TextButton(
+                              style: TextButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(0, 26),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: kb.accentSoft,
+                                shape: const StadiumBorder(),
+                              ),
+                              onPressed: composing ? null : widget.onSupplement,
+                              child: Text(
+                                widget.supplementLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: kb.uiTextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: kb.accentFg,
+                                ),
+                              ),
+                            )
+                          : null;
+                      final mobileTextField = TextField(
+                        focusNode: widget.focusNode,
+                        readOnly: widget.hasPendingSteer,
+                        controller: widget.inputController,
+                        minLines: 1,
+                        maxLines: 5,
+                        style: kb.uiTextStyle(
+                          fontSize: 14.5,
+                          height: 1.4,
+                          color: kb.ink,
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: false,
+                          hintText: widget.workflow is ReplaceArticleDiagram
+                              ? '描述你想怎样修改这张图…'
+                              : widget.targetRefLabel != null
+                              ? '描述你想如何修改这份内容…'
+                              : '向 Agent 提问…',
+                          hintStyle: kb.uiTextStyle(
+                            fontSize: 14.5,
+                            color: kb.ink3,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
+                        ),
+                      );
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          AgentMobileComposerStatusStrip(
+                            config: mobileConfig,
+                            supplementButton: supplementButton,
+                          ),
+                          AgentMobileComposerRow(
+                            value: value,
+                            textField: mobileTextField,
+                            hasSendableContentWithoutText:
+                                widget.hasSendableContentWithoutText,
+                            canSend: widget.canSend,
+                            sendLabel: widget.sendLabel,
+                            onSend: widget.onSend,
+                            activeRunningTask: widget.activeRunningTask,
+                            onStopRunningTask: widget.onStopRunningTask,
+                            stopLabel: widget.stopLabel,
+                            busy: widget.busy,
+                            preparingSend: widget.preparingSend,
+                            hasUnresolvedSubmission:
+                                widget.hasUnresolvedSubmission,
+                            compacting: widget.compacting,
+                            inlineModelControl: showInlineModelPill
+                                ? widget.modelControl
+                                : null,
+                            onOpenSheet: () => showAgentMobileComposerSheet(
+                              context,
+                              config: mobileConfig,
+                              canAttachContext: widget.canAttachContext,
+                              onPickFiles: widget.onPickFiles,
+                              onPickContext: widget.onPickContext,
+                              onOrganizeCapture: widget.captureId == null
+                                  ? null
+                                  : widget.onOrganizeCapture,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  )
+                else ...<Widget>[
+                  TextField(
+                    focusNode: widget.focusNode,
+                    readOnly: widget.hasPendingSteer,
+                    controller: widget.inputController,
+                    minLines: 1,
+                    maxLines: 6,
+                    style: kb.uiTextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: kb.ink,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      hintText: widget.workflow is ReplaceArticleDiagram
+                          ? '描述你想怎样修改这张图…'
+                          : widget.targetRefLabel != null
+                          ? '描述你想如何修改这份内容…'
+                          : isCompactViewport(context)
+                          ? '向 Agent 提问…'
+                          : '向 Agent 提问…（@ 引用页面或收集，/ 命令与技能）',
+                      hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.ink3),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.fromLTRB(
+                        16,
+                        _hasChips ? 8 : 12,
+                        16,
+                        6,
+                      ),
                     ),
                   ),
-                ),
-                ListenableBuilder(
-                  listenable: widget.inputController,
-                  builder: (context, _) => AgentComposerToolbar(
-                    value: widget.inputController.value,
-                    composerWidth: composerWidth,
-                    hasSendableContentWithoutText:
-                        widget.hasSendableContentWithoutText,
-                    onSupplement: widget.onSupplement,
-                    supplementLabel: widget.supplementLabel,
-                    canAttachContext: widget.canAttachContext,
-                    captureId: widget.captureId,
-                    busy: widget.busy,
-                    preparingSend: widget.preparingSend,
-                    hasUnresolvedSubmission: widget.hasUnresolvedSubmission,
-                    canSend: widget.canSend,
-                    sendLabel: widget.sendLabel,
-                    onSend: widget.onSend,
-                    activeRunningTask: widget.activeRunningTask,
-                    onStopRunningTask: widget.onStopRunningTask,
-                    stopLabel: widget.stopLabel,
-                    onPickFiles: widget.onPickFiles,
-                    onPasteImage: widget.onPasteImage,
-                    onOrganizeCapture: widget.onOrganizeCapture,
-                    onPickContext: widget.onPickContext,
-                    approvalControl: widget.approvalControl,
-                    modelControl: widget.modelControl,
-                    contextMeterControl: widget.contextMeterControl,
-                    compacting: widget.compacting,
+                  ListenableBuilder(
+                    listenable: widget.inputController,
+                    builder: (context, _) => AgentComposerToolbar(
+                      value: widget.inputController.value,
+                      composerWidth: composerWidth,
+                      hasSendableContentWithoutText:
+                          widget.hasSendableContentWithoutText,
+                      onSupplement: widget.onSupplement,
+                      supplementLabel: widget.supplementLabel,
+                      canAttachContext: widget.canAttachContext,
+                      captureId: widget.captureId,
+                      busy: widget.busy,
+                      preparingSend: widget.preparingSend,
+                      hasUnresolvedSubmission: widget.hasUnresolvedSubmission,
+                      canSend: widget.canSend,
+                      sendLabel: widget.sendLabel,
+                      onSend: widget.onSend,
+                      activeRunningTask: widget.activeRunningTask,
+                      onStopRunningTask: widget.onStopRunningTask,
+                      stopLabel: widget.stopLabel,
+                      onPickFiles: widget.onPickFiles,
+                      onPasteImage: widget.onPasteImage,
+                      onOrganizeCapture: widget.onOrganizeCapture,
+                      onPickContext: widget.onPickContext,
+                      approvalControl: widget.approvalControl,
+                      modelControl: widget.modelControl,
+                      contextMeterControl: widget.contextMeterControl,
+                      compacting: widget.compacting,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
             if (draggingPage)

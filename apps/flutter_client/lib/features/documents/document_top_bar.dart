@@ -10,6 +10,7 @@ import '../../app/workspace_shell.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'document_favorite.dart';
+import 'document_mobile_top_bar.dart';
 import 'document_more_menu.dart';
 import 'document_save_status_indicator.dart';
 import 'document_session.dart';
@@ -48,6 +49,11 @@ class DocumentTopBar extends StatelessWidget {
     this.onShareDocument,
     required this.onOpenBlog,
     required this.onTrashCurrent,
+    this.mobileSlimMode = false,
+    this.onBack,
+    this.foldableWide = false,
+    this.treePaneOpen = true,
+    this.onToggleTreePane,
   });
 
   final DocumentSession session;
@@ -75,6 +81,11 @@ class DocumentTopBar extends StatelessWidget {
   final VoidCallback? onShareDocument;
   final VoidCallback? onOpenBlog;
   final VoidCallback onTrashCurrent;
+  final bool mobileSlimMode;
+  final VoidCallback? onBack;
+  final bool foldableWide;
+  final bool treePaneOpen;
+  final VoidCallback? onToggleTreePane;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +138,34 @@ class DocumentTopBar extends StatelessWidget {
             ],
           ),
         ),
+      );
+    }
+
+    if (mobileSlimMode || foldableWide) {
+      return DocumentMobileTopBar(
+        session: session,
+        outlineOpen: outlineOpen,
+        favorite: favorite,
+        canFindReplace: canFindReplace,
+        foldableWide: foldableWide,
+        treePaneOpen: treePaneOpen,
+        onToggleFocusMode: onToggleFocusMode,
+        onToggleOutline: onToggleOutline,
+        onResolveConflict: onResolveConflict,
+        onOpenAgent: onOpenAgent,
+        onHistory: onHistory,
+        onExportPage: onExportPage,
+        onExportMarkdown: onExportMarkdown,
+        onMove: onMove,
+        onCopyPageLink: onCopyPageLink,
+        onOpenFindReplace: onOpenFindReplace,
+        onAttachments: onAttachments,
+        onBacklinks: onBacklinks,
+        onTrashCurrent: onTrashCurrent,
+        onBack: onBack,
+        onToggleTreePane: onToggleTreePane,
+        onShareDocument: onShareDocument,
+        onOpenBlog: onOpenBlog,
       );
     }
 

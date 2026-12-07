@@ -13,6 +13,7 @@ import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_answer_actions.dart';
+import 'agent_approval_mode_picker.dart';
 import 'agent_composer_interaction.dart';
 import 'agent_composer_model.dart';
 import 'agent_composer_requests.dart';
@@ -25,11 +26,14 @@ import 'agent_conversation_navigation.dart';
 import 'agent_conversation_title.dart';
 import 'agent_delegated_tasks.dart';
 import 'agent_draft_start.dart';
+import 'agent_effort_options.dart';
 import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_files.dart';
 import 'agent_input_uploads.dart';
 import 'agent_location.dart';
+import 'agent_mobile_composer_sheet.dart';
+import 'agent_mobile_layout.dart';
 import 'agent_proposal_flow.dart';
 import 'agent_protocol.dart';
 import 'agent_queued_goal_editor.dart';
@@ -81,6 +85,11 @@ class AgentScreen extends StatefulWidget {
     this.sidebarHeader,
     this.sidebarFooter,
     this.onAttentionChanged,
+    this.mobileTopBar,
+    this.onOpenQuickCapture,
+    this.onOpenCapture,
+    this.onCaptureCreated,
+    this.isMobile,
   });
 
   final ApiClient api;
@@ -110,6 +119,26 @@ class AgentScreen extends StatefulWidget {
   final Widget? sidebarFooter;
   final ValueChanged<bool>? onAttentionChanged;
   final AgentAnswerInsert? onInsertAnswer;
+
+  /// Optional 48dp mobile top bar slot (e.g. shell 3-segment capsule header)
+  /// rendered at the top of compact mobile Agent home.
+  final Widget? mobileTopBar;
+
+  /// Optional callback invoked when the user taps「随手记卡片」in the mobile
+  /// composer `[+]` Bottom Sheet.
+  final VoidCallback? onOpenQuickCapture;
+
+  /// Optional callback invoked when the user taps「查看卡片」after saving an
+  /// Agent answer as a capture card.
+  final ValueChanged<String>? onOpenCapture;
+
+  /// Optional callback invoked with the delta count (e.g. `1`) after an Agent
+  /// answer is saved as a capture card so the shell can refresh badge counts.
+  final ValueChanged<int>? onCaptureCreated;
+
+  /// Optional override forcing touch-mobile / foldable viewport detection in
+  /// shell wiring or widget tests.
+  final bool? isMobile;
 
   @override
   State<AgentScreen> createState() => _AgentScreenState();
@@ -447,6 +476,10 @@ class _AgentScreenState extends State<AgentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ensureKbShadTheme(context, child: Builder(builder: _buildWorkspace));
+    return AgentMobileScope(
+      isMobileOverride: widget.isMobile,
+      isCompanion: widget.onClose != null,
+      child: ensureKbShadTheme(context, child: Builder(builder: _buildWorkspace)),
+    );
   }
 }

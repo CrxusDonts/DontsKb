@@ -1,5 +1,3 @@
-import 'dart:io';
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -76,20 +74,60 @@ class SettingsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final compact = isCompactViewport(context);
+    final singlePane = isMobileSinglePane(context);
+    final mobileShell = WorkspaceMobileShellScope.maybeOf(context);
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+
+    if (singlePane) {
+      final backAction = onClose ?? mobileShell?.onBackToPrimary;
+      return SizedBox(
+        height: kWorkspaceMobileTopBarHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: <Widget>[
+              if (backAction != null) ...<Widget>[
+                KbGlassCircleButton(
+                  key: const ValueKey('settings-mobile-back-button'),
+                  tooltip: '返回',
+                  semanticLabel: '返回',
+                  icon: LucideIcons.arrowLeft,
+                  size: 40,
+                  iconSize: 18,
+                  onPressed: backAction,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  '设置',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                    color: kb.fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return WindowDragArea(
       child: Container(
-        height: compact ? 58 : kMacTitlebarHeight,
+        height: kMacTitlebarHeight,
         padding: EdgeInsets.fromLTRB(
-          compact || sidebarCollapsed ? 16 : 24,
+          sidebarCollapsed ? 16 : 24,
           0,
-          compact ? 16 : 20,
+          20,
           0,
         ),
         child: Row(
           children: <Widget>[
-            const WorkspaceMobileDrawerButton(),
             if (sidebarCollapsed) ...<Widget>[
               const MacTrafficLightSpacer(),
               const SizedBox(width: 40),
@@ -97,9 +135,9 @@ class SettingsHeader extends StatelessWidget {
             Text(
               '设置',
               style: kb.uiTextStyle(
-                fontSize: compact ? 34 : 18,
+                fontSize: 18,
                 fontWeight: FontWeight.w700,
-                letterSpacing: compact ? -0.7 : -0.25,
+                letterSpacing: -0.25,
                 height: 1.05,
                 color: kb.fg,
               ),
@@ -141,7 +179,8 @@ class SettingsNarrowCategoryPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final hideShortcuts = isCompactViewport(context) || Platform.isAndroid;
+    final hideShortcuts =
+        isCompactViewport(context) || isTouchMobileDevice(context);
     final visibleCategories = <SettingsCategory>[
       for (final entry in SettingsCategory.values)
         if (!hideShortcuts ||
