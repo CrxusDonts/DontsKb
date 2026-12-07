@@ -1,5 +1,7 @@
 package com.donts.backend.agent.domain.conversation.service;
 
+import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -28,6 +30,16 @@ public final class ConversationTitleFormatter {
 
   /** 正则首捕获组替换符。 */
   private static final String FIRST_GROUP = "$1";
+
+  /** 前端可视化斜杠命令展开的固定引导前缀模式列表。 */
+  private static final List<Pattern> VISUAL_COMMAND_PREFIXES =
+      List.of(
+          Pattern.compile("^请(?:优先)?使用[^：:\\r\\n]{1,40}[：:]\\s*"),
+          Pattern.compile("^请先参考内置技能\\s+interactive-visual[，,][^：:\\r\\n]{1,40}[：:]\\s*"),
+          Pattern.compile(
+              "^请用[^：:\\r\\n（(]{1,20}[（(][^）)：:\\r\\n]{1,60}[）)][^：:\\r\\n]{1,30}[：:]\\s*"),
+          Pattern.compile(
+              "^请生成一个[^：:\\r\\n]{1,30}[（(]dontskb-widget[）)][^：:\\r\\n]{1,20}[：:]\\s*"));
 
   /** 独立行的围栏代码块起止标记（含可选语言标识）。 */
   private static final Pattern FENCE_LINE =
@@ -105,6 +117,7 @@ public final class ConversationTitleFormatter {
       return DEFAULT_TITLE;
     }
     String text = CONTROL_CHARS.matcher(raw).replaceAll("");
+    text = stripVisualCommandPrefix(text);
     text = FENCE_LINE.matcher(text).replaceAll("");
     text = FENCE_INLINE.matcher(text).replaceAll("");
     text = IMAGE_LINK.matcher(text).replaceAll(FIRST_GROUP);
@@ -124,6 +137,27 @@ public final class ConversationTitleFormatter {
     int cut = text.offsetByCodePoints(0, PLACEHOLDER_MAX_CODE_POINTS - 1);
     String prefix = text.substring(0, cut).stripTrailing();
     return prefix.isEmpty() ? DEFAULT_TITLE : prefix + ELLIPSIS;
+  }
+
+  /**
+   * 剥离前端可视化斜杠命令展开的固定引导前缀；仅在剥离后剩余主题非空时生效，避免空参数追问被洗空。
+   *
+   * @param raw 原始用户提示文本，可为空
+   * @return 剥离前缀后的主题文本；未命中前缀或剩余内容为空白时原样返回
+   */
+  public static String stripVisualCommandPrefix(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return raw;
+    }
+    String trimmed = raw.stripLeading();
+    for (Pattern prefix : VISUAL_COMMAND_PREFIXES) {
+      Matcher matcher = prefix.matcher(trimmed);
+      if (matcher.find()) {
+        String remainder = trimmed.substring(matcher.end()).stripLeading();
+        return remainder.isEmpty() ? raw : remainder;
+      }
+    }
+    return raw;
   }
 
   /**

@@ -104,7 +104,7 @@ class ConversationTitleGeneratorTest {
     ArgumentCaptor<ModelExecutionOptions> optionsCaptor = ArgumentCaptor.captor();
     verify(factory).create(eq(OWNER), eq("v1"), optionsCaptor.capture());
     assertThat(optionsCaptor.getValue().reasoningEffort()).isEqualTo("none");
-    assertThat(optionsCaptor.getValue().maxOutputTokens()).isEqualTo(128);
+    assertThat(optionsCaptor.getValue().maxOutputTokens()).isEqualTo(1024);
     assertThat(optionsCaptor.getValue().requestTimeoutSeconds()).isEqualTo(30);
 
     List<Msg> sent = messagesCaptor.getValue();
@@ -115,6 +115,35 @@ class ConversationTitleGeneratorTest {
     assertThat(userText).doesNotContain(OWNER, CONVERSATION, TASK);
 
     verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, "优化 PostgreSQL 查询索引");
+  }
+
+  @Test
+  void capsMaxOutputTokensAtMinOf1024AndConfiguredLimitAndStripsVisualPrefix() {
+    when(titleStore.isEligibleForAutoTitle(OWNER, CONVERSATION)).thenReturn(true);
+    when(titleStore.applyAutoTitle(OWNER, CONVERSATION, "DeepSeek 与 MiniMax 对比")).thenReturn(true);
+    ModelSelection selection = bindModel("gemini", "gemini-2.5-pro", List.of("low", "high"));
+    when(profiles.optionsForDispatch(OWNER, selection))
+        .thenReturn(new ModelExecutionOptions("high", 512, 180));
+
+    ArgumentCaptor<List<Msg>> messagesCaptor = ArgumentCaptor.captor();
+    when(model.stream(messagesCaptor.capture(), eq(List.of()), isNull()))
+        .thenReturn(Flux.just(textChunk("DeepSeek 与 MiniMax 对比", "completed")));
+
+    syncGenerator()
+        .scheduleIfEligible(
+            OWNER,
+            CONVERSATION,
+            TASK,
+            "请使用核心指标卡（dontskb-metrics）提炼总览：对比一下DeepSeek 1017和 miniMax h4",
+            "核心结论如下");
+
+    ArgumentCaptor<ModelExecutionOptions> optionsCaptor = ArgumentCaptor.captor();
+    verify(factory).create(eq(OWNER), eq("v1"), optionsCaptor.capture());
+    assertThat(optionsCaptor.getValue().maxOutputTokens()).isEqualTo(512);
+    assertThat(messagesCaptor.getValue().getLast().getTextContent())
+        .contains("对比一下DeepSeek 1017和 miniMax h4")
+        .doesNotContain("dontskb-metrics");
+    verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, "DeepSeek 与 MiniMax 对比");
   }
 
   @Test

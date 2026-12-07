@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.conversation;
 
 import com.donts.backend.agent.application.conversation.port.ConversationAutoTitleStore;
 import com.donts.backend.agent.application.conversation.port.ConversationTitleGenerationTrigger;
+import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.model.dto.ConversationModelSelection;
@@ -43,7 +44,7 @@ import reactor.core.publisher.Flux;
 
 /**
  * 会话首轮完成后的异步低思考标题生成器：在虚拟线程中无事务调用当前会话生效模型（无工具、最低思考档位、
- * 最大输出 128 token、总时限 20 秒），清洗后原子写回会话标题并广播 {@code title_changed} SSE 事件。
+ * 最大输出 1024 token、总时限 20 秒），清洗后原子写回会话标题并广播 {@code title_changed} SSE 事件。
  */
 @Slf4j
 @Component
@@ -54,8 +55,11 @@ public class ConversationTitleGenerator implements ConversationTitleGenerationTr
   /** 送往标题模型的助手答复最大字符节选预算。 */
   private static final int MAX_ANSWER_EXCERPT_CHARS = 400;
 
-  /** 标题生成单次请求最大输出 token 上限。 */
-  private static final int MAX_OUTPUT_TOKENS = 128;
+  /** 标题生成单次请求最大输出 token 上限（为思考模型预留思维链预算，避免仅消耗思考 token 而无正文）。 */
+  private static final int MAX_OUTPUT_TOKENS = 1024;
+
+  /** 失败告警日志中异常摘要的最大字符数。 */
+  private static final int MAX_LOG_DETAIL_CHARS = 160;
 
   /** {@link ModelExecutionOptions} 允许的最小请求超时秒数。 */
   private static final int MIN_OPTION_TIMEOUT_SECONDS = 30;
@@ -175,10 +179,15 @@ public class ConversationTitleGenerator implements ConversationTitleGenerationTr
     try {
       generateAndApply(ownerId, conversationId, taskId, userPrompt, assistantAnswer);
     } catch (Exception error) {
-      log.debug(
-          "会话自动标题生成已静默跳过：conversationId={}, cause={}",
+      String safeDetail =
+          error.getMessage() == null
+              ? ""
+              : TraceText.limit(TraceText.scrub(error.getMessage()), MAX_LOG_DETAIL_CHARS);
+      log.warn(
+          "会话自动标题生成失败已跳过：conversationId={}, cause={}, detail={}",
           conversationId,
-          error.getClass().getSimpleName());
+          error.getClass().getSimpleName(),
+          safeDetail);
     } finally {
       concurrencyLimit.release();
       inFlight.remove(conversationId);
@@ -220,6 +229,15 @@ public class ConversationTitleGenerator implements ConversationTitleGenerationTr
     String sanitized = ConversationTitleFormatter.sanitizeGenerated(rawTitle);
     if (sanitized != null) {
       titleStore.applyAutoTitle(ownerId, conversationId, sanitized);
+    } else {
+      int rawLength = rawTitle == null ? 0 : rawTitle.length();
+      String modelName =
+          StringUtils.defaultIfBlank(profile == null ? null : profile.modelName(), bound.name());
+      log.warn(
+          "会话自动标题生成未返回可用标题：conversationId={}, modelName={}, rawLength={}",
+          conversationId,
+          modelName,
+          rawLength);
     }
   }
 
@@ -298,8 +316,9 @@ public class ConversationTitleGenerator implements ConversationTitleGenerationTr
   }
 
   private static String buildUserPrompt(String userPrompt, String assistantAnswer) {
+    String cleanedPrompt = ConversationTitleFormatter.stripVisualCommandPrefix(userPrompt);
     StringBuilder builder = new StringBuilder();
-    builder.append("【用户请求】\n").append(boundedExcerpt(userPrompt, MAX_USER_EXCERPT_CHARS));
+    builder.append("【用户请求】\n").append(boundedExcerpt(cleanedPrompt, MAX_USER_EXCERPT_CHARS));
     String answerExcerpt = boundedExcerpt(assistantAnswer, MAX_ANSWER_EXCERPT_CHARS);
     if (!answerExcerpt.isEmpty()) {
       builder.append("\n\n【助手答复节选】\n").append(answerExcerpt);
