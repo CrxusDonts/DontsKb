@@ -53,6 +53,8 @@ export interface ConversationTimelineListProps {
   hasOpenDelegatedTask: boolean;
   hasInsertToDocument: boolean;
   hasCreatePageFromAnswer: boolean;
+  hasQuickVisualFollowUp?: boolean | undefined;
+  quickVisualBusy?: boolean | undefined;
   hasBeforeConfirm: boolean;
   onOpenWorkspaceOutput: (selection: WorkspaceOutputSelection) => void;
   onOpenWorkspaceFiles: (taskId: string) => void;
@@ -72,6 +74,7 @@ export interface ConversationTimelineListProps {
   ) => void;
   onInsertToDocument: (markdown: string, mode: AgentInsertMode) => void | Promise<void>;
   onCreatePageFromAnswer: (markdown: string) => void | Promise<void>;
+  onQuickVisualFollowUp?: ((prompt: string) => void | Promise<unknown>) | undefined;
   onBeforeConfirm: (id: string) => Promise<boolean>;
   onRestartCapture: (task: PersonalTask, providedText?: string) => Promise<void>;
   onReadCaptureText: (captureId: string) => Promise<string>;
@@ -101,6 +104,8 @@ export function ConversationTimelineList({
   hasOpenDelegatedTask,
   hasInsertToDocument,
   hasCreatePageFromAnswer,
+  hasQuickVisualFollowUp = false,
+  quickVisualBusy = false,
   hasBeforeConfirm,
   onOpenWorkspaceOutput,
   onOpenWorkspaceFiles,
@@ -116,6 +121,7 @@ export function ConversationTimelineList({
   onModifyOutput,
   onInsertToDocument,
   onCreatePageFromAnswer,
+  onQuickVisualFollowUp,
   onBeforeConfirm,
   onRestartCapture,
   onReadCaptureText,
@@ -282,6 +288,7 @@ export function ConversationTimelineList({
             onModifyOutput={onModifyOutput}
             onInsertToDocument={hasInsertToDocument ? onInsertToDocument : undefined}
             onCreatePageFromAnswer={hasCreatePageFromAnswer ? onCreatePageFromAnswer : undefined}
+            onQuickVisualFollowUp={hasQuickVisualFollowUp ? onQuickVisualFollowUp : undefined}
             canReplaceSelection={Boolean(
               hasActiveSelection ||
                 (entry.taskIndex === tasks.length - 1 &&
@@ -293,7 +300,7 @@ export function ConversationTimelineList({
             )}
             activeWorkspaceOutput={activeWorkspaceOutput?.taskId === entry.task.id ? activeWorkspaceOutput : undefined}
             isLatest={entryIndex === timelineEntries.length - 1}
-            busy={agent.busy || entry.task.id === withdrawingTaskId}
+            busy={agent.busy || quickVisualBusy || entry.task.id === withdrawingTaskId}
             cancel={onCancelTask}
             action={agent.taskAction}
             material={agent.material}

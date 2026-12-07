@@ -77,7 +77,7 @@ export function useComposerSubmit({
     if (frozenInput) return;
     const currentText = draftRef.current.text;
     const trimmed = currentText.trim();
-    const isEmptyOrCompact = trimmed.length === 0 || parseAgentSlashCommand(trimmed) !== null;
+    const isEmptyOrCompact = trimmed.length === 0 || parseAgentSlashCommand(trimmed)?.kind === 'compact';
     if (!isEmptyOrCompact) {
       notify({
         topic: 'agent-compact-prefill-blocked',
@@ -152,9 +152,12 @@ export function useComposerSubmit({
       return;
     }
     if (supplement && !canSupplement) return;
-    const text = currentDraft.text.trim()
-      ? currentDraft.text
-      : articleDraftPrompt(currentDraft.options?.documentDraft?.request.kind, approvalMode);
+    const expandedVisualPrompt = slashCommand?.kind === 'visual_prompt' ? slashCommand.expandedPrompt : null;
+    const text = expandedVisualPrompt
+      ? expandedVisualPrompt
+      : currentDraft.text.trim()
+        ? currentDraft.text
+        : articleDraftPrompt(currentDraft.options?.documentDraft?.request.kind, approvalMode);
     if (
       (sendingNow.current > 0 && !concurrentSend) ||
       (busy && !concurrentSend) ||

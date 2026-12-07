@@ -1,8 +1,45 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { Check, FileText, Inbox, Minimize2, Sparkles } from 'lucide-react';
+import {
+  BarChart3,
+  Check,
+  FileText,
+  Gauge,
+  GitCommitHorizontal,
+  Inbox,
+  LayoutGrid,
+  Minimize2,
+  Network,
+  SlidersHorizontal,
+  Sparkles,
+  Workflow,
+} from 'lucide-react';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import type { QuickMenuItem } from './quick-menu-model';
+import type { AgentSlashCommandId } from './slash-commands';
+
+function slashCommandIcon(id: AgentSlashCommandId) {
+  switch (id) {
+    case 'compact':
+      return Minimize2;
+    case 'visual':
+      return Sparkles;
+    case 'mindmap':
+      return Network;
+    case 'chart':
+      return BarChart3;
+    case 'metrics':
+      return Gauge;
+    case 'timeline':
+      return GitCommitHorizontal;
+    case 'tabs':
+      return LayoutGrid;
+    case 'mermaid':
+      return Workflow;
+    case 'widget':
+      return SlidersHorizontal;
+  }
+}
 
 export {
   detectQuickMenuTrigger,
@@ -109,6 +146,7 @@ export function ComposerQuickMenu({
 
   const renderCommandRow = (item: Extract<QuickMenuItem, { kind: 'command' }>, index: number) => {
     const active = index === activeIndex;
+    const CommandIcon = slashCommandIcon(item.id);
     return (
       <button
         key={`command:${item.id}`}
@@ -130,7 +168,7 @@ export function ComposerQuickMenu({
           active && !item.disabled ? 'bg-kb-well text-kb-ink' : 'bg-transparent text-kb-ink hover:bg-kb-well/60',
         )}
       >
-        <Minimize2
+        <CommandIcon
           aria-hidden
           className={cn('size-3.5 shrink-0', active && !item.disabled ? 'text-kb-amber' : 'text-kb-ink-2')}
         />

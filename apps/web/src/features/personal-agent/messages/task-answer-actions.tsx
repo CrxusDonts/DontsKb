@@ -1,6 +1,25 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { ArrowDownToLine, Check, Copy, CornerDownLeft, FilePlus2, Replace } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@dontskb/ui/kit/dropdown-menu';
+import {
+  ArrowDownToLine,
+  Check,
+  Copy,
+  CornerDownLeft,
+  FilePlus2,
+  Gauge,
+  GitCommitHorizontal,
+  Network,
+  Replace,
+  SlidersHorizontal,
+  Sparkles,
+  Workflow,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { MessageAction } from '../cuelark/message';
@@ -217,5 +236,109 @@ export function AnswerReflowActions({
         </span>
       )}
     </>
+  );
+}
+
+export const QUICK_VISUAL_FOLLOW_UP_OPTIONS = [
+  {
+    id: 'mindmap',
+    label: '思维导图',
+    icon: Network,
+    prompt: '请把上面这份回答整理成思维导图（dontskb-mindmap），保留核心结构与要点',
+  },
+  {
+    id: 'timeline',
+    label: '时间线',
+    icon: GitCommitHorizontal,
+    prompt: '请把上面这份回答整理成时间线（dontskb-timeline），突出关键阶段与进展',
+  },
+  {
+    id: 'metrics',
+    label: '指标卡',
+    icon: Gauge,
+    prompt: '请把上面这份回答的核心结论提炼成指标卡（dontskb-metrics）总览',
+  },
+  {
+    id: 'mermaid',
+    label: '流程图',
+    icon: Workflow,
+    prompt: '请把上面这份回答的核心流程或架构画成 Mermaid 图',
+  },
+  {
+    id: 'widget',
+    label: '交互微件',
+    icon: SlidersHorizontal,
+    prompt: '请先参考内置技能 interactive-visual，把上面这份回答做成紧凑可交互的内联微件（dontskb-widget）',
+  },
+] as const;
+
+export function QuickVisualFollowUpMenu({
+  onQuickVisualFollowUp,
+  disabled = false,
+}: {
+  onQuickVisualFollowUp: (prompt: string) => void | Promise<unknown>;
+  disabled?: boolean | undefined;
+}) {
+  const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+
+  function trigger(prompt: string) {
+    if (disabled || inFlight.current) return;
+    try {
+      const result = onQuickVisualFollowUp(prompt);
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        inFlight.current = true;
+        setPending(true);
+        void (result as Promise<unknown>)
+          .catch(() => {})
+          .finally(() => {
+            inFlight.current = false;
+            if (mounted.current) setPending(false);
+          });
+      }
+    } catch {
+      /* Follow-up errors are surfaced by the conversation submission flow. */
+    }
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="转为图解"
+          disabled={disabled || pending}
+          busy={pending}
+          className="h-7 gap-1 px-2 text-xs text-kb-ink-2 hover:bg-kb-well hover:text-kb-ink"
+        >
+          <Sparkles aria-hidden className="size-3.5" />
+          转为图解
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {QUICK_VISUAL_FOLLOW_UP_OPTIONS.map(option => {
+          const Icon = option.icon;
+          return (
+            <DropdownMenuItem
+              key={option.id}
+              disabled={disabled || pending}
+              onSelect={() => trigger(option.prompt)}
+            >
+              <Icon aria-hidden />
+              {option.label}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

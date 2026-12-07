@@ -20,7 +20,7 @@ import { MarkdownStreamingContext } from './markdown-code-block';
 import { MaterialViewer } from './material-viewer';
 import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
 import { SentReferences } from './sent-references';
-import { AnswerReflowActions, CopyButton } from './task-answer-actions';
+import { AnswerReflowActions, CopyButton, QuickVisualFollowUpMenu } from './task-answer-actions';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskFiles } from './task-files';
 import {
@@ -59,6 +59,7 @@ export const TaskMessage = memo(function TaskMessage({
   activeWorkspaceOutput,
   onInsertToDocument,
   onCreatePageFromAnswer,
+  onQuickVisualFollowUp,
   canReplaceSelection = false,
   isLatest = false,
 }: {
@@ -80,6 +81,7 @@ export const TaskMessage = memo(function TaskMessage({
   activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
+  onQuickVisualFollowUp?: ((prompt: string) => void | Promise<unknown>) | undefined;
   canReplaceSelection?: boolean | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
@@ -345,6 +347,12 @@ export const TaskMessage = memo(function TaskMessage({
                     {!active && task.answer?.trim() && (
                       <ConversationForkMenu
                         anchor={{ kind: 'task_answer', id: task.id, goalRevision: task.goalRevision }}
+                      />
+                    )}
+                    {text && !active && task.status === 'completed' && onQuickVisualFollowUp && (
+                      <QuickVisualFollowUpMenu
+                        onQuickVisualFollowUp={onQuickVisualFollowUp}
+                        disabled={busy}
                       />
                     )}
                     {text &&

@@ -140,7 +140,7 @@ describe('AgentComposer @ and / quick menu interactions', () => {
     );
 
     const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
-    fireEvent.change(textbox, { target: { value: '/dia', selectionStart: 4 } });
+    fireEvent.change(textbox, { target: { value: '/diagram-d', selectionStart: 10 } });
 
     const menu = await screen.findByRole('listbox', { name: '快捷选择技能' });
     expect(await within(menu).findByRole('option', { name: /diagram-design/ })).toHaveAttribute(
@@ -177,7 +177,7 @@ describe('AgentComposer @ and / quick menu interactions', () => {
 
     const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
     fireEvent.compositionStart(textbox);
-    fireEvent.change(textbox, { target: { value: '/dia', selectionStart: 4 } });
+    fireEvent.change(textbox, { target: { value: '/diagram-d', selectionStart: 10 } });
     expect(screen.queryByRole('listbox', { name: '快捷选择技能' })).not.toBeInTheDocument();
 
     fireEvent.compositionEnd(textbox);
@@ -322,5 +322,38 @@ describe('AgentComposer @ and / quick menu interactions', () => {
     const disabledOpt = within(newMenu).getByRole('option', { name: /\/compact/ });
     expect(disabledOpt).toBeDisabled();
     expect(disabledOpt).toHaveTextContent('开始对话后可压缩上下文');
+  });
+
+  it('supports visual slash commands in quick menu, shows mode badge, and expands prompts on submit', async () => {
+    const onSend = vi.fn(async (_opId: string, _goal: string, _options?: unknown) => true as const);
+
+    render(<AgentComposer scope="quick-visual-slash" running={false} available busy={false} onSend={onSend} />);
+
+    const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
+
+    // Even on a brand-new conversation (where /compact is disabled), visual commands stay enabled
+    fireEvent.change(textbox, { target: { value: '/mind', selectionStart: 5 } });
+    const menu = await screen.findByRole('listbox', { name: '快捷命令与技能' });
+    const mindmapOption = within(menu).getByRole('option', { name: /\/脑图/ });
+    expect(mindmapOption).toBeEnabled();
+
+    // Selecting via Tab inserts `/脑图 ` and shows the quiet mode bar
+    fireEvent.keyDown(textbox, { key: 'Tab' });
+    expect(textbox).toHaveValue('/脑图 ');
+    expect(screen.getByText('思维导图模式 · 直接输入主题，或直接发送整理上一轮回答')).toBeVisible();
+
+    // Submitting with empty argument expands to the follow-up prompt
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend.mock.calls[0]?.[1]).toBe('请把上面的内容整理成思维导图（dontskb-mindmap），保留核心结构与要点');
+
+    // Submitting with an argument expands with prompt prefix
+    fireEvent.change(textbox, { target: { value: '/交互 复利计算器', selectionStart: 9 } });
+    expect(screen.getByText('交互微件模式 · Enter 立即发送')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    expect(onSend.mock.calls[1]?.[1]).toBe(
+      '请先参考内置技能 interactive-visual，生成一个紧凑无外链的交互微件（dontskb-widget）来演示：复利计算器',
+    );
   });
 });

@@ -329,7 +329,7 @@ export function AgentComposer({
 
   const sendLabel = draft.operationId ? '核实并重试' : running ? '排队为新任务' : '发送';
   const hasSendTarget = !!draft.text.trim() || !!articlePrompt;
-  const compactTooLong = Boolean(parsedSlashCommand?.tooLong);
+  const compactTooLong = parsedSlashCommand?.kind === 'compact' && parsedSlashCommand.tooLong;
   const sendDisabled = isCompactCommand
     ? compactTooLong || compactingNow || frozenInput || storageError
     : (sending && !concurrentSend) ||

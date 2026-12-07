@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConversationForkContext } from '../../../../../src/features/personal-agent/messages/conversation-fork-menu';
@@ -1665,4 +1665,64 @@ it('targets the displayed goal revision and closed stream ID, excluding unclosed
   const history = screen.getByRole('region', { name: '消息历史' });
   expect(within(history).getByText('已闭合的说明')).toBeVisible();
   expect(within(history).getByRole('button', { name: '消息操作' })).toBeVisible();
+});
+
+it('shows one-click 转为图解 menu on completed answers, sends selected follow-up prompt, and respects busy/running state', async () => {
+  const user = userEvent.setup();
+  let resolveFollowUp!: () => void;
+  const onQuickVisualFollowUp = vi.fn(
+    () =>
+      new Promise<void>(resolve => {
+        resolveFollowUp = resolve;
+      }),
+  );
+
+  // Hidden while running
+  const view = render(
+    <TaskMessage
+      {...props}
+      task={{ ...task, status: 'running', answer: '流式输出中' }}
+      onQuickVisualFollowUp={onQuickVisualFollowUp}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: '转为图解' })).not.toBeInTheDocument();
+
+  // Disabled when busy
+  view.rerender(<TaskMessage {...props} busy onQuickVisualFollowUp={onQuickVisualFollowUp} />);
+  expect(screen.getByRole('button', { name: '转为图解' })).toBeDisabled();
+
+  // Enabled on settled completed answer
+  view.rerender(<TaskMessage {...props} busy={false} onQuickVisualFollowUp={onQuickVisualFollowUp} />);
+  const trigger = screen.getByRole('button', { name: '转为图解' });
+  expect(trigger).toBeEnabled();
+
+  await user.click(trigger);
+  expect(screen.getByRole('menuitem', { name: '思维导图' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: '时间线' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: '指标卡' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: '流程图' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: '交互微件' })).toBeVisible();
+
+  await user.click(screen.getByRole('menuitem', { name: '思维导图' }));
+  expect(onQuickVisualFollowUp).toHaveBeenCalledTimes(1);
+  expect(onQuickVisualFollowUp).toHaveBeenCalledWith(
+    '请把上面这份回答整理成思维导图（dontskb-mindmap），保留核心结构与要点',
+  );
+  // While the follow-up promise is still pending, trigger is disabled to prevent duplicate sends
+  expect(screen.getByRole('button', { name: '转为图解' })).toBeDisabled();
+
+  await act(async () => {
+    resolveFollowUp();
+  });
+  await waitFor(() => expect(screen.getByRole('button', { name: '转为图解' })).toBeEnabled());
+
+  await user.click(screen.getByRole('button', { name: '转为图解' }));
+  await user.click(screen.getByRole('menuitem', { name: '交互微件' }));
+  expect(onQuickVisualFollowUp).toHaveBeenCalledTimes(2);
+  expect(onQuickVisualFollowUp).toHaveBeenLastCalledWith(
+    '请先参考内置技能 interactive-visual，把上面这份回答做成紧凑可交互的内联微件（dontskb-widget）',
+  );
+  await act(async () => {
+    resolveFollowUp();
+  });
 });

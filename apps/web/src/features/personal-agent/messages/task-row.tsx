@@ -64,6 +64,7 @@ export const TaskRow = memo(function TaskRow({
   activeWorkspaceOutput,
   onInsertToDocument,
   onCreatePageFromAnswer,
+  onQuickVisualFollowUp,
   canReplaceSelection,
   references,
   focusedProposalId,
@@ -91,6 +92,7 @@ export const TaskRow = memo(function TaskRow({
   activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
+  onQuickVisualFollowUp?: ((prompt: string) => void | Promise<unknown>) | undefined;
   canReplaceSelection?: boolean | undefined;
   references?: readonly WorkRefSummary[] | undefined;
   focusedProposalId?: string | undefined;
@@ -295,6 +297,7 @@ export const TaskRow = memo(function TaskRow({
         activeWorkspaceOutput={activeWorkspaceOutput}
         onInsertToDocument={onInsertToDocument}
         onCreatePageFromAnswer={onCreatePageFromAnswer}
+        onQuickVisualFollowUp={onQuickVisualFollowUp}
         canReplaceSelection={canReplaceSelection}
         isLatest={isLatest}
         busy={busy}

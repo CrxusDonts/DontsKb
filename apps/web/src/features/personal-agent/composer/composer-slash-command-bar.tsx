@@ -1,7 +1,7 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
-import { Minimize2 } from 'lucide-react';
+import { Minimize2, Sparkles } from 'lucide-react';
 import type { KeyboardEvent, MutableRefObject, RefObject } from 'react';
 import { notify } from '../../../ui/notifications';
 import type { CompactionAvailability } from '../conversation/conversation-compaction-popover';
@@ -135,6 +135,26 @@ export function ComposerSlashCommandBar({
   compactingNow: boolean;
   compactionAvailability: CompactionAvailability;
 }) {
+  if (parsedSlashCommand.kind === 'visual_prompt') {
+    return (
+      <div
+        data-slot="composer-slash-command-bar"
+        data-command-id={parsedSlashCommand.id}
+        role="status"
+        className="mx-1 flex items-center justify-between gap-2 rounded-kb-ribbon bg-kb-well/65 px-2.5 py-1.5 text-xs text-kb-ink-2"
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-kb-amber" />
+          <span className="truncate text-kb-ink">
+            {parsedSlashCommand.argument
+              ? `${parsedSlashCommand.modeLabel} · Enter 立即发送`
+              : `${parsedSlashCommand.modeLabel} · 直接输入主题，或直接发送整理上一轮回答`}
+          </span>
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       data-slot="composer-slash-command-bar"

@@ -301,6 +301,48 @@ function AgentConversationContent({
     return onCreatePageFromAnswerRef.current?.(markdown);
   }, []);
   const handleBeforeConfirm = useCallback((id: string) => beforeConfirmRef.current!(id), []);
+  const [quickVisualSending, setQuickVisualSending] = useState(false);
+  const quickVisualSendingRef = useRef(false);
+  const quickVisualSubmitRef = useRef({
+    canSubmit: false,
+    running: false,
+    selectionRevision: undefined as number | undefined,
+    stageMessage,
+    sendStaged,
+    setApprovalAdjustment,
+  });
+  quickVisualSubmitRef.current = {
+    canSubmit: Boolean(agent.owner && composerAvailable && !agent.busy),
+    running,
+    selectionRevision,
+    stageMessage,
+    sendStaged,
+    setApprovalAdjustment,
+  };
+  const handleQuickVisualFollowUp = useCallback(async (prompt: string) => {
+    const current = quickVisualSubmitRef.current;
+    if (!current.canSubmit || quickVisualSendingRef.current) return;
+    const operationId = crypto.randomUUID();
+    const options =
+      current.running || current.selectionRevision !== undefined
+        ? {
+            ...(current.running ? { action: 'new_task' as const } : {}),
+            ...(current.selectionRevision !== undefined
+              ? { expectedSelectionRevision: current.selectionRevision }
+              : {}),
+          }
+        : undefined;
+    if (!current.stageMessage(operationId, prompt, options)) return;
+    current.setApprovalAdjustment(undefined);
+    quickVisualSendingRef.current = true;
+    setQuickVisualSending(true);
+    try {
+      await current.sendStaged(operationId);
+    } finally {
+      quickVisualSendingRef.current = false;
+      setQuickVisualSending(false);
+    }
+  }, []);
 
   return (
     <div
@@ -373,6 +415,8 @@ function AgentConversationContent({
                 hasOpenDelegatedTask={Boolean(onOpenDelegatedTask)}
                 hasInsertToDocument={Boolean(onInsertToDocument)}
                 hasCreatePageFromAnswer={Boolean(onCreatePageFromAnswer)}
+                hasQuickVisualFollowUp={Boolean(agent.owner && composerAvailable)}
+                quickVisualBusy={quickVisualSending}
                 hasBeforeConfirm={Boolean(beforeConfirm)}
                 onOpenWorkspaceOutput={handleOpenWorkspaceOutput}
                 onOpenWorkspaceFiles={handleOpenWorkspaceFiles}
@@ -388,6 +432,7 @@ function AgentConversationContent({
                 onModifyOutput={handleModifyOutput}
                 onInsertToDocument={handleInsertToDocument}
                 onCreatePageFromAnswer={handleCreatePageFromAnswer}
+                onQuickVisualFollowUp={handleQuickVisualFollowUp}
                 onBeforeConfirm={handleBeforeConfirm}
                 onRestartCapture={handleRestartCapture}
                 onReadCaptureText={handleReadCaptureText}

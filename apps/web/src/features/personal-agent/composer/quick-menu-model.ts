@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentSkillSummary } from '../skills/agent-skills-api';
 import type { SearchAttachments } from './attachment-picker';
-import { AGENT_SLASH_COMMANDS, scoreSlashCommandMatch } from './slash-commands';
+import {
+  AGENT_SLASH_COMMANDS,
+  type AgentSlashCommandId,
+  type AgentSlashCommandKind,
+  scoreSlashCommandMatch,
+} from './slash-commands';
 
 export interface QuickMenuTrigger {
   mode: 'mention' | 'skill';
@@ -32,7 +37,8 @@ export type QuickMenuItem =
     }
   | {
       kind: 'command';
-      id: 'compact';
+      id: AgentSlashCommandId;
+      commandKind: AgentSlashCommandKind;
       name: string;
       insertText: string;
       argumentHint: string;
@@ -236,12 +242,14 @@ export function useComposerQuickMenu({
             .map(({ command }) => ({
               kind: 'command' as const,
               id: command.id,
+              commandKind: command.kind,
               name: command.name,
               insertText: command.insertText,
               argumentHint: command.argumentHint,
               description: command.description,
-              disabled: commandAvailability?.compactDisabled ?? false,
-              disabledReason: commandAvailability?.compactDisabledReason ?? null,
+              disabled: command.kind === 'compact' ? (commandAvailability?.compactDisabled ?? false) : false,
+              disabledReason:
+                command.kind === 'compact' ? (commandAvailability?.compactDisabledReason ?? null) : null,
             }))
         : [];
       const matchedSkills: QuickMenuItem[] = (skills ?? [])

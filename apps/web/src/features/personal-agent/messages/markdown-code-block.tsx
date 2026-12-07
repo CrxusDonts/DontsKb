@@ -15,6 +15,7 @@ import {
 import { MermaidPreview } from '../../editor/node-views/mermaid-preview';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../../rich-blocks';
 import { CodeBlock } from '../cuelark/code-block';
+import { InlineWidgetBlock } from './inline-widget-block';
 
 const DEFAULT_WRAP_LANGUAGES = new Set(['', 'markdown', 'md', 'text', 'txt', 'plaintext', 'plain', 'prompt']);
 
@@ -232,6 +233,14 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
       >
         {children}
       </InteractiveVisualCodeCard>
+    );
+  }
+
+  if (normalizedLanguage === 'dontskb-widget') {
+    return (
+      <InlineWidgetBlock code={rawCode} isStreaming={streaming}>
+        {children}
+      </InlineWidgetBlock>
     );
   }
 
