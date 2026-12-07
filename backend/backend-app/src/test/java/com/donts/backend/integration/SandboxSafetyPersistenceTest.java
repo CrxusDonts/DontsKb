@@ -11,6 +11,8 @@ import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.TemporaryAssetState;
 import com.donts.backend.asset.domain.repository.EphemeralObjects;
@@ -37,6 +39,7 @@ class SandboxSafetyPersistenceTest {
   com.donts.backend.agent.application.model.ModelProviders modelProviders;
 
   @Autowired TaskStore tasks;
+  @Autowired TaskMapper taskMapper;
   @Autowired ConversationStore conversations;
   @Autowired TaskFence fence;
   @Autowired ExecutionHistoryStore history;
@@ -155,12 +158,17 @@ class SandboxSafetyPersistenceTest {
   }
 
   @Test
-  void unknownBudgetMetricMustFailInsteadOfReturningTheTimeLimit() {
-    assertThatThrownBy(
-            () -> jdbc.queryForObject("SELECT agent_budget_limit('missing','time')", Integer.class))
-        .isInstanceOf(org.springframework.dao.DataAccessException.class);
-    assertThat(jdbc.queryForObject("SELECT agent_budget_limit('missing','millis')", Integer.class))
-        .isEqualTo(300000);
+  void missingTaskFallsBackToDefaultBudgetLimitsInJavaWithoutDbFunction() {
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
+                    + " WHERE n.nspname = 'public' AND p.proname = 'agent_budget_limit'",
+                Long.class))
+        .isZero();
+    var limits = TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask("missing"));
+    assertThat(limits.modelRequests()).isEqualTo(12);
+    assertThat(limits.toolCalls()).isEqualTo(32);
+    assertThat(limits.activeMillis()).isEqualTo(300_000L);
   }
 
   @Test

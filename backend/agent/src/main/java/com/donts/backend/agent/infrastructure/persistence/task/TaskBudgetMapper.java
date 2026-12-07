@@ -15,8 +15,12 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface TaskBudgetMapper {
   @Select(
-      "SELECT GREATEST(0,agent_budget_limit(t.id,'millis')-COALESCE((SELECT SUM(CASE WHEN r.status='running' AND r.fencing=t.fence THEN GREATEST(r.active_millis,EXTRACT(EPOCH FROM(clock_timestamp()-r.started_at))*1000)::bigint ELSE r.active_millis END) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0)) AS active_millis, GREATEST(0,agent_budget_limit(t.id,'model')-COALESCE((SELECT SUM(r.model_requests) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0))::integer AS model_requests FROM agent_tasks t WHERE t.id=#{task} AND t.owner_id=#{owner}")
-  ExecutionBudgetRemaining remaining(String owner, String task);
+      "SELECT GREATEST(0,#{maxActiveMillis}-COALESCE((SELECT SUM(CASE WHEN r.status='running' AND r.fencing=t.fence THEN GREATEST(r.active_millis,EXTRACT(EPOCH FROM(clock_timestamp()-r.started_at))*1000)::bigint ELSE r.active_millis END) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0)) AS active_millis, GREATEST(0,#{maxModelRequests}-COALESCE((SELECT SUM(r.model_requests) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0))::integer AS model_requests FROM agent_tasks t WHERE t.id=#{task} AND t.owner_id=#{owner}")
+  ExecutionBudgetRemaining remaining(
+      @Param("owner") String owner,
+      @Param("task") String task,
+      @Param("maxActiveMillis") long maxActiveMillis,
+      @Param("maxModelRequests") int maxModelRequests);
 
   @Select(
       "SELECT owner_id,task_id,run_id,reserved_output,charged_output,input_tokens,cached_tokens,settled FROM agent_model_calls WHERE request_id=#{operation} AND reserved_output IS NOT NULL")
@@ -55,8 +59,11 @@ public interface TaskBudgetMapper {
       @Param("cached") int cached);
 
   @Update(
-      "UPDATE agent_runs SET model_requests=model_requests+1 WHERE id=#{run} AND (SELECT COALESCE(SUM(pr.model_requests),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch)<agent_budget_limit(agent_runs.task_id,'model') AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<agent_budget_limit(agent_runs.task_id,'millis')")
-  int reserveModelRun(String run);
+      "UPDATE agent_runs SET model_requests=model_requests+1 WHERE id=#{run} AND (SELECT COALESCE(SUM(pr.model_requests),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch)<#{maxModelRequests} AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<#{maxActiveMillis}")
+  int reserveModelRun(
+      @Param("run") String run,
+      @Param("maxModelRequests") int maxModelRequests,
+      @Param("maxActiveMillis") long maxActiveMillis);
 
   @Insert(
       "INSERT INTO agent_tool_calls(id,task_id,owner_id,run_id,goal_revision,call_kind,call_id,tool_name,input_hash,charged) VALUES(#{id},#{lease.taskId},#{lease.ownerId},#{lease.runId},#{lease.goalRevision},'tool_attempt',#{call},#{tool},#{hash},#{charged})")
@@ -69,8 +76,11 @@ public interface TaskBudgetMapper {
       @Param("charged") boolean charged);
 
   @Update(
-      "UPDATE agent_runs SET tool_calls=tool_calls+1 WHERE id=#{run} AND (SELECT COALESCE(SUM(pr.tool_calls),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch)<agent_budget_limit(agent_runs.task_id,'tools') AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<agent_budget_limit(agent_runs.task_id,'millis')")
-  int reserveToolRun(String run);
+      "UPDATE agent_runs SET tool_calls=tool_calls+1 WHERE id=#{run} AND (SELECT COALESCE(SUM(pr.tool_calls),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch)<#{maxToolCalls} AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<#{maxActiveMillis}")
+  int reserveToolRun(
+      @Param("run") String run,
+      @Param("maxToolCalls") int maxToolCalls,
+      @Param("maxActiveMillis") long maxActiveMillis);
 
   @Update("UPDATE agent_tasks SET current_action=#{action},updated_at=now() WHERE id=#{task}")
   void setActivity(String task, String action);

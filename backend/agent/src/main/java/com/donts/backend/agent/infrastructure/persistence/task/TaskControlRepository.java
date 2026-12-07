@@ -33,6 +33,7 @@ import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMappe
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRegistrar;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRow;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
@@ -349,7 +350,9 @@ class TaskControlRepository {
             .status(status)
             .refJson(JsonUtils.toJson(ref))
             .build();
-    conversations.upsertReference(row);
+    ConversationReferenceRegistrar referenceRegistrar =
+        new ConversationReferenceRegistrar(conversations);
+    referenceRegistrar.upsertReference(row);
   }
 
   void appendTransitionEvent(TaskRow saved, TaskView view, TaskEventIntent intent, String blocker) {

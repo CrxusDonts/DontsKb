@@ -100,13 +100,6 @@ class AgentMaterialStorageAcceptanceIT {
     assertThat(joined.toString()).isEqualTo(body);
     assertThatThrownBy(
             () ->
-                jdbc.update(
-                    "UPDATE agent_task_materials SET external_source=? WHERE id=?",
-                    "mcp:ordinary",
-                    saved.metadata().id()))
-        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-    assertThatThrownBy(
-            () ->
                 materials.external(
                     lease, UUID.randomUUID().toString(), "mcp:ordinary", "普通材料", body))
         .isInstanceOf(BusinessException.class);

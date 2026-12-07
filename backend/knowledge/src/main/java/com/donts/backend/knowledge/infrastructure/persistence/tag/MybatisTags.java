@@ -11,6 +11,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
@@ -75,7 +76,9 @@ public class MybatisTags implements TagRepository {
   }
 
   @Override
+  @Transactional
   public void deleteOwned(String ownerId, String tagId) {
+    mapper.deleteTagLinks(ownerId, tagId);
     if (mapper.deleteOwned(ownerId, tagId) != 1) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }

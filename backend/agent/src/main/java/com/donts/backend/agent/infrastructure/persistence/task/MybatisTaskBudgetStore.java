@@ -70,7 +70,9 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
   @Transactional
   public ExecutionBudgetRemaining remaining(RunLease lease) {
     fence.assertActive(lease);
-    return budgets.remaining(lease.ownerId(), lease.taskId());
+    TaskBudgetLimits limits = resolveLimits(lease.taskId());
+    return budgets.remaining(
+        lease.ownerId(), lease.taskId(), limits.activeMillis(), limits.modelRequests());
   }
 
   @Override
@@ -86,8 +88,11 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
     if (!TaskStatus.RUNNING.getCode().equals(status)) {
       throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
     }
-    // 2. 在同一只读事务中读取剩余预算；活跃时间耗尽时提前通知守护通道停机。
-    ExecutionBudgetRemaining remaining = budgets.remaining(lease.ownerId(), lease.taskId());
+    // 2. 在同一只读事务中解析任务生效预算并读取剩余预算；活跃时间耗尽时提前通知守护通道停机。
+    TaskBudgetLimits limits = resolveLimits(lease.taskId());
+    ExecutionBudgetRemaining remaining =
+        budgets.remaining(
+            lease.ownerId(), lease.taskId(), limits.activeMillis(), limits.modelRequests());
     if (remaining == null) {
       throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
     }
@@ -153,7 +158,9 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
     if (!hasOutputBudget(policy, maxOutput)) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
-    if (budgets.reserveModelRun(lease.runId()) != 1) {
+    if (budgets.reserveModelRun(
+            lease.runId(), policy.limits().modelRequests(), policy.limits().activeMillis())
+        != 1) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
     // 4. 闭合先前模型流消息、登记模型活动与预留记录，并同事务追加 activity 事件。
@@ -264,7 +271,8 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     // 2. 扣减工具额度并记录本次工具尝试审计行。
-    if (budgets.reserveToolRun(lease.runId()) != 1) {
+    TaskBudgetLimits limits = resolveLimits(lease.taskId());
+    if (budgets.reserveToolRun(lease.runId(), limits.toolCalls(), limits.activeMillis()) != 1) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
     budgets.setActivity(lease.taskId(), toolName);
@@ -284,6 +292,10 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
     }
     PromptCacheUsageRow row = budgets.promptCacheUsage(ownerId, conversationId);
     return row == null ? null : row.toView();
+  }
+
+  private TaskBudgetLimits resolveLimits(String taskId) {
+    return TaskBudgetLimitResolver.resolve(tasks.findBudgetPolicyByTask(taskId));
   }
 
   private TaskRow requireTask(String ownerId, String taskId) {

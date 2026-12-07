@@ -18,6 +18,9 @@ import com.donts.backend.agent.application.skill.port.AgentSkillStore;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
+import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewClaim;
+import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewMapper;
+import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewQueue;
 import com.donts.backend.agent.infrastructure.persistence.settings.AgentAccountSettingsMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -84,6 +87,8 @@ class AgentAccountSettingsKvIT {
   @Autowired ModelProfiles modelProfiles;
   @Autowired AgentSkillStore agentSkillStore;
   @Autowired AgentAccountSettingsMapper accountSettingsMapper;
+  @Autowired MemoryReviewMapper memoryReviewMapper;
+  @Autowired MemoryReviewQueue memoryReviewQueue;
   @Autowired TransactionTemplate transactions;
   @Autowired JdbcTemplate jdbc;
 
@@ -119,7 +124,8 @@ class AgentAccountSettingsKvIT {
     assertThat(
             jdbc.queryForObject(
                 "SELECT to_regclass('public.agent_memory_review_sources')", String.class))
-        .isNotNull();
+        .as("V3 应移除 agent_memory_review_sources 视图，改由 MemoryReviewMapper 直查基表")
+        .isNull();
   }
 
   @Test
@@ -200,7 +206,7 @@ class AgentAccountSettingsKvIT {
   }
 
   @Test
-  void memoryReviewSourcesViewRespectsKvEnabledAndEvidenceWatermark() {
+  void memoryReviewSourcesRespectsKvEnabledEvidenceWatermarkAndForegroundMutationCheck() {
     String owner = newOwner();
     String convId = UUID.randomUUID().toString();
     String taskId = UUID.randomUUID().toString();
@@ -230,24 +236,21 @@ class AgentAccountSettingsKvIT {
     jdbc.update(
         "UPDATE agent_conversation_messages SET linked_task_id=? WHERE id=?", taskId, msgId);
 
-    // 默认无 memory 设置行时视图可见
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_review_sources WHERE owner_id=? AND message_id=?",
-                Integer.class,
-                owner,
-                msgId))
-        .isEqualTo(1);
+    // 默认无 memory 设置行时入队成功并可按 MemoryReviewQueue 领取与读取来源
+    memoryReviewQueue.enqueue(owner, msgId);
+    jdbc.update(
+        "UPDATE agent_memory_reviews SET available_at='2000-01-01' WHERE message_id=?", msgId);
+    MemoryReviewClaim claim = memoryReviewQueue.claim(0);
+    assertThat(claim).isNotNull();
+    assertThat(claim.messageId()).isEqualTo(msgId);
+    assertThat(memoryReviewQueue.source(claim))
+        .isNotNull()
+        .extracting(src -> src.messageId(), src -> src.content())
+        .containsExactly(msgId, "记住用中文回答");
 
-    // 关闭个人记忆开关后视图不可见
+    // 关闭个人记忆开关后 MemoryReviewMapper 来源查询不可见
     personalMemoryStore.settings(owner, UUID.randomUUID().toString(), 1L, false);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_review_sources WHERE owner_id=? AND message_id=?",
-                Integer.class,
-                owner,
-                msgId))
-        .isZero();
+    assertThat(memoryReviewMapper.source(claim)).isNull();
 
     // 重新开启，且设置水位 evidenceAfter 在消息之后但 evidenceMessageId 等于该消息 -> 仍可见；清空 evidenceMessageId -> 不可见
     personalMemoryStore.settings(owner, UUID.randomUUID().toString(), 2L, true);
@@ -256,25 +259,33 @@ class AgentAccountSettingsKvIT {
             + "WHERE owner_id=? AND setting_type='memory'",
         msgId,
         owner);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_review_sources WHERE owner_id=? AND message_id=?",
-                Integer.class,
-                owner,
-                msgId))
-        .isEqualTo(1);
+    assertThat(memoryReviewMapper.source(claim)).isNotNull();
 
     jdbc.update(
         "UPDATE agent_account_settings SET value = jsonb_set(value, '{evidenceMessageId}', 'null'::jsonb, true) "
             + "WHERE owner_id=? AND setting_type='memory'",
         owner);
+    assertThat(memoryReviewMapper.source(claim)).isNull();
+
+    // 恢复可见水位后，前台写入 memory_updated 事件会让 MemoryReviewQueue.source 自动跳过并完结领取
+    jdbc.update(
+        "UPDATE agent_account_settings SET value = jsonb_build_object('enabled', true) "
+            + "WHERE owner_id=? AND setting_type='memory'",
+        owner);
+    assertThat(memoryReviewMapper.taskAlreadyMutatedMemory(owner, taskId)).isFalse();
+    jdbc.update(
+        "INSERT INTO agent_events(event_id, conversation_id, task_id, sequence, kind, payload) VALUES(?, ?, ?, 1, 'memory_updated', '{}'::jsonb)",
+        UUID.randomUUID().toString(),
+        convId,
+        taskId);
+    assertThat(memoryReviewMapper.taskAlreadyMutatedMemory(owner, taskId)).isTrue();
+    assertThat(memoryReviewQueue.source(claim)).isNull();
     assertThat(
             jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_review_sources WHERE owner_id=? AND message_id=?",
-                Integer.class,
-                owner,
+                "SELECT finished_at IS NOT NULL FROM agent_memory_reviews WHERE message_id=?",
+                Boolean.class,
                 msgId))
-        .isZero();
+        .isTrue();
   }
 
   @Test

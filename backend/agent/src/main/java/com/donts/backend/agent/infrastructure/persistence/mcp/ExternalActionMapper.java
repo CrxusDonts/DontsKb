@@ -52,8 +52,11 @@ public interface ExternalActionMapper {
   boolean unresolved(String task);
 
   @Update(
-      "UPDATE agent_runs SET tool_calls=tool_calls+1,active_millis=active_millis+60000 WHERE id=#{run} AND (SELECT COALESCE(sum(tool_calls),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<agent_budget_limit(agent_runs.task_id,'tools') AND (SELECT COALESCE(sum(active_millis),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<=agent_budget_limit(agent_runs.task_id,'millis')-60000")
-  int reserve(String run);
+      "UPDATE agent_runs SET tool_calls=tool_calls+1,active_millis=active_millis+60000 WHERE id=#{run} AND (SELECT COALESCE(sum(tool_calls),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<#{maxToolCalls} AND (SELECT COALESCE(sum(active_millis),0) FROM agent_runs r WHERE r.task_id=agent_runs.task_id AND r.budget_epoch=agent_runs.budget_epoch)<=#{maxActiveMillis}-60000")
+  int reserve(
+      @Param("run") String run,
+      @Param("maxToolCalls") int maxToolCalls,
+      @Param("maxActiveMillis") long maxActiveMillis);
 
   @Update(
       "UPDATE agent_external_operations SET write_started_at=clock_timestamp(),write_reserved_millis=60000,write_settled=false WHERE proposal_id=#{l.proposalId} AND owner_id=#{l.ownerId} AND fencing=#{l.fencing} AND status='dispatching' AND mode='write' AND write_reserved_millis=0")

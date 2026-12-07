@@ -3,6 +3,10 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.application.activity.WorkspaceActivityService;
+import com.donts.backend.application.asset.CrossModuleAssetReferenceChecker;
+import com.donts.backend.asset.domain.repository.AssetRepository;
+import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.IdentityApi;
@@ -33,12 +37,16 @@ import com.donts.backend.knowledge.domain.exchange.repository.ImportRepository;
 import com.donts.backend.knowledge.domain.history.model.HistoryEntry;
 import com.donts.backend.knowledge.domain.navigationstate.model.NavigationItem;
 import com.donts.backend.knowledge.domain.navigationstate.model.NavigationSnapshot;
+import com.donts.backend.knowledge.domain.tag.model.Tag;
+import com.donts.backend.knowledge.domain.tag.repository.TagRepository;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.infrastructure.persistence.operation.KnowledgeOperationCleanup;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
@@ -89,6 +97,11 @@ class NonAgentSchemaConsolidationIT {
   @Autowired HistoryService history;
   @Autowired ImportRepository imports;
   @Autowired KnowledgeOperationCleanup operationCleanup;
+  @Autowired WorkspaceActivityService workspaceActivity;
+  @Autowired CaptureRepository captureRepository;
+  @Autowired TagRepository tagRepository;
+  @Autowired AssetRepository assetRepository;
+  @Autowired CrossModuleAssetReferenceChecker assetReferenceChecker;
 
   @DynamicPropertySource
   static void isolated(DynamicPropertyRegistry registry) {
@@ -110,10 +123,13 @@ class NonAgentSchemaConsolidationIT {
             """
             SELECT table_name
             FROM information_schema.tables
-            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+            WHERE table_schema = 'public'
+              AND table_type = 'BASE TABLE'
+              AND table_name <> 'flyway_schema_history'
             """,
             String.class);
     assertThat(tables)
+        .hasSize(82)
         .doesNotContain(
             "settings_preferences",
             "knowledge_document_navigation_state",
@@ -124,6 +140,7 @@ class NonAgentSchemaConsolidationIT {
         .contains(
             "identity_accounts",
             "knowledge_document_navigation",
+            "document_shares",
             "knowledge_document_versions",
             "knowledge_operations",
             "asset_ephemeral_expirations");
@@ -163,24 +180,58 @@ class NonAgentSchemaConsolidationIT {
         .contains("document_id")
         .contains("document_create");
 
-    List<String> views =
-        jdbc.queryForList(
-            "SELECT viewname FROM pg_views WHERE schemaname = 'public' ORDER BY viewname",
-            String.class);
-    assertThat(views)
-        .containsExactlyInAnyOrder(
-            "agent_memory_review_sources",
-            "agent_memory_reviews_waiting_for_model",
-            "agent_workspace_activity",
-            "agent_workspace_model_requests",
-            "capture_workspace_activity",
-            "knowledge_workspace_activity",
-            "knowledge_workspace_unnamed_titles",
-            "workspace_object_activity");
-    for (String view : views) {
-      assertThat(jdbc.queryForObject("SELECT count(*) FROM public." + view, Long.class))
-          .isNotNull();
-    }
+    // V3 纯存储收敛审计：0 外键、0 CHECK、0 用户触发器、0 非扩展用户函数、0 视图（主键与唯一键保留）
+    assertThat(
+            jdbc.queryForList(
+                "SELECT viewname FROM pg_views WHERE schemaname = 'public' ORDER BY viewname",
+                String.class))
+        .isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT count(*)
+                FROM pg_constraint con
+                JOIN pg_class c ON c.oid = con.conrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND con.contype = 'f'
+                """,
+                Long.class))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT count(*)
+                FROM pg_constraint con
+                JOIN pg_class c ON c.oid = con.conrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND con.contype = 'c'
+                """,
+                Long.class))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT count(*)
+                FROM pg_trigger t
+                JOIN pg_class c ON c.oid = t.tgrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND NOT t.tgisinternal
+                """,
+                Long.class))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                """
+                SELECT count(*)
+                FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'public'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e'
+                  )
+                """,
+                Long.class))
+        .isZero();
   }
 
   @Test
@@ -208,12 +259,11 @@ class NonAgentSchemaConsolidationIT {
     Preferences merged = preferences.patch(owner, null, "serif", null);
     assertThat(merged)
         .isEqualTo(new Preferences(Theme.DARK, DocumentFont.SERIF, DocumentWidth.WIDE));
-    assertThatThrownBy(
-            () ->
-                jdbc.update(
-                    "UPDATE identity_accounts SET preferences = '{\"theme\":\"neon\"}'::jsonb WHERE id = ?",
-                    owner))
-        .isInstanceOf(DataIntegrityViolationException.class);
+    // 应用层领域模型拒绝非法枚举值
+    assertThatThrownBy(() -> preferences.patch(owner, "neon", null, null))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
 
     // 2. 导航树 DEFERRABLE 同级互换、收藏/访问、多文档回收与恢复均保持 100% 语义等价。
     Document docA = createDoc(owner, "根页甲", "甲正文", null, null, null);
@@ -295,28 +345,23 @@ class NonAgentSchemaConsolidationIT {
     assertThat(page.get(1).revision()).isEqualTo(1L);
     assertThat(page.get(1).summary()).isEqualTo("首版里程碑");
 
-    // 4. 知识库工作区视图与全工作区视图准确可读。
-    Integer activityCount =
-        jdbc.queryForObject(
-            "SELECT count(*) FROM public.knowledge_workspace_activity WHERE owner_id = ? AND id = ?",
-            Integer.class,
-            owner,
-            child.id());
-    assertThat(activityCount).isEqualTo(2);
-    String unnamedTitle =
-        jdbc.queryForObject(
-            "SELECT title FROM public.knowledge_workspace_unnamed_titles WHERE owner_id = ? AND id = ?",
-            String.class,
-            owner,
-            unnamed.id());
-    assertThat(unnamedTitle).isEqualTo("第一句作为未命名标题。");
-    Integer unifiedCount =
-        jdbc.queryForObject(
-            "SELECT count(*) FROM public.workspace_object_activity WHERE owner_id = ? AND kind = 'document' AND id = ?",
-            Integer.class,
-            owner,
-            child.id());
-    assertThat(unifiedCount).isEqualTo(2);
+    // 4. 通过 WorkspaceActivityService 直查基表核验工作区活动统计与未命名文档标题兜底。
+    var summary = workspaceActivity.summary(owner, "7d", "UTC");
+    assertThat(summary.editedPages()).isEqualTo(4);
+    var dayPage = workspaceActivity.day(owner, LocalDate.now(ZoneOffset.UTC), "UTC", 1);
+    assertThat(dayPage.items())
+        .anySatisfy(
+            item -> {
+              assertThat(item.kind()).isEqualTo("document");
+              assertThat(item.id()).isEqualTo(child.id());
+              assertThat(item.title()).isEqualTo("甲的子页-改");
+            })
+        .anySatisfy(
+            item -> {
+              assertThat(item.kind()).isEqualTo("document");
+              assertThat(item.id()).isEqualTo(unnamed.id());
+              assertThat(item.title()).isEqualTo("第一句作为未命名标题。");
+            });
   }
 
   @Test
@@ -420,6 +465,296 @@ class NonAgentSchemaConsolidationIT {
             owner);
     assertThat(remaining)
         .containsExactlyInAnyOrder(uploadingOpId, freshImportOpId, freshCreateOpId, freshEditOpId);
+  }
+
+  @Test
+  void v3ApplicationCascadeDeletesAndCrossModuleAssetReferenceProtectionWorkWithoutFks() {
+    String owner = createOwner("v3-cascade");
+    String sha = "a".repeat(64);
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+    // 1. Capture deleteTrashed 在无外键数据库上同事务清空全部 6 张子表
+    String captureId = UUID.randomUUID().toString();
+    String capTagId = UUID.randomUUID().toString();
+    jdbc.update(
+        "INSERT INTO captures(id, owner_id, kind, raw_text, title, revision, trashed_at, created_at, updated_at) VALUES(?, ?, 'note', '待删除收集', '收集标题', 1, now(), now(), now())",
+        captureId,
+        owner);
+    jdbc.update(
+        "INSERT INTO capture_assets(owner_id, capture_id, asset_id, \"position\") VALUES(?, ?, ?, 0)",
+        owner,
+        captureId,
+        UUID.randomUUID().toString());
+    jdbc.update(
+        "INSERT INTO capture_creation_receipts(owner_id, client_operation_id, request_hash, capture_id) VALUES(?, ?, ?, ?)",
+        owner,
+        UUID.randomUUID().toString(),
+        sha,
+        captureId);
+    jdbc.update(
+        "INSERT INTO capture_enrichments(capture_id, owner_id, status) VALUES(?, ?, 'ready')",
+        captureId,
+        owner);
+    jdbc.update(
+        "INSERT INTO capture_entries(id, owner_id, capture_id, body, created_at, updated_at) VALUES(?, ?, ?, '追记', now(), now())",
+        UUID.randomUUID().toString(),
+        owner,
+        captureId);
+    jdbc.update(
+        "INSERT INTO capture_snapshots(capture_id, owner_id, status, origin) VALUES(?, ?, 'ready', 'extension')",
+        captureId,
+        owner);
+    jdbc.update(
+        "INSERT INTO capture_tags(id, owner_id, name, created_at) VALUES(?, ?, '待清理标签', now())",
+        capTagId,
+        owner);
+    jdbc.update(
+        "INSERT INTO capture_tag_links(owner_id, capture_id, tag_id, origin) VALUES(?, ?, ?, 'user')",
+        owner,
+        captureId,
+        capTagId);
+
+    assertThat(captureRepository.deleteTrashed(owner, captureId)).isTrue();
+    for (String table :
+        List.of(
+            "capture_assets",
+            "capture_creation_receipts",
+            "capture_enrichments",
+            "capture_entries",
+            "capture_snapshots",
+            "capture_tag_links")) {
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT count(*) FROM " + table + " WHERE capture_id = ?",
+                  Integer.class,
+                  captureId))
+          .as("子表 %s 应被 deleteTrashed 清空", table)
+          .isZero();
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM captures WHERE id = ?", Integer.class, captureId))
+        .isZero();
+
+    // 2. KnowledgeTag deleteOwned 在无外键数据库上同步清空 knowledge_document_tags
+    Document doc = createDoc(owner, "标签关联文档", "正文", null, null, null);
+    String tagId = UUID.randomUUID().toString();
+    tagRepository.insert(new Tag(tagId, owner, "架构标签", now));
+    tagRepository.replaceDocumentTags(owner, doc.id(), List.of(tagId));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM knowledge_document_tags WHERE owner_id = ? AND tag_id = ?",
+                Integer.class,
+                owner,
+                tagId))
+        .isEqualTo(1);
+    tagRepository.deleteOwned(owner, tagId);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM knowledge_tags WHERE owner_id = ? AND id = ?",
+                Integer.class,
+                owner,
+                tagId))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM knowledge_document_tags WHERE owner_id = ? AND tag_id = ?",
+                Integer.class,
+                owner,
+                tagId))
+        .isZero();
+
+    // 3. CrossModuleAssetReferenceChecker 覆盖全部 12 张跨模块引用表，阻止误删被引用附件
+    String assetId = UUID.randomUUID().toString();
+    jdbc.update(
+        "INSERT INTO assets(id, owner_id, object_key, file_name, content_type, size_bytes, sha256, state, created_at) VALUES(?, ?, ?, 'ref.bin', 'application/octet-stream', 16, ?, 'stored', now())",
+        assetId,
+        owner,
+        owner + "/ref.bin",
+        sha);
+
+    List<Map.Entry<String, Runnable>> refProbes =
+        List.of(
+            Map.entry(
+                "agent_proposals",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO agent_proposals(id, task_id, owner_id, run_id, goal_revision, call_id, kind, target_id, base_revision, summary, digest, status, asset_id) VALUES(?, 't1', ?, 'r1', 1, ?, 'document_create', ?, 0, 's', ?, 'pending', ?)",
+                      id,
+                      owner,
+                      id,
+                      id,
+                      sha,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "agent_proposals");
+                  jdbc.update("DELETE FROM agent_proposals WHERE id = ?", id);
+                }),
+            Map.entry(
+                "agent_skills",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO agent_skills(id, owner_id, name, description, skill_md, source_kind, bundle_asset_id, bundle_sha256, bundle_size) VALUES(?, ?, ?, 'd', '# md', 'upload_zip', ?, ?, 16)",
+                      id,
+                      owner,
+                      "skill-" + id.substring(0, 8),
+                      assetId,
+                      sha);
+                  assertAssetBlocked(owner, assetId, "agent_skills");
+                  jdbc.update("DELETE FROM agent_skills WHERE id = ?", id);
+                }),
+            Map.entry(
+                "agent_task_materials",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO agent_task_materials(id, task_id, owner_id, title, revision, sha256, characters, byte_size, asset_id) VALUES(?, 't1', ?, 'm', 1, ?, 1, 16, ?)",
+                      id,
+                      owner,
+                      sha,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "agent_task_materials");
+                  jdbc.update("DELETE FROM agent_task_materials WHERE id = ?", id);
+                }),
+            Map.entry(
+                "agent_workspace_output_versions",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO agent_workspace_output_versions(output_id, owner_id, version, sandbox_run_id, relative_path, workspace_path, role, file_name, content_type, size, sha256, asset_id, source_kind, created_at, updated_at) VALUES(?, ?, 1, 'sr1', 'a.png', 'a.png', 'output', 'a.png', 'image/png', 16, ?, ?, 'explicit', now(), now())",
+                      id,
+                      owner,
+                      sha,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "agent_workspace_output_versions");
+                  jdbc.update(
+                      "DELETE FROM agent_workspace_output_versions WHERE output_id = ?", id);
+                }),
+            Map.entry(
+                "agent_workspace_outputs",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO agent_workspace_outputs(id, owner_id, conversation_id, task_id, goal_revision, sandbox_run_id, relative_path, workspace_path, role, file_name, content_type, size, sha256, asset_id, source_kind) VALUES(?, ?, 'c1', 't1', 1, 'sr1', 'a.png', 'a.png', 'output', 'a.png', 'image/png', 16, ?, ?, 'explicit')",
+                      id,
+                      owner,
+                      sha,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "agent_workspace_outputs");
+                  jdbc.update("DELETE FROM agent_workspace_outputs WHERE id = ?", id);
+                }),
+            Map.entry(
+                "capture_assets",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO capture_assets(owner_id, capture_id, asset_id, \"position\") VALUES(?, ?, ?, 0)",
+                      owner,
+                      id,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "capture_assets");
+                  jdbc.update("DELETE FROM capture_assets WHERE capture_id = ?", id);
+                }),
+            Map.entry(
+                "capture_snapshots",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO capture_snapshots(capture_id, owner_id, status, origin, cover_asset_id) VALUES(?, ?, 'ready', 'extension', ?)",
+                      id,
+                      owner,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "capture_snapshots");
+                  jdbc.update("DELETE FROM capture_snapshots WHERE capture_id = ?", id);
+                }),
+            Map.entry(
+                "knowledge_document_attachments",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO knowledge_document_attachments(owner_id, document_id, asset_id, created_at) VALUES(?, ?, ?, now())",
+                      owner,
+                      id,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "knowledge_document_attachments");
+                  jdbc.update(
+                      "DELETE FROM knowledge_document_attachments WHERE document_id = ?", id);
+                }),
+            Map.entry(
+                "knowledge_document_content_assets",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO knowledge_document_content_assets(owner_id, document_id, asset_id, \"position\") VALUES(?, ?, ?, 0)",
+                      owner,
+                      id,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "knowledge_document_content_assets");
+                  jdbc.update(
+                      "DELETE FROM knowledge_document_content_assets WHERE document_id = ?", id);
+                }),
+            Map.entry(
+                "knowledge_document_version_assets",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO knowledge_document_version_assets(owner_id, document_id, revision, asset_id) VALUES(?, ?, 1, ?)",
+                      owner,
+                      id,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "knowledge_document_version_assets");
+                  jdbc.update(
+                      "DELETE FROM knowledge_document_version_assets WHERE document_id = ?", id);
+                }),
+            Map.entry(
+                "publishing_preview_assets",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO publishing_preview_assets(preview_id, owner_id, asset_id) VALUES(?, ?, ?)",
+                      id,
+                      owner,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "publishing_preview_assets");
+                  jdbc.update("DELETE FROM publishing_preview_assets WHERE preview_id = ?", id);
+                }),
+            Map.entry(
+                "publishing_version_assets",
+                () -> {
+                  String id = UUID.randomUUID().toString();
+                  jdbc.update(
+                      "INSERT INTO publishing_version_assets(version_id, owner_id, asset_id) VALUES(?, ?, ?)",
+                      id,
+                      owner,
+                      assetId);
+                  assertAssetBlocked(owner, assetId, "publishing_version_assets");
+                  jdbc.update("DELETE FROM publishing_version_assets WHERE version_id = ?", id);
+                }));
+
+    assertThat(refProbes).hasSize(12);
+    for (var probe : refProbes) {
+      probe.getValue().run();
+    }
+
+    // 全部外部引用解除后，允许删除附件元数据
+    assertThat(assetReferenceChecker.isReferenced(owner, assetId)).isFalse();
+    assertThat(assetRepository.deleteOwnedIfUnreferenced(owner, assetId)).isTrue();
+    assertThat(
+            jdbc.queryForObject("SELECT count(*) FROM assets WHERE id = ?", Integer.class, assetId))
+        .isZero();
+  }
+
+  private void assertAssetBlocked(String owner, String assetId, String table) {
+    assertThat(assetReferenceChecker.isReferenced(owner, assetId))
+        .as("引用表 %s 应触发 isReferenced=true", table)
+        .isTrue();
+    assertThat(assetRepository.deleteOwnedIfUnreferenced(owner, assetId))
+        .as("引用表 %s 应阻止删除附件", table)
+        .isFalse();
+    assertThat(
+            jdbc.queryForObject("SELECT count(*) FROM assets WHERE id = ?", Integer.class, assetId))
+        .isEqualTo(1);
   }
 
   private String createOwner(String prefix) {

@@ -21,7 +21,7 @@ class MigrationBaselineContractTest {
         .containsExactlyInAnyOrder(
             "V1__initial_schema.sql",
             "V2__document_shares.sql",
-            "V3__agent_memory_and_title_events.sql");
+            "V3__drop_db_business_logic_and_constraints.sql");
 
     var v1 =
         java.util.Arrays.stream(resources)
@@ -47,13 +47,14 @@ class MigrationBaselineContractTest {
 
     var v3 =
         java.util.Arrays.stream(resources)
-            .filter(r -> "V3__agent_memory_and_title_events.sql".equals(r.getFilename()))
+            .filter(r -> "V3__drop_db_business_logic_and_constraints.sql".equals(r.getFilename()))
             .findFirst()
             .orElseThrow();
     assertThat(v3.getContentAsString(StandardCharsets.UTF_8))
-        .contains("memory_updated")
-        .contains("title_changed")
-        .contains("agent_memory_reviews_waiting_for_model");
+        .contains("DROP TRIGGER IF EXISTS")
+        .contains("DROP FUNCTION IF EXISTS")
+        .contains("DROP VIEW IF EXISTS")
+        .contains("con.contype IN ('f', 'c')");
   }
 
   private static int countMatches(Pattern pattern, String input) {

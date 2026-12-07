@@ -54,6 +54,9 @@ public interface TagMapper {
       """)
   int rename(Tag tag);
 
+  @Delete("DELETE FROM knowledge_document_tags WHERE owner_id = #{ownerId} AND tag_id = #{tagId}")
+  int deleteTagLinks(@Param("ownerId") String ownerId, @Param("tagId") String tagId);
+
   @Delete("DELETE FROM knowledge_tags WHERE owner_id = #{ownerId} AND id = #{tagId}")
   int deleteOwned(@Param("ownerId") String ownerId, @Param("tagId") String tagId);
 

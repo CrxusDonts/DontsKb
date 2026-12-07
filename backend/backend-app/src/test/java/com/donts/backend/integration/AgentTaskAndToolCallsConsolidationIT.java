@@ -8,12 +8,17 @@ import com.donts.backend.agent.application.conversation.dto.ConversationContextS
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
+import com.donts.backend.agent.application.material.dto.MaterialContent;
+import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.model.ModelProviders;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommand;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
+import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.schedule.port.ScheduleStore;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceSettingsStore;
@@ -24,16 +29,21 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRegistrar;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRow;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.DelegatedTaskMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -42,7 +52,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -107,6 +116,10 @@ class AgentTaskAndToolCallsConsolidationIT {
   @Autowired ConversationWorkingSetStore workingSetStore;
   @Autowired ScheduleStore scheduleStore;
   @Autowired TaskMapper taskMapper;
+  @Autowired TaskBudgetMapper taskBudgetMapper;
+  @Autowired TaskMaterialStore taskMaterialStore;
+  @Autowired WorkspaceOutputStore workspaceOutputStore;
+  @Autowired ConversationReferenceRegistrar referenceRegistrar;
   @Autowired McpMapper mcpMapper;
   @Autowired DelegatedTaskMapper delegatedTaskMapper;
   @Autowired JdbcTemplate jdbc;
@@ -153,8 +166,15 @@ class AgentTaskAndToolCallsConsolidationIT {
   }
 
   @Test
-  void agentBudgetLimitHandlesPolicyEpochsSandboxFallbackAndRejectsInvalidMetric()
-      throws Exception {
+  void taskBudgetLimitResolverHandlesPolicyEpochsSandboxFallbackAndMissingTask() throws Exception {
+    // 0. V3 已彻底移除数据库 PL/pgSQL 函数 agent_budget_limit，统一由 Java 解析并显式传参
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
+                    + " WHERE n.nspname = 'public' AND p.proname = 'agent_budget_limit'",
+                Long.class))
+        .isZero();
+
     String owner = newOwner();
     SessionReference session = SandboxDatabase.liveSession(owner);
     SandboxDatabase.configureDefaultModel(modelProviders, modelProfiles, owner);
@@ -165,10 +185,10 @@ class AgentTaskAndToolCallsConsolidationIT {
                 .session(session)
                 .conversationId(conv.id())
                 .operationId(op())
-                .goal("budget function test")
+                .goal("budget resolver test")
                 .build());
 
-    // 1. 写入 epoch=2 自定义策略并切换 budget_epoch -> 精确读取 epoch=2 限额
+    // 1. 写入 epoch=2 自定义策略并切换 budget_epoch -> 精确读取 epoch=2 限额并透传至 TaskBudgetMapper
     var epoch1 = executionPolicyStore.find(owner, task.id(), 1).orElseThrow();
     var epoch2 =
         ExecutionPolicySnapshot.builder()
@@ -183,62 +203,201 @@ class AgentTaskAndToolCallsConsolidationIT {
             .build();
     executionPolicyStore.insert(epoch2);
     jdbc.update("UPDATE agent_tasks SET budget_epoch=2 WHERE id=?", task.id());
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'model')", Integer.class, task.id()))
-        .isEqualTo(77);
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'tools')", Integer.class, task.id()))
-        .isEqualTo(111);
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'millis')", Integer.class, task.id()))
-        .isEqualTo(200_000);
+    var epoch2Limits =
+        TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask(task.id()));
+    assertThat(epoch2Limits.modelRequests()).isEqualTo(77);
+    assertThat(epoch2Limits.toolCalls()).isEqualTo(111);
+    assertThat(epoch2Limits.activeMillis()).isEqualTo(200_000L);
+    var remainingEpoch2 =
+        taskBudgetMapper.remaining(
+            owner, task.id(), epoch2Limits.activeMillis(), epoch2Limits.modelRequests());
+    assertThat(remainingEpoch2.modelRequests()).isEqualTo(77);
+    assertThat(remainingEpoch2.activeMillis()).isEqualTo(200_000L);
 
     // 2. 无策略且沙箱未激活 -> 回退默认常量 12 / 32 / 300000
     jdbc.update("UPDATE agent_tasks SET budget_epoch=3 WHERE id=?", task.id());
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'model')", Integer.class, task.id()))
-        .isEqualTo(12);
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'tools')", Integer.class, task.id()))
-        .isEqualTo(32);
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'millis')", Integer.class, task.id()))
-        .isEqualTo(300_000);
+    var defaultLimits =
+        TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask(task.id()));
+    assertThat(defaultLimits.modelRequests()).isEqualTo(12);
+    assertThat(defaultLimits.toolCalls()).isEqualTo(32);
+    assertThat(defaultLimits.activeMillis()).isEqualTo(300_000L);
 
     // 3. 激活沙箱后无策略 -> 回退沙箱默认常量 30 / 80 / 600000
     sandboxStore.activate(owner, task.id(), "tpl-fallback");
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'model')", Integer.class, task.id()))
-        .isEqualTo(30);
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'tools')", Integer.class, task.id()))
-        .isEqualTo(80);
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?,'millis')", Integer.class, task.id()))
-        .isEqualTo(600_000);
+    var sandboxLimits =
+        TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask(task.id()));
+    assertThat(sandboxLimits.modelRequests()).isEqualTo(30);
+    assertThat(sandboxLimits.toolCalls()).isEqualTo(80);
+    assertThat(sandboxLimits.activeMillis()).isEqualTo(600_000L);
 
     // 4. 未知任务返回基础默认值
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT agent_budget_limit('non-existent-task','model')", Integer.class))
-        .isEqualTo(12);
+    assertThat(taskMapper.findBudgetPolicyByTask("non-existent-task")).isNull();
+    var missingLimits =
+        TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask("non-existent-task"));
+    assertThat(missingLimits.modelRequests()).isEqualTo(12);
+    assertThat(missingLimits.toolCalls()).isEqualTo(32);
+    assertThat(missingLimits.activeMillis()).isEqualTo(300_000L);
+  }
 
-    // 5. 非法或空 metric 抛 SQLState 22023
+  @Test
+  void materialAndWorkspaceOutputStoresMaintainReferencesHandlesAndVersionsWithoutTriggers()
+      throws Exception {
+    String owner = newOwner();
+    SessionReference session = SandboxDatabase.liveSession(owner);
+    SandboxDatabase.configureDefaultModel(modelProviders, modelProfiles, owner);
+    var conv = conversationStore.createConversation(session, op(), null);
+    var task =
+        taskStore.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conv.id())
+                .operationId(op())
+                .goal("v3 java reference & output versioning test")
+                .build());
+    RunLease lease = claimTask(task.id());
+
+    // 1. MybatisTaskMaterialStore 同事务写入材料并分配单调短句柄 m1 / m2（无 DB 触发器）
+    String mat1Id = op();
+    String mat2Id = op();
+    MaterialContent mat1 =
+        new MaterialContent(
+            MaterialView.builder()
+                .id(mat1Id)
+                .title("材料一")
+                .revision(1L)
+                .sha256("a".repeat(64))
+                .characters(4)
+                .readCharacters(0)
+                .byteSize(12)
+                .externalSource("url:https://example.test/1")
+                .build(),
+            "第一份材料",
+            null);
+    MaterialContent mat2 =
+        new MaterialContent(
+            MaterialView.builder()
+                .id(mat2Id)
+                .title("材料二")
+                .revision(1L)
+                .sha256("b".repeat(64))
+                .characters(4)
+                .readCharacters(0)
+                .byteSize(12)
+                .externalSource("url:https://example.test/2")
+                .build(),
+            "第二份材料",
+            null);
+    taskMaterialStore.saveMaterial(lease, mat1);
+    taskMaterialStore.saveMaterial(lease, mat2);
+    List<String> matHandles =
+        jdbc.queryForList(
+            "SELECT short_handle FROM agent_conversation_references WHERE owner_id=? AND conversation_id=? AND ref_type='material' ORDER BY short_handle",
+            String.class,
+            owner,
+            conv.id());
+    assertThat(matHandles).containsExactly("m1", "m2");
+
+    // 2. MybatisWorkspaceOutputStore 同事务维护不可变版本历史与产物短句柄 o1 / o2，并拦截非法/冲突版本
+    Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    String sandboxRunId = op();
+    String outId = op();
+    WorkspaceOutputView v1 =
+        WorkspaceOutputView.builder()
+            .id(outId)
+            .relativePath("outputs/report.png")
+            .workspacePath("outputs/report.png")
+            .fileName("report.png")
+            .role("output")
+            .contentType("image/png")
+            .size(128L)
+            .sha256("c".repeat(64))
+            .assetId(op())
+            .sourceKind("explicit")
+            .version(1)
+            .createdAt(now)
+            .updatedAt(now)
+            .build();
+    workspaceOutputStore.upsert(owner, conv.id(), task.id(), 1L, sandboxRunId, v1);
+    // 同版本元数据刷新保留原短句柄 o1，不重复写版本行
+    workspaceOutputStore.upsert(
+        owner,
+        conv.id(),
+        task.id(),
+        1L,
+        sandboxRunId,
+        v1.toBuilder()
+            .role("source")
+            .sourceKind("auto_scan")
+            .updatedAt(now.plusSeconds(1))
+            .build());
+    // 升级至 v2 追加不可变版本行并分配新短句柄 o2
+    WorkspaceOutputView v2 =
+        v1.toBuilder()
+            .assetId(op())
+            .sha256("d".repeat(64))
+            .size(256L)
+            .version(2)
+            .updatedAt(now.plusSeconds(2))
+            .build();
+    workspaceOutputStore.upsert(owner, conv.id(), task.id(), 1L, sandboxRunId, v2);
+    // 旧内容覆盖 v2 触发 REVISION_CONFLICT
     assertThatThrownBy(
             () ->
-                jdbc.queryForObject(
-                    "SELECT agent_budget_limit(?,'unknown')", Integer.class, task.id()))
-        .isInstanceOf(DataAccessException.class)
-        .hasCauseInstanceOf(SQLException.class)
-        .satisfies(
-            ex -> assertThat(((SQLException) ex.getCause()).getSQLState()).isEqualTo("22023"));
-    assertThatThrownBy(
-            () ->
-                jdbc.queryForObject("SELECT agent_budget_limit(?, NULL)", Integer.class, task.id()))
-        .isInstanceOf(DataAccessException.class)
-        .hasCauseInstanceOf(SQLException.class)
-        .satisfies(
-            ex -> assertThat(((SQLException) ex.getCause()).getSQLState()).isEqualTo("22023"));
+                workspaceOutputStore.upsert(
+                    owner,
+                    conv.id(),
+                    task.id(),
+                    1L,
+                    sandboxRunId,
+                    v1.toBuilder().version(2).updatedAt(now.plusSeconds(3)).build()))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.REVISION_CONFLICT));
+
+    assertThat(workspaceOutputStore.findByVersion(owner, task.id(), outId, 1)).isPresent();
+    assertThat(workspaceOutputStore.findByVersion(owner, task.id(), outId, 2)).isPresent();
+    List<String> outHandles =
+        jdbc.queryForList(
+            "SELECT short_handle FROM agent_conversation_references WHERE owner_id=? AND conversation_id=? AND ref_type='output' ORDER BY short_handle",
+            String.class,
+            owner,
+            conv.id());
+    assertThat(outHandles).containsExactly("o1", "o2");
+
+    // 3. ConversationReferenceRegistrar 通用引用分配 d1 / d2 且重放保留既有短句柄
+    DocumentRef doc1 = new DocumentRef("doc-1", 1L);
+    DocumentRef doc2 = new DocumentRef("doc-2", 1L);
+    ConversationReferenceRow docRef1 =
+        ConversationReferenceRow.builder()
+            .id(op())
+            .ownerId(owner)
+            .conversationId(conv.id())
+            .refType(doc1.refType())
+            .objectKey(doc1.objectKey())
+            .sourceTaskId(task.id())
+            .goalRevision(1L)
+            .title("文档一")
+            .refJson(JsonUtils.toJson(doc1))
+            .touchedAt(now)
+            .build();
+    referenceRegistrar.upsertReference(docRef1);
+    referenceRegistrar.upsertReference(docRef1.toBuilder().title("文档一-刷新").build());
+    referenceRegistrar.upsertReference(
+        docRef1.toBuilder()
+            .id(op())
+            .objectKey(doc2.objectKey())
+            .title("文档二")
+            .refJson(JsonUtils.toJson(doc2))
+            .build());
+    List<String> docHandles =
+        jdbc.queryForList(
+            "SELECT short_handle FROM agent_conversation_references WHERE owner_id=? AND conversation_id=? AND ref_type='document' ORDER BY short_handle",
+            String.class,
+            owner,
+            conv.id());
+    assertThat(docHandles).containsExactly("d1", "d2");
+
+    taskStore.finish(lease, null, null);
   }
 
   @Test

@@ -9,6 +9,8 @@ import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.identity.api.IdentityApi;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ class AgentExecutionPolicyAcceptanceIT {
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired ExecutionPolicyStore policies;
   @Autowired com.donts.backend.agent.application.task.ExecutionPolicies settings;
+  @Autowired TaskMapper taskMapper;
   @Autowired IdentityApi identity;
   @Autowired JdbcTemplate jdbc;
 
@@ -79,18 +82,14 @@ class AgentExecutionPolicyAcceptanceIT {
                 .build());
     assertThat(policies.find(owner, task.id(), 1)).isPresent();
     assertThat(policies.find(UUID.randomUUID().toString(), task.id(), 1)).isEmpty();
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?, 'model')", Integer.class, task.id()))
-        .isEqualTo(128);
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?, 'millis')", Integer.class, task.id()))
-        .isEqualTo(3_600_000);
+    var resolved = TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask(task.id()));
+    assertThat(resolved.modelRequests()).isEqualTo(128);
+    assertThat(resolved.activeMillis()).isEqualTo(3_600_000L);
     jdbc.update(
         "UPDATE agent_tasks SET attributes = attributes - 'executionPolicies' WHERE id=?",
         task.id());
-    assertThat(
-            jdbc.queryForObject("SELECT agent_budget_limit(?, 'model')", Integer.class, task.id()))
-        .isEqualTo(12);
+    var fallback = TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask(task.id()));
+    assertThat(fallback.modelRequests()).isEqualTo(12);
     tasks.cancel(owner, task.id());
   }
 

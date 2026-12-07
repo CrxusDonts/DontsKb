@@ -193,9 +193,13 @@ class TaskLeaseCoordinator {
     if (task == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    return TaskStatus.RUNNING.getCode().equals(state)
-        && task.goalRevision() == lease.goalRevision()
-        && tasks.heartbeat(lease.runId()) == 1;
+    if (!TaskStatus.RUNNING.getCode().equals(state)
+        || task.goalRevision() != lease.goalRevision()) {
+      return false;
+    }
+    TaskBudgetLimits limits =
+        TaskBudgetLimitResolver.resolve(tasks.findBudgetPolicyByTask(lease.taskId()));
+    return tasks.heartbeat(lease.runId(), limits.activeMillis()) == 1;
   }
 
   void finish(RunLease lease, DeliveryAssessment assessment, String forcedBlocker) {
@@ -260,7 +264,9 @@ class TaskLeaseCoordinator {
           JsonUtils.toJson(completionEvidence));
     }
     tasks.cancelRunningDelegations(lease.ownerId(), lease.taskId());
-    tasks.finishRun(lease.runId(), toRunTerminalStatus(next.status()));
+    TaskBudgetLimits limits =
+        TaskBudgetLimitResolver.resolve(tasks.findBudgetPolicyByTask(lease.taskId()));
+    tasks.finishRun(lease.runId(), toRunTerminalStatus(next.status()), limits.activeMillis());
     ExternalActionStore actionStore =
         externalActions == null ? null : externalActions.getIfAvailable();
     if (next.status() == TaskStatus.WAITING_CONFIRMATION && actionStore != null) {
@@ -342,7 +348,9 @@ class TaskLeaseCoordinator {
           TaskStatus.fromCode(locked.getStatus()) == TaskStatus.STOPPING
               ? TaskStatus.CANCELLED
               : TaskStatus.BLOCKED;
-      if (tasks.expireRuns(taskId, nextStatus.getCode()) == 0) {
+      TaskBudgetLimits limits =
+          TaskBudgetLimitResolver.resolve(tasks.findBudgetPolicyByTask(taskId));
+      if (tasks.expireRuns(taskId, nextStatus.getCode(), limits.activeMillis()) == 0) {
         continue;
       }
       StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);

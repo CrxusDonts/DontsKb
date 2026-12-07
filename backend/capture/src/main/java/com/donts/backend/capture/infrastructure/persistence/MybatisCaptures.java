@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 基于 MyBatis 的收集卡片聚合根、标签、追记与创建回执持久化适配器。
@@ -119,7 +120,17 @@ public class MybatisCaptures implements CaptureRepository {
   }
 
   @Override
+  @Transactional
   public boolean deleteTrashed(String ownerId, String captureId) {
+    if (mapper.lockTrashedCaptureId(ownerId, captureId) == null) {
+      return false;
+    }
+    mapper.deleteAssetsByCapture(ownerId, captureId);
+    mapper.deleteCreationReceiptsByCapture(ownerId, captureId);
+    mapper.deleteEnrichmentsByCapture(ownerId, captureId);
+    mapper.deleteEntriesByCapture(ownerId, captureId);
+    mapper.deleteSnapshotsByCapture(ownerId, captureId);
+    mapper.deleteTagLinksByCapture(ownerId, captureId);
     return mapper.deleteTrashed(ownerId, captureId) > 0;
   }
 

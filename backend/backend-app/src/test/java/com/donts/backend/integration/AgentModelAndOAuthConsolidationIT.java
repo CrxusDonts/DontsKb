@@ -27,6 +27,9 @@ import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthPending;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthStates;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthTokens;
+import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewClaim;
+import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewQueue;
+import com.donts.backend.application.activity.WorkspaceActivityService;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -34,7 +37,6 @@ import com.donts.backend.identity.api.IdentityApi;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -96,6 +98,8 @@ class AgentModelAndOAuthConsolidationIT {
   @Autowired TaskBudgetStore taskBudgetStore;
   @Autowired McpConnectionStore mcpConnectionStore;
   @Autowired McpOAuthStates mcpOAuthStates;
+  @Autowired WorkspaceActivityService workspaceActivityService;
+  @Autowired MemoryReviewQueue memoryReviewQueue;
   @Autowired TransactionTemplate transactions;
   @Autowired JdbcTemplate jdbc;
 
@@ -145,12 +149,14 @@ class AgentModelAndOAuthConsolidationIT {
     assertThat(
             jdbc.queryForObject(
                 "SELECT to_regclass('public.agent_workspace_model_requests')", String.class))
-        .isNotNull();
+        .as("V3 应移除 agent_workspace_model_requests 视图")
+        .isNull();
     assertThat(
             jdbc.queryForObject(
                 "SELECT to_regclass('public.agent_memory_reviews_waiting_for_model')",
                 String.class))
-        .isNotNull();
+        .as("V3 应移除 agent_memory_reviews_waiting_for_model 视图")
+        .isNull();
   }
 
   @Test
@@ -364,13 +370,11 @@ class AgentModelAndOAuthConsolidationIT {
     conversationStore.linkMessageTask(owner, conv.id(), msgA.id(), taskA.id());
     RunLease leaseA = claimTask(taskA.id());
 
-    // 未发生绑定+预留前，消息仍在 agent_memory_reviews_waiting_for_model 视图中等待
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_reviews_waiting_for_model WHERE message_id=?",
-                Integer.class,
-                msgA.id()))
-        .isEqualTo(1);
+    // V3 严格阶段隔离：任务处于运行态时，无论是否已发起模型请求，后台记忆回顾均不得抢跑领取
+    memoryReviewQueue.enqueue(owner, msgA.id());
+    jdbc.update(
+        "UPDATE agent_memory_reviews SET available_at='2000-01-01' WHERE message_id=?", msgA.id());
+    assertThat(memoryReviewQueue.claim(0)).isNull();
 
     // 路径 A：beginRequest 两阶段写入 binding + reserveModel -> settleModel
     String reqA = op();
@@ -387,23 +391,15 @@ class AgentModelAndOAuthConsolidationIT {
         .extracting(ex -> ((BusinessException) ex).getCode())
         .isEqualTo(ErrorCode.OPERATION_CONFLICT);
 
-    // 核验两个依赖视图与 usedSelection
-    List<Map<String, Object>> workspaceRows =
-        jdbc.queryForList(
-            "SELECT model_name, known_tokens FROM agent_workspace_model_requests WHERE owner_id=?",
-            owner);
-    assertThat(workspaceRows).hasSize(1);
-    assertThat(((Number) workspaceRows.getFirst().get("known_tokens")).longValue()).isEqualTo(950L);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_reviews_waiting_for_model WHERE message_id=?",
-                Integer.class,
-                msgA.id()))
-        .isZero();
+    // 核验 WorkspaceActivityService 基表统计、usedSelection，以及运行中任务仍阻止后台记忆领取
+    var activityAfterBound = workspaceActivityService.summary(owner, "7d", "UTC");
+    assertThat(activityAfterBound.modelRequests()).isEqualTo(1L);
+    assertThat(activityAfterBound.knownTokens()).isEqualTo(950L);
+    assertThat(memoryReviewQueue.claim(0)).isNull();
     assertThat(taskModelSelectionStore.usedSelection(owner, conv.id(), taskA.id(), msgA.id()))
         .isPresent();
 
-    // 路径 B：在同一运行上直接 reserveModel（无 insertBinding）-> 结算成功但不得污染 binding 与视图
+    // 路径 B：在同一运行上直接 reserveModel（无 insertBinding）-> 结算成功但不得污染 binding 与工作区模型统计
     String reqDirect = op();
     taskBudgetStore.reserveModel(leaseA, reqDirect, 200);
     taskBudgetStore.reserveModel(leaseA, reqDirect, 200);
@@ -413,12 +409,9 @@ class AgentModelAndOAuthConsolidationIT {
         .isEqualTo(ErrorCode.OPERATION_CONFLICT);
     assertThat(taskModelSelectionStore.binding(reqDirect)).isEmpty();
     taskBudgetStore.settleModel(leaseA, reqDirect, 400, 60, 100);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM agent_workspace_model_requests WHERE owner_id=?",
-                Integer.class,
-                owner))
-        .isEqualTo(1);
+    var activityAfterDirect = workspaceActivityService.summary(owner, "7d", "UTC");
+    assertThat(activityAfterDirect.modelRequests()).isEqualTo(1L);
+    assertThat(activityAfterDirect.knownTokens()).isEqualTo(950L);
     var cacheUsage = taskBudgetStore.promptCacheUsage(owner, conv.id());
     assertThat(cacheUsage).isNotNull();
     assertThat(cacheUsage.settledRequests()).isEqualTo(2);
@@ -426,8 +419,13 @@ class AgentModelAndOAuthConsolidationIT {
     assertThat(cacheUsage.cachedTokens()).isEqualTo(400L);
 
     taskStore.finish(leaseA, null, null);
+    // 任务退出活跃态后，后台记忆回顾立即按序领取
+    MemoryReviewClaim claimA = memoryReviewQueue.claim(0);
+    assertThat(claimA).isNotNull();
+    assertThat(claimA.messageId()).isEqualTo(msgA.id());
+    memoryReviewQueue.complete(claimA, memoryReviewQueue.source(claimA), () -> {});
 
-    // 另一任务仅执行 direct reserveModel：不应消除 agent_memory_reviews_waiting_for_model
+    // 另一任务仅执行 direct reserveModel：任务运行期间同样阻断后台记忆回顾，终态后释放
     String opB = op();
     var msgB =
         conversationStore.appendMessage(
@@ -453,13 +451,15 @@ class AgentModelAndOAuthConsolidationIT {
     conversationStore.linkMessageTask(owner, conv.id(), msgB.id(), taskB.id());
     RunLease leaseB = claimTask(taskB.id());
     taskBudgetStore.reserveModel(leaseB, op(), 128);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT count(*) FROM agent_memory_reviews_waiting_for_model WHERE message_id=?",
-                Integer.class,
-                msgB.id()))
-        .isEqualTo(1);
+    memoryReviewQueue.enqueue(owner, msgB.id());
+    jdbc.update(
+        "UPDATE agent_memory_reviews SET available_at='2000-01-01' WHERE message_id=?", msgB.id());
+    assertThat(memoryReviewQueue.claim(0)).isNull();
     taskStore.finish(leaseB, null, null);
+    MemoryReviewClaim claimB = memoryReviewQueue.claim(0);
+    assertThat(claimB).isNotNull();
+    assertThat(claimB.messageId()).isEqualTo(msgB.id());
+    memoryReviewQueue.complete(claimB, memoryReviewQueue.source(claimB), () -> {});
   }
 
   @Test

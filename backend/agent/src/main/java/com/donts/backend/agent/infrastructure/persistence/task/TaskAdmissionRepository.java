@@ -27,6 +27,7 @@ import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMessageRow;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRegistrar;
 import com.donts.backend.agent.infrastructure.persistence.material.TaskMaterialMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -179,7 +180,8 @@ class TaskAdmissionRepository {
       tasks.expectedApprovalMode(session.ownerId(), row.getId(), command.expectedApprovalMode());
     }
     freezeTaskDependencies(command, row.getId(), model, selections, approvalMode, connections);
-    persistInitialMaterials(session.ownerId(), row.getId(), command.contextMaterials());
+    persistInitialMaterials(
+        session.ownerId(), command.conversationId(), row.getId(), command.contextMaterials());
     deliveryStore.declareInitialDeliveries(
         session.ownerId(),
         row.getId(),
@@ -293,14 +295,21 @@ class TaskAdmissionRepository {
   }
 
   private void persistInitialMaterials(
-      String ownerId, String taskId, List<MaterialContent> contextMaterials) {
+      String ownerId,
+      String conversationId,
+      String taskId,
+      List<MaterialContent> contextMaterials) {
     long totalBytes =
         contextMaterials.stream().mapToLong(material -> material.metadata().byteSize()).sum();
     ResearchPolicy.materialBudget(contextMaterials.size(), totalBytes);
+    ConversationReferenceRegistrar referenceRegistrar =
+        new ConversationReferenceRegistrar(conversations);
     for (MaterialContent material : contextMaterials) {
       MaterialCard card = material.metadata().card();
       String cardJson = card == null ? null : JsonUtils.toJson(card);
       materials.insertMaterial(taskId, ownerId, material, cardJson);
+      referenceRegistrar.registerMaterialReference(
+          ownerId, conversationId, taskId, material.metadata(), null);
     }
   }
 }

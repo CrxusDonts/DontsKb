@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.model;
 
+import com.donts.backend.agent.infrastructure.persistence.memory.MemoryReviewMapper;
 import org.apache.ibatis.annotations.*;
 
 /** 会话选择按会话行串行化。 */
@@ -17,7 +18,11 @@ public interface TaskModelSelectionMapper {
       """
       SELECT (c.attributes->'modelSelection')::text
       FROM agent_conversations c
-      JOIN agent_memory_review_sources src ON src.owner_id=c.owner_id AND src.conversation_id=c.id
+      JOIN (
+      """
+          + MemoryReviewMapper.REVIEW_SOURCES_SQL
+          + """
+      ) src ON src.owner_id=c.owner_id AND src.conversation_id=c.id
       WHERE c.owner_id=#{owner} AND c.id=#{conversation}
         AND jsonb_exists(c.attributes,'modelSelection')
         AND src.task_id=#{task} AND src.message_id=#{message}

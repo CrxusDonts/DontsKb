@@ -1,7 +1,6 @@
 package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.InputStream;
 import java.net.http.HttpResponse;
@@ -43,39 +42,47 @@ class NativeEditorIT extends BackendTestSupport {
   }
 
   @Test
-  void databaseRejectsPrototypeShapesForCurrentDocumentsAndHistory() throws Exception {
+  void createApiRejectsPrototypeShapesWithoutWritingDocumentsOrHistory() throws Exception {
     String token = login("alice");
-    JsonNode initial =
-        responseData(request("POST", "/api/v1/documents", token, input("数据库正文约束", "当前协议", null)));
-    String id = initial.get("id").asString();
-    try (Connection connection = database()) {
-      for (String table : List.of("knowledge_documents", "knowledge_document_versions")) {
-        String identity = table.equals("knowledge_documents") ? "id" : "document_id";
-        for (String invalid :
-            List.of(
-                "{\"schemaVersion\":1,\"root\":{\"type\":\"doc\"}}",
-                "{\"schemaVersion\":3,\"root\":{\"type\":\"doc\"}}",
-                "{\"schemaVersion\":4,\"root\":null,\"editor\":{\"type\":\"doc\"}}")) {
-          try (PreparedStatement update =
-              connection.prepareStatement(
-                  "UPDATE " + table + " SET content = ?::jsonb WHERE " + identity + " = ?")) {
-            update.setString(1, invalid);
-            update.setString(2, id);
-            assertThatThrownBy(update::executeUpdate)
-                .isInstanceOfSatisfying(
-                    SQLException.class,
-                    error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-          }
-        }
+    int docsBefore;
+    int versionsBefore;
+    try (Connection connection = database();
+        Statement sql = connection.createStatement()) {
+      try (ResultSet rs =
+          sql.executeQuery(
+              "SELECT (SELECT count(*) FROM knowledge_documents), (SELECT count(*) FROM knowledge_document_versions)")) {
+        assertThat(rs.next()).isTrue();
+        docsBefore = rs.getInt(1);
+        versionsBefore = rs.getInt(2);
       }
     }
-    assertThat(responseData(request("GET", "/api/v1/documents/" + id, token, null)))
-        .isEqualTo(initial);
+    for (String invalid :
+        List.of(
+            "{\"schemaVersion\":1,\"root\":{\"type\":\"doc\"}}",
+            "{\"schemaVersion\":3,\"root\":{\"type\":\"doc\"}}",
+            "{\"schemaVersion\":4,\"root\":null,\"editor\":{\"type\":\"doc\"}}")) {
+      assertThat(
+              request(
+                      "POST",
+                      "/api/v1/documents",
+                      token,
+                      Map.of("title", "不应新建", "content", JSON.readTree(invalid)))
+                  .statusCode())
+          .isEqualTo(400);
+    }
+    try (Connection connection = database();
+        Statement sql = connection.createStatement();
+        ResultSet rs =
+            sql.executeQuery(
+                "SELECT (SELECT count(*) FROM knowledge_documents), (SELECT count(*) FROM knowledge_document_versions)")) {
+      assertThat(rs.next()).isTrue();
+      assertThat(rs.getInt(1)).isEqualTo(docsBefore);
+      assertThat(rs.getInt(2)).isEqualTo(versionsBefore);
+    }
   }
 
   @Test
-  void initialSchemaRejectsPrototypeInsertsWithoutChangingCurrentContentOrHistory()
-      throws Exception {
+  void initialSchemaMigratesCleanlyWithV3PureStorageAndPreservesNativeContent() throws Exception {
     String name = "native_schema_probe";
     try (Connection connection = database();
         Statement sql = connection.createStatement()) {
@@ -101,22 +108,19 @@ class NativeEditorIT extends BackendTestSupport {
           INSERT INTO knowledge_document_versions(document_id,owner_id,revision,title,content,saved_at)
           SELECT id,owner_id,revision,title,content,updated_at FROM knowledge_documents;
           """);
-      for (String invalid :
-          List.of(
-              "{\"schemaVersion\":1,\"root\":{\"type\":\"doc\",\"content\":[]}}",
-              "{\"schemaVersion\":4,\"root\":null,\"editor\":{\"type\":\"doc\"}}")) {
-        for (String insert :
-            List.of(
-                "INSERT INTO knowledge_documents(id,owner_id,title,content,search_text,revision,created_at,updated_at) VALUES('rejected','schema-owner','非法正文',?::jsonb,'',1,now(),now())",
-                "INSERT INTO knowledge_document_versions(document_id,owner_id,revision,title,content,saved_at) VALUES('native','schema-owner',2,'非法历史',?::jsonb,now())")) {
-          try (PreparedStatement rejected = connection.prepareStatement(insert)) {
-            rejected.setString(1, invalid);
-            assertThatThrownBy(rejected::executeUpdate)
-                .isInstanceOfSatisfying(
-                    SQLException.class,
-                    error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-          }
-        }
+      try (ResultSet checks =
+          sql.executeQuery(
+              """
+              SELECT count(*)
+              FROM pg_constraint con
+              JOIN pg_class c ON c.oid = con.conrelid
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relname IN ('knowledge_documents', 'knowledge_document_versions')
+                AND con.contype IN ('f', 'c')
+              """)) {
+        assertThat(checks.next()).isTrue();
+        assertThat(checks.getLong(1)).isZero();
       }
       for (String table : List.of("knowledge_documents", "knowledge_document_versions")) {
         try (ResultSet rows = sql.executeQuery("SELECT content::text,revision FROM " + table)) {

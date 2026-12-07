@@ -25,7 +25,18 @@ import tools.jackson.databind.JsonNode;
 class UnifiedAgentIT extends BackendTestSupport {
   static HttpServer model;
   static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
+  static final Map<String, String> cachedTokens = new ConcurrentHashMap<>();
   static volatile CountDownLatch streamingGate = new CountDownLatch(0);
+
+  protected static String login(String username) throws Exception {
+    String existing = cachedTokens.get(username);
+    if (existing != null) {
+      return existing;
+    }
+    String token = BackendTestSupport.login(username);
+    cachedTokens.put(username, token);
+    return token;
+  }
 
   @BeforeAll
   static void configureUnifiedAgent() throws Exception {
@@ -35,27 +46,31 @@ class UnifiedAgentIT extends BackendTestSupport {
         exchange -> {
           JsonNode payload = JSON.readTree(exchange.getRequestBody().readAllBytes());
           String serialized = payload.toString();
-          if (serialized.contains("收集箱的后台理解助手")) {
-            var enrichStream = new StringBuilder();
-            String enrichJson = "{\"summary\":\"已确认收集\",\"imageCaption\":null,\"tags\":[]}";
-            enrichStream.append(
+          if (serialized.contains("收集箱的后台理解助手")
+              || (serialized.contains("【用户请求】") && serialized.contains("【助手答复节选】"))) {
+            var bgStream = new StringBuilder();
+            String bgText =
+                serialized.contains("收集箱的后台理解助手")
+                    ? "{\"summary\":\"已确认收集\",\"imageCaption\":null,\"tags\":[]}"
+                    : "自动生成标题";
+            bgStream.append(
                 sseEvent(
                     "response.output_text.delta",
                     Map.of(
                         "delta",
-                        enrichJson,
+                        bgText,
                         "item_id",
-                        "msg-enrich",
+                        "msg-bg",
                         "output_index",
                         0,
                         "content_index",
                         0)));
-            enrichStream.append(
+            bgStream.append(
                 completedResponse(
                     List.of(
                         Map.of(
                             "id",
-                            "msg-enrich",
+                            "msg-bg",
                             "type",
                             "message",
                             "role",
@@ -68,15 +83,15 @@ class UnifiedAgentIT extends BackendTestSupport {
                                     "type",
                                     "output_text",
                                     "text",
-                                    enrichJson,
+                                    bgText,
                                     "annotations",
                                     List.of()))))));
-            enrichStream.append("data: [DONE]\n\n");
-            byte[] enrichBody = enrichStream.toString().getBytes(StandardCharsets.UTF_8);
+            bgStream.append("data: [DONE]\n\n");
+            byte[] bgBody = bgStream.toString().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, enrichBody.length);
+            exchange.sendResponseHeaders(200, bgBody.length);
             try (var output = exchange.getResponseBody()) {
-              output.write(enrichBody);
+              output.write(bgBody);
             }
             return;
           }
@@ -1500,26 +1515,19 @@ class UnifiedAgentIT extends BackendTestSupport {
           "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-thinking','c','agent',2,'thinking_delta','{\"text\":\"思考\"}')");
       sql.execute(
           "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-message','c',NULL,3,'message','{}')");
-      for (String invalid :
-          List.of(
-              "kind_resolved", "auto", "unknown", "code_artifact_ready", "code_artifact_failed")) {
-        try (var update =
-            connection.prepareStatement(
-                "UPDATE agent_events SET kind=? WHERE event_id='valid-history'")) {
-          update.setString(1, invalid);
-          assertThatThrownBy(update::executeUpdate)
-              .isInstanceOfSatisfying(
-                  SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-        }
-      }
-      for (String invalid :
-          List.of("answer", "research", "edit", "collect", "action", "auto", "unknown")) {
-        assertThatThrownBy(
-                () ->
-                    sql.executeUpdate(
-                        "UPDATE agent_tasks SET kind='" + invalid + "' WHERE id='agent'"))
-            .isInstanceOfSatisfying(
-                SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+      try (var checks =
+          sql.executeQuery(
+              """
+              SELECT count(*)
+              FROM pg_constraint con
+              JOIN pg_class c ON c.oid = con.conrelid
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relname IN ('agent_tasks', 'agent_events')
+                AND con.contype IN ('f', 'c')
+              """)) {
+        assertThat(checks.next()).isTrue();
+        assertThat(checks.getLong(1)).isZero();
       }
       try (var results = sql.executeQuery("SELECT id,kind FROM agent_tasks")) {
         assertThat(results.next()).isTrue();

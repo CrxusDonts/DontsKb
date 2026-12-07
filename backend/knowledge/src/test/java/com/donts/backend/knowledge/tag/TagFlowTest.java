@@ -139,6 +139,7 @@ class TagFlowTest {
     InOrder order = inOrder(ownerLocks, mapper);
     order.verify(ownerLocks).lockOwner("knowledge", "alice");
     order.verify(mapper).findOwned("alice", "tag-a");
+    order.verify(mapper).deleteTagLinks("alice", "tag-a");
     order.verify(mapper).deleteOwned("alice", "tag-a");
     verifyNoInteractions(documents);
   }

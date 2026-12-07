@@ -27,6 +27,8 @@ import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMappe
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimits;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.common.error.BusinessException;
@@ -319,7 +321,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
             .sessionDigest(candidate.sessionDigest())
             .fencing(candidate.fencing() + 1)
             .build();
-    if (external.reserve(p.getRunId()) != 1) {
+    TaskBudgetLimits limits =
+        TaskBudgetLimitResolver.resolve(taskMapper.findBudgetPolicyByTask(candidate.taskId()));
+    if (external.reserve(p.getRunId(), limits.toolCalls(), limits.activeMillis()) != 1) {
       rejectBeforeDispatch(lease, "budget_exhausted_before_dispatch");
       return Optional.empty();
     }

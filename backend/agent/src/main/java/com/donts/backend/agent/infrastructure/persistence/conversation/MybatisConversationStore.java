@@ -469,7 +469,9 @@ public class MybatisConversationStore implements ConversationStore {
             .refJson(JsonUtils.toJson(ref))
             .touchedAt(summary.touchedAt())
             .build();
-    conversations.upsertReference(row);
+    ConversationReferenceRegistrar referenceRegistrar =
+        new ConversationReferenceRegistrar(conversations);
+    referenceRegistrar.upsertReference(row);
   }
 
   @Override

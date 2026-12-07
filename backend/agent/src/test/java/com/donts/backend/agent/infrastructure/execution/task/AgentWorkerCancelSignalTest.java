@@ -75,7 +75,7 @@ class AgentWorkerCancelSignalTest {
     TaskFence fence = mock(TaskFence.class);
     when(taskMapper.fenceStatusReadOnly("owner-1", "task-1", "run-1", 1L, 1L))
         .thenReturn("running");
-    when(budgetMapper.remaining("owner-1", "task-1"))
+    when(budgetMapper.remaining("owner-1", "task-1", 300_000L, 12))
         .thenReturn(new ExecutionBudgetRemaining(45_000L, 8));
     MybatisTaskBudgetStore store =
         new MybatisTaskBudgetStore(

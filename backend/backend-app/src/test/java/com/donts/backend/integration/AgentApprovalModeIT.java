@@ -44,9 +44,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
+@Testcontainers
+@DirtiesContext
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
@@ -55,6 +63,16 @@ import org.springframework.test.context.DynamicPropertySource;
       "backend.agent.model-settings.master-keys.v1=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     })
 class AgentApprovalModeIT {
+  @Container
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
+          DockerImageName.parse("pgvector/pgvector:0.8.2-pg17")
+              .asCompatibleSubstituteFor("postgres"));
+
+  @Container
+  static final GenericContainer<?> REDIS =
+      new GenericContainer<>("redis:7.4.2-alpine").withExposedPorts(6379);
+
   @Autowired IdentityApi identity;
   @Autowired ModelProfiles profiles;
   @Autowired ModelProviders providers;
@@ -77,7 +95,12 @@ class AgentApprovalModeIT {
 
   @DynamicPropertySource
   static void isolated(DynamicPropertyRegistry registry) throws Exception {
-    AgentModelHttpAcceptanceIT.isolated(registry);
+    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", POSTGRES::getUsername);
+    registry.add("spring.datasource.password", POSTGRES::getPassword);
+    registry.add("spring.data.redis.host", REDIS::getHost);
+    registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+    registry.add("spring.data.redis.password", () -> "");
     mcpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     mcpServer.createContext(
         "/action-mcp",

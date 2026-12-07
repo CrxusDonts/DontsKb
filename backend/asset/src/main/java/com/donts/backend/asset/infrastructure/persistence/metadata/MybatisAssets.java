@@ -1,5 +1,6 @@
 package com.donts.backend.asset.infrastructure.persistence.metadata;
 
+import com.donts.backend.asset.api.AssetReferenceChecker;
 import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.asset.domain.model.Asset;
 import com.donts.backend.asset.domain.model.AssetState;
@@ -8,12 +9,13 @@ import com.donts.backend.common.json.JsonUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
-@RequiredArgsConstructor
 public class MybatisAssets implements AssetRepository {
   /**
    * 放置位置 JSON 字段：目录角色。
@@ -29,6 +31,33 @@ public class MybatisAssets implements AssetRepository {
    * 写入附件元数据，并按可信账号限定读取范围。
    */
   private final AssetMapper mapper;
+
+  /**
+   * 可选跨模块附件引用检查器，确保无外键场景下仍不会误删被引用附件。
+   */
+  private final ObjectProvider<AssetReferenceChecker> referenceCheckers;
+
+  /**
+   * 供 Spring 装配的完整构造器。
+   *
+   * @param mapper 附件元数据 Mapper
+   * @param referenceCheckers 可选跨模块附件引用检查器提供者
+   */
+  @Autowired
+  public MybatisAssets(
+      AssetMapper mapper, ObjectProvider<AssetReferenceChecker> referenceCheckers) {
+    this.mapper = mapper;
+    this.referenceCheckers = referenceCheckers;
+  }
+
+  /**
+   * 仅依赖附件表自身的兼容构造器（供不装配跨模块检查器的测试使用）。
+   *
+   * @param mapper 附件元数据 Mapper
+   */
+  public MybatisAssets(AssetMapper mapper) {
+    this(mapper, null);
+  }
 
   @Override
   public void insert(Asset asset) {
@@ -103,7 +132,15 @@ public class MybatisAssets implements AssetRepository {
   }
 
   @Override
+  @Transactional
   public boolean deleteOwnedIfUnreferenced(String ownerId, String assetId) {
+    if (referenceCheckers != null) {
+      for (AssetReferenceChecker checker : referenceCheckers) {
+        if (checker.isReferenced(ownerId, assetId)) {
+          return false;
+        }
+      }
+    }
     try {
       return mapper.deleteOwnedIfUnreferenced(ownerId, assetId) == 1;
     } catch (DataIntegrityViolationException stillReferenced) {

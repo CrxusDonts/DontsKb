@@ -12,11 +12,68 @@ import org.apache.ibatis.annotations.Update;
 /** 后台个人记忆回顾队列表、来源投影与前台写冲突检测的 MyBatis Mapper。 */
 @Mapper
 public interface MemoryReviewMapper {
+  /** 后台个人记忆回顾有效来源消息的基础表查询。 */
+  String REVIEW_SOURCES_SQL =
+      """
+      SELECT m.id AS message_id,
+             m.owner_id,
+             m.conversation_id,
+             t.id AS task_id,
+             m.created_at,
+             m.content,
+             t.status AS task_status
+      FROM agent_conversation_messages m
+      JOIN agent_tasks t
+        ON t.id = m.linked_task_id
+       AND t.owner_id = m.owner_id
+       AND t.conversation_id = m.conversation_id
+      LEFT JOIN agent_account_settings s
+        ON s.owner_id = m.owner_id
+       AND s.setting_type = 'memory'
+      WHERE m.role = 'user'
+        AND m.kind = 'user_input'
+        AND m.request_fingerprint IS NOT NULL
+        AND m.operation_id IS NOT NULL
+        AND t.parent_task_id IS NULL
+        AND t.rework_of_task_id IS NULL
+        AND t.source_ref_json IS NULL
+        AND t.queue_disposition IS NULL
+        AND t.schedule_id IS NULL
+        AND COALESCE((s.value->>'enabled')::boolean, true)
+        AND (
+          (s.value->>'evidenceAfter')::timestamptz IS NULL
+          OR m.created_at > (s.value->>'evidenceAfter')::timestamptz
+          OR m.id = s.value->>'evidenceMessageId'
+        )
+        AND m.created_at >= statement_timestamp() - interval '90 days'
+        AND (
+          (m.action = 'new_task'
+            AND m.id = t.trigger_message_id
+            AND m.operation_id = t.operation_id)
+          OR (m.action = 'steer'
+            AND m.target_task_id = t.id
+            AND EXISTS (
+              SELECT 1
+              FROM agent_task_actions a
+              WHERE a.task_id = t.id
+                AND a.operation_id = m.operation_id
+                AND a.kind = 'steer'
+                AND a.base_revision = m.target_goal_revision
+                AND a.instruction = m.content
+            ))
+        )
+      """;
+
   @Insert(
       """
       INSERT INTO agent_memory_reviews(message_id,owner_id,source_created_at)
-      SELECT message_id,owner_id,created_at FROM agent_memory_review_sources
-      WHERE owner_id=#{owner} AND message_id=#{message}
+      SELECT s.message_id,s.owner_id,s.created_at
+      FROM (
+      """
+          + REVIEW_SOURCES_SQL
+          + """
+      ) s
+      WHERE s.owner_id=#{owner} AND s.message_id=#{message}
       ON CONFLICT(message_id) DO NOTHING
       """)
   void enqueue(String owner, String message);
@@ -25,16 +82,26 @@ public interface MemoryReviewMapper {
   @Select(
       value =
           """
-          WITH picked AS (
+          WITH review_sources AS NOT MATERIALIZED (
+          """
+              + REVIEW_SOURCES_SQL
+              + """
+          ),
+          waiting_reviews AS NOT MATERIALIZED (
+            SELECT s.message_id
+            FROM review_sources s
+            WHERE s.task_status IN ('queued', 'running', 'stopping', 'waiting_confirmation')
+          ),
+          picked AS (
             SELECT q.message_id FROM agent_memory_reviews q
             WHERE q.finished_at IS NULL AND q.attempts<3
               AND q.available_at<=statement_timestamp()
               AND q.claim_token IS NULL
-              AND NOT EXISTS (SELECT 1 FROM agent_memory_reviews_waiting_for_model wait WHERE wait.message_id=q.message_id)
+              AND NOT EXISTS (SELECT 1 FROM waiting_reviews wait WHERE wait.message_id=q.message_id)
               AND NOT EXISTS (SELECT 1 FROM agent_memory_reviews prior
                   WHERE prior.owner_id=q.owner_id AND prior.finished_at IS NULL
                     AND (prior.source_created_at,prior.message_id)<(q.source_created_at,q.message_id)
-                    AND NOT EXISTS (SELECT 1 FROM agent_memory_reviews_waiting_for_model wait
+                    AND NOT EXISTS (SELECT 1 FROM waiting_reviews wait
                         WHERE wait.message_id=prior.message_id))
               AND NOT EXISTS (SELECT 1 FROM agent_memory_reviews active
                   WHERE active.owner_id=q.owner_id AND active.claim_token IS NOT NULL)
@@ -65,7 +132,11 @@ public interface MemoryReviewMapper {
       """
       SELECT s.owner_id,s.conversation_id,s.task_id,s.message_id,s.created_at,s.content,
              left(t.answer,600) AS assistant_context
-      FROM agent_memory_review_sources s
+      FROM (
+      """
+          + REVIEW_SOURCES_SQL
+          + """
+      ) s
       LEFT JOIN agent_tasks t ON t.id=s.task_id AND t.owner_id=s.owner_id
       WHERE s.message_id=#{messageId} AND s.owner_id=#{ownerId}
       """)
@@ -129,10 +200,19 @@ public interface MemoryReviewMapper {
 
   @Delete(
       """
-      DELETE FROM agent_memories WHERE id IN (
+      WITH doomed AS (
         SELECT id FROM agent_memories
         WHERE status='pending' AND coalesce(evidence_at,created_at)<statement_timestamp()-interval '90 days'
-        LIMIT 128 FOR UPDATE SKIP LOCKED)
+        LIMIT 128 FOR UPDATE SKIP LOCKED
+      ),
+      deleted_embeddings AS (
+        DELETE FROM agent_memory_embeddings
+        WHERE memory_id IN (SELECT id FROM doomed)
+        RETURNING memory_id
+      )
+      DELETE FROM agent_memories
+      WHERE id IN (SELECT id FROM doomed)
+        AND (SELECT count(*) FROM deleted_embeddings) >= 0
       """)
   void pruneObservations();
 }

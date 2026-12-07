@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.*;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.domain.task.model.OutputRef;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRegistrar;
 import com.donts.backend.agent.infrastructure.persistence.sandbox.*;
+import com.donts.backend.application.asset.CrossModuleAssetReferenceChecker;
+import com.donts.backend.application.asset.CrossModuleAssetReferenceMapper;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
@@ -210,25 +213,54 @@ class SandboxPersistenceTest {
       var budget =
           session.getMapper(
               com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetMapper.class);
+      var budgetTaskMapper =
+          session.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.task.TaskMapper.class);
+      var defaultLimits =
+          com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver.resolve(
+              budgetTaskMapper.findBudgetPolicyByTask(task));
       for (int i = 0; i < 12; i++) {
-        assertThat(budget.reserveModelRun(run)).isEqualTo(1);
+        assertThat(
+                budget.reserveModelRun(
+                    run, defaultLimits.modelRequests(), defaultLimits.activeMillis()))
+            .isEqualTo(1);
       }
-      assertThat(budget.reserveModelRun(run)).isZero();
+      assertThat(
+              budget.reserveModelRun(
+                  run, defaultLimits.modelRequests(), defaultLimits.activeMillis()))
+          .isZero();
       for (int i = 0; i < 32; i++) {
-        assertThat(budget.reserveToolRun(run)).isEqualTo(1);
+        assertThat(
+                budget.reserveToolRun(run, defaultLimits.toolCalls(), defaultLimits.activeMillis()))
+            .isEqualTo(1);
       }
-      assertThat(budget.reserveToolRun(run)).isZero();
+      assertThat(
+              budget.reserveToolRun(run, defaultLimits.toolCalls(), defaultLimits.activeMillis()))
+          .isZero();
       assertThatThrownBy(() -> sandboxes.activate(other, task, "other-template"))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
       sandboxes.activate(owner, task, "fixed-template");
+      var sandboxLimits =
+          com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver.resolve(
+              budgetTaskMapper.findBudgetPolicyByTask(task));
       for (int i = 12; i < 30; i++) {
-        assertThat(budget.reserveModelRun(run)).isEqualTo(1);
+        assertThat(
+                budget.reserveModelRun(
+                    run, sandboxLimits.modelRequests(), sandboxLimits.activeMillis()))
+            .isEqualTo(1);
       }
-      assertThat(budget.reserveModelRun(run)).isZero();
+      assertThat(
+              budget.reserveModelRun(
+                  run, sandboxLimits.modelRequests(), sandboxLimits.activeMillis()))
+          .isZero();
       for (int i = 32; i < 80; i++) {
-        assertThat(budget.reserveToolRun(run)).isEqualTo(1);
+        assertThat(
+                budget.reserveToolRun(run, sandboxLimits.toolCalls(), sandboxLimits.activeMillis()))
+            .isEqualTo(1);
       }
-      assertThat(budget.reserveToolRun(run)).isZero();
+      assertThat(
+              budget.reserveToolRun(run, sandboxLimits.toolCalls(), sandboxLimits.activeMillis()))
+          .isZero();
       String ordinary = UUID.randomUUID().toString(), ordinaryRun = UUID.randomUUID().toString();
       try (var c = source.getConnection();
           var s = c.createStatement()) {
@@ -249,27 +281,31 @@ class SandboxPersistenceTest {
                 + ordinary
                 + "',1,'running',now()+interval '30 seconds')");
       }
+      var ordinaryLimits =
+          com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver.resolve(
+              budgetTaskMapper.findBudgetPolicyByTask(ordinary));
       for (int i = 0; i < 12; i++) {
-        assertThat(budget.reserveModelRun(ordinaryRun)).isEqualTo(1);
+        assertThat(
+                budget.reserveModelRun(
+                    ordinaryRun, ordinaryLimits.modelRequests(), ordinaryLimits.activeMillis()))
+            .isEqualTo(1);
       }
-      assertThat(budget.reserveModelRun(ordinaryRun)).isZero();
+      assertThat(
+              budget.reserveModelRun(
+                  ordinaryRun, ordinaryLimits.modelRequests(), ordinaryLimits.activeMillis()))
+          .isZero();
       for (int i = 0; i < 32; i++) {
-        assertThat(budget.reserveToolRun(ordinaryRun)).isEqualTo(1);
+        assertThat(
+                budget.reserveToolRun(
+                    ordinaryRun, ordinaryLimits.toolCalls(), ordinaryLimits.activeMillis()))
+            .isEqualTo(1);
       }
-      assertThat(budget.reserveToolRun(ordinaryRun)).isZero();
-      try (var c = source.getConnection();
-          var s = c.createStatement();
-          var limits =
-              s.executeQuery(
-                  "SELECT agent_budget_limit('"
-                      + ordinary
-                      + "','millis'),agent_budget_limit('"
-                      + task
-                      + "','millis')")) {
-        limits.next();
-        assertThat(limits.getInt(1)).isEqualTo(300000);
-        assertThat(limits.getInt(2)).isEqualTo(600000);
-      }
+      assertThat(
+              budget.reserveToolRun(
+                  ordinaryRun, ordinaryLimits.toolCalls(), ordinaryLimits.activeMillis()))
+          .isZero();
+      assertThat(ordinaryLimits.activeMillis()).isEqualTo(300000);
+      assertThat(sandboxLimits.activeMillis()).isEqualTo(600000);
     }
     try (var reopened = sessions.openSession(true)) {
       var reopenedTasks =
@@ -389,6 +425,7 @@ class SandboxPersistenceTest {
         com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper.class);
     config.addMapper(SandboxMapper.class);
     config.addMapper(WorkspaceOutputMapper.class);
+    config.addMapper(CrossModuleAssetReferenceMapper.class);
     config.addMapper(
         com.donts.backend.agent.infrastructure.persistence.serviceconfig.ToolServiceSettingsMapper
             .class);
@@ -420,7 +457,7 @@ class SandboxPersistenceTest {
       assertThat(serviceMapper.version(owner, "e2b", e2bVersion.id()).allowInternet()).isTrue();
 
       serviceMapper.initialize(owner, "tavily");
-      var badTavily =
+      var tavilyVersion =
           com.donts.backend.agent.application.serviceconfig.dto.ToolServiceVersion.builder()
               .id(UUID.randomUUID().toString())
               .ownerId(owner)
@@ -428,10 +465,11 @@ class SandboxPersistenceTest {
               .revision(1)
               .enabled(true)
               .credential("enc-v1")
-              .allowInternet(true)
+              .allowInternet(false)
               .build();
-      assertThatThrownBy(() -> serviceMapper.insert(badTavily))
-          .isInstanceOf(RuntimeException.class);
+      serviceMapper.insert(tavilyVersion);
+      assertThat(serviceMapper.advance(tavilyVersion, 0)).isEqualTo(1);
+      assertThat(serviceMapper.current(owner, "tavily").allowInternet()).isFalse();
 
       var taskMapper =
           session.getMapper(
@@ -503,7 +541,10 @@ class SandboxPersistenceTest {
                   activeIdle.toBuilder().status("closed").idleUntil(null).revision(4).build(), 3))
           .isTrue();
 
-      var outputs = new MybatisWorkspaceOutputStore(session.getMapper(WorkspaceOutputMapper.class));
+      var outputs =
+          new MybatisWorkspaceOutputStore(
+              session.getMapper(WorkspaceOutputMapper.class),
+              new ConversationReferenceRegistrar(conversationMapper));
       var scriptOut =
           WorkspaceOutputView.builder()
               .id(UUID.randomUUID().toString())
@@ -581,19 +622,36 @@ class SandboxPersistenceTest {
 
       var staleChart = chartOut.toBuilder().version(2).updatedAt(now.plusSeconds(3)).build();
       assertThatThrownBy(() -> outputs.upsert(owner, conv, task, 1, sandbox.id(), staleChart))
-          .rootCause()
           .isInstanceOfSatisfying(
-              SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+              com.donts.backend.common.error.BusinessException.class,
+              error ->
+                  assertThat(error.getCode())
+                      .isEqualTo(com.donts.backend.common.error.ErrorCode.REVISION_CONFLICT));
       assertThat(outputs.findByPath(owner, task, 1, revisedChart.relativePath()))
           .contains(revisedChart);
-      try (var check = source.getConnection();
-          var delete = check.prepareStatement("DELETE FROM assets WHERE id = ? AND owner_id = ?")) {
-        delete.setString(1, asset1);
-        delete.setString(2, owner);
-        assertThatThrownBy(delete::executeUpdate)
-            .isInstanceOfSatisfying(
-                SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23503"));
+
+      // 校验 V3 无触发器下由 ConversationReferenceRegistrar 维护产物引用短句柄与 CrossModuleAssetReferenceChecker 保护
+      try (Connection check = source.getConnection();
+          PreparedStatement refQuery =
+              check.prepareStatement(
+                  "SELECT short_handle FROM agent_conversation_references WHERE owner_id=? AND conversation_id=? AND ref_type='output' ORDER BY short_handle")) {
+        refQuery.setString(1, owner);
+        refQuery.setString(2, conv);
+        List<String> handles = new ArrayList<>();
+        try (ResultSet rs = refQuery.executeQuery()) {
+          while (rs.next()) {
+            handles.add(rs.getString(1));
+          }
+        }
+        assertThat(handles).containsExactly("o1", "o2", "o3");
       }
+      var refChecker =
+          new CrossModuleAssetReferenceChecker(
+              session.getMapper(CrossModuleAssetReferenceMapper.class));
+      assertThat(refChecker.isReferenced(owner, asset1)).isTrue();
+      assertThat(refChecker.isReferenced(owner, asset2)).isTrue();
+      assertThat(refChecker.isReferenced(owner, asset3)).isTrue();
+      assertThat(refChecker.isReferenced(owner, UUID.randomUUID().toString())).isFalse();
 
       var taskRow = taskMapper.task(owner, task);
       var outputEvent =

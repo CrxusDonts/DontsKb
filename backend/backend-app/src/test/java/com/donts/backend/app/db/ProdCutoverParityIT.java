@@ -121,9 +121,10 @@ class ProdCutoverParityIT {
     String freshUrl = jdbcUrlFor("fresh_v1");
     String cutoverUrl = jdbcUrlFor("cutover_v4");
 
-    // 1. DB A：非 superuser 角色在预装 pg_trgm/vector 的空库上跑全新单文件 V1__initial_schema.sql
+    // 1. DB A：非 superuser 角色在预装 pg_trgm/vector 的空库上跑全新单文件 V1__initial_schema.sql（锁定 target=1
+    // 比对切库基线）
     Flyway freshFlyway =
-        configureFlyway(freshUrl, APP_ROLE, APP_PASSWORD, "classpath:db/migration");
+        configureFlyway(freshUrl, APP_ROLE, APP_PASSWORD, "1", "classpath:db/migration");
     assertThat(freshFlyway.migrate().migrationsExecuted).isEqualTo(1);
     freshFlyway.validate();
     assertThat(freshFlyway.migrate().migrationsExecuted).isZero();
@@ -145,7 +146,7 @@ class ProdCutoverParityIT {
 
     // 2. DB B：非 superuser 角色回放现网真实 V1–V4（119 表）并灌入全业务 + Agent + 3072 维向量样本数据
     Flyway legacyFlyway =
-        configureFlyway(cutoverUrl, APP_ROLE, APP_PASSWORD, "classpath:db/pre-cutover-v4");
+        configureFlyway(cutoverUrl, APP_ROLE, APP_PASSWORD, null, "classpath:db/pre-cutover-v4");
     assertThat(legacyFlyway.migrate().migrationsExecuted).isEqualTo(4);
     legacyFlyway.validate();
 
@@ -191,25 +192,33 @@ class ProdCutoverParityIT {
 
     // 7. 使用新 V1__initial_schema.sql 对切库后的 DB B 执行真实 Flyway.validate() 与幂等 migrate()
     Flyway cutoverNewFlyway =
-        configureFlyway(cutoverUrl, APP_ROLE, APP_PASSWORD, "classpath:db/migration");
+        configureFlyway(cutoverUrl, APP_ROLE, APP_PASSWORD, "1", "classpath:db/migration");
     cutoverNewFlyway.validate();
     assertThat(cutoverNewFlyway.migrate().migrationsExecuted).isZero();
     assertThat(cutoverNewFlyway.info().current().getVersion().getVersion()).isEqualTo("1");
     assertThat(cutoverNewFlyway.info().current().getChecksum()).isEqualTo(expectedV1Checksum);
 
-    // 8. 验证切库后的 DB B 可平滑接受后续 V2 增量迁移
-    Files.writeString(
-        tempIncrementDir.resolve("V2__cutover_parity_probe.sql"),
-        "CREATE TABLE public.v2_cutover_probe (id integer PRIMARY KEY);\n");
+    // 8. 验证切库后的 DB B 可平滑接受真实后续增量迁移（V2 分享表 + V3 纯存储收敛）
     Flyway upgradedFlyway =
-        configureFlyway(
-            cutoverUrl,
-            APP_ROLE,
-            APP_PASSWORD,
-            "classpath:db/migration",
-            "filesystem:" + tempIncrementDir);
-    assertThat(upgradedFlyway.migrate().migrationsExecuted).isEqualTo(1);
+        configureFlyway(cutoverUrl, APP_ROLE, APP_PASSWORD, null, "classpath:db/migration");
+    assertThat(upgradedFlyway.migrate().migrationsExecuted).isEqualTo(2);
     upgradedFlyway.validate();
+    assertThat(upgradedFlyway.info().current().getVersion().getVersion()).isEqualTo("3");
+    try (Connection upgradedConn = openConnection(cutoverUrl, APP_ROLE, APP_PASSWORD)) {
+      SchemaSnapshot upgradedSnapshot = captureSchemaSnapshot(upgradedConn);
+      assertThat(upgradedSnapshot.tables()).hasSize(82).contains("document_shares");
+      assertThat(upgradedSnapshot.views()).isEmpty();
+      assertThat(upgradedSnapshot.triggers()).isEmpty();
+      assertThat(upgradedSnapshot.functions()).isEmpty();
+      assertThat(
+              querySingleLong(
+                  upgradedConn,
+                  "SELECT count(*) FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid"
+                      + " JOIN pg_namespace n ON n.oid = c.relnamespace"
+                      + " WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')"
+                      + " AND con.contype IN ('f', 'c')"))
+          .isZero();
+    }
   }
 
   private void assertCutoverLosslessData(Connection conn, int expectedV1Checksum)
@@ -892,12 +901,16 @@ class ProdCutoverParityIT {
   }
 
   private Flyway configureFlyway(
-      String jdbcUrl, String user, String password, String... locations) {
-    return Flyway.configure()
-        .dataSource(jdbcUrl, user, password)
-        .cleanDisabled(true)
-        .locations(locations)
-        .load();
+      String jdbcUrl, String user, String password, String target, String... locations) {
+    var config =
+        Flyway.configure()
+            .dataSource(jdbcUrl, user, password)
+            .cleanDisabled(true)
+            .locations(locations);
+    if (target != null) {
+      config.target(target);
+    }
+    return config.load();
   }
 
   private Path resolveCutoverScript() {

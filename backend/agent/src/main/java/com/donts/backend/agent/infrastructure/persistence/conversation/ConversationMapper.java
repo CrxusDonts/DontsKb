@@ -241,18 +241,95 @@ public interface ConversationMapper extends ConversationForkStatements {
 
   @Insert(
       "INSERT INTO agent_conversation_references("
-          + "id,owner_id,conversation_id,ref_type,object_key,source_task_id,goal_revision,version_label,title,status,ref_json,touched_at)"
+          + "id,owner_id,conversation_id,ref_type,object_key,source_task_id,goal_revision,version_label,title,status,ref_json,touched_at,short_handle)"
           + " VALUES("
           + "#{id},#{ownerId},#{conversationId},#{refType},#{objectKey},#{sourceTaskId},#{goalRevision},#{versionLabel},#{title},#{status},CAST(#{refJson}"
-          + " AS jsonb),COALESCE(#{touchedAt},clock_timestamp())) ON CONFLICT"
+          + " AS jsonb),COALESCE(#{touchedAt},clock_timestamp()),#{shortHandle}) ON CONFLICT"
           + " (owner_id,conversation_id,ref_type,object_key) DO UPDATE SET "
           + "source_task_id=COALESCE(EXCLUDED.source_task_id,agent_conversation_references.source_task_id),"
           + "goal_revision=GREATEST(agent_conversation_references.goal_revision,EXCLUDED.goal_revision),"
           + "version_label=COALESCE(EXCLUDED.version_label,agent_conversation_references.version_label),"
           + "title=EXCLUDED.title,"
           + "status=COALESCE(EXCLUDED.status,agent_conversation_references.status),"
-          + "ref_json=EXCLUDED.ref_json,touched_at=clock_timestamp()")
+          + "ref_json=EXCLUDED.ref_json,touched_at=clock_timestamp(),"
+          + "short_handle=COALESCE(agent_conversation_references.short_handle,EXCLUDED.short_handle)")
   void upsertReference(ConversationReferenceRow row);
+
+  /**
+   * 仅在同会话同类型对象键不存在时插入引用索引（用于冻结材料索引，保持幂等且不覆盖已有句柄）。
+   *
+   * @param row 待写入的会话工作对象引用行
+   */
+  @Insert(
+      "INSERT INTO agent_conversation_references("
+          + "id,owner_id,conversation_id,ref_type,object_key,source_task_id,goal_revision,version_label,title,status,ref_json,touched_at,short_handle)"
+          + " VALUES("
+          + "#{id},#{ownerId},#{conversationId},#{refType},#{objectKey},#{sourceTaskId},#{goalRevision},#{versionLabel},#{title},#{status},CAST(#{refJson}"
+          + " AS jsonb),COALESCE(#{touchedAt},clock_timestamp()),#{shortHandle}) ON CONFLICT"
+          + " (owner_id,conversation_id,ref_type,object_key) DO NOTHING")
+  void insertReferenceIfAbsent(ConversationReferenceRow row);
+
+  /**
+   * 写入或刷新工作区产物版本引用索引，冲突时仅更新标题、角色状态、引用 JSON 与产物更新时间并保留既有短句柄。
+   *
+   * @param row 待写入的工作区产物引用行
+   */
+  @Insert(
+      "INSERT INTO agent_conversation_references("
+          + "id,owner_id,conversation_id,ref_type,object_key,source_task_id,goal_revision,version_label,title,status,ref_json,touched_at,short_handle)"
+          + " VALUES("
+          + "#{id},#{ownerId},#{conversationId},#{refType},#{objectKey},#{sourceTaskId},#{goalRevision},#{versionLabel},#{title},#{status},CAST(#{refJson}"
+          + " AS jsonb),COALESCE(#{touchedAt},clock_timestamp()),#{shortHandle}) ON CONFLICT"
+          + " (owner_id,conversation_id,ref_type,object_key) DO UPDATE SET "
+          + "title=EXCLUDED.title,status=EXCLUDED.status,ref_json=EXCLUDED.ref_json,"
+          + "touched_at=EXCLUDED.touched_at,"
+          + "short_handle=COALESCE(agent_conversation_references.short_handle,EXCLUDED.short_handle)")
+  void upsertOutputReference(ConversationReferenceRow row);
+
+  /**
+   * 获取同会话同引用类型短句柄分配的事务级咨询锁，串行化单调序号生成。
+   *
+   * @param owner 可信账号标识
+   * @param conversation 所属会话标识
+   * @param refType 工作对象类型编码
+   * @return 固定返回 1 表示咨询锁已获取
+   */
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      """
+      WITH locked AS MATERIALIZED (
+        SELECT pg_advisory_xact_lock(
+          hashtext('agent.ref.handle:' || #{owner} || ':' || #{conversation}),
+          hashtext(#{refType})
+        )
+      )
+      SELECT 1 FROM locked
+      """)
+  int lockReferenceHandleScope(
+      @Param("owner") String owner,
+      @Param("conversation") String conversation,
+      @Param("refType") String refType);
+
+  /**
+   * 查询同会话同类型下符合前缀规则的最大短句柄数字序号；不存在时返回 0。
+   *
+   * @param owner 可信账号标识
+   * @param conversation 所属会话标识
+   * @param refType 工作对象类型编码
+   * @param handlePattern 正则匹配模式（如 {@code ^m[0-9]+$}）
+   * @return 当前最大正整数序号，无记录时返回 0
+   */
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      "SELECT COALESCE(MAX(substring(short_handle FROM 2)::integer), 0) "
+          + "FROM agent_conversation_references "
+          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} "
+          + "AND ref_type=#{refType} AND short_handle ~ #{handlePattern}")
+  int maxReferenceHandleNumber(
+      @Param("owner") String owner,
+      @Param("conversation") String conversation,
+      @Param("refType") String refType,
+      @Param("handlePattern") String handlePattern);
 
   @Select(
       REFERENCE_SELECT
@@ -282,6 +359,7 @@ public interface ConversationMapper extends ConversationForkStatements {
       @Param("conversation") String conversation,
       @Param("handle") String handle);
 
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
   @Select(
       "SELECT short_handle FROM agent_conversation_references "
           + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} "

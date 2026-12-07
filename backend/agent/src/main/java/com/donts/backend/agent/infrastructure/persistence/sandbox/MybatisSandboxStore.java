@@ -6,6 +6,8 @@ import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimitResolver;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetLimits;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.common.error.*;
@@ -55,8 +57,11 @@ public class MybatisSandboxStore implements SandboxStore {
   }
 
   @Override
+  @Transactional(readOnly = true)
   public long remainingMillis(String owner, String task) {
-    return Optional.ofNullable(mapper.remainingMillis(owner, task)).orElse(0L);
+    TaskBudgetLimits limits = TaskBudgetLimitResolver.resolve(tasks.findBudgetPolicyByTask(task));
+    return Optional.ofNullable(mapper.remainingMillis(owner, task, limits.activeMillis()))
+        .orElse(0L);
   }
 
   @Override

@@ -155,6 +155,44 @@ class CaptureWorkerAndMapperSqlTest {
                 .getSql())
         .contains("GROUP BY t.id, t.name");
 
+    Map<String, Object> cascadeParams = Map.of("ownerId", "owner-1", "captureId", "c1");
+    assertThat(
+            cfg.getMappedStatement(CaptureMapper.class.getName() + ".lockTrashedCaptureId")
+                .getBoundSql(cascadeParams)
+                .getSql())
+        .contains("public.captures", "trashed_at IS NOT NULL", "FOR UPDATE");
+    assertThat(
+            cfg.getMappedStatement(CaptureMapper.class.getName() + ".deleteAssetsByCapture")
+                .getBoundSql(cascadeParams)
+                .getSql())
+        .contains("DELETE FROM public.capture_assets");
+    assertThat(
+            cfg.getMappedStatement(
+                    CaptureMapper.class.getName() + ".deleteCreationReceiptsByCapture")
+                .getBoundSql(cascadeParams)
+                .getSql())
+        .contains("DELETE FROM public.capture_creation_receipts");
+    assertThat(
+            cfg.getMappedStatement(CaptureMapper.class.getName() + ".deleteEnrichmentsByCapture")
+                .getBoundSql(cascadeParams)
+                .getSql())
+        .contains("DELETE FROM public.capture_enrichments");
+    assertThat(
+            cfg.getMappedStatement(CaptureMapper.class.getName() + ".deleteEntriesByCapture")
+                .getBoundSql(cascadeParams)
+                .getSql())
+        .contains("DELETE FROM public.capture_entries");
+    assertThat(
+            cfg.getMappedStatement(CaptureMapper.class.getName() + ".deleteSnapshotsByCapture")
+                .getBoundSql(cascadeParams)
+                .getSql())
+        .contains("DELETE FROM public.capture_snapshots");
+    assertThat(
+            cfg.getMappedStatement(CaptureMapper.class.getName() + ".deleteTagLinksByCapture")
+                .getBoundSql(cascadeParams)
+                .getSql())
+        .contains("DELETE FROM public.capture_tag_links");
+
     // 2. CaptureSnapshotMapper claim / complete / scheduleRefresh / listOwned
     String claimSnapshotSql =
         cfg.getMappedStatement(CaptureSnapshotMapper.class.getName() + ".claim")

@@ -253,6 +253,63 @@ public interface CaptureMapper {
       @Param("captureId") String captureId,
       @Param("updatedAt") Instant updatedAt);
 
+  @Select(
+      """
+      SELECT id
+      FROM public.captures
+      WHERE id = #{captureId} AND owner_id = #{ownerId} AND trashed_at IS NOT NULL
+      FOR UPDATE
+      """)
+  String lockTrashedCaptureId(
+      @Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_assets
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int deleteAssetsByCapture(@Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_creation_receipts
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int deleteCreationReceiptsByCapture(
+      @Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_enrichments
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int deleteEnrichmentsByCapture(
+      @Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_entries
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int deleteEntriesByCapture(
+      @Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_snapshots
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int deleteSnapshotsByCapture(
+      @Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Delete(
+      """
+      DELETE FROM public.capture_tag_links
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
+      """)
+  int deleteTagLinksByCapture(
+      @Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
   @Delete(
       """
       DELETE FROM public.captures

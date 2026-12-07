@@ -332,18 +332,14 @@ class AgentStreamAndMemoryConsolidationIT {
         .extracting(r -> r.id())
         .isEqualTo(activeId);
 
-    // 6. ON DELETE SET NULL 保护：删除来源消息不会级联删除已转正的 active 记忆
+    // 6. V3 无外键保护：删除来源消息不会级联删除已转正的 active 记忆
     jdbc.update("DELETE FROM agent_conversation_messages WHERE id=?", msg1.id());
     assertThat(personalMemoryStore.list(owner))
         .singleElement()
         .extracting(m -> m.id())
         .isEqualTo(activeId);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT source_message_id FROM agent_memories WHERE id=?", String.class, activeId))
-        .isNull();
 
-    // 7. 撤回 active -> status='revoked' 且向量被清理、检索返回空；过期 pending 可被 pruneObservations 清理
+    // 7. 撤回 active -> status='revoked' 且向量被清理、检索返回空；过期 pending 连同其向量行一并被 pruneObservations 清理
     var revoked = personalMemoryStore.revoke(owner, op(), activeId, 1L);
     assertThat(revoked.revokedAt()).isNotNull();
     assertThat(
@@ -354,13 +350,38 @@ class AgentStreamAndMemoryConsolidationIT {
     assertThat(hybridMemorySearchMapper.searchDenseMemories(owner, "fp1", 768, vec, 0.5, 5))
         .isEmpty();
 
+    String pruneKey = ContentDigests.sha256("[\"过期观察\",\"全局\"]");
+    MemoryEvidenceSource pruneSrc =
+        new MemoryEvidenceSource(
+            op(), "九十天前的过期观察。", Instant.now(), true, owner, conv.id(), task2.id(), true);
+    personalMemoryMapper.recordEvidence(
+        pruneSrc, pruneKey, ContentDigests.sha256("prune"), "过期观察", "全局", "过期观察断言。", null);
+    String expiredPendingId =
+        jdbc.queryForObject(
+            "SELECT id FROM agent_memories WHERE owner_id=? AND status='pending' AND preference_key=?",
+            String.class,
+            owner,
+            pruneKey);
+    jdbc.update(
+        "INSERT INTO agent_memory_embeddings(memory_id, owner_id, content_hash, embedding_fingerprint, embedding_dim, embedding) "
+            + "VALUES(?, ?, ?, 'fp1', 768, ?::vector)",
+        expiredPendingId,
+        owner,
+        "b".repeat(64),
+        vec);
     jdbc.update(
         "UPDATE agent_memories SET evidence_at=clock_timestamp()-interval '91 days', created_at=clock_timestamp()-interval '91 days' "
             + "WHERE owner_id=? AND status='pending' AND preference_key=?",
         owner,
-        legacyKey);
+        pruneKey);
     memoryReviewMapper.pruneObservations();
     assertThat(personalMemoryMapper.evidenceCount(owner)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM agent_memory_embeddings WHERE memory_id=?",
+                Integer.class,
+                expiredPendingId))
+        .isZero();
   }
 
   @Test

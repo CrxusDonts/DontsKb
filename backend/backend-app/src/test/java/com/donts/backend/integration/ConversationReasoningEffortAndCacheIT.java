@@ -49,7 +49,6 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -138,41 +137,9 @@ class ConversationReasoningEffortAndCacheIT {
         assertThat(rs.getString(1)).contains("INCLUDE (input_tokens, cached_tokens)");
       }
 
-      // 2. 非法 reasoning_effort / initial_reasoning_effort / event kind 被数据库 CHECK 拒绝。
+      // 2. 合法 reasoning_effort / initial_reasoning_effort 与 reasoning_effort_changed
+      // 事件类型可正常落库（非法枚举由 Java 应用层校验）
       String convId = UUID.randomUUID().toString();
-      assertThatThrownBy(
-              () -> {
-                try (var stmt = conn.createStatement()) {
-                  stmt.execute(
-                      "INSERT INTO agent_conversations(id,owner_id,operation_id,title,reasoning_effort)"
-                          + " VALUES('"
-                          + convId
-                          + "','"
-                          + OWNER
-                          + "','"
-                          + UUID.randomUUID()
-                          + "','bad','ultra')");
-                }
-              })
-          .isInstanceOf(SQLException.class);
-
-      assertThatThrownBy(
-              () -> {
-                try (var stmt = conn.createStatement()) {
-                  stmt.execute(
-                      "INSERT INTO agent_conversations(id,owner_id,operation_id,title,initial_reasoning_effort)"
-                          + " VALUES('"
-                          + convId
-                          + "','"
-                          + OWNER
-                          + "','"
-                          + UUID.randomUUID()
-                          + "','bad','turbo')");
-                }
-              })
-          .isInstanceOf(SQLException.class);
-
-      // 3. 合法 reasoning_effort_changed 事件类型被 CHECK 接受。
       try (var stmt = conn.createStatement()) {
         stmt.execute(
             "INSERT INTO agent_conversations(id,owner_id,operation_id,title,reasoning_effort,initial_reasoning_effort)"
@@ -343,6 +310,18 @@ class ConversationReasoningEffortAndCacheIT {
       ConversationView conv = agentService.create(createOpId, gpt54Selection, null, "xhigh");
       assertThat(conv.reasoningEffort()).isEqualTo("xhigh");
       assertThat(selections.initialOptions(OWNER, conv.id()).reasoningEffort()).isEqualTo("xhigh");
+
+      // Java 应用层拒绝非法思考强度枚举值（替代原 DB CHECK 约束）。
+      assertThatThrownBy(
+              () ->
+                  agentService.create(UUID.randomUUID().toString(), gpt54Selection, null, "ultra"))
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              e -> assertThat(e.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+      assertThatThrownBy(() -> agentService.updateReasoningEffort(conv.id(), "turbo"))
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              e -> assertThat(e.getCode()).isEqualTo(ErrorCode.INVALID_INPUT));
 
       // 切换思考强度为 low，随后重放原创建请求（initialReasoningEffort="xhigh"）仍应幂等通过而不误报 409。
       ConversationView switchedLow = agentService.updateReasoningEffort(conv.id(), "low");

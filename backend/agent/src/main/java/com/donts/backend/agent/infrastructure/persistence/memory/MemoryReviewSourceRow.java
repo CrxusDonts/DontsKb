@@ -16,7 +16,7 @@ import lombok.Builder;
  * @param assistantContext 来源任务最终答复的有界只读摘录（最多 600 字），可为空
  */
 @Builder
-record MemoryReviewSourceRow(
+public record MemoryReviewSourceRow(
     String ownerId,
     String conversationId,
     String taskId,
@@ -25,7 +25,7 @@ record MemoryReviewSourceRow(
     String content,
     String assistantContext) {
   /** 通过命名 Builder 转换为应用层 {@link MemoryReviewSource}。 */
-  MemoryReviewSource toSource() {
+  public MemoryReviewSource toSource() {
     return MemoryReviewSource.builder()
         .ownerId(ownerId)
         .conversationId(conversationId)

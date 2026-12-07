@@ -140,6 +140,11 @@ public interface TaskMapper {
   @Select(TASK_SELECT + "WHERE t.id=#{id} AND t.owner_id=#{owner}")
   TaskRow task(String owner, String id);
 
+  /** 仅查 {@code agent_tasks} 的扩展属性与预算周期，供 Java 侧解析生效预算上限。 */
+  @Select(
+      "SELECT attributes::text AS attributes_json, budget_epoch FROM agent_tasks WHERE id=#{task}")
+  TaskBudgetPolicyRow findBudgetPolicyByTask(@Param("task") String task);
+
   /** 仅查 {@code agent_tasks} 单表核心元数据，避免心跳与执行轨迹热路径触发 20 表完整投影。 */
   @Select(
       "SELECT id,conversation_id,owner_id,goal_revision,status,current_action "
@@ -215,6 +220,7 @@ public interface TaskMapper {
           + "goal=#{goal},"
           + "goal_revision=#{nextGoalRevision},"
           + "status=#{nextStatus},"
+          + "in_flight_model_request=CASE WHEN #{nextStatus}='running' THEN in_flight_model_request ELSE NULL END,"
           + "fence=#{nextFence},"
           + "session_digest=#{sessionDigest},"
           + "budget_epoch=#{budgetEpoch},"
@@ -271,12 +277,15 @@ public interface TaskMapper {
       @Param("goalRevision") long goalRevision);
 
   @Update(
-      "UPDATE agent_runs SET lease_until=now()+interval '30 seconds',active_millis=LEAST(agent_budget_limit(agent_runs.task_id,'millis'),EXTRACT(EPOCH FROM (clock_timestamp()-started_at))*1000)::bigint,updated_at=now() WHERE id=#{run} AND status='running' AND lease_until>clock_timestamp() AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<agent_budget_limit(agent_runs.task_id,'millis')")
-  int heartbeat(String run);
+      "UPDATE agent_runs SET lease_until=now()+interval '30 seconds',active_millis=LEAST(#{maxActiveMillis},EXTRACT(EPOCH FROM (clock_timestamp()-started_at))*1000)::bigint,updated_at=now() WHERE id=#{run} AND status='running' AND lease_until>clock_timestamp() AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<#{maxActiveMillis}")
+  int heartbeat(@Param("run") String run, @Param("maxActiveMillis") long maxActiveMillis);
 
   @Update(
-      "UPDATE agent_runs SET status=#{status},active_millis=LEAST(agent_budget_limit(agent_runs.task_id,'millis'),EXTRACT(EPOCH FROM (clock_timestamp()-started_at))*1000)::bigint,updated_at=now() WHERE id=#{run}")
-  void finishRun(String run, String status);
+      "UPDATE agent_runs SET status=#{status},active_millis=LEAST(#{maxActiveMillis},EXTRACT(EPOCH FROM (clock_timestamp()-started_at))*1000)::bigint,updated_at=now() WHERE id=#{run}")
+  void finishRun(
+      @Param("run") String run,
+      @Param("status") String status,
+      @Param("maxActiveMillis") long maxActiveMillis);
 
   @Insert(
       "INSERT INTO agent_task_revisions(task_id,goal_revision,owner_id,result_kind,result_body,completion_check)"
@@ -295,11 +304,14 @@ public interface TaskMapper {
   List<String> expiredTaskIds();
 
   @Update(
-      "UPDATE agent_runs SET status=#{status},active_millis=GREATEST(active_millis,LEAST(agent_budget_limit(agent_runs.task_id,'millis'),EXTRACT(EPOCH FROM (LEAST(lease_until,clock_timestamp())-started_at))*1000)::bigint) WHERE task_id=#{id} AND status='running' AND lease_until<=clock_timestamp()")
-  int expireRuns(String id, String status);
+      "UPDATE agent_runs SET status=#{status},active_millis=GREATEST(active_millis,LEAST(#{maxActiveMillis},EXTRACT(EPOCH FROM (LEAST(lease_until,clock_timestamp())-started_at))*1000)::bigint) WHERE task_id=#{id} AND status='running' AND lease_until<=clock_timestamp()")
+  int expireRuns(
+      @Param("id") String id,
+      @Param("status") String status,
+      @Param("maxActiveMillis") long maxActiveMillis);
 
   @Update(
-      "UPDATE agent_tasks SET status=#{status},answer=#{answer},blocker=#{blocker},updated_at=now() WHERE id=#{task}")
+      "UPDATE agent_tasks SET status=#{status},in_flight_model_request=CASE WHEN #{status}='running' THEN in_flight_model_request ELSE NULL END,answer=#{answer},blocker=#{blocker},updated_at=now() WHERE id=#{task}")
   void forceTaskStatus(String task, String status, String answer, String blocker);
 
   /**
@@ -309,7 +321,7 @@ public interface TaskMapper {
    * @return 更新行数（仅当前状态为 waiting_confirmation 时为 1）
    */
   @Update(
-      "UPDATE agent_tasks SET status='queued',answer=NULL,blocker=NULL,current_action=NULL,updated_at=now() WHERE id=#{task} AND status='waiting_confirmation'")
+      "UPDATE agent_tasks SET status='queued',in_flight_model_request=NULL,answer=NULL,blocker=NULL,current_action=NULL,updated_at=now() WHERE id=#{task} AND status='waiting_confirmation'")
   int requeue(String task);
 
   @Update(

@@ -13,6 +13,7 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRegistrar;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.asset.api.AssetApi;
@@ -46,6 +47,9 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
 
   /** 同事务会话事件追加器。 */
   private final ConversationEvents events;
+
+  /** 同事务会话工作对象引用与短句柄登记器。 */
+  private final ConversationReferenceRegistrar referenceRegistrar;
 
   /** 可选注入的临时对象维护边界。 */
   private final ObjectProvider<AssetMaintenanceApi> temporaryAssets;
@@ -136,6 +140,8 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
     ResearchPolicy.materialBudget(current.size() + 1, nextBytes);
     materials.insertMaterial(lease.taskId(), lease.ownerId(), material, materialCardJson(material));
     TaskRow row = requireTask(lease.ownerId(), lease.taskId());
+    referenceRegistrar.registerMaterialReference(
+        lease.ownerId(), row.getConversationId(), lease.taskId(), material.metadata(), null);
     TaskView view = TaskRow.resolveView(row, temporaryAssets, ownedAssets);
     EventPayload payload = new EventPayload(view, null, null);
     events.append(row, ConversationEventKind.ACTIVITY, payload);

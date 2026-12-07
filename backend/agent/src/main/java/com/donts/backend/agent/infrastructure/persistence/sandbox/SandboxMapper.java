@@ -19,8 +19,11 @@ public interface SandboxMapper {
   Long claimCleanup(String id);
 
   @Select(
-      "SELECT GREATEST(0,agent_budget_limit(t.id,'millis')-COALESCE((SELECT SUM(CASE WHEN r.status='running' AND r.fencing=t.fence THEN GREATEST(r.active_millis,EXTRACT(EPOCH FROM(clock_timestamp()-r.started_at))*1000)::bigint ELSE r.active_millis END) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0)) FROM agent_tasks t WHERE t.id=#{task} AND t.owner_id=#{owner}")
-  Long remainingMillis(String owner, String task);
+      "SELECT GREATEST(0,#{maxActiveMillis}-COALESCE((SELECT SUM(CASE WHEN r.status='running' AND r.fencing=t.fence THEN GREATEST(r.active_millis,EXTRACT(EPOCH FROM(clock_timestamp()-r.started_at))*1000)::bigint ELSE r.active_millis END) FROM agent_runs r WHERE r.task_id=t.id AND r.budget_epoch=t.budget_epoch),0)) FROM agent_tasks t WHERE t.id=#{task} AND t.owner_id=#{owner}")
+  Long remainingMillis(
+      @Param("owner") String owner,
+      @Param("task") String task,
+      @Param("maxActiveMillis") long maxActiveMillis);
 
   @Update(
       "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{sandbox}',jsonb_build_object('options',CAST(#{options} AS jsonb),'templateId',CAST(#{template} AS text),'activated',false),true) WHERE id=#{task} AND owner_id=#{owner} AND NOT jsonb_exists(attributes,'sandbox')")
