@@ -37,6 +37,7 @@ export type { ExternalStarterPayload } from './use-conversation-starters';
 
 export interface AgentConversationProps {
   layout?: 'page' | 'panel' | undefined;
+  wideColumn?: boolean | undefined;
   draftEntry?: 'home' | 'new' | undefined;
   recentConversations?: ReactNode;
   embeddedReview?: boolean;
@@ -93,6 +94,8 @@ export function AgentConversation(props: AgentConversationProps) {
 }
 
 function AgentConversationContent({
+  layout,
+  wideColumn = false,
   draftEntry,
   recentConversations,
   agent,
@@ -385,7 +388,8 @@ function AgentConversationContent({
           <ConversationContent
             ref={contentRef}
             className={cn(
-              'mx-auto w-full min-w-0 max-w-3xl gap-3 px-4 pb-4 sm:px-6',
+              'mx-auto w-full min-w-0 gap-3 px-4 pb-4 sm:px-6 motion-safe:transition-[max-width] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+              layout === 'page' && wideColumn ? 'max-w-[920px]' : 'max-w-3xl',
               !hasTimelineContent && 'flex min-h-full flex-col',
             )}
           >

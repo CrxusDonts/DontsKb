@@ -69,9 +69,10 @@ vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.removeItem('dontskb:agent:overview-rail-collapsed');
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
-    value: matchMediaStub(() => true),
+    value: matchMediaStub(query => query !== '(min-width: 1280px)'),
   });
   state.conversationId = 'url-id';
   state.conversation = { id: 'url-id', title: '当前会话' };

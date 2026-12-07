@@ -1,6 +1,6 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { useNavigate } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { InlineNotice } from '../../ui/inline-notice';
 import { InlineSidePanel } from '../../ui/inline-side-panel';
@@ -16,6 +16,12 @@ import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
 import { Button } from './cuelark/button';
+import {
+  AgentOverviewRail,
+  OVERVIEW_RAIL_WIDTH,
+  readOverviewRailCollapsed,
+  writeOverviewRailCollapsed,
+} from './overview/agent-overview-rail';
 import { usePersonalAgent } from './runtime/use-personal-agent';
 import { useAgentWorkspaceController } from './use-agent-workspace-controller';
 import { useWorkspacePaneResize } from './workspace/use-workspace-pane-resize';
@@ -84,8 +90,23 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
 
   const desktopViewport = useMediaQuery('(min-width: 768px)', true);
   const splitViewport = useIsSplitViewport();
+  const wideOverviewViewport = useMediaQuery('(min-width: 1280px)', true);
+  const [overviewCollapsed, setOverviewCollapsed] = useState<boolean>(readOverviewRailCollapsed);
   const [mobileRenameOpen, setMobileRenameOpen] = useState(false);
   const mobileOpeningDialogRef = useRef(false);
+
+  const toggleOverviewCollapsed = useCallback(() => {
+    setOverviewCollapsed(prev => {
+      const next = !prev;
+      writeOverviewRailCollapsed(next);
+      return next;
+    });
+  }, []);
+
+  const collapseOverviewRail = useCallback(() => {
+    setOverviewCollapsed(true);
+    writeOverviewRailCollapsed(true);
+  }, []);
 
   const ws = useAgentWorkspaceController({ agent, tasks, splitViewport });
   const resize = useWorkspacePaneResize(splitViewport && ws.workspaceOpen);
@@ -144,6 +165,37 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
 
   const isEmptyConversation =
     tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const canDockOverview = wideOverviewViewport && !home && !isEmptyConversation && !ws.workspaceOpen;
+  const overviewDocked = canDockOverview && !overviewCollapsed;
+  const hasRightSidePanel = overviewDocked || (splitViewport && ws.workspaceOpen);
+  const openSkillsSettings = useCallback(
+    () =>
+      void navigate({
+        to: '/settings',
+        search: { section: 'agent', tab: 'skills', returnTo: '/agent' },
+      }),
+    [navigate],
+  );
+  const openConnectionsSettings = useCallback(
+    () =>
+      void navigate({
+        to: '/settings',
+        search: {
+          section: 'connections',
+          ...(agent.conversationId ? { conversation: agent.conversationId } : {}),
+          returnTo: '/agent',
+        },
+      }),
+    [navigate, agent.conversationId],
+  );
+  const openAgentSettings = useCallback(
+    () =>
+      void navigate({
+        to: '/settings',
+        search: { section: 'agent', returnTo: '/agent' },
+      }),
+    [navigate],
+  );
   const conversation = agent.conversation;
   const attentionRank = (items: ConversationAttention[] | undefined) => {
     if (!items?.length) return 2;
@@ -197,6 +249,9 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
           mobileOpeningDialogRef={mobileOpeningDialogRef}
           overviewSummary={ws.overviewSummary}
           workspaceOpen={ws.workspaceOpen}
+          canDockOverview={canDockOverview}
+          overviewDocked={overviewDocked}
+          onToggleOverviewDock={toggleOverviewCollapsed}
           activeDelegatedTask={ws.activeDelegatedTask}
           onRenameConversation={agent.renameConversation}
           onOpenReview={ws.openOverviewReview}
@@ -204,29 +259,10 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
           onOpenTerminal={ws.openWorkspaceTerminal}
           onOpenTrace={ws.openWorkspaceTrace}
           onOpenSubagent={ws.openDelegatedTask}
-          onOpenSkills={() =>
-            void navigate({
-              to: '/settings',
-              search: { section: 'agent', tab: 'skills', returnTo: '/agent' },
-            })
-          }
-          onOpenConnections={() =>
-            void navigate({
-              to: '/settings',
-              search: {
-                section: 'connections',
-                ...(agent.conversationId ? { conversation: agent.conversationId } : {}),
-                returnTo: '/agent',
-              },
-            })
-          }
+          onOpenSkills={openSkillsSettings}
+          onOpenConnections={openConnectionsSettings}
           onOpenSchedules={history.onSchedules}
-          onOpenSettings={() =>
-            void navigate({
-              to: '/settings',
-              search: { section: 'agent', returnTo: '/agent' },
-            })
-          }
+          onOpenSettings={openAgentSettings}
           onCloseWorkspace={ws.closeWorkspace}
           onCreateConversation={history.onCreate}
         />
@@ -239,10 +275,16 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
           <div
             className={cn(
               '@container flex min-h-0 min-w-0 flex-1 flex-col',
-              splitViewport && ws.workspaceOpen && 'min-w-[360px]',
+              hasRightSidePanel && 'min-w-[360px]',
             )}
           >
-            <div className="mx-auto flex min-h-0 min-w-0 w-full max-w-3xl flex-1 flex-col">
+            <div
+              data-agent-main-column=""
+              className={cn(
+                'mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col motion-safe:transition-[max-width] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+                hasRightSidePanel ? 'max-w-3xl' : 'max-w-[920px]',
+              )}
+            >
               {contextKey && routeContext?.key !== contextKey ? (
                 <LoadingPlaceholder compact label="正在读取关联内容…" />
               ) : contextKey && routeContext?.error ? (
@@ -260,6 +302,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                 <Suspense fallback={<AgentRouteLoading draft={!c} />}>
                   <AgentConversation
                     layout="page"
+                    wideColumn={!hasRightSidePanel}
                     draftEntry={!c ? (home ? 'home' : 'new') : undefined}
                     recentConversations={
                       home ? (
@@ -304,6 +347,30 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
             </div>
           </div>
 
+          {canDockOverview && (
+            <InlineSidePanel
+              open={overviewDocked}
+              width={OVERVIEW_RAIL_WIDTH}
+              label="概览"
+              className={cn(overviewDocked ? 'my-2 mr-2 ml-0 rounded-kb-panel' : 'my-2 mr-0 ml-0')}
+            >
+              <AgentOverviewRail
+                summary={ws.overviewSummary}
+                activeSubagent={ws.activeDelegatedTask}
+                onCollapse={collapseOverviewRail}
+                onOpenReview={ws.openOverviewReview}
+                onOpenOutputsOrFiles={ws.openOverviewOutputsOrFiles}
+                onOpenTerminal={ws.openWorkspaceTerminal}
+                onOpenTrace={ws.openWorkspaceTrace}
+                onOpenSubagent={ws.openDelegatedTask}
+                onOpenSkills={openSkillsSettings}
+                onOpenConnections={openConnectionsSettings}
+                onOpenSchedules={history.onSchedules}
+                onOpenSettings={openAgentSettings}
+              />
+            </InlineSidePanel>
+          )}
+
           {splitViewport && (
             <>
               {resize.handle}
@@ -311,7 +378,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                 open={ws.workspaceOpen}
                 keepMounted={ws.keepWorkspaceMounted}
                 width={resize.width}
-                resizing={resize.resizing}
+                resizing={resize.resizing || overviewDocked}
                 className="bg-transparent p-2 pl-0"
               >
                 {paneElement}

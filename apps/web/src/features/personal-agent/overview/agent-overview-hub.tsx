@@ -1,9 +1,10 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { cn } from '@dontskb/ui/kit/cn';
-import { ChevronDown, LayoutGrid } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, LayoutGrid, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '../cuelark/popover';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '../cuelark/sheet';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { BreathingAmberDot, OverviewHubContent } from './overview-hub-content';
 import type { ConversationOverviewSummary, OverviewOutputsTarget, OverviewReviewTarget } from './overview-summary';
 
@@ -12,6 +13,9 @@ export interface AgentOverviewHubProps {
   workspaceOpen: boolean;
   compact?: boolean | undefined;
   companion?: boolean | undefined;
+  dockMode?: boolean | undefined;
+  docked?: boolean | undefined;
+  onToggleDock?: (() => void) | undefined;
   activeSubagent?: { taskId: string; childId: string } | null | undefined;
   onOpenReview: (target: OverviewReviewTarget) => void;
   onOpenOutputsOrFiles: (target: OverviewOutputsTarget) => void;
@@ -30,6 +34,9 @@ export function AgentOverviewHub({
   workspaceOpen,
   compact = false,
   companion = false,
+  dockMode = false,
+  docked = false,
+  onToggleDock,
   activeSubagent = null,
   onOpenReview,
   onOpenOutputsOrFiles,
@@ -47,6 +54,15 @@ export function AgentOverviewHub({
   const [subagentsExpanded, setSubagentsExpanded] = useState(true);
   const [showAllSubagents, setShowAllSubagents] = useState(false);
 
+  const isDockToggle = Boolean(dockMode && onToggleDock && !compact && !companion);
+
+  useEffect(() => {
+    if (isDockToggle && open) {
+      setOpen(false);
+      setSkillsOpen(false);
+    }
+  }, [isDockToggle, open]);
+
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
@@ -54,14 +70,15 @@ export function AgentOverviewHub({
     }
   };
 
+  const expanded = isDockToggle ? docked : open;
   const hasAttention = summary.pendingTotal > 0 || summary.runningCount > 0;
   const overviewState: 'idle-empty' | 'idle' | 'attention' | 'active' = !summary.hasTasks
-    ? open || workspaceOpen
+    ? expanded || workspaceOpen
       ? 'active'
       : 'idle-empty'
     : hasAttention
       ? 'attention'
-      : open || workspaceOpen
+      : expanded || workspaceOpen
         ? 'active'
         : 'idle';
 
@@ -71,6 +88,7 @@ export function AgentOverviewHub({
       : summary.runningCount > 0
         ? `概览，${summary.runningCount} 运行中`
         : '概览';
+  const dockTooltipLabel = docked ? '收起概览' : '展开概览';
 
   const closeAndRun = (fn: () => void) => {
     handleOpenChange(false);
@@ -82,14 +100,21 @@ export function AgentOverviewHub({
       type="button"
       data-slot="agent-overview-trigger"
       data-overview-state={overviewState}
-      aria-haspopup="dialog"
-      aria-expanded={open}
+      data-overview-docked={isDockToggle ? String(docked) : undefined}
+      aria-haspopup={isDockToggle ? undefined : 'dialog'}
+      aria-expanded={expanded}
       aria-label={triggerAriaLabel}
+      title={isDockToggle ? dockTooltipLabel : undefined}
+      onClick={isDockToggle ? onToggleDock : undefined}
       className={cn(
         'relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring',
         compact ? 'min-h-11 px-3.5' : companion ? 'h-7 px-2.5' : 'h-8 px-3',
-        open
-          ? 'kb-glass-chrome font-semibold text-kb-ink ring-1 ring-kb-amber/30'
+        expanded
+          ? isDockToggle
+            ? summary.pendingTotal > 0
+              ? 'kb-glass-chrome font-semibold text-kb-ink ring-1 ring-kb-amber/35'
+              : 'bg-kb-well font-semibold text-kb-ink ring-1 ring-kb-hairline hover:bg-kb-well/80'
+            : 'kb-glass-chrome font-semibold text-kb-ink ring-1 ring-kb-amber/30'
           : summary.pendingTotal > 0
             ? 'kb-glass-chrome font-semibold text-kb-ink ring-1 ring-kb-amber/35'
             : workspaceOpen
@@ -106,7 +131,7 @@ export function AgentOverviewHub({
       ) : (
         <LayoutGrid
           aria-hidden
-          className={cn('size-3.5 shrink-0', open || workspaceOpen ? 'text-kb-amber' : 'text-kb-ink-2')}
+          className={cn('size-3.5 shrink-0', expanded || workspaceOpen ? 'text-kb-amber' : 'text-kb-ink-2')}
         />
       )}
       <span className={cn('kb-tabular whitespace-nowrap', companion && '@max-[300px]:sr-only')}>
@@ -116,16 +141,33 @@ export function AgentOverviewHub({
             ? `概览 · ${summary.runningCount} 运行中`
             : '概览'}
       </span>
-      <ChevronDown
-        aria-hidden
-        className={cn(
-          'size-3 shrink-0 text-kb-ink-2 transition-transform duration-(--kb-dur-fast)',
-          open && 'rotate-180',
-          companion && '@max-[300px]:hidden',
-        )}
-      />
+      {isDockToggle ? (
+        docked ? (
+          <PanelRightClose aria-hidden className="size-3 shrink-0 text-kb-ink-2" />
+        ) : (
+          <PanelRightOpen aria-hidden className="size-3 shrink-0 text-kb-ink-2" />
+        )
+      ) : (
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            'size-3 shrink-0 text-kb-ink-2 transition-transform duration-(--kb-dur-fast)',
+            open && 'rotate-180',
+            companion && '@max-[300px]:hidden',
+          )}
+        />
+      )}
     </button>
   );
+
+  if (isDockToggle) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{triggerButton}</TooltipTrigger>
+        <TooltipContent>{dockTooltipLabel}</TooltipContent>
+      </Tooltip>
+    );
+  }
 
   const hubContent = (
     <OverviewHubContent

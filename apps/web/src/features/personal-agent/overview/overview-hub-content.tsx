@@ -123,6 +123,7 @@ export function OverviewHubContent({
   summary,
   workspaceOpen,
   compact,
+  hideHeader = false,
   activeSubagent,
   skillsOpen,
   onToggleSkills,
@@ -145,6 +146,7 @@ export function OverviewHubContent({
   summary: ConversationOverviewSummary;
   workspaceOpen: boolean;
   compact: boolean;
+  hideHeader?: boolean | undefined;
   activeSubagent: { taskId: string; childId: string } | null;
   skillsOpen: boolean;
   onToggleSkills: () => void;
@@ -185,23 +187,25 @@ export function OverviewHubContent({
   return (
     <div className={cn('grid min-w-0 max-w-full grid-cols-1 overflow-hidden', compact ? 'px-1 pb-3' : '')}>
       {/* Header */}
-      <div
-        className={cn(
-          'flex min-w-0 items-center justify-between gap-2',
-          compact ? 'px-4 pt-2 pb-1.5' : 'px-3 pt-1.5 pb-1',
-        )}
-      >
-        <span className="text-[13px] font-semibold text-kb-ink-2">概览</span>
-        {workspaceOpen && onCloseWorkspace && (
-          <button
-            type="button"
-            onClick={() => closeAndRun(onCloseWorkspace)}
-            className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 text-[12px] font-medium text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
-          >
-            收起工作区
-          </button>
-        )}
-      </div>
+      {!hideHeader && (
+        <div
+          className={cn(
+            'flex min-w-0 items-center justify-between gap-2',
+            compact ? 'px-4 pt-2 pb-1.5' : 'px-3 pt-1.5 pb-1',
+          )}
+        >
+          <span className="text-[13px] font-semibold text-kb-ink-2">概览</span>
+          {workspaceOpen && onCloseWorkspace && (
+            <button
+              type="button"
+              onClick={() => closeAndRun(onCloseWorkspace)}
+              className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 text-[12px] font-medium text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+            >
+              收起工作区
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 5 Main Rows */}
       <div className="grid min-w-0 max-w-full grid-cols-1 gap-0.5">

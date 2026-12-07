@@ -34,6 +34,9 @@ export function AgentPageTopBar({
   mobileOpeningDialogRef,
   overviewSummary,
   workspaceOpen,
+  canDockOverview,
+  overviewDocked,
+  onToggleOverviewDock,
   activeDelegatedTask,
   onRenameConversation,
   onOpenReview,
@@ -59,6 +62,9 @@ export function AgentPageTopBar({
   mobileOpeningDialogRef: MutableRefObject<boolean>;
   overviewSummary: ConversationOverviewSummary;
   workspaceOpen: boolean;
+  canDockOverview: boolean;
+  overviewDocked: boolean;
+  onToggleOverviewDock: () => void;
   activeDelegatedTask: { taskId: string; childId: string } | null;
   onRenameConversation: (id: string, title: string) => Promise<void>;
   onOpenReview: (target: OverviewReviewTarget) => void;
@@ -116,6 +122,9 @@ export function AgentPageTopBar({
               summary={overviewSummary}
               workspaceOpen={workspaceOpen}
               compact={!desktopViewport}
+              dockMode={canDockOverview}
+              docked={overviewDocked}
+              onToggleDock={onToggleOverviewDock}
               activeSubagent={activeDelegatedTask}
               onOpenReview={onOpenReview}
               onOpenOutputsOrFiles={onOpenOutputsOrFiles}
