@@ -41,6 +41,9 @@ class AgentOverviewHub extends StatefulWidget {
     this.companion = false,
     this.iconOnly = false,
     this.narrowBadge = false,
+    this.dockedMode = false,
+    this.dockedOpen = false,
+    this.onToggleDocked,
   });
 
   final AgentOverviewSummary summary;
@@ -62,6 +65,9 @@ class AgentOverviewHub extends StatefulWidget {
   final bool companion;
   final bool iconOnly;
   final bool narrowBadge;
+  final bool dockedMode;
+  final bool dockedOpen;
+  final VoidCallback? onToggleDocked;
 
   @override
   State<AgentOverviewHub> createState() => _AgentOverviewHubState();
@@ -76,6 +82,16 @@ class _AgentOverviewHubState extends State<AgentOverviewHub> {
   void initState() {
     super.initState();
     _popoverController.addListener(_syncPopoverOpen);
+  }
+
+  @override
+  void didUpdateWidget(covariant AgentOverviewHub oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.dockedMode &&
+        !oldWidget.dockedMode &&
+        _popoverController.isOpen) {
+      _popoverController.hide();
+    }
   }
 
   @override
@@ -159,20 +175,27 @@ class _AgentOverviewHubState extends State<AgentOverviewHub> {
   Widget build(BuildContext context) {
     final compact =
         agentIsCompactMobile(context) || isCompactViewport(context);
+    final useDockedToggle =
+        !compact && widget.dockedMode && widget.onToggleDocked != null;
     final trigger = AgentOverviewTrigger(
       key: const ValueKey('agent-overview-trigger'),
       summary: widget.summary,
-      popoverOpen: compact ? _sheetOpen : _popoverOpen,
+      popoverOpen: compact
+          ? _sheetOpen
+          : (useDockedToggle ? widget.dockedOpen : _popoverOpen),
       workspaceOpen: widget.workspaceOpen,
       compact: compact,
       iconOnly: widget.iconOnly,
       narrowBadge: compact || widget.companion || widget.narrowBadge,
+      dockedMode: useDockedToggle,
       onTap: compact
           ? () => unawaited(_openMobileSheet(context))
-          : _popoverController.toggle,
+          : (useDockedToggle
+                ? widget.onToggleDocked!
+                : _popoverController.toggle),
     );
 
-    if (compact) {
+    if (compact || useDockedToggle) {
       return trigger;
     }
 
@@ -262,6 +285,7 @@ class AgentOverviewTrigger extends StatefulWidget {
     this.compact = false,
     this.iconOnly = false,
     this.narrowBadge = false,
+    this.dockedMode = false,
   });
 
   final AgentOverviewSummary summary;
@@ -271,6 +295,7 @@ class AgentOverviewTrigger extends StatefulWidget {
   final bool compact;
   final bool iconOnly;
   final bool narrowBadge;
+  final bool dockedMode;
 
   @override
   State<AgentOverviewTrigger> createState() => _AgentOverviewTriggerState();
@@ -429,16 +454,25 @@ class _AgentOverviewTriggerState extends State<AgentOverviewTrigger> {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        AnimatedRotation(
-                          turns: widget.popoverOpen ? 0.5 : 0.0,
-                          duration: KbMotion.fastOf(context),
-                          curve: KbMotion.curve,
-                          child: Icon(
-                            LucideIcons.chevronDown,
-                            size: 12,
-                            color: kb.ink2,
+                        if (widget.dockedMode)
+                          Icon(
+                            widget.popoverOpen
+                                ? LucideIcons.panelRightClose
+                                : LucideIcons.panelRightOpen,
+                            size: 13,
+                            color: iconColor,
+                          )
+                        else
+                          AnimatedRotation(
+                            turns: widget.popoverOpen ? 0.5 : 0.0,
+                            duration: KbMotion.fastOf(context),
+                            curve: KbMotion.curve,
+                            child: Icon(
+                              LucideIcons.chevronDown,
+                              size: 12,
+                              color: kb.ink2,
+                            ),
                           ),
-                        ),
                       ],
                     ],
                   ),

@@ -43,6 +43,9 @@ class AgentConversationHeader extends StatefulWidget {
     this.onOpenConnections,
     this.onOpenSchedules,
     this.onCloseWorkspace,
+    this.overviewDockedMode = false,
+    this.overviewDockedOpen = false,
+    this.onToggleOverviewRail,
     this.onRenameConversation,
     this.compacting = false,
     this.switching = false,
@@ -81,7 +84,9 @@ class AgentConversationHeader extends StatefulWidget {
   final VoidCallback? onOpenSkills,
       onOpenConnections,
       onOpenSchedules,
-      onCloseWorkspace;
+      onCloseWorkspace,
+      onToggleOverviewRail;
+  final bool overviewDockedMode, overviewDockedOpen;
   final VoidCallback? onExpand,
       onClose,
       onOpenHistory,
@@ -133,6 +138,9 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     companion: companion,
     iconOnly: iconOnly,
     narrowBadge: narrowBadge,
+    dockedMode: !companion && widget.overviewDockedMode,
+    dockedOpen: !companion && widget.overviewDockedOpen,
+    onToggleDocked: companion ? null : widget.onToggleOverviewRail,
     activeSubagent: widget.activeSubagent,
     onOpenReview: widget.onOpenReview ?? (_, _) {},
     onLocatePendingOther: widget.onLocatePendingOther,

@@ -1218,7 +1218,17 @@ void main() {
         find.byKey(const ValueKey('agent-overview-trigger')),
         findsOneWidget,
       );
-      expect(find.text('概览'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('agent-overview-trigger')),
+          matching: find.text('概览'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-docked-overview-rail')),
+        findsOneWidget,
+      );
       expect(find.textContaining('工作台'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await qaApi.events.close();
@@ -1280,8 +1290,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('agent-workspace-pane')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
+      // On 1280px desktop, the docked overview rail already surfaces `2 项产物`
+      // without requiring a popover click.
+      expect(
+        find.byKey(const ValueKey('agent-docked-overview-rail')),
+        findsOneWidget,
+      );
       expect(find.text('2 项产物'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('agent-overview-row-outputs')),
@@ -1368,8 +1382,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('沙箱会话'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('agent-docked-overview-rail')),
+        findsOneWidget,
+      );
       expect(find.text('1 条命令'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await fileApi.events.close();

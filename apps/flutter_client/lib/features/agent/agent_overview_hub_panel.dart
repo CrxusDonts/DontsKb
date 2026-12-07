@@ -26,11 +26,13 @@ class AgentOverviewPanelContent extends StatefulWidget {
     this.onLocatePendingOther,
     this.onCloseWorkspace,
     this.activeSubagent,
+    this.showHeader = true,
   });
 
   final AgentOverviewSummary summary;
   final bool workspaceOpen;
   final bool mobileSheet;
+  final bool showHeader;
   final VoidCallback onDismiss;
   final void Function(String taskId, String proposalId) onOpenReview;
   final void Function(String taskId, String proposalId)? onLocatePendingOther;
@@ -143,35 +145,36 @@ class _AgentOverviewPanelContentState extends State<AgentOverviewPanelContent> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            mobile ? 16 : 12,
-            mobile ? 2 : 4,
-            mobile ? 12 : 8,
-            mobile ? 8 : 6,
-          ),
-          child: Row(
-            children: <Widget>[
-              Text(
-                '概览',
-                style: kb.uiTextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: kb.ink2,
+        if (widget.showHeader)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              mobile ? 16 : 12,
+              mobile ? 2 : 4,
+              mobile ? 12 : 8,
+              mobile ? 8 : 6,
+            ),
+            child: Row(
+              children: <Widget>[
+                Text(
+                  '概览',
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: kb.ink2,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              if (widget.workspaceOpen && widget.onCloseWorkspace != null)
-                AgentOverviewTextAction(
-                  label: '收起工作区',
-                  onTap: () {
-                    widget.onDismiss();
-                    widget.onCloseWorkspace!();
-                  },
-                ),
-            ],
+                const Spacer(),
+                if (widget.workspaceOpen && widget.onCloseWorkspace != null)
+                  AgentOverviewTextAction(
+                    label: '收起工作区',
+                    onTap: () {
+                      widget.onDismiss();
+                      widget.onCloseWorkspace!();
+                    },
+                  ),
+              ],
+            ),
           ),
-        ),
         AgentOverviewPrimaryRow(
           key: const ValueKey('agent-overview-row-review'),
           icon: LucideIcons.filePenLine,

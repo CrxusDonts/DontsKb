@@ -76,6 +76,7 @@ class AgentComposerCard extends StatefulWidget {
     this.canCompact = false,
     this.compacting = false,
     this.compactDisabledReason,
+    this.maxWidth = 768.0,
     this.mobileConfig,
   });
 
@@ -132,6 +133,7 @@ class AgentComposerCard extends StatefulWidget {
   final bool canCompact;
   final bool compacting;
   final String? compactDisabledReason;
+  final double maxWidth;
   final AgentMobileComposerConfig? mobileConfig;
 
   @override
@@ -227,7 +229,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                           false),
                 );
                 return ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 768),
+                  key: const ValueKey('agent-composer-max-width'),
+                  constraints: BoxConstraints(maxWidth: widget.maxWidth),
                   child: useSingleRowPill
                       ? SafeArea(
                           top: false,

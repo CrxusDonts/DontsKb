@@ -20,6 +20,7 @@ class AgentWaitingQueue extends StatelessWidget {
     required this.onEdit,
     required this.onScheduledTask,
     required this.onAction,
+    this.maxWidth = 740.0,
   });
 
   static double rowHeight(BuildContext context) {
@@ -40,6 +41,7 @@ class AgentWaitingQueue extends StatelessWidget {
   final ValueChanged<String> onScheduledTask;
   final void Function(AgentGoalTarget, AgentQueueAction, AgentGoalTarget?)
   onAction;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +49,7 @@ class AgentWaitingQueue extends StatelessWidget {
     return Align(
       alignment: Alignment.center,
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 740),
+        constraints: BoxConstraints(maxWidth: maxWidth),
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
         padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
         decoration: BoxDecoration(

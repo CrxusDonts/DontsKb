@@ -63,6 +63,79 @@ extension _AgentScreenBuild on _AgentScreenState {
             _location.view == AgentView.home &&
             vm.uncreatedMessage == null &&
             vm.id == null;
+        final currentSnapshot = vm.snapshot;
+        final hasConversationContent =
+            currentSnapshot != null &&
+            (currentSnapshot.tasks.isNotEmpty ||
+                currentSnapshot.messages.isNotEmpty);
+        final effectiveViewportWidth = usesShellSidebar
+            ? MediaQuery.sizeOf(context).width
+            : constraints.maxWidth;
+        final canDockOverviewRail = canDockAgentOverviewRail(
+          standalone: widget.onClose == null,
+          compact: compact,
+          isOverviewRoute: _overview,
+          isHome: home,
+          hasConversationContent: hasConversationContent,
+          workspaceOpen: taskId != null,
+          effectiveViewportWidth: effectiveViewportWidth,
+          availableBodyWidth: constraints.maxWidth - historyWidth,
+        );
+        final overviewRailVisible =
+            canDockOverviewRail && !_overviewRailCollapsed;
+        final rightPanelOpen = taskId != null || overviewRailVisible;
+        final mainColumnMaxWidth = resolveAgentMainColumnMaxWidth(
+          rightPanelOpen: rightPanelOpen,
+        );
+        final waitingQueueMaxWidth = rightPanelOpen
+            ? kAgentWaitingQueueSplitMaxWidth
+            : kAgentWaitingQueueWideMaxWidth;
+        final overviewSummary = (!home && !_overview)
+            ? AgentOverviewSummary.fromTasks(
+                currentSnapshot?.tasks ?? const <Map<String, dynamic>>[],
+                cachedWorkspaces: _cachedWorkspaces,
+                approvalMode: vm.approvalMode,
+                schedulesCount: vm.schedules?.count ?? 0,
+              )
+            : null;
+        final activeSubagent =
+            selection != null &&
+                selection.tab == AgentWorkspaceTab.subagents &&
+                selection.delegatedTaskId != null
+            ? (taskId: selection.taskId, childId: selection.delegatedTaskId!)
+            : null;
+        void openReview(String targetTaskId, String proposalId) => unawaited(
+          _openTaskWorkspace(
+            targetTaskId,
+            tab: AgentWorkspaceTab.outputs,
+            proposalId: proposalId,
+          ),
+        );
+        void locatePendingOther(String targetTaskId, String _) =>
+            _scrollToTask(targetTaskId);
+        void openOutputsOrFiles(
+          String targetTaskId, {
+          required bool openOutputs,
+        }) => unawaited(
+          _openTaskWorkspace(
+            targetTaskId,
+            tab: openOutputs
+                ? AgentWorkspaceTab.outputs
+                : AgentWorkspaceTab.files,
+          ),
+        );
+        void openTerminal(String targetTaskId) => unawaited(
+          _openTaskWorkspace(targetTaskId, tab: AgentWorkspaceTab.terminal),
+        );
+        void openTrace(String targetTaskId) => unawaited(
+          _openTaskWorkspace(targetTaskId, tab: AgentWorkspaceTab.trace),
+        );
+        void openSubagent(String targetTaskId, String childId) =>
+            unawaited(_openDelegatedTask(targetTaskId, childId));
+        void openSkills() =>
+            unawaited(_openSettings(initialTab: AgentSettingsTab.skills));
+        void openConnections() =>
+            unawaited(_openSettings(initialTab: AgentSettingsTab.connections));
 
         final mainColumn = AgentScreenMainColumn(
           api: widget.api,
@@ -77,6 +150,14 @@ extension _AgentScreenBuild on _AgentScreenState {
           unifiedSidebar: unifiedSidebar,
           heroEmpty: _isStandaloneHeroEmpty,
           workspaceOpen: taskId != null,
+          overviewSummary: overviewSummary,
+          overviewDockedMode: canDockOverviewRail,
+          overviewDockedOpen: overviewRailVisible,
+          onToggleOverviewRail: canDockOverviewRail
+              ? _toggleOverviewRail
+              : null,
+          mainColumnMaxWidth: mainColumnMaxWidth,
+          waitingQueueMaxWidth: waitingQueueMaxWidth,
           cachedWorkspaces: _cachedWorkspaces,
           selection: selection,
           streamSnapshot: streamSnapshot,
@@ -99,37 +180,14 @@ extension _AgentScreenBuild on _AgentScreenState {
           onNavigate: _go,
           onOpenHistory: _openHistory,
           onToggleSidebar: () => _updateState(() => showHistory = !showHistory),
-          onOpenReview: (targetTaskId, proposalId) => unawaited(
-            _openTaskWorkspace(
-              targetTaskId,
-              tab: AgentWorkspaceTab.outputs,
-              proposalId: proposalId,
-            ),
-          ),
-          onLocatePendingOther: (targetTaskId, _) =>
-              _scrollToTask(targetTaskId),
-          onOpenOutputsOrFiles: (targetTaskId, {required openOutputs}) =>
-              unawaited(
-                _openTaskWorkspace(
-                  targetTaskId,
-                  tab: openOutputs
-                      ? AgentWorkspaceTab.outputs
-                      : AgentWorkspaceTab.files,
-                ),
-              ),
-          onOpenTerminal: (targetTaskId) => unawaited(
-            _openTaskWorkspace(targetTaskId, tab: AgentWorkspaceTab.terminal),
-          ),
-          onOpenTrace: (targetTaskId) => unawaited(
-            _openTaskWorkspace(targetTaskId, tab: AgentWorkspaceTab.trace),
-          ),
-          onOpenSubagent: (targetTaskId, childId) =>
-              unawaited(_openDelegatedTask(targetTaskId, childId)),
-          onOpenSkills: () =>
-              unawaited(_openSettings(initialTab: AgentSettingsTab.skills)),
-          onOpenConnections: () => unawaited(
-            _openSettings(initialTab: AgentSettingsTab.connections),
-          ),
+          onOpenReview: openReview,
+          onLocatePendingOther: locatePendingOther,
+          onOpenOutputsOrFiles: openOutputsOrFiles,
+          onOpenTerminal: openTerminal,
+          onOpenTrace: openTrace,
+          onOpenSubagent: openSubagent,
+          onOpenSkills: openSkills,
+          onOpenConnections: openConnections,
           onOpenSchedules: _openSchedulesFromOverview,
           onCloseWorkspace: _closeWorkspace,
           onSelectConversation: _selectConversation,
@@ -187,6 +245,30 @@ extension _AgentScreenBuild on _AgentScreenState {
           buildRun: _buildRun,
         );
 
+        final mainStage = Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(child: mainColumn),
+            if (overviewRailVisible && overviewSummary != null)
+              AgentDockedOverviewRail(
+                key: const ValueKey('agent-docked-overview-rail'),
+                summary: overviewSummary,
+                activeSubagent: activeSubagent,
+                onCollapse: () => _setOverviewRailCollapsed(true),
+                onOpenReview: openReview,
+                onLocatePendingOther: locatePendingOther,
+                onOpenOutputsOrFiles: openOutputsOrFiles,
+                onOpenTerminal: openTerminal,
+                onOpenTrace: openTrace,
+                onOpenSubagent: openSubagent,
+                onOpenSkills: openSkills,
+                onOpenConnections: openConnections,
+                onOpenSchedules: _openSchedulesFromOverview,
+                onOpenSettings: _openSettings,
+              ),
+          ],
+        );
+
         final conversation = AgentScreenSidebarFrame(
           usesShellSidebar: usesShellSidebar,
           unifiedSidebar: unifiedSidebar,
@@ -202,7 +284,7 @@ extension _AgentScreenBuild on _AgentScreenState {
           ),
           content: ExcludeSemantics(
             excluding: modal,
-            child: ExcludeFocus(excluding: modal, child: mainColumn),
+            child: ExcludeFocus(excluding: modal, child: mainStage),
           ),
         );
 

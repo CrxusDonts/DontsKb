@@ -34,6 +34,8 @@ import 'agent_input_uploads.dart';
 import 'agent_location.dart';
 import 'agent_mobile_composer_sheet.dart';
 import 'agent_mobile_layout.dart';
+import 'agent_overview_rail.dart';
+import 'agent_overview_summary.dart';
 import 'agent_proposal_flow.dart';
 import 'agent_protocol.dart';
 import 'agent_queued_goal_editor.dart';
@@ -169,6 +171,8 @@ class _AgentScreenState extends State<AgentScreen> {
   late final AgentProposalFlow _proposalFlow;
   late final AgentAnswerActions _answers;
   late bool showHistory = !widget.hideSidebar && widget.onClose == null;
+  bool _overviewRailCollapsed = false;
+  bool _overviewRailPreferenceChanged = false;
   final Object _sidebarSlotOwner = Object();
   WorkspaceSidebarSlotController? _sidebarSlot;
   int _sidebarRevision = 0;
@@ -190,6 +194,42 @@ class _AgentScreenState extends State<AgentScreen> {
 
   void _updateState(VoidCallback fn) => setState(fn);
 
+  Future<void> _restoreOverviewRailPreference() async {
+    try {
+      final prefs = widget.workspacePreferences ?? SharedPreferencesAsync();
+      final saved = await prefs.getBool(
+        kAgentOverviewRailCollapsedPreferenceKey,
+      );
+      if (mounted &&
+          !_overviewRailPreferenceChanged &&
+          saved != null &&
+          saved != _overviewRailCollapsed) {
+        setState(() => _overviewRailCollapsed = saved);
+      }
+    } catch (_) {
+      // Default expanded rail still works when preferences are unavailable.
+    }
+  }
+
+  void _setOverviewRailCollapsed(bool collapsed) {
+    if (_overviewRailCollapsed == collapsed) return;
+    _overviewRailPreferenceChanged = true;
+    setState(() => _overviewRailCollapsed = collapsed);
+    unawaited(_persistOverviewRailCollapsed(collapsed));
+  }
+
+  Future<void> _persistOverviewRailCollapsed(bool collapsed) async {
+    try {
+      final prefs = widget.workspacePreferences ?? SharedPreferencesAsync();
+      await prefs.setBool(kAgentOverviewRailCollapsedPreferenceKey, collapsed);
+    } catch (_) {
+      // The toggled rail state is already applied for the active session.
+    }
+  }
+
+  void _toggleOverviewRail() =>
+      _setOverviewRailCollapsed(!_overviewRailCollapsed);
+
   @override
   void initState() {
     super.initState();
@@ -205,7 +245,10 @@ class _AgentScreenState extends State<AgentScreen> {
     _draft.restore(null, widget.authenticatedScope?.call());
     _workspacePane = AgentWorkspacePane(widget.workspacePreferences)
       ..addListener(_refresh);
-    if (widget.onClose == null) unawaited(_workspacePane.restoreWidth());
+    if (widget.onClose == null) {
+      unawaited(_workspacePane.restoreWidth());
+      unawaited(_restoreOverviewRailPreference());
+    }
     vm = AgentController(
       widget.api,
       submissionStore:

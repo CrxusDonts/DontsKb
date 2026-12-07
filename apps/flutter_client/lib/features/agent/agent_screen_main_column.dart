@@ -11,6 +11,8 @@ import 'agent_conversation_header.dart';
 import 'agent_home.dart';
 import 'agent_location.dart';
 import 'agent_mobile_layout.dart';
+import 'agent_overview_rail.dart';
+import 'agent_overview_summary.dart';
 import 'agent_protocol.dart';
 import 'agent_schedule_library.dart';
 import 'agent_thread_view.dart';
@@ -156,6 +158,12 @@ class AgentScreenMainColumn extends StatelessWidget {
     required this.unifiedSidebar,
     required this.heroEmpty,
     required this.workspaceOpen,
+    this.overviewSummary,
+    this.overviewDockedMode = false,
+    this.overviewDockedOpen = false,
+    this.onToggleOverviewRail,
+    this.mainColumnMaxWidth = kAgentMainColumnSplitMaxWidth,
+    this.waitingQueueMaxWidth = kAgentWaitingQueueSplitMaxWidth,
     required this.cachedWorkspaces,
     required this.selection,
     required this.streamSnapshot,
@@ -224,6 +232,12 @@ class AgentScreenMainColumn extends StatelessWidget {
   final bool unifiedSidebar;
   final bool heroEmpty;
   final bool workspaceOpen;
+  final AgentOverviewSummary? overviewSummary;
+  final bool overviewDockedMode;
+  final bool overviewDockedOpen;
+  final VoidCallback? onToggleOverviewRail;
+  final double mainColumnMaxWidth;
+  final double waitingQueueMaxWidth;
   final Map<String, Map<String, dynamic>> cachedWorkspaces;
   final AgentWorkspaceSelection? selection;
   final AgentSnapshot? streamSnapshot;
@@ -284,7 +298,7 @@ class AgentScreenMainColumn extends StatelessWidget {
     EdgeInsetsGeometry padding,
   })
   buildDraftStart;
-  final Widget Function() buildComposer;
+  final Widget Function({double maxWidth}) buildComposer;
   final Widget Function(Map<String, dynamic> task, Widget? answer, Widget? menu)
   buildRun;
 
@@ -319,6 +333,10 @@ class AgentScreenMainColumn extends StatelessWidget {
               unifiedSidebar: unifiedSidebar,
               heroEmpty: heroEmpty,
               workspaceOpen: workspaceOpen,
+              overviewSummary: overviewSummary,
+              overviewDockedMode: overviewDockedMode,
+              overviewDockedOpen: overviewDockedOpen,
+              onToggleOverviewRail: onToggleOverviewRail,
               cachedWorkspaces: cachedWorkspaces,
               approvalMode: vm.approvalMode,
               schedulesCount: vm.schedules?.count ?? 0,
@@ -407,7 +425,7 @@ class AgentScreenMainColumn extends StatelessWidget {
                 ),
                 composer: KeyedSubtree(
                   key: composerKey,
-                  child: buildComposer(),
+                  child: buildComposer(maxWidth: mainColumnMaxWidth),
                 ),
               ),
             )
@@ -477,6 +495,7 @@ class AgentScreenMainColumn extends StatelessWidget {
                           controller: streamController,
                           taskStreamFor: vm.taskStreamListenable,
                           compact: compact || hasCloseButton,
+                          maxContentWidth: mainColumnMaxWidth,
                           forkEnabled: !forking,
                           onFork: onFork,
                           onScheduledTask: focusTask == null
@@ -503,6 +522,7 @@ class AgentScreenMainColumn extends StatelessWidget {
                 tasks: queue,
                 scrollController: queueScroll,
                 maxHeight: (constraints.maxHeight * 0.18).clamp(32.0, 128.0),
+                maxWidth: waitingQueueMaxWidth,
                 enabled: canChooseSendMode,
                 runningTarget: vm.runningQueueTarget,
                 pendingAction: vm.pendingQueueAction,
@@ -512,7 +532,10 @@ class AgentScreenMainColumn extends StatelessWidget {
                     vm.changeQueuedTask(source, action, target: target),
               ),
             if (showComposer)
-              KeyedSubtree(key: composerKey, child: buildComposer()),
+              KeyedSubtree(
+                key: composerKey,
+                child: buildComposer(maxWidth: mainColumnMaxWidth),
+              ),
           ],
         ],
       ),

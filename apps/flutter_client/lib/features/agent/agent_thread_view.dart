@@ -52,6 +52,7 @@ class AgentThreadView extends StatefulWidget {
     this.controller,
     this.taskStreamFor,
     this.compact = false,
+    this.maxContentWidth = 768.0,
     this.onOpenWorkRef,
     this.onOpenSentReference,
     this.onShowMaterial,
@@ -78,6 +79,7 @@ class AgentThreadView extends StatefulWidget {
   final ValueListenable<AgentTaskStreamState> Function(String taskId)?
   taskStreamFor;
   final bool compact;
+  final double maxContentWidth;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef,
       onOpenSentReference,
       onShowMaterial;
@@ -378,7 +380,10 @@ class _AgentThreadViewState extends State<AgentThreadView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final contentWidth = constraints.maxWidth.clamp(0.0, 768.0);
+        final contentWidth = constraints.maxWidth.clamp(
+          0.0,
+          widget.maxContentWidth,
+        );
         final horizontalPadding = widget.compact ? 14.0 : 20.0;
 
         return Stack(
@@ -406,7 +411,9 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                           key: const ValueKey(orphanMemoryEntryKey),
                           child: Center(
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 768),
+                              constraints: BoxConstraints(
+                                maxWidth: widget.maxContentWidth,
+                              ),
                               child: Padding(
                                 padding: EdgeInsets.only(
                                   left: widget.compact ? 0 : 40,
@@ -435,7 +442,9 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                         key: ValueKey(entry.id),
                         child: Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 768),
+                            constraints: BoxConstraints(
+                              maxWidth: widget.maxContentWidth,
+                            ),
                             child: buildAgentThreadEntry(
                               context,
                               entry: entry,

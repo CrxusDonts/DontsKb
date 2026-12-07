@@ -66,7 +66,7 @@ extension _AgentScreenRunComposer on _AgentScreenState {
     );
   }
 
-  Widget _buildComposer() {
+  Widget _buildComposer({double maxWidth = kAgentMainColumnSplitMaxWidth}) {
     final snapshot = vm.snapshot;
     final hasRunningTask =
         snapshot?.tasks.any(
@@ -77,6 +77,7 @@ extension _AgentScreenRunComposer on _AgentScreenState {
         isCompactViewport(context) && hasRunningTask && widget.onClose != null;
     return _composer.build(
       context: context,
+      maxWidth: maxWidth,
       onOrganizeCapture: _singleCaptureId == null
           ? null
           : () => _composerRequests.organizeCapture(context, _singleCaptureId!),

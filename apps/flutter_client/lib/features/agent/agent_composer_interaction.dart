@@ -204,6 +204,7 @@ class AgentComposerInteraction {
     required BuildContext context,
     required VoidCallback? onOrganizeCapture,
     Widget? contextMeterControl,
+    double maxWidth = 768.0,
     AgentMobileComposerConfig? mobileConfig,
   }) {
     final ids = _contextIds();
@@ -230,6 +231,7 @@ class AgentComposerInteraction {
     final compactState = _resolveCompactCommandState();
 
     return AgentComposerCard(
+      maxWidth: maxWidth,
       inputController: _draft.input,
       focusNode: focus,
       quickMenu: _quick,
