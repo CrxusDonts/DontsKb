@@ -13,14 +13,19 @@ class MigrationBaselineContractTest {
   private static final Pattern CREATE_VIEW = Pattern.compile("(?m)^CREATE VIEW public\\.");
 
   @Test
-  void packagesOnlyTheConsolidatedSingleFile81TableBaseline() throws Exception {
+  void preservesConsolidated81TableV1BaselineAndTracksIncrementalMigrations() throws Exception {
     var resources =
         new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/V*__*.sql");
     assertThat(resources)
         .extracting(resource -> resource.getFilename())
-        .containsExactly("V1__initial_schema.sql");
+        .containsExactlyInAnyOrder("V1__initial_schema.sql", "V2__document_shares.sql");
 
-    String sql = resources[0].getContentAsString(StandardCharsets.UTF_8);
+    var v1 =
+        java.util.Arrays.stream(resources)
+            .filter(r -> "V1__initial_schema.sql".equals(r.getFilename()))
+            .findFirst()
+            .orElseThrow();
+    String sql = v1.getContentAsString(StandardCharsets.UTF_8);
     assertThat(countMatches(CREATE_TABLE, sql)).isEqualTo(81);
     assertThat(countMatches(CREATE_VIEW, sql)).isEqualTo(8);
     assertThat(sql)
@@ -28,6 +33,14 @@ class MigrationBaselineContractTest {
         .contains("IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')")
         .doesNotContain("SET transaction_timeout")
         .doesNotContain("\\restrict");
+
+    var v2 =
+        java.util.Arrays.stream(resources)
+            .filter(r -> "V2__document_shares.sql".equals(r.getFilename()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(v2.getContentAsString(StandardCharsets.UTF_8))
+        .contains("CREATE TABLE public.document_shares");
   }
 
   private static int countMatches(Pattern pattern, String input) {

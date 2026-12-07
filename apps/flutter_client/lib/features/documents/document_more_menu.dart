@@ -29,6 +29,7 @@ class DocumentMoreMenu extends StatelessWidget {
     required this.onShowShortcuts,
     required this.onAttachments,
     required this.onBacklinks,
+    this.onShareDocument,
     required this.onOpenBlog,
     required this.onTrashCurrent,
   });
@@ -49,6 +50,7 @@ class DocumentMoreMenu extends StatelessWidget {
   final VoidCallback onShowShortcuts;
   final VoidCallback onAttachments;
   final VoidCallback onBacklinks;
+  final VoidCallback? onShareDocument;
   final VoidCallback? onOpenBlog;
   final VoidCallback onTrashCurrent;
 
@@ -130,6 +132,12 @@ class DocumentMoreMenu extends StatelessWidget {
               label: '反向链接',
               onPressed: () => runAction(onBacklinks),
             ),
+            if (onShareDocument != null)
+              DocumentMenuItem(
+                icon: LucideIcons.share2,
+                label: '分享链接',
+                onPressed: () => runAction(onShareDocument!),
+              ),
             if (onOpenBlog != null)
               DocumentMenuItem(
                 icon: LucideIcons.globe,

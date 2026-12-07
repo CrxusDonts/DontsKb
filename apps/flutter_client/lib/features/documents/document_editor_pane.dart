@@ -92,6 +92,7 @@ class DocumentEditorPane extends StatelessWidget {
     required this.onShowShortcuts,
     required this.onAttachments,
     required this.onBacklinks,
+    this.onShareDocument,
     required this.onOpenBlog,
     required this.onTrashCurrent,
     required this.onComposingChanged,
@@ -130,6 +131,7 @@ class DocumentEditorPane extends StatelessWidget {
   final VoidCallback onShowShortcuts;
   final VoidCallback onAttachments;
   final VoidCallback onBacklinks;
+  final VoidCallback? onShareDocument;
   final VoidCallback? onOpenBlog;
   final VoidCallback onTrashCurrent;
   final ValueChanged<bool> onComposingChanged;
@@ -167,6 +169,7 @@ class DocumentEditorPane extends StatelessWidget {
           onShowShortcuts: onShowShortcuts,
           onAttachments: onAttachments,
           onBacklinks: onBacklinks,
+          onShareDocument: onShareDocument,
           onOpenBlog: onOpenBlog,
           onTrashCurrent: onTrashCurrent,
         ),

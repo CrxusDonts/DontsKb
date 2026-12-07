@@ -40,6 +40,8 @@ tags:
     description: 收集引擎v2：幂等收集、扩展正文快照、安全抓取与封面转存、AI理解与标签区分、时间线轻追记及一键转正知识库页面
   - name: ContentOperations
     description: 对外结构化内容读取、语义计划预览与原子提交；不兼容旧compile/changes协议
+  - name: Shares
+    description: 单篇文章私密只读链接分享管理（开启、有效期、轮换与删除）
 paths:
   "/api/v1/workspace/activity":
     get:
@@ -6806,6 +6808,120 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentSkillDetailResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/shares:
+    get:
+      tags:
+      - Shares
+      operationId: listDocumentShares
+      summary: 列出当前账号所有单篇私密分享链接及源文档状态
+      responses:
+        '200':
+          description: 查询成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentShareItemListResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/shares/documents/{documentId}:
+    parameters:
+    - name: documentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - Shares
+      operationId: getDocumentShare
+      summary: 查询指定文档的私密分享配置（未分享时 data 为 null）
+      responses:
+        '200':
+          description: 查询成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullableDocumentShareViewResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    put:
+      tags:
+      - Shares
+      operationId: upsertDocumentShare
+      summary: 创建或更新指定文档的私密链接分享开关与有效期策略
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertDocumentShareRequest'
+      responses:
+        '200':
+          description: 保存成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentShareViewResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+    delete:
+      tags:
+      - Shares
+      operationId: deleteDocumentShare
+      summary: 永久删除指定文档的私密分享记录，原链接立即失效
+      responses:
+        '200':
+          description: 删除成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/shares/documents/{documentId}/rotate:
+    parameters:
+    - name: documentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      tags:
+      - Shares
+      operationId: rotateDocumentShare
+      summary: 轮换指定文档的私密分享令牌，旧链接立即失效
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateDocumentShareRequest'
+      responses:
+        '200':
+          description: 轮换成功
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentShareViewResponse'
         default:
           $ref: '#/components/responses/Failure'
 components:
@@ -16204,3 +16320,185 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentSkillSummary'
+    ShareExpirationPolicy:
+      type: string
+      enum:
+      - keep
+      - never
+      - until
+      description: 分享有效期更新策略：keep 保持原有过期时刻、never 设为永久有效、until 设为指定未来时刻
+    UpsertDocumentShareRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+        expirationPolicy:
+          $ref: '#/components/schemas/ShareExpirationPolicy'
+        expiresAt:
+          type: string
+          format: date-time
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 0
+    RotateDocumentShareRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - baseRevision
+      properties:
+        baseRevision:
+          type: integer
+          format: int64
+          minimum: 1
+    DocumentShareView:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - documentId
+      - token
+      - url
+      - enabled
+      - expired
+      - expiresAt
+      - revision
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        token:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{32,64}$'
+        url:
+          type: string
+        enabled:
+          type: boolean
+        expired:
+          type: boolean
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DocumentShareItem:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - documentId
+      - documentTitle
+      - documentActive
+      - token
+      - url
+      - enabled
+      - expired
+      - expiresAt
+      - revision
+      - createdAt
+      - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        documentTitle:
+          type: string
+        documentActive:
+          type: boolean
+        token:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{32,64}$'
+        url:
+          type: string
+        enabled:
+          type: boolean
+        expired:
+          type: boolean
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DocumentShareViewResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/DocumentShareView'
+    NullableDocumentShareViewResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          anyOf:
+          - $ref: '#/components/schemas/DocumentShareView'
+          - type: 'null'
+    DocumentShareItemListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - desc
+      - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentShareItem'

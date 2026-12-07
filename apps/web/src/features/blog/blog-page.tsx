@@ -4,7 +4,7 @@ import { useAccountId } from '../auth/account-scope';
 import { WorkspaceAgentTrigger, WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { BlogSettings } from './blog-settings';
 
-export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags' | undefined }) {
+export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags' | 'shares' | undefined }) {
   const owner = useAccountId();
   const viewKey = owner ? `${getPlatform().apiOrigin}:${owner}` : null;
   const scrollKey = viewKey ? `dontskb:blog-scroll:v1:${viewKey}` : null;
@@ -42,7 +42,7 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
         <header className="hidden h-[52px] shrink-0 items-center justify-between bg-transparent px-5 md:flex">
           <div className="flex min-w-0 items-baseline gap-2.5">
             <span className="font-kb-ui text-[15px] font-semibold text-kb-ink">博客管理</span>
-            <span className="text-[12px] font-normal text-kb-ink-2">站点资料 · 文章 · 标签</span>
+            <span className="text-[12px] font-normal text-kb-ink-2">站点资料 · 文章 · 标签 · 分享链接</span>
           </div>
           <WorkspaceAgentTrigger />
         </header>

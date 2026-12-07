@@ -26,6 +26,7 @@ import { BlogTagManager } from './blog-tag-manager';
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
 import { PublishFlow } from './publish-flow';
+import { ShareManager } from './share-manager';
 
 const emptyDraft: BlogSiteDraft = {
   siteKey: '',
@@ -37,7 +38,7 @@ const emptyDraft: BlogSiteDraft = {
   avatarAssetId: null,
   links: [],
 };
-type ManagementTab = 'site' | 'posts' | 'tags';
+type ManagementTab = 'site' | 'posts' | 'tags' | 'shares';
 
 export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementTab; viewKey?: string } = {}) {
   const viewStorageKey = viewKey ? `dontskb:blog-view:v1:${viewKey}` : null;
@@ -54,7 +55,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
   const api = useMemo(() => createBlogApi(client), [client]);
   const assets = useMemo(() => createAssetApi(client), [client]);
   const [tab, setTab] = useState<ManagementTab>(
-    initialTab ?? (['site', 'posts', 'tags'].includes(restored?.tab) ? restored.tab : 'site'),
+    initialTab ?? (['site', 'posts', 'tags', 'shares'].includes(restored?.tab) ? restored.tab : 'site'),
   );
   const [step, setStep] = useState<BlogSiteStep>(restored?.step === 'about' ? 'about' : 'basic');
   useEffect(() => {
@@ -368,6 +369,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   ['site', '站点资料'],
                   ['posts', '文章管理'],
                   ['tags', '标签管理'],
+                  ['shares', '分享链接'],
                 ] as const
               ).map(([value, label]) => (
                 <TabsTrigger key={value} value={value} disabled={busy || unknown || tagBusy}>
@@ -515,6 +517,10 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                 blocked={busy || unknown}
                 onBusyChange={setTagBusy}
               />
+            </TabsContent>
+
+            <TabsContent value="shares" forceMount hidden={tab !== 'shares'} aria-label="分享链接">
+              <ShareManager enabled={tab === 'shares'} />
             </TabsContent>
           </Tabs>
         </div>

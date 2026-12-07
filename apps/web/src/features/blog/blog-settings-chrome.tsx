@@ -261,7 +261,7 @@ export function BlogSettingsActionBar({
   onPrepare,
   onConfirm,
 }: {
-  tab: 'site' | 'posts' | 'tags';
+  tab: 'site' | 'posts' | 'tags' | 'shares';
   step: BlogSiteStep;
   notice: string;
   noticeTone: 'error' | 'success' | 'info';
@@ -306,7 +306,10 @@ export function BlogSettingsActionBar({
     >
       <div className="kb-glass-chrome pointer-events-auto min-w-0 rounded-kb-panel px-4 py-2.5 [--kb-elevation:var(--kb-shadow-overlay)] sm:px-5">
         {notice && (
-          <div className={cn(hasWithdrawRetry || hasSiteBar || hasBackgroundBusy ? 'mb-2.5' : '')} data-blog-settings-notice>
+          <div
+            className={cn(hasWithdrawRetry || hasSiteBar || hasBackgroundBusy ? 'mb-2.5' : '')}
+            data-blog-settings-notice
+          >
             <InlineNotice tone={noticeTone}>
               <span>{notice}</span>
               {unknown && <p className="mt-1 mb-0">操作结果尚未确认，请沿用原请求重试。</p>}
@@ -355,9 +358,7 @@ export function BlogSettingsActionBar({
             ) : (
               <>
                 <div className={cn('min-w-0 items-center gap-1.5', dirty ? 'flex' : 'hidden sm:flex')}>
-                  {dirty && (
-                    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-kb-warning" />
-                  )}
+                  {dirty && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-kb-warning" />}
                   <p
                     className={cn(
                       'm-0 min-w-0 truncate text-xs leading-5',
@@ -401,7 +402,12 @@ export function BlogSettingsActionBar({
                     </Button>
                   )}
                   {step === 'basic' ? (
-                    <Button variant="primary" className="shrink-0" disabled={!loaded || busy || unknown} onClick={onNext}>
+                    <Button
+                      variant="primary"
+                      className="shrink-0"
+                      disabled={!loaded || busy || unknown}
+                      onClick={onNext}
+                    >
                       下一步
                     </Button>
                   ) : step === 'about' ? (

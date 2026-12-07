@@ -1,4 +1,4 @@
-import { blogErrorPage } from '../blog-error-page';
+import { blogErrorPage, shareErrorPage } from '../blog-error-page';
 
 export interface AssetsBinding {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -47,6 +47,10 @@ function isBackendApiPath(pathname: string): boolean {
   return (
     pathname === '/api' || pathname.startsWith('/api/') || pathname === '/health' || pathname.startsWith('/health/')
   );
+}
+
+function isPublicSharePath(pathname: string): boolean {
+  return pathname === '/s' || pathname.startsWith('/s/');
 }
 
 function isPublicBlogPath(pathname: string): boolean {
@@ -295,6 +299,19 @@ function blogUnavailableResponse(pathname: string, method: string): Response {
   });
 }
 
+function shareUnavailableResponse(method: string): Response {
+  return new Response(method === 'HEAD' ? null : shareErrorPage(503), {
+    status: 503,
+    headers: {
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Type': 'text/html; charset=utf-8',
+    },
+  });
+}
+
 function spaUnavailableResponse(method: string): Response {
   return new Response(method === 'HEAD' ? null : 'Service Unavailable', {
     status: 503,
@@ -387,6 +404,36 @@ async function proxyPublicBlog(
   }
 }
 
+async function proxyPublicShare(request: Request, requestUrl: URL, upstreamFetch: FetchLike): Promise<Response> {
+  try {
+    const response = await upstreamFetch(stripUpstreamCredentials(request));
+    if (isUpstreamGatewayFailure(response.status)) {
+      await response.body?.cancel();
+      console.error(
+        JSON.stringify({
+          event: 'share_upstream_gateway_failure',
+          status: response.status,
+          method: request.method,
+        }),
+      );
+      return shareUnavailableResponse(request.method);
+    }
+    return await sanitizePublicResponse(response, requestUrl, request.method, {
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow',
+    });
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: 'share_proxy_fetch_failed',
+        method: request.method,
+        error: errorMessage(error),
+      }),
+    );
+    return shareUnavailableResponse(request.method);
+  }
+}
+
 async function serveSpaFallback(request: Request, pathname: string, env: WorkerEnv): Promise<Response> {
   const assetHeaders = new Headers(request.headers);
   assetHeaders.delete('authorization');
@@ -453,6 +500,9 @@ export async function handleRequest(
   const { pathname } = requestUrl;
   if (isBackendApiPath(pathname)) {
     return proxyBackendApi(request, pathname, requestUrl, upstreamFetch);
+  }
+  if (isPublicSharePath(pathname)) {
+    return proxyPublicShare(request, requestUrl, upstreamFetch);
   }
   if (isPublicBlogPath(pathname)) {
     return proxyPublicBlog(request, pathname, requestUrl, upstreamFetch);

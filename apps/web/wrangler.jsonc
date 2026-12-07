@@ -23,6 +23,8 @@
       "/blog-preview",
       "/blog-preview/*",
       "/blog-assets/*",
+      "/s",
+      "/s/*",
       "/robots.txt"
     ]
   },

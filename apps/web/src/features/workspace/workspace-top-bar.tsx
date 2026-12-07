@@ -62,6 +62,7 @@ export function WorkspaceTopBar({
   onShortcuts,
   closeMore,
   setPageActionContainer,
+  setTopBarActionContainer,
   setTrashActionContainer,
   dispatch,
 }: {
@@ -93,6 +94,7 @@ export function WorkspaceTopBar({
   onShortcuts: () => void;
   closeMore: (transferFocus?: boolean) => void;
   setPageActionContainer: (el: HTMLDivElement | null) => void;
+  setTopBarActionContainer?: ((el: HTMLDivElement | null) => void) | undefined;
   setTrashActionContainer: (el: HTMLDivElement | null) => void;
   dispatch: (action: ShellLayoutAction) => void;
 }) {
@@ -137,6 +139,9 @@ export function WorkspaceTopBar({
                   />
                 </div>
               )}
+            {setTopBarActionContainer && (
+              <div ref={setTopBarActionContainer} className="hidden items-center gap-1 md:flex" />
+            )}
             <div className="hidden md:block">
               <Tooltip content="专注模式" shortcut="⌘⇧F">
                 <IconButton

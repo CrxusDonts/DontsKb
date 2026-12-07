@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="/blog-assets/favicon.ico?v=3" sizes="16x16 32x32 48x48"><link rel="icon" href="/blog-assets/favicon.svg?v=3" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="/blog-assets/apple-touch-icon.png?v=3" sizes="180x180">
+<title th:text="${article.title}"></title>
+<link th:each="css : ${blogAssets.css()}" rel="stylesheet" th:href="${css}">
+<script data-cfasync="false">try{const t=localStorage.getItem('blog-theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:'system'}catch{}</script>
+</head>
+<body><a class="skip" href="#main">跳到正文</a>
+<div class="site-header-slot"><header class="site-header"><span class="brand">DontsKb</span><div class="header-actions"><button class="header-icon theme-toggle" id="theme-toggle" type="button" aria-label="切换主题" title="切换主题"><svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.7 13A9 9 0 0 1 11 3.3 9 9 0 1 0 20.7 13Z"></path></svg><svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"></path></svg></button></div></header></div>
+<main id="main"><div class="article-layout"><article><header class="article-header"><div class="eyebrow"><span>更新于 <time th:datetime="${article.updatedAt}" th:text="${#strings.substring(article.updatedAt.toString(),0,10)}"></time></span><span>·</span><span th:text="${article.readingMinutes + ' 分钟阅读'}"></span></div><h1 th:text="${article.title}"></h1></header><details th:if="${!article.headings.isEmpty()}" class="mobile-toc"><summary>此页目录</summary><nav aria-label="文章目录"><a th:each="heading : ${article.headings}" th:href="${'#' + heading.anchor}" th:text="${heading.title}"></a></nav></details><div class="prose" th:utext="${article.html}"></div><div class="article-end">只读分享页 · 更新于 <th:block th:text="${#strings.substring(article.updatedAt.toString(),0,10)}"></th:block></div></article><aside th:if="${!article.headings.isEmpty()}" class="toc"><details open><summary>此页目录</summary><nav aria-label="文章目录"><a th:each="heading : ${article.headings}" th:classappend="${heading.level > 2 ? 'nested' : ''}" th:href="${'#' + heading.anchor}" th:text="${heading.title}"></a></nav></details></aside></div></main>
+<footer><span>DontsKb 只读分享</span></footer>
+<script data-cfasync="false" type="module" th:src="${blogAssets.script('blog')}"></script></body></html>

@@ -14,6 +14,7 @@ import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
 import '../agent/agent_excerpt.dart';
 import '../agent/agent_workflow.dart';
+import '../blog/document_share_dialog.dart';
 import '../settings/shortcuts_settings.dart';
 import '../settings/workspace_export_dialog.dart';
 import 'all_documents_view.dart';
@@ -481,6 +482,19 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                 },
                 onAttachments: _attachments,
                 onBacklinks: _backlinks,
+                onShareDocument: () {
+                  final id = widget.documentId;
+                  if (id == null) return;
+                  unawaited(
+                    showDocumentShareDialog(
+                      context,
+                      api: widget.api,
+                      documentId: id,
+                      documentTitle: s.current.title,
+                      beforeShare: () => canLeave(keepLocked: false),
+                    ),
+                  );
+                },
                 onOpenBlog: widget.onOpenBlog == null
                     ? null
                     : () async {

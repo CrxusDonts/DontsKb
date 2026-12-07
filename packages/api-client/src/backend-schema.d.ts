@@ -2917,6 +2917,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出当前账号所有单篇私密分享链接及源文档状态 */
+        get: operations["listDocumentShares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        /** 查询指定文档的私密分享配置（未分享时 data 为 null） */
+        get: operations["getDocumentShare"];
+        /** 创建或更新指定文档的私密链接分享开关与有效期策略 */
+        put: operations["upsertDocumentShare"];
+        post?: never;
+        /** 永久删除指定文档的私密分享记录，原链接立即失效 */
+        delete: operations["deleteDocumentShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shares/documents/{documentId}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 轮换指定文档的私密分享令牌，旧链接立即失效 */
+        post: operations["rotateDocumentShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6807,6 +6864,82 @@ export interface components {
             /** @constant */
             desc: "成功";
             data: components["schemas"]["AgentSkillSummary"][];
+        };
+        /**
+         * @description 分享有效期更新策略：keep 保持原有过期时刻、never 设为永久有效、until 设为指定未来时刻
+         * @enum {string}
+         */
+        ShareExpirationPolicy: "keep" | "never" | "until";
+        UpsertDocumentShareRequest: {
+            enabled: boolean;
+            expirationPolicy?: components["schemas"]["ShareExpirationPolicy"];
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: int64 */
+            baseRevision?: number;
+        };
+        RotateDocumentShareRequest: {
+            /** Format: int64 */
+            baseRevision: number;
+        };
+        DocumentShareView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            documentId: string;
+            token: string;
+            url: string;
+            enabled: boolean;
+            expired: boolean;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: int64 */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DocumentShareItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            documentId: string;
+            documentTitle: string;
+            documentActive: boolean;
+            token: string;
+            url: string;
+            enabled: boolean;
+            expired: boolean;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: int64 */
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        DocumentShareViewResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["DocumentShareView"];
+        };
+        NullableDocumentShareViewResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["DocumentShareView"] | null;
+        };
+        DocumentShareItemListResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["DocumentShareItem"][];
         };
     };
     responses: {
@@ -13530,6 +13663,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentSkillDetailResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listDocumentShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentShareItemListResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    getDocumentShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NullableDocumentShareViewResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    upsertDocumentShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertDocumentShareRequest"];
+            };
+        };
+        responses: {
+            /** @description 保存成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentShareViewResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    deleteDocumentShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 删除成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    rotateDocumentShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RotateDocumentShareRequest"];
+            };
+        };
+        responses: {
+            /** @description 轮换成功 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentShareViewResponse"];
                 };
             };
             default: components["responses"]["Failure"];

@@ -8,7 +8,7 @@
 
 生产环境采用前后端分离交付：
 
-- **前端边缘托管（Cloudflare Workers + Static Assets）**：[.github/workflows/deploy-web.yml](../.github/workflows/deploy-web.yml) 在 GitHub Actions（`ubuntu-latest`）编译 `@dontskb/web`，并通过固定版本 `wrangler deploy` 部署至 Cloudflare Workers（Worker 名称 `dontskb-web`，路由在 [wrangler.jsonc](../apps/web/wrangler.jsonc) 配置，边缘逻辑与响应头见 [worker/index.ts](../apps/web/worker/index.ts) 与 [_headers](../apps/web/public/_headers)）。边缘直接托管静态 SPA 与 `/assets/*` 长期缓存资源（`/html-runtime-host.html` 保持直出且不叠加外层 CSP），并将 `/api`、`/api/*`、`/health`、`/health/*`、`/blog*` 及 `/robots.txt` 通过 Cloudflare Tunnel 流式回源至 Java 后端；公开博客路径自动剥离用户凭据并归一化 `3xx Location`。
+- **前端边缘托管（Cloudflare Workers + Static Assets）**：[.github/workflows/deploy-web.yml](../.github/workflows/deploy-web.yml) 在 GitHub Actions（`ubuntu-latest`）编译 `@dontskb/web`，并通过固定版本 `wrangler deploy` 部署至 Cloudflare Workers（Worker 名称 `dontskb-web`，路由在 [wrangler.jsonc](../apps/web/wrangler.jsonc) 配置，边缘逻辑与响应头见 [worker/index.ts](../apps/web/worker/index.ts) 与 [_headers](../apps/web/public/_headers)）。边缘直接托管静态 SPA 与 `/assets/*` 长期缓存资源（`/html-runtime-host.html` 保持直出且不叠加外层 CSP），并将 `/api`、`/api/*`、`/health`、`/health/*`、`/blog*`、`/s`、`/s/*` 及 `/robots.txt` 通过 Cloudflare Tunnel 流式回源至 Java 后端；公开博客与单篇分享路径自动剥离用户凭据并归一化 `3xx Location`（`/s/*` 额外附加 `X-Robots-Tag: noindex, nofollow` 与 `Referrer-Policy: no-referrer`）。
 - **Java 后端部署**：[.github/workflows/deploy-backend.yml](../.github/workflows/deploy-backend.yml) 通过 SSH/scp 将 `deploy/release.py` 交由目标服务器触发部署，不在 Actions runner 编译或传输镜像归档。服务器 `<DEPLOYMENT_ROOT>/source` 使用专用只读 GitHub deploy key 检出指定完整 SHA（拒绝脏工作树），在 Docker 内完成多阶段构建（博客前端资源、JDK 25/Maven 与 Java 25 JRE 均在构建/运行容器内），默认绑定宿主回环 `127.0.0.1:18080`。
 - **出站 HTTPS 代理 Worker**：[ops/cf-proxy](../ops/cf-proxy/wrangler.jsonc) 独立部署为 `dontskb-proxy`，按账号配置为非模型外部请求、可选 Gemini 服务商及官方 OpenAI（`api.openai.com`）提供受控转发；官方 OpenAI 出口可通过可选 Secret `OPENAI_UPSTREAM_ORIGIN` 转发至部署在美西 Cloud Run 的 [ops/gcp-openai-proxy](../ops/gcp-openai-proxy/README.md)。
 
@@ -31,7 +31,7 @@ JAVA_API_UPSTREAM=java-api.internal:8080 WEB_IMAGE=dontskb-web:example \
   docker compose -f deploy/compose.yaml --env-file /dev/null config --quiet
 ```
 
-Caddy 将 `/api/*`、`/health/*`、博客页面、预览、资源与 `/robots.txt` 转发至 `JAVA_API_UPSTREAM`，对公开博客剥离 `Authorization`/`Cookie` 与下游 `Set-Cookie`，对 SSE 启用即时刷新。
+Caddy 将 `/api/*`、`/health/*`、博客页面、单篇分享页（`/s`、`/s/*`）、预览、资源与 `/robots.txt` 转发至 `JAVA_API_UPSTREAM`，对公开博客与单篇分享剥离 `Authorization`/`Cookie` 与下游 `Set-Cookie`，对 SSE 启用即时刷新。
 
 ## Cloudflare 出站代理（`dontskb-proxy`）
 

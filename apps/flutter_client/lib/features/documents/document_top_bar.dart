@@ -45,6 +45,7 @@ class DocumentTopBar extends StatelessWidget {
     required this.onShowShortcuts,
     required this.onAttachments,
     required this.onBacklinks,
+    this.onShareDocument,
     required this.onOpenBlog,
     required this.onTrashCurrent,
   });
@@ -71,6 +72,7 @@ class DocumentTopBar extends StatelessWidget {
   final VoidCallback onShowShortcuts;
   final VoidCallback onAttachments;
   final VoidCallback onBacklinks;
+  final VoidCallback? onShareDocument;
   final VoidCallback? onOpenBlog;
   final VoidCallback onTrashCurrent;
 
@@ -295,6 +297,7 @@ class DocumentTopBar extends StatelessWidget {
                   onShowShortcuts: onShowShortcuts,
                   onAttachments: onAttachments,
                   onBacklinks: onBacklinks,
+                  onShareDocument: onShareDocument,
                   onOpenBlog: onOpenBlog,
                   onTrashCurrent: onTrashCurrent,
                 ),

@@ -8,6 +8,7 @@ import com.donts.backend.blog.application.render.BlogHtmlEmbed;
 import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Published;
+import com.donts.backend.blog.domain.share.DocumentShareRules;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetReference;
@@ -172,6 +173,63 @@ public class PublicationMedia {
         throw new BusinessException(ErrorCode.REVISION_CONFLICT);
       }
     }
+  }
+
+  /**
+   * 为单篇私密分享派生确定性正文媒体白名单：仅放行正文引用的安全图片/图表预览，不开放普通附件匿名下载。
+   */
+  public List<MediaBinding> shareManifest(
+      String owner, String shareId, String token, DocumentContent content) {
+    LinkedHashMap<String, Boolean> requested = new LinkedHashMap<>();
+    content
+        .assetReferences()
+        .forEach(
+            reference ->
+                requested.merge(
+                    reference.assetId(), reference.image(), (existing, next) -> existing || next));
+    if (requested.isEmpty()) {
+      return List.of();
+    }
+    if (requested.size() > DocumentShareRules.MAX_SHARE_RESOURCES) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    List<AssetView> owned = assetApi().listOwned(owner, List.copyOf(requested.keySet()));
+    List<MediaBinding> bindings = new ArrayList<>(owned.size());
+    for (AssetView asset : owned) {
+      boolean isImage = Boolean.TRUE.equals(requested.get(asset.id()));
+      boolean safeImage =
+          isImage && EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(asset.contentType());
+      String publicKey = safeImage ? DocumentShareRules.mediaKey(shareId, token, asset.id()) : null;
+      MediaRole role = safeImage ? MediaRole.IMAGE : MediaRole.RETAINED;
+      bindings.add(
+          MediaBinding.of(
+              publicKey,
+              asset.id(),
+              asset.fileName(),
+              asset.contentType(),
+              asset.size(),
+              false,
+              false,
+              role));
+    }
+    return List.copyOf(bindings);
+  }
+
+  /** 按当前分享文档正文的确定性媒体白名单读取安全图片字节；未匹配或非图片统一返回 404。 */
+  public PublicMedia readShareMedia(
+      String owner, String shareId, String token, DocumentContent content, String mediaKey) {
+    List<MediaBinding> bindings = shareManifest(owner, shareId, token, content);
+    MediaBinding matched =
+        bindings.stream()
+            .filter(
+                binding ->
+                    binding.key() != null
+                        && binding.key().equals(mediaKey)
+                        && binding.roleEnum() == MediaRole.IMAGE
+                        && binding.canDisplayImage())
+            .findFirst()
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return new PublicMedia(matched, readBinding(owner, matched));
   }
 
   private AssetApi assetApi() {

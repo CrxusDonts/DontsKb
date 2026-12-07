@@ -28,6 +28,7 @@ import 'blog_publication.dart';
 import 'blog_publication_flow.dart';
 import 'blog_screen_chrome.dart';
 import 'blog_screen_dialogs.dart';
+import 'blog_shares_pane.dart';
 import 'blog_site_pane.dart';
 import 'blog_tag_manager.dart';
 
@@ -299,7 +300,7 @@ class BlogScreenState extends State<BlogScreen> {
             else
               Expanded(
                 child: KbAnimatedIndexedStack(
-                  index: _sourceId != null ? 3 : _activeTab,
+                  index: _sourceId != null ? 4 : _activeTab,
                   children: <Widget>[
                     ExcludeFocus(
                       excluding: _sourceId != null || _activeTab != 0,
@@ -354,6 +355,16 @@ class BlogScreenState extends State<BlogScreen> {
                           }
                         },
                         onChanged: _catalog.reload,
+                      ),
+                    ),
+                    ExcludeFocus(
+                      excluding: _sourceId != null || _activeTab != 3,
+                      child: BlogSharesPane(
+                        api: widget.api,
+                        active: _sourceId == null && _activeTab == 3,
+                        onOpenDocument: widget.onOpenDocument == null
+                            ? null
+                            : _openDocument,
                       ),
                     ),
                     ExcludeFocus(

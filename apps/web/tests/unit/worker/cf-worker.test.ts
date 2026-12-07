@@ -304,6 +304,58 @@ describe('Cloudflare edge proxy worker', () => {
     }
   });
 
+  it('proxies /s/* without credentials, adds share privacy headers, and serves standalone 503 without blog links', async () => {
+    const { env } = createMockAssets({});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let capturedRequest: Request | null = null;
+    try {
+      const okRes = await handleRequest(
+        new Request('https://kb.ddonts.com/s/AbCdEf0123456789_secretTokenValue0123456789', {
+          headers: {
+            Authorization: 'Bearer secret-token',
+            Cookie: 'session=secret',
+          },
+        }),
+        env,
+        async input => {
+          capturedRequest = input instanceof Request ? input : new Request(input);
+          return new Response('<html><body>shared article</body></html>', {
+            status: 200,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Set-Cookie': 'leaked=1',
+            },
+          });
+        },
+      );
+      expect(okRes.status).toBe(200);
+      expect(await okRes.text()).toContain('shared article');
+      expect(capturedRequest!.headers.get('authorization')).toBeNull();
+      expect(capturedRequest!.headers.get('cookie')).toBeNull();
+      expect(okRes.headers.get('set-cookie')).toBeNull();
+      expect(okRes.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(okRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+      const downRes = await handleRequest(
+        new Request('https://kb.ddonts.com/s/AbCdEf0123456789_secretTokenValue0123456789'),
+        env,
+        vi.fn<FetchLike>().mockRejectedValue(new Error('tunnel down')),
+      );
+      expect(downRes.status).toBe(503);
+      expect(downRes.headers.get('cache-control')).toBe('no-store');
+      expect(downRes.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(downRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+      const downHtml = await downRes.text();
+      expect(downHtml).toContain('分享页暂时不可用');
+      expect(downHtml).not.toContain('/blog/');
+      for (const call of errorSpy.mock.calls) {
+        expect(String(call[0])).not.toContain('secretTokenValue');
+      }
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it('serves SPA fallback cleanly while rejecting /assets/*, non-document Sec-Fetch-Dest, and JSON-only Accept', async () => {
     const { env, calls } = createMockAssets({
       '/index.html': {

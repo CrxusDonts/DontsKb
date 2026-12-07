@@ -64,7 +64,24 @@
   - 上游返回 `502`/`503`/`504`/`530` 或连接失败时返回带对应站点首页链接的 `503` 错误页（`Cache-Control: no-store`）；`/robots.txt` 成功时附加 `Cache-Control: public, max-age=3600`。
 - 公开搜索统一使用 `GET /api/v1/public/blog/{siteKey}/search`，返回 `ApiResponse<PageResult<...>>`。
 
+## 单篇文章私密链接分享（`/s/{token}`）
+
+单篇私密分享与个人博客站点完全解耦，无需配置博客站点、不进入博客列表或 RSS/Sitemap，默认禁止搜索引擎索引。
+
+- **管理接口**（需可信 opaque Bearer 会话，表 `public.document_shares` 由 [V2__document_shares.sql](../../backend-app/src/main/resources/db/migration/V2__document_shares.sql) 增量创建，写入在 `OwnerLockApi.lockOwner("share", ownerId)` 下串行）：
+  - `GET /api/v1/shares`：列出当前账号全部分享记录及源文档标题与活动状态（`documentActive`）。
+  - `GET /api/v1/shares/documents/{documentId}`：查询单篇归属文档的分享状态（未分享时 `data: null`）。
+  - `PUT /api/v1/shares/documents/{documentId}`：创建或更新分享开关与有效期策略（`expirationPolicy: keep | never | until`，支持 `baseRevision` CAS 乐观锁；已过期链接重新开启须显式更新有效期，回收站文档禁止重新开启但允许关闭）。
+  - `POST /api/v1/shares/documents/{documentId}/rotate`：轮换 256-bit base64url 随机令牌，旧链接立即返回 404。
+  - `DELETE /api/v1/shares/documents/{documentId}`：永久删除分享记录。
+- **匿名只读访问与安全边界**：
+  - `GET /s/{token}` 实时渲染源文档最新已保存版本（复用 `BlogRenderer` 与两级 HTML 作品渲染，内部文档链接降级为纯文本）；命中 `shareId:token:docRevision` 进程内有界 LRU 缓存，文档保存新版本自动刷新。
+  - `GET /s/{token}/media/{mediaKey}` 仅放行正文引用的安全图片与图表预览（确定性派生 `mediaKey`，隔离私有 `assetId`），不开放普通附件匿名下载。
+  - 独立模板（`blog/share.html`、`blog/share-error.html`）不含博客站点、登录或工作区入口；所有页面、媒体与 404/503 错误响应统一返回 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`X-Robots-Tag: noindex, nofollow` 与 `Referrer-Policy: no-referrer`。
+  - Cloudflare Worker（`apps/web/worker/index.ts`）、Caddy（`apps/web/Caddyfile`）与 Vite 开发代理（`apps/web/blog-proxy.ts`）对 `/s` 与 `/s/*` 剥离 `Authorization`/`Cookie`/`Set-Cookie`，不在日志记录 token，并在上游不可用时返回独立 503 错误页。
+
 ## 验证入口
 
 - [PublishingFlowTest](../../blog/src/test/java/com/donts/backend/blog/PublishingFlowTest.java)：使用真实业务服务与 DOM 渲染、Mockito 隔离外部依赖，覆盖预览、双修订校验、幂等回执、媒体清单键、私人修改隔离、撤回与权限边界。
-- [PublishingIT](../../backend-app/src/test/java/com/donts/backend/integration/PublishingIT.java)：在独立 PostgreSQL / Redis / S3 与打包 JAR 环境中验证完整发布、媒体读取、搜索、Feed/Sitemap、标签批量变更、撤回与站点关闭。
+- [DocumentShareServiceTest](../../blog/src/test/java/com/donts/backend/blog/DocumentShareServiceTest.java) 与 [PublicShareControllerTest](../../blog/src/test/java/com/donts/backend/blog/interfaces/http/PublicShareControllerTest.java)：验证分享生命周期、过期/轮换/回收站语义、媒体白名单与安全响应头。
+- [PublishingIT](../../backend-app/src/test/java/com/donts/backend/integration/PublishingIT.java) 与 [DocumentShareIT](../../backend-app/src/test/java/com/donts/backend/integration/DocumentShareIT.java)：在独立 PostgreSQL / Redis / S3 与打包 JAR 环境中验证完整博客发布与单篇私密分享端到端链路。

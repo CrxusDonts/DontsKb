@@ -98,6 +98,7 @@ class BlogScreenTabs extends StatelessWidget {
     (0, '站点资料', 'blog-tab-site'),
     (1, '文章管理', 'blog-tab-posts'),
     (2, '标签管理', 'blog-tab-tags'),
+    (3, '分享链接', 'blog-tab-shares'),
   ];
 
   @override

@@ -134,6 +134,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
   const [trashActionContainer, setTrashActionContainer] = useState<HTMLDivElement | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [pageActionContainer, setPageActionContainer] = useState<HTMLDivElement | null>(null);
+  const [topBarActionContainer, setTopBarActionContainer] = useState<HTMLDivElement | null>(null);
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const moreFocusTransfer = useRef(false);
   const documentLayout = contentLayout === 'document';
@@ -464,6 +465,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
                     onShortcuts={() => void navigate(utilityHref('shortcuts'))}
                     closeMore={closeMore}
                     setPageActionContainer={setPageActionContainer}
+                    setTopBarActionContainer={setTopBarActionContainer}
                     setTrashActionContainer={setTrashActionContainer}
                     dispatch={dispatch}
                   />
@@ -558,6 +560,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
       value={{
         container: pageActionContainer,
         destructiveContainer: trashActionContainer,
+        topBarContainer: topBarActionContainer,
         onAction: () => {
           moreFocusTransfer.current = true;
           setMoreOpen(false);

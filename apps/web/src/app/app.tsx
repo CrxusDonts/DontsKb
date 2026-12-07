@@ -186,8 +186,8 @@ const publishingRoute = createRoute({
   path: '/publishing',
   beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
-    ...(search.tab === 'site' || search.tab === 'posts' || search.tab === 'tags'
-      ? { tab: search.tab as 'site' | 'posts' | 'tags' }
+    ...(search.tab === 'site' || search.tab === 'posts' || search.tab === 'tags' || search.tab === 'shares'
+      ? { tab: search.tab as 'site' | 'posts' | 'tags' | 'shares' }
       : {}),
   }),
   pendingComponent: BlogInlinePending,

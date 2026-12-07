@@ -5,6 +5,7 @@ import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { ToastNotice } from '../../ui/toast-notice';
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
+import { ShareAction } from '../blog/share-dialog';
 import { DocumentEditor } from '../editor/document-editor';
 import { createInternalLinkItems } from '../editor/menus/internal-link-items';
 import type { WorkspaceExportApi } from '../exports/export-api';
@@ -359,6 +360,12 @@ export function LoadedDocumentPage({
         trashApi={trashApi}
         currentPageAction={
           <>
+            <ShareAction
+              documentId={document.id}
+              title={title}
+              beforeShare={beforePublish}
+              disabledReason={exportDisabledReason}
+            />
             <PublishAction
               documentId={document.id}
               title={title}
