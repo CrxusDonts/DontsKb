@@ -7,7 +7,7 @@ import { toastViewport } from './toast-notice';
 export interface NotificationInput {
   topic: string;
   message: string;
-  tone: 'success' | 'error';
+  tone: 'success' | 'error' | 'info';
   onRetry?: (() => void | Promise<void>) | undefined;
   retryLabel?: string | undefined;
 }
@@ -43,10 +43,10 @@ export function notify(input: NotificationInput): string {
     previous < 0
       ? [...notifications, notification]
       : notifications.map((item, index) => (index === previous ? notification : item));
-  if (input.tone === 'success')
+  if (input.tone === 'success' || input.tone === 'info')
     timers.set(
       input.topic,
-      setTimeout(() => dismissNotification(input.topic, notification.id), 2800),
+      setTimeout(() => dismissNotification(input.topic, notification.id), input.tone === 'info' ? 4000 : 2800),
     );
   emit();
   return notification.id;
@@ -95,7 +95,7 @@ export function NotificationViewport() {
     <ToastStack
       items={items.map(item => ({
         id: item.id,
-        tone: item.tone,
+        tone: item.tone === 'error' ? 'error' : 'success',
         content: item.message,
         action: item.onRetry ? (
           <Button

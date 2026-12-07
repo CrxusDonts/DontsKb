@@ -3,6 +3,7 @@ import { matchesMediaQuery } from '../../../ui/use-media-query';
 import type { AssetApi } from '../../assets/asset-api';
 import { resolveCompactionAvailability } from '../conversation/conversation-compaction-popover';
 import { PromptInput } from '../cuelark/prompt-input';
+import type { SendMessageResult } from '../runtime/operation-outcome';
 import type { AgentSkillsApi } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import type { ApprovalMode } from './agent-approval-control';
@@ -73,7 +74,11 @@ export function AgentComposer({
   running: boolean;
   available: boolean;
   busy: boolean;
-  onSend: (operationId: string, goal: string, options?: SendOptions) => Promise<boolean | 'rejected'>;
+  onSend: (
+    operationId: string,
+    goal: string,
+    options?: SendOptions,
+  ) => Promise<SendMessageResult | boolean | 'rejected'>;
   onStage?: (operationId: string, goal: string, options?: SendOptions, draft?: AgentDraft) => boolean;
   concurrentSend?: boolean;
   activeTask?: { id: string; goalRevision: number } | undefined;

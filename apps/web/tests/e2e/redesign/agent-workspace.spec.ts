@@ -689,7 +689,7 @@ test('article creation preserves the draft and freezes the exact output referenc
   await openOutputsViaOverview(page);
   await page.getByRole('tab', { name: /_preview\.png/ }).click();
   await input.fill('新输入独立保留');
-  await page.getByRole('button', { name: '核实并重试' }).click();
+  await page.getByRole('button', { name: '重试', exact: true }).click();
   await expect.poll(() => submissions.length).toBe(2);
   expect(submissions[1]).toEqual(submissions[0]);
   await expect(input).toHaveValue('新输入独立保留');
@@ -764,7 +764,7 @@ test('insertion chooses a current article revision and keeps the original input 
   expect(submissions[0]).not.toHaveProperty('targetRef');
 
   await expect(page.getByText(/目标文章已更新/)).toBeVisible();
-  await page.getByRole('button', { name: '编辑并重发' }).click();
+  await page.getByRole('button', { name: '编辑重发' }).click();
   await expect(attached).toContainText('_preview.png · v3');
   await attached.getByRole('button', { name: '重新选择目标文章' }).click();
   await picker.getByRole('combobox').fill('Q3');

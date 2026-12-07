@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmAction } from '../../../ui/confirm-action';
 import { notify } from '../../../ui/notifications';
 import type { SendOptions } from '../composer/agent-composer';
 import { type AgentDraft, handoffAgentDraft, readAgentDraft, writeAgentDraft } from '../composer/agent-draft-storage';
 import type { ReasoningEffort } from '../composer/effort-options';
+import {
+  classifyMessageSendFailure,
+  type MessageSendFailure,
+  type SendFailureActionHint,
+  type SendMessageResult,
+} from '../runtime/operation-outcome';
 import {
   clearFrozenRequest,
   movePendingMessage,
@@ -14,6 +21,37 @@ import {
   writePendingMessage,
 } from '../runtime/pending-messages';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
+
+interface PendingFailureMeta {
+  errorReason?: string | undefined;
+  errorCode?: string | undefined;
+  actionHint?: SendFailureActionHint | undefined;
+}
+
+function buildUpdatedPending(
+  current: PendingMessage,
+  status: PendingMessage['status'],
+  failure?: PendingFailureMeta,
+): PendingMessage {
+  const { errorReason: _r, errorCode: _c, actionHint: _h, ...base } = current;
+  if (status === 'sending' || status === 'accepted') {
+    return { ...base, status };
+  }
+  return {
+    ...base,
+    status,
+    ...(failure?.errorReason ? { errorReason: failure.errorReason } : {}),
+    ...(failure?.errorCode ? { errorCode: failure.errorCode } : {}),
+    ...(failure?.actionHint ? { actionHint: failure.actionHint } : {}),
+  };
+}
+
+function normalizeSendResult(raw: SendMessageResult | boolean | 'rejected'): SendMessageResult {
+  if (typeof raw === 'object' && raw !== null && 'ok' in raw) return raw;
+  if (raw === true) return { ok: true };
+  if (raw === 'rejected') return { ok: false, status: 'rejected', reason: '服务器未受理此次发送' };
+  return { ok: false, status: 'unconfirmed', reason: '未能确认是否送达，可重试核实' };
+}
 
 type SubmissionAgent = Pick<
   ReturnType<typeof usePersonalAgent>,
@@ -145,11 +183,12 @@ export function useConversationSubmissions(
     operationId: string,
     status: PendingMessage['status'],
     expected?: PendingMessage,
+    failure?: PendingFailureMeta,
   ): PendingMessage | null {
     const items = pendingFor(scope);
     const current = expected ?? items.find(item => item.operationId === operationId);
     if (!current) return null;
-    const next = { ...current, status };
+    const next = buildUpdatedPending(current, status, failure);
     let saved: boolean;
     try {
       saved = replacePendingMessage(scope, current, next);
@@ -159,7 +198,9 @@ export function useConversationSubmissions(
         pendingRef.current = {
           ...pendingRef.current,
           [scope]: items.map(item =>
-            JSON.stringify(item) === JSON.stringify(current) ? { ...item, status: 'unconfirmed' } : item,
+            JSON.stringify(item) === JSON.stringify(current)
+              ? buildUpdatedPending(item, 'unconfirmed', failure)
+              : item,
           ),
         };
         setPendingByScope(pendingRef.current);
@@ -210,18 +251,22 @@ export function useConversationSubmissions(
       return false;
     }
   }
-  async function sendStaged(operationId: string) {
-    if (!agent.conversationId && creating.current) return false;
+  async function sendStaged(operationId: string): Promise<SendMessageResult> {
+    if (!agent.conversationId && creating.current) {
+      return { ok: false, status: 'unconfirmed', reason: '正在创建会话，请稍候重试' };
+    }
     let pendingScope = composerScope;
     const request = setPendingStatus(composerScope, operationId, 'sending');
-    if (!request) return false;
+    if (!request) {
+      return { ok: false, status: 'unconfirmed', reason: '未能确认是否送达，可重试核实' };
+    }
     const { content, options } = request;
 
-    let outcome: boolean | 'rejected' = false;
+    let outcome: SendMessageResult = { ok: false, status: 'unconfirmed', reason: '未能确认是否送达，可重试核实' };
     if (!agent.conversationId) creating.current = true;
     try {
       if (agent.conversationId) {
-        outcome = await agent.send(operationId, content, options);
+        outcome = normalizeSendResult(await agent.send(operationId, content, options));
       } else {
         const sourceSession = composerSessionRef.current;
         const effectiveSelection = agent.pendingCreate ? agent.pendingCreate.initialModelSelection : initialSelection;
@@ -235,6 +280,7 @@ export function useConversationSubmissions(
           ('reasoningEffort' in agent && typeof agent.reasoningEffort === 'string'
             ? (agent.reasoningEffort as ReasoningEffort)
             : undefined);
+        let createFailure: MessageSendFailure | null = null;
         const createdId = await agent.create(
           effectiveSelection,
           id => {
@@ -250,50 +296,120 @@ export function useConversationSubmissions(
             return true;
           },
           draftApprovalMode,
-          ...(draftReasoningEffort ? [draftReasoningEffort] : []),
+          draftReasoningEffort,
+          failure => {
+            createFailure = failure;
+          },
         );
         if (createdId) {
           const nextOptions = options ? { ...options, expectedSelectionRevision: undefined } : undefined;
-          outcome = await agent.send(operationId, content, nextOptions, createdId);
+          outcome = normalizeSendResult(await agent.send(operationId, content, nextOptions, createdId));
+        } else if (createFailure) {
+          const failure: MessageSendFailure = createFailure;
+          outcome = {
+            ok: false,
+            status: failure.status,
+            reason: failure.reason,
+            ...(failure.code !== undefined ? { code: failure.code } : {}),
+            ...(failure.actionHint !== undefined ? { actionHint: failure.actionHint } : {}),
+          };
         } else if (!agent.hasPendingCreate()) {
-          outcome = 'rejected';
+          outcome = { ok: false, status: 'rejected', reason: '未能新建会话，请编辑后重发' };
+        } else {
+          outcome = { ok: false, status: 'unconfirmed', reason: '未能确认会话是否已创建，可重试核实' };
         }
       }
-    } catch {
-      /* Keep the durable message available for retry. */
+    } catch (caught) {
+      const classified = classifyMessageSendFailure(caught, {
+        steer: Boolean(options?.steer),
+        documentDraftKind: options?.documentDraft?.request.kind,
+        hasWorkflow: Boolean(options?.workflow),
+      });
+      outcome = {
+        ok: false,
+        status: classified.status,
+        reason: classified.reason,
+        ...(classified.code !== undefined ? { code: classified.code } : {}),
+        ...(classified.actionHint !== undefined ? { actionHint: classified.actionHint } : {}),
+      };
     } finally {
       if (!agent.conversationId) creating.current = false;
     }
     setPendingStatus(
       pendingScope,
       operationId,
-      outcome === true ? 'accepted' : outcome === 'rejected' ? 'rejected' : 'unconfirmed',
+      outcome.ok ? 'accepted' : outcome.status,
       request,
+      outcome.ok
+        ? undefined
+        : {
+            errorReason: outcome.reason,
+            errorCode: outcome.code,
+            actionHint: outcome.actionHint,
+          },
     );
     return outcome;
   }
-  function editRejected(pending: PendingMessage) {
-    const current = readAgentDraft(composerScope);
-    if (current.text.trim() || current.operationId || current.options?.outputContext) {
-      notify({
-        topic: 'agent-edit-rejected-blocked',
-        message: '当前输入框已有草稿，请先清空或发送后再编辑重发',
-        tone: 'error',
+  async function editPending(pending: PendingMessage) {
+    const targetScope = composerScope;
+    const current = readAgentDraft(targetScope);
+    const hasDraft = Boolean(
+      current.text.trim() ||
+        current.operationId ||
+        current.options?.outputContext ||
+        current.options?.documentDraft ||
+        current.options?.workflow ||
+        current.selection ||
+        current.inputAssets?.length ||
+        current.selectedSkills?.length,
+    );
+    if (hasDraft) {
+      const confirmed = await confirmAction('当前输入框已有未发送草稿，是否用这条消息覆盖？', {
+        title: '恢复到输入框',
+        confirmLabel: '覆盖草稿',
+        cancelLabel: '保留当前草稿',
       });
-      return;
+      if (!confirmed) return;
+      if (!pendingFor(targetScope).some(item => item.operationId === pending.operationId)) return;
     }
     const { operationId: _operationId, ...editable } = pending.draft ?? {
       text: pending.content,
       options: pending.options,
     };
     try {
-      clearFrozenRequest(composerScope, pending.operationId);
-      writeAgentDraft(composerScope, editable);
-      changePending(composerScope, items => items.filter(item => item.operationId !== pending.operationId));
+      clearFrozenRequest(targetScope, pending.operationId);
+      writeAgentDraft(targetScope, editable);
+      changePending(targetScope, items => items.filter(item => item.operationId !== pending.operationId));
       setDraftSyncSeq(value => value + 1);
     } catch {
-      /* Keep the rejected message for recovery. */
+      /* Keep the pending message for recovery. */
     }
   }
-  return { visiblePending, composerSessionKey, draftSyncSeq, stageMessage, sendStaged, editRejected };
+  function discardPending(operationId: string) {
+    const current = pendingFor(composerScope).find(item => item.operationId === operationId);
+    if (!current) return;
+    try {
+      clearFrozenRequest(composerScope, operationId);
+      changePending(composerScope, items => items.filter(item => item.operationId !== operationId));
+    } catch {
+      /* Keep the pending message intact if storage fails. */
+      return;
+    }
+    if (current.status === 'unconfirmed') {
+      notify({
+        topic: 'agent-pending-discarded',
+        tone: 'info',
+        message: '已移除本地未确认消息；若服务端已受理，刷新后会同步显示',
+      });
+    }
+  }
+  return {
+    visiblePending,
+    composerSessionKey,
+    draftSyncSeq,
+    stageMessage,
+    sendStaged,
+    editPending,
+    discardPending,
+  };
 }

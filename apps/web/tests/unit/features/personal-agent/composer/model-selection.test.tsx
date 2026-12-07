@@ -244,7 +244,18 @@ it.each([1, 2])(
     await act(async () => {
       const first = view.result.current.send('first-op', '第一条', { expectedSelectionRevision: 0 });
       const second = view.result.current.send('second-op', '第二条', { expectedSelectionRevision: 0 });
-      expect(await Promise.all([first, second])).toEqual([true, revision === 1 ? true : 'rejected']);
+      const [firstOutcome, secondOutcome] = await Promise.all([first, second]);
+      expect(firstOutcome).toEqual({ ok: true });
+      expect(secondOutcome).toEqual(
+        revision === 1
+          ? { ok: true }
+          : {
+              ok: false,
+              status: 'rejected',
+              reason: '模型或会话配置已变化，请确认后再发',
+              code: 'revision_conflict',
+            },
+      );
     });
     expect(state.readModel).toHaveBeenCalledWith('c');
     expect(state.setQueryData).toHaveBeenCalled();
@@ -263,7 +274,7 @@ it('queues against the confirmed default revision even when the model read fails
   await act(async () => {
     const first = view.result.current.send('first-op', '第一条', { expectedSelectionRevision: 0 });
     const second = view.result.current.send('second-op', '第二条', { expectedSelectionRevision: 0 });
-    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(await Promise.all([first, second])).toEqual([{ ok: true }, { ok: true }]);
   });
   expect(state.readModel).toHaveBeenCalledOnce();
   expect(state.setQueryData).not.toHaveBeenCalled();
@@ -464,7 +475,7 @@ it('keeps target-conversation error on null -> createdId transition and never le
   });
   expect(createdId).toBe('created-1');
 
-  let pendingSend!: Promise<boolean | 'rejected'>;
+  let pendingSend!: ReturnType<typeof view.result.current.send>;
   await act(async () => {
     pendingSend = view.result.current.send('op-1', '首条消息', undefined, createdId);
   });
@@ -472,9 +483,13 @@ it('keeps target-conversation error on null -> createdId transition and never le
 
   await act(async () => {
     rejectFirst(Error('offline'));
-    expect(await pendingSend).toBe(false);
+    expect(await pendingSend).toEqual({
+      ok: false,
+      status: 'unconfirmed',
+      reason: '未能确认是否送达，可重试核实',
+    });
   });
-  expect(view.result.current.error).toBe('任务尚未确认受理。输入已保留，重试沿用同一操作标识。');
+  expect(view.result.current.error).toBeNull();
   expect(view.result.current.busy).toBe(false);
 
   // If user switches to another conversation while a targeted send is in flight, its failure must not leak.
@@ -493,7 +508,11 @@ it('keeps target-conversation error on null -> createdId transition and never le
   });
   await act(async () => {
     rejectSecond(Error('offline'));
-    expect(await pendingSend).toBe(false);
+    expect(await pendingSend).toEqual({
+      ok: false,
+      status: 'unconfirmed',
+      reason: '未能确认是否送达，可重试核实',
+    });
   });
   expect(view.result.current.conversationId).toBe('other-conversation');
   expect(view.result.current.error).toBeNull();

@@ -346,10 +346,10 @@ it('preserves frozen draft and operationId across conversation switch when first
   await act(async () => {
     resolveSend(false);
   });
-  await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: '重试' })).toBeEnabled());
   expect(nextDraft).toHaveValue('下一条草稿');
   send.mockResolvedValueOnce(true);
-  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(send.mock.calls[1]?.[0]).toBe(firstOperationId);
   expect(nextDraft).toHaveValue('下一条草稿');
@@ -406,8 +406,8 @@ it('keeps draft text and unlocks editing on the new conversation when first send
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
-  await waitFor(() => expect(screen.getByRole('button', { name: '编辑并重发' })).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: '编辑并重发' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '编辑重发' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '编辑重发' }));
   const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
   expect(textbox).toHaveValue('需要修改后重发');
   expect(textbox).not.toHaveAttribute('readonly');
@@ -449,8 +449,8 @@ it('unfreezes draft and keeps model control enabled when create() is explicitly 
 
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
   expect(send).not.toHaveBeenCalled();
-  await waitFor(() => expect(screen.getByRole('button', { name: '编辑并重发' })).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: '编辑并重发' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '编辑重发' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '编辑重发' }));
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('模型已变更的请求');
   expect(screen.getByRole('button', { name: '选择会话模型' })).toBeEnabled();
 });
@@ -511,7 +511,7 @@ it('keeps pendingCreate selection and replays the same operationId when create()
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
   view.rerender(<AgentConversation layout="page" agent={makeAgent()} />);
 
-  await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: '重试' })).toBeEnabled());
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).not.toHaveAttribute('readonly');
   expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('深度思考模型');
 
@@ -520,7 +520,7 @@ it('keeps pendingCreate selection and replays the same operationId when create()
   );
   const firstOpId = (JSON.parse(localStorage.getItem(pendingKey!)!) as { operationId: string }).operationId;
 
-  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
   await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
   expect(create.mock.calls[1]?.[0]).toEqual(pendingSelection);
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
@@ -716,7 +716,7 @@ it('recovers an uncertain send only in its own account and retries its original 
   const view = render(<AgentConversation agent={base as unknown as ReturnType<typeof usePersonalAgent>} />);
   fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '需要核实' } });
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
-  await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeVisible());
+  await waitFor(() => expect(screen.getByRole('button', { name: '重试' })).toBeVisible());
   const operationId = send.mock.calls[0]![0];
   view.rerender(
     <AgentConversation agent={{ ...base, owner: 'account-b' } as unknown as ReturnType<typeof usePersonalAgent>} />,
@@ -725,7 +725,7 @@ it('recovers an uncertain send only in its own account and retries its original 
   view.unmount();
   render(<AgentConversation agent={base as unknown as ReturnType<typeof usePersonalAgent>} />);
   expect(screen.getByText('需要核实')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(send.mock.calls[1]![0]).toBe(operationId);
 });
@@ -968,7 +968,7 @@ it.each(['occupied draft', 'changed message', 'failed write'] as const)(
         expect(send).not.toHaveBeenCalled();
         expect(readPendingMessages(targetScope)).toEqual([]);
         expect(readAgentDraft(targetScope).text).toBe('');
-        await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
+        await waitFor(() => expect(screen.getByRole('button', { name: '重试' })).toBeEnabled());
         expect(readPendingMessages(sourceScope)[0]?.content).toBe(
           condition === 'changed message' ? '其他窗口修改过的原消息' : '原始消息',
         );
@@ -1183,9 +1183,9 @@ it('freezes the device time zone with the original pending submission across ret
       target: { value: '明天早上提醒我' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
-    await screen.findByRole('button', { name: '核实并重试' });
+    await screen.findByRole('button', { name: '重试' });
     zone.mockReturnValue({ ...resolved, timeZone: 'America/New_York' });
-    fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send.mock.calls[0]?.[2]).toMatchObject({ executionInputs: { timeZone: 'Asia/Shanghai' } });
     expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
@@ -1194,41 +1194,66 @@ it('freezes the device time zone with the original pending submission across ret
   }
 });
 
-it('shows a clear notification instead of failing silently when editRejected is clicked with a non-empty draft', async () => {
-  const { NotificationViewport } = await import('../../../../../src/ui/notifications');
-  const scope = JSON.stringify(['http://localhost:5174', 'owner', 'chat']);
-  writePendingMessage(scope, {
-    operationId: 'op-rej',
-    content: '需要重新编辑的原消息',
-    status: 'rejected',
-    createdAt: '2026-12-04T00:00:00Z',
-  });
-  const agent = {
-    owner: 'owner',
-    origin: 'http://localhost:5174',
-    conversationId: 'chat',
-    snapshot: { conversation: { id: 'chat' }, tasks: [], messages: [] },
-    catalog: {
-      data: {
-        revision: 1,
-        defaultSource: 'personal',
-        defaultProfileId: 'm',
-        items: [{ id: 'm', name: '默认模型', enabled: true, archived: false }],
-      },
+it('asks for confirmation before overwriting a non-empty draft when editing a failed message', async () => {
+  const prevShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+  const prevClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.setAttribute('open', '');
     },
-    conversationModel: { data: null },
-    send: vi.fn(),
-    busy: false,
-  };
-  render(
-    <>
-      <NotificationViewport />
-      <AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />
-    </>,
-  );
-  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
-  fireEvent.change(textbox, { target: { value: '输入框里已有草稿' } });
-  fireEvent.click(screen.getByRole('button', { name: '编辑并重发' }));
-  expect(await screen.findByText('当前输入框已有草稿，请先清空或发送后再编辑重发')).toBeVisible();
-  expect(textbox).toHaveValue('输入框里已有草稿');
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    },
+  });
+  try {
+    const scope = JSON.stringify(['http://localhost:5174', 'owner', 'chat']);
+    writePendingMessage(scope, {
+      operationId: 'op-rej',
+      content: '需要重新编辑的原消息',
+      status: 'rejected',
+      errorReason: '请求内容不合法，请检查后重发',
+      createdAt: '2026-12-04T00:00:00Z',
+    });
+    const agent = {
+      owner: 'owner',
+      origin: 'http://localhost:5174',
+      conversationId: 'chat',
+      snapshot: { conversation: { id: 'chat' }, tasks: [], messages: [] },
+      catalog: {
+        data: {
+          revision: 1,
+          defaultSource: 'personal',
+          defaultProfileId: 'm',
+          items: [{ id: 'm', name: '默认模型', enabled: true, archived: false }],
+        },
+      },
+      conversationModel: { data: null },
+      send: vi.fn(),
+      busy: false,
+    };
+    render(<AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+    const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+    fireEvent.change(textbox, { target: { value: '输入框里已有草稿' } });
+    fireEvent.click(screen.getByRole('button', { name: '编辑重发' }));
+    expect(await screen.findByText('当前输入框已有未发送草稿，是否用这条消息覆盖？')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '保留当前草稿' }));
+    await waitFor(() => expect(screen.queryByText('恢复到输入框')).not.toBeInTheDocument());
+    expect(textbox).toHaveValue('输入框里已有草稿');
+    expect(screen.getByText('需要重新编辑的原消息')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑重发' }));
+    await screen.findByText('当前输入框已有未发送草稿，是否用这条消息覆盖？');
+    fireEvent.click(screen.getByRole('button', { name: '覆盖草稿' }));
+    await waitFor(() => expect(textbox).toHaveValue('需要重新编辑的原消息'));
+    expect(screen.queryByRole('button', { name: '编辑重发' })).not.toBeInTheDocument();
+  } finally {
+    if (prevShowModal) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', prevShowModal);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    if (prevClose) Object.defineProperty(HTMLDialogElement.prototype, 'close', prevClose);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  }
 });

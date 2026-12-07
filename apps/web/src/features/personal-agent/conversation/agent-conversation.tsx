@@ -199,7 +199,7 @@ function AgentConversationContent({
   const initialScope = JSON.stringify([agent.origin, agent.owner]);
   const { available, modelLabel, initialSelection, composerModelChoice, composerAvailable, selectionRevision } =
     useConversationModelChoice(agent, initialScope);
-  const { visiblePending, composerSessionKey, draftSyncSeq, stageMessage, sendStaged, editRejected } =
+  const { visiblePending, composerSessionKey, draftSyncSeq, stageMessage, sendStaged, editPending, discardPending } =
     useConversationSubmissions(agent, composerScope, initialSelection);
   const { timelineEntries, referencesByKey, triggerMessages } = useConversationTimeline(
     tasks,
@@ -381,7 +381,8 @@ function AgentConversationContent({
                 onOpenDelegatedTask={handleOpenDelegatedTask}
                 onOpenWorkRef={handleOpenWorkRef}
                 onSendStaged={sendStaged}
-                onEditRejected={editRejected}
+                onEditPending={editPending}
+                onDiscardPending={discardPending}
                 onCancelTask={cancelTask}
                 onRetryDelegatedTask={handleRetryDelegatedTask}
                 onModifyOutput={handleModifyOutput}

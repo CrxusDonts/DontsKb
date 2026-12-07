@@ -1,6 +1,7 @@
 import { type Dispatch, type MutableRefObject, type RefObject, type SetStateAction, useRef } from 'react';
 import { notify } from '../../../ui/notifications';
 import type { CompactionAvailability } from '../conversation/conversation-compaction-popover';
+import type { SendMessageResult } from '../runtime/operation-outcome';
 import type { ApprovalMode } from './agent-approval-control';
 import { type AgentDraft, readAgentDraft, type SendOptions } from './agent-draft-storage';
 import type { ComposerCompactionControl } from './composer-toolbar';
@@ -32,7 +33,11 @@ export interface UseComposerSubmitOptions {
   compactingLocal: boolean;
   setCompactingLocal: Dispatch<SetStateAction<boolean>>;
   setSending: Dispatch<SetStateAction<boolean>>;
-  onSend: (operationId: string, goal: string, options?: SendOptions) => Promise<boolean | 'rejected'>;
+  onSend: (
+    operationId: string,
+    goal: string,
+    options?: SendOptions,
+  ) => Promise<SendMessageResult | boolean | 'rejected'>;
   onStage?: ((operationId: string, goal: string, options?: SendOptions, draft?: AgentDraft) => boolean) | undefined;
   onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
 }
@@ -206,10 +211,14 @@ export function useComposerSubmit({
         setDraft(current);
         return;
       }
-      if (outcome === 'rejected') {
+      const isRejected =
+        outcome === 'rejected' ||
+        (typeof outcome === 'object' && outcome !== null && !outcome.ok && outcome.status === 'rejected');
+      const isOk = outcome === true || (typeof outcome === 'object' && outcome !== null && outcome.ok);
+      if (isRejected) {
         persist(prev => (prev.operationId === frozen.operationId ? { ...frozen, operationId: undefined } : prev));
       }
-      if (outcome === true) {
+      if (isOk) {
         persist({ text: '', inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } });
       }
     } catch {

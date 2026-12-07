@@ -1,4 +1,7 @@
 import type { AgentDraft, SendOptions } from '../composer/agent-draft-storage';
+import type { SendFailureActionHint } from './operation-outcome';
+
+export const REOPENED_UNCONFIRMED_REASON = '页面刷新前未收到确认，可重试核实';
 
 export interface PendingMessage {
   operationId: string;
@@ -7,6 +10,9 @@ export interface PendingMessage {
   draft?: AgentDraft | undefined;
   status: 'sending' | 'unconfirmed' | 'rejected' | 'accepted';
   createdAt: string;
+  errorReason?: string | undefined;
+  errorCode?: string | undefined;
+  actionHint?: SendFailureActionHint | undefined;
 }
 
 const prefix = 'dontskb:personal-agent-pending-message:v1:';
@@ -37,7 +43,15 @@ export function readPendingMessages(scope: string): PendingMessage[] {
         )
           continue;
         const pending = item as PendingMessage;
-        entries.push({ ...pending, status: pending.status === 'sending' ? 'unconfirmed' : pending.status });
+        entries.push(
+          pending.status === 'sending'
+            ? {
+                ...pending,
+                status: 'unconfirmed',
+                errorReason: pending.errorReason ?? REOPENED_UNCONFIRMED_REASON,
+              }
+            : pending,
+        );
       } catch {
         /* A damaged record must not hide other pending messages. */
       }
@@ -53,12 +67,21 @@ export function writePendingMessage(scope: string, entry: PendingMessage): void 
 export function removePendingMessage(scope: string, operationId: string): void {
   localStorage.removeItem(key(scope, operationId));
 }
+function asStoredSending(entry: PendingMessage): PendingMessage {
+  const { errorReason, ...rest } = entry;
+  return errorReason === REOPENED_UNCONFIRMED_REASON ? { ...rest, status: 'sending' } : { ...entry, status: 'sending' };
+}
+
 export function replacePendingMessage(scope: string, before: PendingMessage, after: PendingMessage): boolean {
   const storageKey = key(scope, before.operationId);
   const current = localStorage.getItem(storageKey);
   if (
     current !== JSON.stringify(before) &&
-    !(before.status === 'unconfirmed' && current === JSON.stringify({ ...before, status: 'sending' }))
+    !(
+      before.status === 'unconfirmed' &&
+      (current === JSON.stringify({ ...before, status: 'sending' }) ||
+        current === JSON.stringify(asStoredSending(before)))
+    )
   ) {
     return false;
   }

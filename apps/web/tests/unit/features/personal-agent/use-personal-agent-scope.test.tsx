@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   snapshot: vi.fn(),
   backend: {},
   postMessage: vi.fn(),
+  cancel: vi.fn(),
   queueAction: vi.fn(),
   fork: vi.fn(),
   compactConversation: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
     snapshot: state.snapshot,
     create: state.create,
     postMessage: (...args: unknown[]) => state.postMessage(...args),
+    cancel: (...args: unknown[]) => state.cancel(...args),
     queueAction: state.queueAction,
     fork: state.fork,
     compactConversation: state.compactConversation,
@@ -56,6 +58,7 @@ import { TaskResyncRequired } from '../../../../src/features/personal-agent/runt
 beforeEach(() => {
   state.owner = 'first';
   state.snapshot.mockReset();
+  state.cancel.mockReset();
   state.create.mockReset();
   state.fork.mockReset();
   state.compactConversation.mockReset();
@@ -247,10 +250,8 @@ it('ignores an old A action after A to B to A while a newer action is busy', asy
 });
 it('masks connection, error and busy on the first render of another scope', async () => {
   state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
-  state.postMessage = vi
-    .fn()
-    .mockRejectedValueOnce(Error('offline'))
-    .mockImplementationOnce(() => new Promise(() => {}));
+  state.cancel.mockRejectedValueOnce(Error('offline'));
+  state.postMessage = vi.fn().mockImplementationOnce(() => new Promise(() => {}));
   const renders: Array<{ owner: string; error: string | null; busy: boolean; connected: boolean }> = [];
   const view = renderHook(() => {
     const a = usePersonalAgent('c');
@@ -259,7 +260,7 @@ it('masks connection, error and busy on the first render of another scope', asyn
   });
   await waitFor(() => expect(view.result.current.connected).toBe(true));
   await act(async () => {
-    await view.result.current.send('first', 'one');
+    await view.result.current.cancel('t-1');
   });
   expect(view.result.current.error).not.toBeNull();
   await act(async () => {
@@ -282,7 +283,7 @@ it('masks an existing error on the first render after a conversation switch', as
     tasks: [],
     references: [],
   }));
-  state.postMessage = vi.fn().mockRejectedValueOnce(Error('offline'));
+  state.cancel.mockRejectedValueOnce(Error('offline'));
   const renders: Array<{ id: string | null; error: string | null; connected: boolean }> = [];
   const view = renderHook(
     ({ id }) => {
@@ -294,7 +295,7 @@ it('masks an existing error on the first render after a conversation switch', as
   );
   await waitFor(() => expect(view.result.current.connected).toBe(true));
   await act(async () => {
-    await view.result.current.send('op', 'hello');
+    await view.result.current.cancel('t-1');
   });
   expect(view.result.current.error).not.toBeNull();
   view.rerender({ id: 'b' });
@@ -404,7 +405,7 @@ it('keeps a pending action busy when observation reconnects in the same scope', 
   });
   expect(view.result.current.busy).toBe(false);
 });
-it('asks for renewed model confirmation after a stale selection without losing input', async () => {
+it('returns a structured model-unavailable rejection without setting top-level stream error', async () => {
   const { BackendApiError } = await import('@dontskb/api-client');
   state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
   state.postMessage = vi.fn().mockRejectedValue(new BackendApiError(503, 'agent_model_unavailable', 'unavailable'));
@@ -414,9 +415,14 @@ it('asks for renewed model confirmation after a stale selection without losing i
   await act(async () => {
     result = await view.result.current.send('op', '保留输入');
   });
-  expect(result).toBe('rejected');
-  expect(view.result.current.error).toContain('模型');
-  expect(view.result.current.error).toContain('重新确认');
+  expect(result).toEqual({
+    ok: false,
+    status: 'rejected',
+    reason: '模型服务暂不可用，请先检查模型配置',
+    code: 'agent_model_unavailable',
+    actionHint: 'model_settings',
+  });
+  expect(view.result.current.error).toBeNull();
 });
 
 it('isolates capture selection from the global and other card conversations', async () => {
@@ -510,10 +516,14 @@ it('keeps the exact request across an uncertain retry even if the model selectio
   const view = renderHook(() => usePersonalAgent('c'));
   await waitFor(() => expect(view.result.current.snapshot).not.toBeNull());
   await act(async () => {
-    expect(await view.result.current.send('same-op', 'same', { expectedSelectionRevision: 2 })).toBe(false);
+    expect(await view.result.current.send('same-op', 'same', { expectedSelectionRevision: 2 })).toEqual({
+      ok: false,
+      status: 'unconfirmed',
+      reason: '网络连接中断，未能确认是否送达',
+    });
   });
   await act(async () => {
-    expect(await view.result.current.send('same-op', 'same', { expectedSelectionRevision: 3 })).toBe(true);
+    expect(await view.result.current.send('same-op', 'same', { expectedSelectionRevision: 3 })).toEqual({ ok: true });
   });
   expect(state.postMessage.mock.calls[1]![1]).toEqual(state.postMessage.mock.calls[0]![1]);
   expect(state.postMessage.mock.calls[1]![1]).toMatchObject({ expectedSelectionRevision: 2 });
@@ -536,7 +546,7 @@ it('merges an acknowledged user message without reconnecting or advancing the st
   await waitFor(() => expect(view.result.current.connected).toBe(true));
   const snapshotReads = state.snapshot.mock.calls.length;
   await act(async () => {
-    expect(await view.result.current.send('op', 'hello')).toBe(true);
+    expect(await view.result.current.send('op', 'hello')).toEqual({ ok: true });
   });
   expect(view.result.current.snapshot?.messages).toEqual([message]);
   expect(view.result.current.snapshot?.sequence).toBe(1);

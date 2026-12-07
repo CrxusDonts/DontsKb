@@ -18,7 +18,12 @@ import {
   readQueueAction,
   taskActionStorageKey,
 } from './agent-storage';
-import { type ActionOutcome, definitelyRejected } from './operation-outcome';
+import {
+  type ActionOutcome,
+  classifyMessageSendFailure,
+  definitelyRejected,
+  type SendMessageResult,
+} from './operation-outcome';
 import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pending-messages';
 import type { TaskSnapshot } from './task-stream';
 import type { ModelFlightState, SelectionMutation } from './use-conversation-model';
@@ -95,15 +100,16 @@ export function useAgentTaskActions({
       goal: string,
       options?: SendOptions,
       targetConversationId?: string,
-    ): Promise<boolean | 'rejected'> => {
+    ): Promise<SendMessageResult> => {
       const id = targetConversationId ?? conversationId;
-      if (!id) return false;
+      if (!id) {
+        return { ok: false, status: 'unconfirmed', reason: '会话尚未就绪，未能确认是否送达' };
+      }
       const isCurrentAction = beginAction();
       const isOwned = () => (targetConversationId ? selection.current === id : isCurrentAction());
       if (targetConversationId) inFlightTarget.current = id;
       scopedErrorOwner.current = null;
       setBusy(true);
-      setError(null);
       const requestScope = JSON.stringify([origin, owner, id]);
       try {
         const targetRef = options?.targetRef;
@@ -231,36 +237,29 @@ export function useAgentTaskActions({
           recordMessageOverlay(JSON.stringify([selectionKey, id]), operationId, accepted);
         }
         void cache.invalidateQueries({ queryKey: conversationsQueryKey });
-        return true;
+        return { ok: true };
       } catch (failure) {
-        if (!isOwned()) return definitelyRejected(failure) ? 'rejected' : false;
-        if (targetConversationId) scopedErrorOwner.current = id;
-        if (definitelyRejected(failure)) {
-          if (options?.steer && failure instanceof BackendApiError && failure.code === 'operation_conflict') {
-            setError('当前任务已变化。补充内容已保留，可核对后重新发送。');
-          } else if (!options?.steer && failure instanceof BackendApiError && failure.code === 'operation_conflict') {
-            setError('会话审批模式或状态已变化，请确认后重新发送。');
-            void cache.invalidateQueries({ queryKey: conversationsQueryKey });
-          } else if (
-            options?.documentDraft?.request.kind === 'insert' &&
-            failure instanceof BackendApiError &&
-            failure.code === 'document_revision_conflict'
-          ) {
-            setError('目标文章已更新。请编辑消息并重新选择目标文章，输入已保留。');
-          } else if (options?.workflow && failure instanceof BackendApiError && failure.code === 'revision_conflict') {
-            setError('来源已更新，请重新选择材料。输入已保留。');
-          } else if (
-            failure instanceof BackendApiError &&
-            ['agent_model_unavailable', 'revision_conflict'].includes(failure.code)
-          ) {
-            setError('模型或会话选择已变化，请重新确认模型；输入已保留。');
+        const classified = classifyMessageSendFailure(failure, {
+          steer: Boolean(options?.steer),
+          documentDraftKind: options?.documentDraft?.request.kind,
+          hasWorkflow: Boolean(options?.workflow),
+        });
+        if (isOwned()) {
+          if (classified.reloadModels) {
             void catalog.refetch();
             void conversationModel.refetch();
-          } else setError('服务器明确拒绝了本次输入，内容已保留，可修改后重新发送。');
-          return 'rejected';
+          }
+          if (classified.invalidateConversations) {
+            void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+          }
         }
-        setError('任务尚未确认受理。输入已保留，重试沿用同一操作标识。');
-        return false;
+        return {
+          ok: false,
+          status: classified.status,
+          reason: classified.reason,
+          ...(classified.code !== undefined ? { code: classified.code } : {}),
+          ...(classified.actionHint !== undefined ? { actionHint: classified.actionHint } : {}),
+        };
       } finally {
         if (targetConversationId && inFlightTarget.current === id) inFlightTarget.current = null;
         if (isOwned()) setBusy(false);
@@ -273,7 +272,6 @@ export function useAgentTaskActions({
       inFlightTarget,
       scopedErrorOwner,
       setBusy,
-      setError,
       origin,
       owner,
       conversation?.approvalMode,

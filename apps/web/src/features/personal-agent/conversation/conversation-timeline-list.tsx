@@ -1,15 +1,18 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
-import { Clock } from 'lucide-react';
+import { AlertCircle, Clock } from 'lucide-react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
+import { resolveModelSettingsHref } from '../composer/agent-draft-storage';
 import { submissionReferences } from '../composer/submission-references';
+import { Button } from '../cuelark/button';
 import { Message, MessageContent } from '../cuelark/message';
 import { CompactionSummaryDivider } from '../messages/compaction-summary-divider';
 import type { AgentDelegatedTask } from '../messages/delegated-task-meta';
 import { SentReferences } from '../messages/sent-references';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
+import { AgentInternalLink } from '../navigation';
 import type { PendingMessage } from '../runtime/pending-messages';
 import type { ConversationMessage, PersonalTask, WorkRef, WorkRefSummary } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
@@ -50,7 +53,8 @@ export interface ConversationTimelineListProps {
   onOpenDelegatedTask: (taskId: string, childId: string) => void;
   onOpenWorkRef: (ref: WorkRef) => void;
   onSendStaged: (operationId: string) => Promise<unknown>;
-  onEditRejected: (pending: PendingMessage) => void;
+  onEditPending: (pending: PendingMessage) => void | Promise<void>;
+  onDiscardPending: (operationId: string) => void;
   onCancelTask: (task: PersonalTask) => Promise<void>;
   onRetryDelegatedTask: (task: PersonalTask, child: AgentDelegatedTask) => void;
   onModifyOutput: (
@@ -97,7 +101,8 @@ export function ConversationTimelineList({
   onOpenDelegatedTask,
   onOpenWorkRef,
   onSendStaged,
-  onEditRejected,
+  onEditPending,
+  onDiscardPending,
   onCancelTask,
   onRetryDelegatedTask,
   onModifyOutput,
@@ -143,28 +148,71 @@ export function ConversationTimelineList({
                 ) : null}
               </>
             ) : (
-              <div className="flex items-center gap-2 text-xs text-kb-danger" role="status">
-                {entry.pending.status === 'rejected' ? '发送被拒绝，请检查后重新输入' : '发送结果未确认'}
-                {entry.pending.status === 'unconfirmed' && (
-                  <button
-                    type="button"
-                    className="ml-2 underline"
-                    onClick={() => void onSendStaged(entry.pending.operationId)}
-                  >
-                    核实并重试
-                  </button>
-                )}
-                {entry.pending.status === 'rejected' && (
-                  <button
-                    type="button"
-                    className="ml-2 underline"
-                    onClick={() => {
-                      onEditRejected(entry.pending);
-                    }}
-                  >
-                    编辑并重发
-                  </button>
-                )}
+              <div className="mt-0.5 flex max-w-[85%] flex-col items-end gap-1.5 text-xs" role="status">
+                <div className="inline-flex items-start gap-1.5 rounded-kb-tile bg-kb-danger-tint/85 px-3 py-1.5 text-kb-danger">
+                  <AlertCircle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 break-words leading-relaxed [overflow-wrap:anywhere]">
+                    {entry.pending.status === 'unconfirmed'
+                      ? `发送未确认 · ${entry.pending.errorReason ?? '未能确认是否送达'}`
+                      : `发送失败 · ${entry.pending.errorReason ?? '服务器未受理此次发送'}`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  {entry.pending.status === 'unconfirmed' ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => void onSendStaged(entry.pending.operationId)}
+                      >
+                        重试
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => void onEditPending(entry.pending)}
+                      >
+                        编辑
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        className="text-kb-fg-muted hover:text-kb-danger"
+                        onClick={() => onDiscardPending(entry.pending.operationId)}
+                      >
+                        删除
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      {entry.pending.actionHint === 'model_settings' && (
+                        <Button size="xs" variant="secondary" asChild>
+                          <AgentInternalLink href={resolveModelSettingsHref()}>配置模型</AgentInternalLink>
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant={entry.pending.actionHint === 'model_settings' ? 'ghost' : 'secondary'}
+                        onClick={() => void onEditPending(entry.pending)}
+                      >
+                        编辑重发
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        className="text-kb-fg-muted hover:text-kb-danger"
+                        onClick={() => onDiscardPending(entry.pending.operationId)}
+                      >
+                        删除
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </div>

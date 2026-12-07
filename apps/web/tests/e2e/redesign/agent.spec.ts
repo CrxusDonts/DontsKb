@@ -760,8 +760,8 @@ for (const surface of ['完整页', '面板'] as const) {
     expect(await getCaret()).toBe(caret);
     acknowledging.release();
     if (surface === '面板') {
-      await expect(log.getByText('发送结果未确认')).toBeVisible();
-      await log.getByRole('button', { name: '核实并重试' }).click();
+      await expect(log.getByText(/发送未确认/)).toBeVisible();
+      await log.getByRole('button', { name: '重试' }).click();
       await expect.poll(() => submitted.length).toBe(2);
       expect(submitted[1]).toEqual(submitted[0]);
       await input.focus();
@@ -832,7 +832,7 @@ test('首次发送等待创建结果时切换会话，再重试会沿用原操�
   await history.getByRole('button', { name: '新对话', exact: true }).click();
   await expect(input).toHaveValue('新对话的后续草稿');
   expect(submissions).toHaveLength(0);
-  await page.getByRole('button', { name: '核实并重试', exact: true }).click();
+  await page.getByRole('button', { name: '重试', exact: true }).click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(createBodies).toHaveLength(2);
   expect(createBodies[1]).toEqual(createBodies[0]);

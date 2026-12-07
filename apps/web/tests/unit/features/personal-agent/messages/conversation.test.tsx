@@ -189,11 +189,13 @@ it('hides transient pending status copy while preserving unconfirmed and rejecte
     expect(screen.getByText('已发送')).toHaveClass('sr-only');
     expect(screen.getByRole('status', { name: 'Agent 正在响应' })).toBeInTheDocument();
     expect(screen.getByText('结果未确认的提问')).toBeVisible();
-    expect(screen.getByText('发送结果未确认')).toBeVisible();
-    expect(screen.getByRole('button', { name: '核实并重试' })).toBeVisible();
+    expect(screen.getByText('发送未确认 · 未能确认是否送达')).toBeVisible();
+    expect(screen.getByRole('button', { name: '重试' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '编辑' })).toBeVisible();
     expect(screen.getByText('发送被拒的提问')).toBeVisible();
-    expect(screen.getByText('发送被拒绝，请检查后重新输入')).toBeVisible();
-    expect(screen.getByRole('button', { name: '编辑并重发' })).toBeVisible();
+    expect(screen.getByText('发送失败 · 服务器未受理此次发送')).toBeVisible();
+    expect(screen.getByRole('button', { name: '编辑重发' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: '删除' })).toHaveLength(2);
   } finally {
     removePendingMessage(scope, 'op-unconfirmed');
     removePendingMessage(scope, 'op-rejected');

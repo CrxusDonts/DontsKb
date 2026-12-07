@@ -17,7 +17,7 @@ import type { ApprovalMode } from '../composer/agent-approval-control';
 import type { ReasoningEffort } from '../composer/effort-options';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { forkStorageKey, type PendingCreateIntent, pendingCreateStorageKey } from './agent-storage';
-import { definitelyRejected } from './operation-outcome';
+import { classifyMessageSendFailure, definitelyRejected, type MessageSendFailure } from './operation-outcome';
 import { retainActivity, type TaskSnapshot } from './task-stream';
 
 type AgentConversation = BackendComponents['schemas']['AgentConversation'];
@@ -253,11 +253,11 @@ export function useConversationLifecycle({
       handoff: (id: string) => boolean,
       initialApprovalMode?: ApprovalMode,
       initialReasoningEffort?: ReasoningEffort | null,
+      onFailure?: (failure: MessageSendFailure) => void,
     ) => {
       const isCurrentAction = beginAction();
       const sourceConversationId = selection.current;
       setBusy(true);
-      setError(null);
       const key = pendingCreateStorageKey(selectionKey);
       let encodedIntent: string | null = null;
       try {
@@ -307,7 +307,7 @@ export function useConversationLifecycle({
         void cache.invalidateQueries({ queryKey: conversationsQueryKey });
         if (!isCurrentAction() || selection.current !== sourceConversationId) return;
         if (localStorage.getItem(key) !== encoded || !handoff(createdConversation.id)) {
-          setError('未能保存新会话的消息，请重试。');
+          onFailure?.({ status: 'unconfirmed', reason: '未能保存新会话的消息，请重试核实' });
           return;
         }
         clearDraftOverrides();
@@ -322,19 +322,20 @@ export function useConversationLifecycle({
         selectConversation(createdConversation.id);
         return createdConversation.id;
       } catch (failure) {
+        const classified = classifyMessageSendFailure(failure);
         if (
-          definitelyRejected(failure) &&
+          classified.status === 'rejected' &&
           !(failure instanceof BackendApiError && failure.code === 'operation_conflict') &&
           encodedIntent &&
           localStorage.getItem(key) === encodedIntent
         ) {
           localStorage.removeItem(key);
           setPendingCreateEntry({ key: selectionKey, value: null });
-          if (isCurrentAction()) {
-            setError('模型配置已变化，请重新选择模型。');
-            void catalog.refetch();
-          }
-        } else if (isCurrentAction()) setError('未能新建会话，请重试。');
+        }
+        if (isCurrentAction() && classified.reloadModels) {
+          void catalog.refetch();
+        }
+        onFailure?.(classified);
       } finally {
         if (isCurrentAction()) setBusy(false);
       }
@@ -343,7 +344,6 @@ export function useConversationLifecycle({
       beginAction,
       selection,
       setBusy,
-      setError,
       selectionKey,
       draftApprovalOverride,
       draftReasoningEffort,
