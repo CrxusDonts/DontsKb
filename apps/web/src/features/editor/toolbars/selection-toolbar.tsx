@@ -1,4 +1,3 @@
-import { EDITOR_COLORS } from '@dontskb/editor';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
@@ -7,16 +6,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import { Bold, ChevronDown, Code, Italic, Link, Quote, Sparkles, Strikethrough, Underline } from 'lucide-react';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AskAgentContext } from '../selection/ask-agent-context';
 import { InlineAiPopover } from './inline-ai-popover';
 import { LinkPopover } from './link-popover';
 import { restoreEditorFocusOnClose } from './restore-editor-focus';
+import { SelectionColorPopover } from './selection-color-popover';
 import { SelectionToolbarMore } from './selection-toolbar-more';
 
 interface SelectionToolbarProps {
@@ -41,7 +40,11 @@ const paragraphTypes = [
 const selectionToolbarPluginKey = 'selectionToolbar';
 const compactToolbarWidth = 26 * 16;
 type BubbleMenuOptions = NonNullable<BubbleMenuProps['options']>;
-export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePointer: boolean): BubbleMenuOptions {
+export function selectionToolbarOptions(
+  boundary: HTMLElement | null,
+  coarsePointer: boolean,
+  onHide?: () => void,
+): BubbleMenuOptions {
   const topbarHeight =
     boundary?.querySelector<HTMLElement>('[data-shell-top-bar]')?.getBoundingClientRect().height ?? 0;
   const padding = { top: Math.ceil(topbarHeight) + 8, right: 8, bottom: 8, left: 8 };
@@ -67,7 +70,14 @@ export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePoin
       },
     },
     scrollTarget: window,
+    ...(onHide ? { onHide } : {}),
   };
+}
+function isInsideToolbarOverlay(node: EventTarget | null, toolbar: HTMLElement | null): boolean {
+  if (!(node instanceof Node)) return false;
+  if (toolbar?.contains(node)) return true;
+  const element = node instanceof Element ? node : node.parentElement;
+  return element?.closest('[data-selection-toolbar-overlay]') !== null;
 }
 export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps) {
   const agent = useContext(AskAgentContext);
@@ -78,13 +88,30 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
   const [moreOpen, setMoreOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const composingRef = useRef(false);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const lastPointerTargetRef = useRef<EventTarget | null>(null);
   const externalComposingRef = useRef(isComposing);
   externalComposingRef.current = isComposing;
   const dismissedSelectionRef = useRef('');
+  const anySubmenuOpen = menuOpen || moreOpen || linkOpen || colorOpen || aiOpen;
   const anySubmenuOpenRef = useRef(false);
-  anySubmenuOpenRef.current = menuOpen || moreOpen || linkOpen || colorOpen || aiOpen;
+  anySubmenuOpenRef.current = anySubmenuOpen;
+  const wasSubmenuOpenRef = useRef(false);
+  const closeAllSubmenusRef = useRef<() => void>(() => {});
+  closeAllSubmenusRef.current = () => {
+    setLinkOpen(false);
+    setColorOpen(false);
+    setMenuOpen(false);
+    setMoreOpen(false);
+    setAiOpen(false);
+  };
   const workspaceMain = editor.view.dom.closest<HTMLElement>('.workspace-main');
+  const portalContainer = workspaceMain ?? editor.view.dom.parentElement;
   const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const bubbleOptions = useMemo(
+    () => selectionToolbarOptions(workspaceMain, coarsePointer, () => closeAllSubmenusRef.current()),
+    [workspaceMain, coarsePointer],
+  );
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => {
@@ -201,6 +228,42 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       observer.disconnect();
     };
   }, [editor, workspaceMain]);
+  useEffect(() => {
+    const dom = editor.view.dom;
+    const onPointerDown = (event: PointerEvent) => {
+      lastPointerTargetRef.current = event.target;
+    };
+    const onEditorBlur = (event: FocusEvent) => {
+      const toolbar = toolbarRef.current;
+      if (!toolbar?.isConnected) return;
+      const toOverlay =
+        isInsideToolbarOverlay(event.relatedTarget, toolbar) ||
+        (event.relatedTarget === null && isInsideToolbarOverlay(lastPointerTargetRef.current, toolbar));
+      if (toOverlay) toolbar.dispatchEvent(new MouseEvent('mousedown'));
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    dom.addEventListener('blur', onEditorBlur, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      dom.removeEventListener('blur', onEditorBlur, true);
+    };
+  }, [editor]);
+  useEffect(() => {
+    const wasOpen = wasSubmenuOpenRef.current;
+    wasSubmenuOpenRef.current = anySubmenuOpen;
+    if (!wasOpen || anySubmenuOpen) return;
+    const frame = requestAnimationFrame(() => {
+      if (
+        !anySubmenuOpenRef.current &&
+        !editor.isDestroyed &&
+        !editor.view.hasFocus() &&
+        !isInsideToolbarOverlay(document.activeElement, toolbarRef.current)
+      ) {
+        editor.view.dispatch(editor.state.tr.setMeta(selectionToolbarPluginKey, 'hide'));
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [anySubmenuOpen, editor]);
   const button = (label: string, icon: React.ReactNode, active: boolean, command: () => unknown, shortcut?: string) => (
     <Tooltip content={label} {...(shortcut ? { shortcut } : {})}>
       <Button
@@ -216,10 +279,10 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       </Button>
     </Tooltip>
   );
-  const hasColorStyle = state.textColor !== null || state.highlight;
   return (
     <TooltipProvider>
       <BubbleMenu
+        ref={toolbarRef}
         editor={editor}
         pluginKey={selectionToolbarPluginKey}
         {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
@@ -240,7 +303,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
             anySubmenuOpenRef.current ||
             (!editor.isEditable && view.dom.contains(window.getSelection()?.anchorNode ?? null)))
         }
-        options={selectionToolbarOptions(workspaceMain, coarsePointer)}
+        options={bubbleOptions}
       >
         {editor.isEditable ? (
           <>
@@ -262,6 +325,8 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
               <DropdownMenuContent
                 aria-label="段落类型"
                 collisionPadding={8}
+                portalContainer={portalContainer}
+                data-selection-toolbar-overlay=""
                 onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}
                 onKeyDownCapture={event => {
                   if (isImeComposing(event) || isComposing()) event.stopPropagation();
@@ -315,159 +380,18 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
               '⌘E',
             )}
             <span role="separator" className={toolbarDividerClass} />
-            <Popover
+            <SelectionColorPopover
+              editor={editor}
               open={colorOpen}
-              onOpenChange={open => {
-                if (!open || !isComposing()) setColorOpen(open);
-              }}
-            >
-              <Tooltip content="文字色与高亮">
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={selectionButtonClass}
-                    aria-label="文字色与高亮"
-                    aria-pressed={hasColorStyle}
-                    onPointerDown={event => event.preventDefault()}
-                  >
-                    <span
-                      aria-hidden
-                      className="inline-flex size-4 items-center justify-center rounded-[4px] text-[12px] font-semibold leading-none"
-                      style={{
-                        color: state.textColor ?? undefined,
-                        backgroundColor:
-                          state.highlightColor ?? (state.highlight ? 'var(--kb-warning-tint)' : undefined),
-                      }}
-                    >
-                      A
-                    </span>
-                    <ChevronDown aria-hidden className="size-3 opacity-70" />
-                  </Button>
-                </PopoverTrigger>
-              </Tooltip>
-              <PopoverContent
-                aria-label="文字色与高亮"
-                className="w-auto min-w-[214px] p-2.5"
-                collisionPadding={8}
-                onOpenAutoFocus={event => event.preventDefault()}
-                onFocusOutside={event => {
-                  if (editor.view.dom.contains(event.target as Node | null)) event.preventDefault();
-                }}
-                onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}
-                onKeyDownCapture={event => {
-                  if (isImeComposing(event) || isComposing()) event.stopPropagation();
-                }}
-              >
-                <div className="grid gap-2.5">
-                  <div>
-                    <div className="mb-1.5 text-[11px] font-medium text-kb-fg-muted">文字颜色</div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        aria-label="默认文字色"
-                        aria-pressed={state.textColor === null}
-                        title="默认文字色"
-                        className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold text-kb-fg transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
-                          state.textColor === null
-                            ? 'border-kb-amber ring-2 ring-kb-ring'
-                            : 'border-kb-hairline bg-kb-surface'
-                        }`}
-                        onMouseDown={event => event.preventDefault()}
-                        onPointerDown={event => event.preventDefault()}
-                        onClick={() => run(() => editor.chain().focus().unsetMark('textColor').run())}
-                      >
-                        A
-                      </button>
-                      {EDITOR_COLORS.map(color => {
-                        const active = state.textColor === color.text;
-                        return (
-                          <button
-                            key={color.name}
-                            type="button"
-                            aria-label={`文字色：${color.name}`}
-                            aria-pressed={active}
-                            title={`文字色：${color.name}`}
-                            className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
-                              active ? 'border-kb-amber ring-2 ring-kb-ring' : 'border-kb-hairline bg-kb-surface'
-                            }`}
-                            style={{ color: color.text }}
-                            onMouseDown={event => event.preventDefault()}
-                            onPointerDown={event => event.preventDefault()}
-                            onClick={() =>
-                              run(() =>
-                                active
-                                  ? editor.chain().focus().unsetMark('textColor').run()
-                                  : editor.chain().focus().setMark('textColor', { color: color.text }).run(),
-                              )
-                            }
-                          >
-                            A
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-kb-fg-muted">背景高亮</span>
-                      <button
-                        type="button"
-                        aria-label="高亮"
-                        aria-pressed={state.highlight && state.highlightColor === null}
-                        className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink aria-pressed:bg-kb-well aria-pressed:text-kb-amber"
-                        onMouseDown={event => event.preventDefault()}
-                        onPointerDown={event => event.preventDefault()}
-                        onClick={() => run(() => editor.chain().focus().toggleHighlight().run())}
-                      >
-                        默认高亮
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        aria-label="无背景高亮"
-                        aria-pressed={!state.highlight}
-                        title="无背景高亮"
-                        className={`relative grid size-6 cursor-pointer place-items-center rounded-full border text-[10px] text-kb-fg-muted transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
-                          !state.highlight ? 'border-kb-amber ring-2 ring-kb-ring' : 'border-kb-hairline bg-kb-surface'
-                        }`}
-                        onMouseDown={event => event.preventDefault()}
-                        onPointerDown={event => event.preventDefault()}
-                        onClick={() => run(() => editor.chain().focus().unsetHighlight().run())}
-                      >
-                        <span aria-hidden className="h-px w-3.5 -rotate-45 bg-kb-fg-faint" />
-                      </button>
-                      {EDITOR_COLORS.map(color => {
-                        const active = state.highlightColor === color.background;
-                        return (
-                          <button
-                            key={color.name}
-                            type="button"
-                            aria-label={`高亮：${color.name}`}
-                            aria-pressed={active}
-                            title={`高亮：${color.name}`}
-                            className={`size-6 cursor-pointer rounded-full border transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
-                              active ? 'border-kb-amber ring-2 ring-kb-ring' : 'border-black/10 dark:border-white/15'
-                            }`}
-                            style={{ backgroundColor: color.background }}
-                            onMouseDown={event => event.preventDefault()}
-                            onPointerDown={event => event.preventDefault()}
-                            onClick={() =>
-                              run(() =>
-                                active
-                                  ? editor.chain().focus().unsetHighlight().run()
-                                  : editor.chain().focus().setHighlight({ color: color.background }).run(),
-                              )
-                            }
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
+              onOpenChange={setColorOpen}
+              isComposing={isComposing}
+              textColor={state.textColor}
+              highlight={state.highlight}
+              highlightColor={state.highlightColor}
+              buttonClassName={selectionButtonClass}
+              portalContainer={portalContainer}
+              run={run}
+            />
             <LinkPopover
               editor={editor}
               open={linkOpen}
@@ -475,6 +399,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                 if (!open || !isComposing()) setLinkOpen(open);
               }}
               isComposing={isComposing}
+              portalContainer={portalContainer}
             >
               <Button
                 variant="ghost"
@@ -487,7 +412,13 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
               </Button>
             </LinkPopover>
             {button('引用', <Quote aria-hidden />, state.quote, () => editor.chain().focus().toggleBlockquote().run())}
-            <SelectionToolbarMore editor={editor} isComposing={isComposing} onOpenChange={setMoreOpen} />
+            <SelectionToolbarMore
+              editor={editor}
+              isComposing={isComposing}
+              open={moreOpen}
+              onOpenChange={setMoreOpen}
+              portalContainer={portalContainer}
+            />
             {agent ? (
               <>
                 <span role="separator" className={toolbarDividerClass} />
@@ -498,6 +429,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                     if (!open || !isComposing()) setAiOpen(open);
                   }}
                   isComposing={isComposing}
+                  portalContainer={portalContainer}
                 >
                   <Button
                     size="sm"

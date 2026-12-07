@@ -1,5 +1,5 @@
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { normalizeSafeLink } from '@dontskb/editor';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
@@ -14,6 +14,7 @@ interface LinkPopoverProps {
   onOpenChange: (open: boolean) => void;
   children?: ReactNode;
   isComposing?: () => boolean;
+  portalContainer?: HTMLElement | null | undefined;
 }
 
 type SelectionBookmark = ReturnType<Editor['state']['selection']['getBookmark']>;
@@ -23,7 +24,14 @@ function activeHref(editor: Editor): string {
   return typeof href === 'string' ? href : '';
 }
 
-export function LinkPopover({ editor, open, onOpenChange, children, isComposing = () => false }: LinkPopoverProps) {
+export function LinkPopover({
+  editor,
+  open,
+  onOpenChange,
+  children,
+  isComposing = () => false,
+  portalContainer,
+}: LinkPopoverProps) {
   const inputComposing = useRef(false);
   const composing = () => inputComposing.current || isComposing();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -37,7 +45,7 @@ export function LinkPopover({ editor, open, onOpenChange, children, isComposing 
     bookmarkRef.current = editor.state.selection.getBookmark();
     setValue(activeHref(editor));
     setError(null);
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
     inputRef.current?.select();
 
     const mapBookmark = ({ transaction }: { transaction: Editor['state']['tr'] }) => {
@@ -114,9 +122,11 @@ export function LinkPopover({ editor, open, onOpenChange, children, isComposing 
         className="w-80 p-4 [&_label]:mb-2 [&_label]:block [&_label]:text-xs [&_label]:font-medium [&_label]:text-kb-fg-muted [&_p]:text-kb-danger"
         aria-label="编辑链接"
         collisionPadding={8}
+        portalContainer={portalContainer}
+        data-selection-toolbar-overlay=""
         onOpenAutoFocus={event => {
           event.preventDefault();
-          inputRef.current?.focus();
+          inputRef.current?.focus({ preventScroll: true });
           inputRef.current?.select();
         }}
         onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}

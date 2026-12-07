@@ -42,6 +42,7 @@ export interface InlineAiPopoverProps {
   children?: ReactNode;
   isComposing?: () => boolean;
   onAskAgent?: AskAgentAction['askAgent'] | undefined;
+  portalContainer?: HTMLElement | null | undefined;
 }
 
 type SelectionBookmark = ReturnType<Editor['state']['selection']['getBookmark']>;
@@ -67,6 +68,7 @@ export function InlineAiPopover({
   children,
   isComposing = () => false,
   onAskAgent,
+  portalContainer,
 }: InlineAiPopoverProps) {
   const agent = useContext(AskAgentContext);
   const askAgent = onAskAgent ?? agent?.askAgent;
@@ -84,7 +86,7 @@ export function InlineAiPopover({
     bookmarkRef.current = editor.state.selection.getBookmark();
     snapshotRef.current = captureSelection(editor);
     setPrompt('');
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
 
     const mapBookmark = ({ transaction }: { transaction: Editor['state']['tr'] }) => {
       if (bookmarkRef.current !== null) {
@@ -187,11 +189,13 @@ export function InlineAiPopover({
         align="start"
         sideOffset={8}
         collisionPadding={8}
+        portalContainer={portalContainer}
+        data-selection-toolbar-overlay=""
         aria-label="就地 AI 快捷动作"
         className="w-72 p-2"
         onOpenAutoFocus={event => {
           event.preventDefault();
-          inputRef.current?.focus();
+          inputRef.current?.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={event => {
           event.preventDefault();

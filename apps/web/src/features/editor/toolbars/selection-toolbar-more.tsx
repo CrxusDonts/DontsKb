@@ -16,17 +16,22 @@ import { restoreEditorFocusOnClose } from './restore-editor-focus';
 export function SelectionToolbarMore({
   editor,
   isComposing,
+  open: controlledOpen,
   onOpenChange,
+  portalContainer,
 }: {
   editor: Editor;
   isComposing: () => boolean;
+  open?: boolean | undefined;
   onOpenChange: (open: boolean) => void;
+  portalContainer?: HTMLElement | null | undefined;
 }) {
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
   useEditorState({ editor, selector: ({ editor: current }) => current.state });
   const changeOpen = (next: boolean) => {
     if (next && isComposing()) return;
-    setOpen(next);
+    setUncontrolledOpen(next);
     onOpenChange(next);
   };
   const run = (command: () => unknown) => {
@@ -64,6 +69,8 @@ export function SelectionToolbarMore({
         aria-label="更多格式"
         className="w-44 max-w-[calc(100vw-1rem)]"
         collisionPadding={8}
+        portalContainer={portalContainer}
+        data-selection-toolbar-overlay=""
         onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}
         onKeyDownCapture={event => {
           if (isImeComposing(event) || isComposing()) event.stopPropagation();

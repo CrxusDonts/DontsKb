@@ -77,7 +77,7 @@ test.beforeEach(async ({ page, baseURL }) => {
         },
       });
     if (path.endsWith('/backlinks') || path.endsWith('/tags')) return json([]);
-    if (path.endsWith('/visit')) return json(null);
+    if (path.endsWith('/visit') || path.startsWith('/api/v1/shares/documents/')) return json(null);
     if (path === '/api/v1/captures') return json({ items: [], nextCursor: null });
     if (path === '/api/v1/captures/tags') return json({ items: [] });
     if (path === '/api/v1/captures/stats') return json({ total: 0, pinned: 0, archived: 0, trashed: 0 });
@@ -901,7 +901,21 @@ test('selected editor text becomes durable chips and quoted goal; composing Esca
     selected.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
   });
-  await page.getByRole('toolbar', { name: '文字格式' }).getByRole('button', { name: '问 Agent', exact: true }).click();
+  const toolbar = page.getByRole('toolbar', { name: '文字格式' });
+  await expect(toolbar).toBeVisible();
+  const toolbarBox = await toolbar.boundingBox();
+  await toolbar.getByRole('button', { name: '问 Agent', exact: true }).click();
+  const aiPopover = page.getByRole('dialog', { name: '就地 AI 快捷动作' });
+  await expect(aiPopover).toBeVisible();
+  await expect(toolbar).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await aiPopover.boundingBox();
+      if (!box || !toolbarBox) return false;
+      // Popover must stay anchored to the visible toolbar, never detached at top-left (0..8, 0..8).
+      return box.x > 100 && box.y >= toolbarBox.y - box.height - 24 && box.y <= toolbarBox.y + toolbarBox.height + 24;
+    })
+    .toBe(true);
   await page.getByRole('menuitem', { name: '在右侧对话自由提问' }).click();
   const panel = page.getByRole('region', { name: 'Agent 面板' });
   await expect(panel.getByRole('button', { name: '移除选区' })).toBeVisible();
@@ -1236,10 +1250,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     .locator('[data-slot="chain-of-thought-trigger"]')
     .first()
     .click();
-  const openProcess = log
-    .getByRole('group', { name: '执行步骤' })
-    .first()
-    .getByRole('button', { name: '过程与耗时' });
+  const openProcess = log.getByRole('group', { name: '执行步骤' }).first().getByRole('button', { name: '过程与耗时' });
   await expect(openProcess).toBeVisible();
   await openProcess.click();
   await expect(page.getByRole('tab', { name: '执行过程' })).toHaveAttribute('aria-selected', 'true');

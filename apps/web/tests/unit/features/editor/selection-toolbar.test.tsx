@@ -437,3 +437,38 @@ it('copies a readonly selection as a quote without changing content', async () =
   expect(writeText).toHaveBeenCalledWith('> Selected');
   expect(current.getJSON()).toEqual(before);
 });
+
+it('keeps BubbleMenu mounted inside workspace-main when InlineAiPopover focuses its input without mousedown', async () => {
+  editor = new Editor({ extensions: createEditorExtensions(), content: textDocument });
+  const current = editor;
+  const askAgent = vi.fn();
+  render(
+    <div className="workspace-main">
+      <AskAgentContext.Provider value={{ askAgent }}>
+        <EditorContent editor={current} />
+        <SelectionToolbar editor={current} isComposing={() => false} />
+      </AskAgentContext.Provider>
+    </div>,
+  );
+  act(() => {
+    current.view.focus();
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  const toolbar = await screen.findByRole('toolbar', { name: '文字格式' });
+  const askButton = await screen.findByRole('button', { name: '问 Agent' });
+
+  // Mirror real Chromium/WebKit behavior: pointerdown.preventDefault() suppresses compatibility mousedown,
+  // then click opens InlineAiPopover and moves focus from editor.view.dom into the popover input.
+  fireEvent.pointerDown(askButton);
+  fireEvent.click(askButton);
+
+  const input = await screen.findByRole('textbox', { name: '向 AI 输入处理指令' });
+  await waitFor(() => expect(input).toHaveFocus());
+  expect(toolbar.isConnected).toBe(true);
+  expect(screen.getByRole('toolbar', { name: '文字格式' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: '就地 AI 快捷动作' })).toBeVisible();
+
+  // Defense-in-depth: if BubbleMenu hides (e.g. dragstart), open submenus must also close instead of floating orphaned.
+  fireEvent(current.view.dom, new Event('dragstart'));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '就地 AI 快捷动作' })).not.toBeInTheDocument());
+});

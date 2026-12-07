@@ -25,12 +25,15 @@ export function PopoverContent({
   className,
   align = 'center',
   sideOffset = 6,
+  portalContainer,
   onKeyDownCapture,
   onEscapeKeyDown,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
+  portalContainer?: HTMLElement | null | undefined;
+}) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={portalContainer ?? undefined}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         align={align}

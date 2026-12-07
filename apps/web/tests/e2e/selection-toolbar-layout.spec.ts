@@ -56,13 +56,22 @@ for (const width of [1280, 375]) {
     await toolbar.getByRole('button', { name: '更多格式' }).click();
     const panel = page.getByRole('menu', { name: '更多格式' });
     await expect(panel).toBeVisible();
+    await expect(toolbar).toBeVisible();
     await expect
-      .poll(() =>
-        panel.evaluate(el => {
-          const r = el.getBoundingClientRect();
-          return r.x >= 0 && r.right <= innerWidth && r.y >= 0 && r.bottom <= innerHeight;
-        }),
-      )
+      .poll(async () => {
+        const toolbarRect = await toolbar.boundingBox();
+        const menuRect = await panel.boundingBox();
+        if (!toolbarRect || !menuRect) return false;
+        return (
+          menuRect.x >= 0 &&
+          menuRect.x + menuRect.width <= width &&
+          menuRect.y >= 0 &&
+          menuRect.y + menuRect.height <= 900 &&
+          (width < 640 || menuRect.x >= toolbarRect.x - 120) &&
+          menuRect.y >= toolbarRect.y - menuRect.height - 24 &&
+          menuRect.y <= toolbarRect.y + toolbarRect.height + 24
+        );
+      })
       .toBe(true);
     await page.getByRole('menuitem', { name: '居中对齐' }).click();
     await expect(editor.locator('p').first()).toHaveCSS('text-align', 'center');

@@ -24,13 +24,16 @@ export function DropdownMenuTrigger({
 export function DropdownMenuContent({
   className,
   sideOffset = 6,
+  portalContainer,
   onEscapeKeyDown,
   onFocusCapture,
   onKeyDownCapture,
   ...props
-}: React.ComponentProps<typeof MenuPrimitive.Content>) {
+}: React.ComponentProps<typeof MenuPrimitive.Content> & {
+  portalContainer?: HTMLElement | null | undefined;
+}) {
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={portalContainer ?? undefined}>
       <MenuPrimitive.Content
         data-slot="dropdown-menu-content"
         onKeyDownCapture={event => {
