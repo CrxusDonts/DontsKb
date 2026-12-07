@@ -45,7 +45,7 @@ export function PieSvg({
         viewBox="0 0 272 248"
         role="img"
         aria-label={data.title ? `${data.title} 饼图` : '饼图'}
-        className="mx-auto block h-auto w-full max-w-[272px] select-none text-kb-fg"
+        className="mx-auto block h-auto! w-full! max-w-[272px] select-none text-kb-fg"
         onMouseLeave={() => onSelect(null, null)}
       >
         {slices.map(slice => {

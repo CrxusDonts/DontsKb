@@ -44,7 +44,7 @@ export function BarAndLineSvg({
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={data.title ? `${data.title} 图表` : '可视化图表'}
-      className="block h-auto w-full select-none overflow-visible text-kb-fg"
+      className="block h-auto! w-full! select-none overflow-visible text-kb-fg"
       onMouseLeave={() => onSelect(null, null)}
     >
       {ticks.map(tick => {
@@ -246,7 +246,7 @@ export function HorizontalBarSvg({
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={data.title ? `${data.title} 横向条形图` : '横向条形图'}
-      className="block h-auto w-full select-none text-kb-fg"
+      className="block h-auto! w-full! select-none text-kb-fg"
       onMouseLeave={() => onSelect(null, null)}
     >
       {min < 0 && (
