@@ -131,6 +131,13 @@ class DocumentShareIT extends BackendTestSupport {
     assertThat(imageResp.body()).isEqualTo(PNG_BYTES);
     assertThat(imageResp.headers().firstValue("Referrer-Policy")).contains("no-referrer");
 
+    // 同步验证边缘代理上游路径 /api/v1/public/shares/{token} 及媒体路径匿名可读
+    HttpResponse<String> upstreamPage = raw("/api/v1/public/shares/" + shareToken);
+    assertThat(upstreamPage.statusCode()).isEqualTo(200);
+    assertThat(upstreamPage.body()).contains("私密分享文章", "ShareBodyV1");
+    String upstreamMediaPath = imageMediaPath.replaceFirst("^/s/", "/api/v1/public/shares/");
+    assertThat(binary(upstreamMediaPath).body()).isEqualTo(PNG_BYTES);
+
     // 实时同步：更新正文后 /s/{token} 立即呈现最新内容
     assertThat(
             request(

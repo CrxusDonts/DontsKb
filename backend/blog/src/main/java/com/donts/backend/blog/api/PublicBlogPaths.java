@@ -14,5 +14,10 @@ public final class PublicBlogPaths {
    */
   public static final String PUBLIC_BLOG_API_PREFIX = "/api/v1/public/blog/";
 
+  /**
+   * 匿名单篇私密分享上游回源前缀（兼容旧版 Caddy `/api/*` 反代与边缘 Worker 路径改写）。
+   */
+  public static final String PUBLIC_SHARE_API_PREFIX = "/api/v1/public/shares/";
+
   private PublicBlogPaths() {}
 }

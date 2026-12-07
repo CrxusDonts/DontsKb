@@ -78,7 +78,7 @@
   - `GET /s/{token}` 实时渲染源文档最新已保存版本（复用 `BlogRenderer` 与两级 HTML 作品渲染，内部文档链接降级为纯文本）；命中 `shareId:token:docRevision` 进程内有界 LRU 缓存，文档保存新版本自动刷新。
   - `GET /s/{token}/media/{mediaKey}` 仅放行正文引用的安全图片与图表预览（确定性派生 `mediaKey`，隔离私有 `assetId`），不开放普通附件匿名下载。
   - 独立模板（`blog/share.html`、`blog/share-error.html`）不含博客站点、登录或工作区入口；所有页面、媒体与 404/503 错误响应统一返回 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`X-Robots-Tag: noindex, nofollow` 与 `Referrer-Policy: no-referrer`。
-  - Cloudflare Worker（`apps/web/worker/index.ts`）、Caddy（`apps/web/Caddyfile`）与 Vite 开发代理（`apps/web/blog-proxy.ts`）对 `/s` 与 `/s/*` 剥离 `Authorization`/`Cookie`/`Set-Cookie`，不在日志记录 token，并在上游不可用时返回独立 503 错误页。
+  - Cloudflare Worker（`apps/web/worker/index.ts`）、Caddy（`apps/web/Caddyfile`）与 Vite 开发代理（`apps/web/blog-proxy.ts`）对 `/s` 与 `/s/*` 剥离 `Authorization`/`Cookie`/`Set-Cookie`，不在日志记录 token，并在上游不可用时返回独立 503 错误页；其中 Cloudflare Worker 将 `/s/{token}` 及 `/s/{token}/media/{mediaKey}` 改写为 `/api/v1/public/shares/{token}...` 回源，确保经由任意版本源站 Caddy `/api/*` 均可直达 `PublicShareController`。
 
 ## 验证入口
 

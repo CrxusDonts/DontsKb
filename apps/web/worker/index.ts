@@ -50,7 +50,25 @@ function isBackendApiPath(pathname: string): boolean {
 }
 
 function isPublicSharePath(pathname: string): boolean {
-  return pathname === '/s' || pathname.startsWith('/s/');
+  return (
+    pathname === '/s' ||
+    pathname.startsWith('/s/') ||
+    pathname === '/api/v1/public/shares' ||
+    pathname.startsWith('/api/v1/public/shares/')
+  );
+}
+
+function shareNotFoundResponse(method: string): Response {
+  return new Response(method === 'HEAD' ? null : shareErrorPage(404), {
+    status: 404,
+    headers: {
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Type': 'text/html; charset=utf-8',
+    },
+  });
 }
 
 function isPublicBlogPath(pathname: string): boolean {
@@ -405,8 +423,29 @@ async function proxyPublicBlog(
 }
 
 async function proxyPublicShare(request: Request, requestUrl: URL, upstreamFetch: FetchLike): Promise<Response> {
+  const { pathname } = requestUrl;
+  if (
+    pathname === '/s' ||
+    pathname === '/s/' ||
+    pathname === '/api/v1/public/shares' ||
+    pathname === '/api/v1/public/shares/'
+  ) {
+    return shareNotFoundResponse(request.method);
+  }
+  const upstreamUrl = new URL(requestUrl.toString());
+  if (pathname.startsWith('/s/')) {
+    upstreamUrl.pathname = `/api/v1/public/shares/${pathname.slice('/s/'.length)}`;
+  }
+  const headers = new Headers(request.headers);
+  headers.delete('authorization');
+  headers.delete('cookie');
+  const upstreamRequest = new Request(upstreamUrl.toString(), {
+    method: request.method,
+    headers,
+    redirect: 'manual',
+  });
   try {
-    const response = await upstreamFetch(stripUpstreamCredentials(request));
+    const response = await upstreamFetch(upstreamRequest);
     if (isUpstreamGatewayFailure(response.status)) {
       await response.body?.cancel();
       console.error(
@@ -498,11 +537,11 @@ export async function handleRequest(
 ): Promise<Response> {
   const requestUrl = new URL(request.url);
   const { pathname } = requestUrl;
-  if (isBackendApiPath(pathname)) {
-    return proxyBackendApi(request, pathname, requestUrl, upstreamFetch);
-  }
   if (isPublicSharePath(pathname)) {
     return proxyPublicShare(request, requestUrl, upstreamFetch);
+  }
+  if (isBackendApiPath(pathname)) {
+    return proxyBackendApi(request, pathname, requestUrl, upstreamFetch);
   }
   if (isPublicBlogPath(pathname)) {
     return proxyPublicBlog(request, pathname, requestUrl, upstreamFetch);

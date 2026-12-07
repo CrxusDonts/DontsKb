@@ -330,11 +330,18 @@ describe('Cloudflare edge proxy worker', () => {
       );
       expect(okRes.status).toBe(200);
       expect(await okRes.text()).toContain('shared article');
+      expect(new URL(capturedRequest!.url).pathname).toBe(
+        '/api/v1/public/shares/AbCdEf0123456789_secretTokenValue0123456789',
+      );
       expect(capturedRequest!.headers.get('authorization')).toBeNull();
       expect(capturedRequest!.headers.get('cookie')).toBeNull();
       expect(okRes.headers.get('set-cookie')).toBeNull();
       expect(okRes.headers.get('referrer-policy')).toBe('no-referrer');
       expect(okRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+      const bareShareRes = await handleRequest(new Request('https://kb.ddonts.com/s'), env);
+      expect(bareShareRes.status).toBe(404);
+      expect(await bareShareRes.text()).toContain('分享链接无效或已过期');
 
       const downRes = await handleRequest(
         new Request('https://kb.ddonts.com/s/AbCdEf0123456789_secretTokenValue0123456789'),

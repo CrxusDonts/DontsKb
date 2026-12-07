@@ -35,7 +35,12 @@ public class PublicShareController {
   private final DocumentShareService shares;
   private final BlogAssets assets;
 
-  @GetMapping({"/s/{token}", "/s/{token}/"})
+  @GetMapping({
+    "/s/{token}",
+    "/s/{token}/",
+    "/api/v1/public/shares/{token}",
+    "/api/v1/public/shares/{token}/"
+  })
   public String page(@PathVariable String token, Model model, HttpServletResponse response) {
     applySecurityHeaders(response);
     RenderedSharedDocument article = shares.readPage(token);
@@ -44,7 +49,7 @@ public class PublicShareController {
     return SHARE_VIEW;
   }
 
-  @GetMapping("/s/{token}/media/{mediaKey}")
+  @GetMapping({"/s/{token}/media/{mediaKey}", "/api/v1/public/shares/{token}/media/{mediaKey}"})
   public void media(
       @PathVariable String token, @PathVariable String mediaKey, HttpServletResponse response)
       throws IOException {

@@ -89,7 +89,8 @@ public class BackendConfiguration {
                     String path = request.getServletPath();
                     boolean publicRead =
                         (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method))
-                            && path.startsWith(PublicBlogPaths.PUBLIC_BLOG_API_PREFIX);
+                            && (path.startsWith(PublicBlogPaths.PUBLIC_BLOG_API_PREFIX)
+                                || path.startsWith(PublicBlogPaths.PUBLIC_SHARE_API_PREFIX));
                     boolean deviceHandshake =
                         HttpMethod.POST.matches(method)
                             && (DEVICE_AUTHORIZE_PATH.equals(path)
