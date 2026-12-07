@@ -20,11 +20,13 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 本人服务配置、不可变凭据版本与任务绑定。 */
 @Component
+@Slf4j
 @RequiredArgsConstructor
 public class ToolServiceSettings implements ToolServiceConnections {
   /** 配置仓储。 */
@@ -219,7 +221,19 @@ public class ToolServiceSettings implements ToolServiceConnections {
     if (bound.isPresent()) {
       return forTask(owner, taskId, provider);
     }
-    Optional<ToolServiceConnection> current = current(owner, provider);
+    Optional<ToolServiceConnection> current;
+    try {
+      current = current(owner, provider);
+    } catch (BusinessException unavailable) {
+      if (unavailable.getCode() != ErrorCode.DEPENDENCY_UNAVAILABLE) {
+        throw unavailable;
+      }
+      log.warn(
+          "冻结可选工具服务失败，本次任务跳过挂载：provider={}, code={}",
+          provider.getCode(),
+          unavailable.getCode().getCode());
+      return Optional.empty();
+    }
     current.ifPresent(value -> store.bind(owner, taskId, provider, value.version()));
     return current;
   }

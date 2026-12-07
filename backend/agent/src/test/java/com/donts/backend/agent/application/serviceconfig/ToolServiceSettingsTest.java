@@ -3,14 +3,25 @@ package com.donts.backend.agent.application.serviceconfig;
 import static com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.serviceconfig.dto.*;
 import com.donts.backend.agent.application.serviceconfig.port.*;
 import com.donts.backend.agent.infrastructure.model.ModelSettingsProperties;
+import com.donts.backend.agent.infrastructure.sandbox.OwnerSandboxAvailability;
+import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxProperties;
 import com.donts.backend.agent.infrastructure.serviceconfig.ServiceCredentialCipher;
+import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.*;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 class ToolServiceSettingsTest {
   private final MemoryStore store = new MemoryStore();
@@ -141,6 +152,81 @@ class ToolServiceSettingsTest {
     keys.setMasterKeys(Map.of());
     assertFalse(settings.read(identity.capture(), "tavily").available());
     assertTrue(settings.current("alice", TAVILY).isEmpty());
+  }
+
+  @Test
+  void unreadableCredentialDegradesGracefullyDuringFreezeWhileKeepingDirectReadsStrict() {
+    settings.save(
+        identity.capture(), "e2b", command(0, true, "secret-e2b-key", "e2b-template", false));
+    settings.save(identity.capture(), "tavily", command(0, true, "secret-tavily-key", null, false));
+    var boundBeforeRotation = settings.freeze("alice", "task-bound", E2B).orElseThrow();
+    String e2bCiphertext = store.current("alice", E2B).orElseThrow().credential();
+    String tavilyCiphertext = store.current("alice", TAVILY).orElseThrow().credential();
+
+    // 轮换主密钥并移除旧版本：凭据存储仍就绪，但旧密文解密会抛出 DEPENDENCY_UNAVAILABLE。
+    byte[] rotatedKey = new byte[32];
+    Arrays.fill(rotatedKey, (byte) 7);
+    keys.setKeyVersion("v2");
+    keys.setMasterKeys(Map.of("v2", Base64.getEncoder().encodeToString(rotatedKey)));
+    assertTrue(cipher.available());
+
+    Logger logger = (Logger) LoggerFactory.getLogger(ToolServiceSettings.class);
+    ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    logs.start();
+    logger.addAppender(logs);
+    try {
+      assertTrue(settings.freeze("alice", "task-new", E2B).isEmpty());
+      assertTrue(settings.freeze("alice", "task-new", TAVILY).isEmpty());
+      assertTrue(store.taskVersion("alice", "task-new", E2B).isEmpty());
+      assertTrue(store.taskVersion("alice", "task-new", TAVILY).isEmpty());
+
+      // 准入链路下游 SandboxAdmissions.template 依赖 forTask，未绑定版本时应返回 null 而非 503。
+      var sandboxProps = new SandboxProperties();
+      sandboxProps.setStateMasterKey(Base64.getEncoder().encodeToString(rotatedKey));
+      var availability = new OwnerSandboxAvailability(settings, sandboxProps);
+      var admissions =
+          new SandboxAdmissions(
+              new StaticListableBeanFactory().getBeanProvider(AssetApi.class), availability);
+      assertNull(admissions.template("alice", "task-new", ExecutionInputs.empty()));
+
+      // 日志仅记录 provider 与稳定错误码，不泄露明文、密文或账号标识。
+      assertEquals(2, logs.list.size());
+      for (ILoggingEvent event : logs.list) {
+        assertEquals(Level.WARN, event.getLevel());
+        String msg = event.getFormattedMessage();
+        assertTrue(msg.contains("dependency_unavailable"));
+        assertFalse(msg.contains("secret-e2b-key"));
+        assertFalse(msg.contains("secret-tavily-key"));
+        assertFalse(msg.contains(e2bCiphertext));
+        assertFalse(msg.contains(tavilyCiphertext));
+        assertFalse(msg.contains("alice"));
+      }
+      assertTrue(logs.list.get(0).getFormattedMessage().contains("provider=e2b"));
+      assertTrue(logs.list.get(1).getFormattedMessage().contains("provider=tavily"));
+    } finally {
+      logger.detachAppender(logs);
+      logs.stop();
+    }
+
+    // 视图安全回报不可用，而严格方法 current/pinned/forTask 仍强制校验解密。
+    assertFalse(settings.read(identity.capture(), "e2b").available());
+    assertFalse(settings.read(identity.capture(), "tavily").available());
+    assertCode(ErrorCode.DEPENDENCY_UNAVAILABLE, () -> settings.current("alice", E2B));
+    assertCode(ErrorCode.DEPENDENCY_UNAVAILABLE, () -> settings.current("alice", TAVILY));
+    assertCode(
+        ErrorCode.DEPENDENCY_UNAVAILABLE,
+        () -> settings.pinned("alice", E2B, boundBeforeRotation.version()));
+    assertCode(
+        ErrorCode.DEPENDENCY_UNAVAILABLE, () -> settings.forTask("alice", "task-bound", E2B));
+
+    // 当另一项可选服务以新密钥重新配置后，冻结应互不影响：健康的 Tavily 正常绑定，损坏的 E2B 跳过。
+    settings.save(identity.capture(), "tavily", command(1, true, "fresh-tavily-key", null, false));
+    assertTrue(settings.freeze("alice", "task-mixed", E2B).isEmpty());
+    var frozenTavily = settings.freeze("alice", "task-mixed", TAVILY).orElseThrow();
+    assertEquals("fresh-tavily-key", frozenTavily.apiKey());
+    assertEquals(
+        frozenTavily.version(),
+        settings.forTask("alice", "task-mixed", TAVILY).orElseThrow().version());
   }
 
   @Test

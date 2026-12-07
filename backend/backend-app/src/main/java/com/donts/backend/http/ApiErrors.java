@@ -37,7 +37,11 @@ public class ApiErrors {
 
   @ExceptionHandler(BusinessException.class)
   ApiResponse<Void> business(BusinessException error, HttpServletResponse response) {
-    return response(error.getCode(), response);
+    ErrorCode code = error.getCode();
+    if (code.getStatus() >= 500) {
+      log.warn("业务请求返回服务端错误，code={}, status={}", code.getCode(), code.getStatus());
+    }
+    return response(code, response);
   }
 
   @ExceptionHandler(NotLoginException.class)

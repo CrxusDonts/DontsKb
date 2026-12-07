@@ -1,14 +1,20 @@
 package com.donts.backend.http;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -65,6 +71,50 @@ class ProtocolErrorsTest {
   }
 
   @Test
+  void serverSideBusinessExceptionsLogSafeWarnWhileClientErrorsStayQuiet() throws Exception {
+    Logger logger = (Logger) LoggerFactory.getLogger(ApiErrors.class);
+    ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    logs.start();
+    logger.addAppender(logs);
+    try {
+      mvc.perform(post("/protocol-probe/limited")).andExpect(status().isTooManyRequests());
+      assertThat(logs.list).isEmpty();
+
+      mvc.perform(
+              post("/protocol-probe/unavailable")
+                  .header("Authorization", "Bearer secret-token-xyz")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"secret\":\"super-sensitive-body\"}"))
+          .andExpect(status().isServiceUnavailable())
+          .andExpect(header().string("Cache-Control", "no-store"))
+          .andExpect(
+              content()
+                  .json(
+                      "{\"code\":\"dependency_unavailable\",\"desc\":\"依赖服务暂不可用\",\"data\":null}"));
+
+      mvc.perform(post("/protocol-probe/internal"))
+          .andExpect(status().isInternalServerError())
+          .andExpect(header().string("Cache-Control", "no-store"))
+          .andExpect(
+              content()
+                  .json("{\"code\":\"internal_error\",\"desc\":\"服务暂时无法完成请求\",\"data\":null}"));
+
+      assertThat(logs.list).hasSize(2);
+      assertThat(logs.list.get(0).getLevel()).isEqualTo(Level.WARN);
+      assertThat(logs.list.get(0).getFormattedMessage())
+          .contains("dependency_unavailable")
+          .contains("503")
+          .doesNotContain("secret-token-xyz")
+          .doesNotContain("super-sensitive-body");
+      assertThat(logs.list.get(1).getLevel()).isEqualTo(Level.WARN);
+      assertThat(logs.list.get(1).getFormattedMessage()).contains("internal_error").contains("500");
+    } finally {
+      logger.detachAppender(logs);
+      logs.stop();
+    }
+  }
+
+  @Test
   void asyncDisconnectAndCommittedOrSseResponsesDoNotEmitJsonErrorBody() {
     ApiErrors handler = new ApiErrors();
     handler.asyncNotUsable(new AsyncRequestNotUsableException("broken pipe"));
@@ -94,6 +144,16 @@ class ProtocolErrorsTest {
     @PostMapping("/protocol-probe/limited")
     void limited() {
       throw new BusinessException(ErrorCode.RATE_LIMITED);
+    }
+
+    @PostMapping("/protocol-probe/unavailable")
+    void unavailable() {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+
+    @PostMapping("/protocol-probe/internal")
+    void internal() {
+      throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
 
     @PostMapping(path = "/protocol-probe", consumes = MediaType.APPLICATION_JSON_VALUE)
