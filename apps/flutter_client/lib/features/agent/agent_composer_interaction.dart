@@ -225,7 +225,7 @@ class AgentComposerInteraction {
       hasPendingSteer: _controller.pendingSteer != null,
       hasSendableContentWithoutText:
           articleTarget != null ||
-          (_controller.hasUnresolvedSubmission && !_controller.busy),
+          (_controller.pendingSteer != null && !_controller.busy),
       canCompact: compactState.enabled,
       compacting: _controller.compacting,
       compactDisabledReason: compactState.disabledReason,
@@ -336,10 +336,7 @@ class AgentComposerInteraction {
       !_controller.hasUnresolvedSubmission &&
       !_inputFiles.selecting;
 
-  String get _sendLabel =>
-      _controller.hasPendingTaskSubmission && !_controller.busy
-      ? '核实并重试'
-      : _controller.pendingSteer != null
+  String get _sendLabel => _controller.pendingSteer != null
       ? '核实并重试'
       : _activeTask != null
       ? '排队发送'

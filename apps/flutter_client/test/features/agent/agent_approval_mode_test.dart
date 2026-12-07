@@ -324,7 +324,10 @@ void main() {
     expect(api.postRequests.last['expectedApprovalMode'], 'bypass');
     expect(vm.approvalMode, 'default');
     expect(vm.hasPendingTaskSubmission, isFalse);
-    expect(vm.error, contains('会话审批模式已变化'));
+    expect(vm.error, isNull);
+    final rejectedMessage = vm.snapshot!.messages.last;
+    expect(rejectedMessage['_localStatus'], 'rejected');
+    expect(rejectedMessage['_localErrorReason'], contains('会话审批模式已变化'));
 
     // Switching conversation approval mode updates controller snapshot.
     expect(await vm.setApprovalMode('bypass'), isTrue);

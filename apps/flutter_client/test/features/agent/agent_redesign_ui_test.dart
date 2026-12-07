@@ -584,16 +584,21 @@ void main() {
     first.completeError(const ApiException(message: 'offline'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+    expect(find.textContaining('发送未确认'), findsOneWidget);
 
     final retry = Completer<void>();
     api.messageGate = retry;
-    await tester.tap(find.byTooltip('核实并重试'));
+    await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(api.submittedMessages, hasLength(2));
     expect(api.submittedMessages.last, api.submittedMessages.first);
     retry.completeError(
       const ApiException(message: 'rejected', statusCode: 400),
     );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('发送失败'), findsOneWidget);
+    expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+    await tester.tap(find.text('编辑重发'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(composer).controller!.text, '可以重新编辑的内容');
     await tester.pumpWidget(const SizedBox.shrink());

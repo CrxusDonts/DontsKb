@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
+import 'agent_local_submission_bar.dart';
 import 'agent_protocol.dart';
 import 'agent_schedule_time.dart';
 import 'agent_thread_support.dart';
@@ -65,6 +66,10 @@ Widget buildAgentThreadEntry(
     Widget? menu,
   )
   runBuilder,
+  ValueChanged<String>? onRetryLocalMessage,
+  ValueChanged<String>? onEditLocalMessage,
+  ValueChanged<String>? onDiscardLocalMessage,
+  VoidCallback? onOpenSettings,
   bool inlineMenu = true,
   bool isLastEntry = false,
   bool hasActiveTask = false,
@@ -140,6 +145,10 @@ Widget buildAgentThreadEntry(
       :final pending,
       :final failed,
       :final waiting,
+      :final localStatus,
+      :final errorReason,
+      :final actionHint,
+      :final operationId,
     ) =>
       Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 10),
@@ -157,14 +166,6 @@ Widget buildAgentThreadEntry(
                     : CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  if (failed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        '发送失败',
-                        style: kb.uiTextStyle(fontSize: 11, color: kb.danger),
-                      ),
-                    ),
                   if (sourceRef != null &&
                       agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
                     ConstrainedBox(
@@ -220,7 +221,26 @@ Widget buildAgentThreadEntry(
                           ),
                       ],
                     ),
-                  if (!failed && waiting)
+                  if (localStatus == 'unconfirmed' ||
+                      localStatus == 'rejected' ||
+                      failed)
+                    AgentLocalSubmissionBar(
+                      localStatus: localStatus == 'unconfirmed'
+                          ? 'unconfirmed'
+                          : 'rejected',
+                      maxWidth: (contentWidth * 0.80).clamp(180.0, 608.0),
+                      errorReason: errorReason,
+                      actionHint: actionHint,
+                      operationId: operationId,
+                      onRetry: onRetryLocalMessage,
+                      onEdit: onEditLocalMessage,
+                      onDiscard: onDiscardLocalMessage,
+                      onOpenSettings: onOpenSettings,
+                    ),
+                  if (localStatus != 'unconfirmed' &&
+                      localStatus != 'rejected' &&
+                      !failed &&
+                      waiting)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Semantics(
@@ -238,7 +258,12 @@ Widget buildAgentThreadEntry(
                 ],
               ),
             ),
-            if (pending && !failed && !waiting && !hasActiveTask && isLastEntry)
+            if (pending &&
+                localStatus == 'sending' &&
+                !failed &&
+                !waiting &&
+                !hasActiveTask &&
+                isLastEntry)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Align(

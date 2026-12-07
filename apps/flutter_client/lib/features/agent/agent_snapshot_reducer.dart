@@ -383,7 +383,21 @@ void upsertAgentSnapshotMessage(
       merged
         ..remove('_localPending')
         ..remove('_localFailed')
-        ..remove('_localQueued');
+        ..remove('_localQueued')
+        ..remove('_localStatus')
+        ..remove('_localErrorReason')
+        ..remove('_localErrorCode')
+        ..remove('_localActionHint');
+    } else {
+      if (!incoming.containsKey('_localErrorReason')) {
+        merged.remove('_localErrorReason');
+      }
+      if (!incoming.containsKey('_localErrorCode')) {
+        merged.remove('_localErrorCode');
+      }
+      if (!incoming.containsKey('_localActionHint')) {
+        merged.remove('_localActionHint');
+      }
     }
     if (incoming['linkedTaskId'] == null &&
         messages[existing]['linkedTaskId'] != null) {

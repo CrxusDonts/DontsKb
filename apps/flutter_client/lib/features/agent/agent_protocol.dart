@@ -114,14 +114,59 @@ class AgentSnapshot {
     );
   }
 
-  AgentSnapshot markMessageFailed(String operationId) {
+  AgentSnapshot markMessageStatus(
+    String operationId, {
+    required String status,
+    String? errorReason,
+    String? errorCode,
+    String? actionHint,
+  }) {
+    final next = messages.map((m) {
+      if (m['operationId'] != operationId || m['_localPending'] != true) {
+        return m;
+      }
+      final updated = Map<String, dynamic>.from(m)
+        ..['_localStatus'] = status
+        ..['_localFailed'] = status == 'rejected'
+        ..['_localQueued'] = false;
+      if (errorReason != null) {
+        updated['_localErrorReason'] = errorReason;
+      } else {
+        updated.remove('_localErrorReason');
+      }
+      if (errorCode != null) {
+        updated['_localErrorCode'] = errorCode;
+      } else {
+        updated.remove('_localErrorCode');
+      }
+      if (actionHint != null) {
+        updated['_localActionHint'] = actionHint;
+      } else {
+        updated.remove('_localActionHint');
+      }
+      return updated;
+    }).toList();
+    return AgentSnapshot(
+      conversation,
+      tasks,
+      sequence,
+      messages: next,
+      visibleRefs: visibleRefs,
+      contextUsage: contextUsage,
+    );
+  }
+
+  AgentSnapshot markMessageFailed(String operationId) =>
+      markMessageStatus(operationId, status: 'rejected');
+
+  AgentSnapshot removeLocalMessage(String operationId) {
     final next = messages
-        .map(
-          (m) => m['operationId'] == operationId && m['_localPending'] == true
-              ? {...m, '_localFailed': true}
-              : m,
+        .where(
+          (m) =>
+              !(m['operationId'] == operationId && m['_localPending'] == true),
         )
         .toList();
+    if (next.length == messages.length) return this;
     return AgentSnapshot(
       conversation,
       tasks,

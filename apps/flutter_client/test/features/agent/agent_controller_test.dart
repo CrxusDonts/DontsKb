@@ -1576,7 +1576,10 @@ void main() {
       isFalse,
     );
     expect(vm.hasPendingTaskSubmission, isFalse);
-    expect(vm.error, contains('重新选择目标文章'));
+    expect(vm.error, isNull);
+    final rejectedMessage = vm.snapshot!.messages.last;
+    expect(rejectedMessage['_localStatus'], 'rejected');
+    expect(rejectedMessage['_localErrorReason'], contains('目标文章已更新'));
     expect(vm.conversationModel, same(model));
     vm.dispose();
   });

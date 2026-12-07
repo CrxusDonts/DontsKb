@@ -23,10 +23,20 @@ class AgentStreamGoal extends AgentStreamEntry {
     this.pending = false,
     this.failed = false,
     this.waiting = false,
+    this.localStatus,
+    this.errorReason,
+    this.errorCode,
+    this.actionHint,
+    this.operationId,
   });
   final bool pending;
   final bool failed;
   final bool waiting;
+  final String? localStatus;
+  final String? errorReason;
+  final String? errorCode;
+  final String? actionHint;
+  final String? operationId;
   final String text;
   final String? taskId;
   final Map<String, dynamic>? sourceRef;
@@ -332,7 +342,8 @@ List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
                   const {'user', 'assistant'}.contains(message['role'])) &&
               message['_localPending'] != true &&
               message['_localFailed'] != true &&
-              message['_localQueued'] != true
+              message['_localQueued'] != true &&
+              message['_localStatus'] == null
           ? (kind: 'message', id: persistedId, goalRevision: null)
           : null;
       if (scheduledHistory) {
@@ -340,9 +351,21 @@ List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
           AgentScheduleEvent('cmsg:$msgId', content, forkAnchor: anchor),
         );
       } else if (message['role'] == 'user') {
-        final isFailed = message['_localFailed'] == true;
+        final rawLocalStatus = message['_localStatus'] as String?;
+        final isFailed =
+            message['_localFailed'] == true || rawLocalStatus == 'rejected';
         final isWaiting = message['_localQueued'] == true;
-        final isPending = message['_localPending'] == true || isFailed;
+        final isPending =
+            message['_localPending'] == true ||
+            isFailed ||
+            rawLocalStatus != null;
+        final localStatus =
+            rawLocalStatus ??
+            (isFailed
+                ? 'rejected'
+                : isPending
+                ? 'sending'
+                : null);
         entries.add(
           AgentStreamGoal(
             'cmsg:$msgId',
@@ -352,6 +375,11 @@ List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
             pending: isPending,
             failed: isFailed,
             waiting: isWaiting,
+            localStatus: localStatus,
+            errorReason: message['_localErrorReason'] as String?,
+            errorCode: message['_localErrorCode'] as String?,
+            actionHint: message['_localActionHint'] as String?,
+            operationId: message['operationId'] as String?,
           ),
         );
       } else {

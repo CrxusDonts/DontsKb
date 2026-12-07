@@ -298,7 +298,15 @@ class AgentController extends ChangeNotifier {
     onConversationCreated: onConversationCreated,
   );
 
-  Future<bool> retryPendingSubmission() => _outbox.retryPendingSubmission();
+  Future<bool> retryPendingSubmission([String? operationId]) =>
+      _outbox.retryPendingSubmission(operationId);
+
+  Future<String?> discardLocalSubmission(String operationId) =>
+      _outbox.discardLocalSubmission(operationId);
+
+  Future<({Map<String, dynamic> body, String status})?>
+  takeLocalSubmissionForEdit(String operationId) =>
+      _outbox.takeLocalSubmissionForEdit(operationId);
 
   Future<List<Map<String, dynamic>>> searchReferences({
     String? query,

@@ -57,6 +57,10 @@ class AgentThreadView extends StatefulWidget {
     this.onScheduledTask,
     this.onFork,
     this.forkEnabled = true,
+    this.onRetryLocalMessage,
+    this.onEditLocalMessage,
+    this.onDiscardLocalMessage,
+    this.onOpenSettings,
   });
 
   final AgentSnapshot snapshot;
@@ -77,6 +81,10 @@ class AgentThreadView extends StatefulWidget {
   final ValueChanged<AgentForkAnchor>? onFork;
   final bool forkEnabled;
   final ValueChanged<String>? onScheduledTask;
+  final ValueChanged<String>? onRetryLocalMessage;
+  final ValueChanged<String>? onEditLocalMessage;
+  final ValueChanged<String>? onDiscardLocalMessage;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<AgentThreadView> createState() => _AgentThreadViewState();
@@ -389,6 +397,11 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                               describeWorkRef: _refIndex.describe,
                               keyForTask: _keyForTask,
                               runBuilder: widget.runBuilder,
+                              onRetryLocalMessage: widget.onRetryLocalMessage,
+                              onEditLocalMessage: widget.onEditLocalMessage,
+                              onDiscardLocalMessage:
+                                  widget.onDiscardLocalMessage,
+                              onOpenSettings: widget.onOpenSettings,
                               isLastEntry: index == entries.length - 1,
                               hasActiveTask: hasActiveTask,
                             ),

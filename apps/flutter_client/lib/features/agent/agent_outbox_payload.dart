@@ -3,9 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../../data/api_client.dart';
 import 'agent_protocol.dart';
 import 'agent_workflow.dart';
+
+export 'agent_submission_errors.dart';
 
 typedef AgentConversationCreated = void Function(
   String conversation,
@@ -26,6 +27,10 @@ Map<String, dynamic> buildPendingAgentMessage(
   required String conversation,
   required String? createdAt,
   bool queued = false,
+  String localStatus = 'sending',
+  String? errorReason,
+  String? errorCode,
+  String? actionHint,
 }) => {
   'id': 'pending:${body['operationId']}',
   'operationId': body['operationId'],
@@ -37,6 +42,11 @@ Map<String, dynamic> buildPendingAgentMessage(
   'sentReferences': body['_localSentReferences'] ?? const [],
   '_localPending': true,
   '_localQueued': queued,
+  '_localStatus': localStatus,
+  '_localFailed': localStatus == 'rejected',
+  '_localErrorReason': ?errorReason,
+  '_localErrorCode': ?errorCode,
+  '_localActionHint': ?actionHint,
 };
 
 class PendingAgentSubmission {
@@ -49,16 +59,26 @@ class PendingAgentSubmission {
     this.onRejected,
     this.storageScope,
     this.createdAt,
+    this.createBody,
     this.defaultModelParent,
+    this.localStatus = 'sending',
+    this.errorReason,
+    this.errorCode,
+    this.actionHint,
   });
 
   final String fingerprint, conversation;
   final Object? owner;
   final Map<String, dynamic> body;
+  final Map<String, dynamic>? createBody;
   final ValueChanged<String>? onAcceptedTask;
   final VoidCallback? onRejected;
   final String? storageScope, createdAt;
   String? defaultModelParent;
+  String localStatus;
+  String? errorReason;
+  String? errorCode;
+  String? actionHint;
 
   String get storedIn => storageScope ?? conversation;
 
@@ -74,6 +94,10 @@ class FirstAgentSubmission {
     this.onConversationCreated,
     this.onAcceptedTask,
     this.onRejected,
+    this.localStatus = 'sending',
+    this.errorReason,
+    this.errorCode,
+    this.actionHint,
   });
 
   final Map<String, dynamic> body, createBody;
@@ -83,11 +107,18 @@ class FirstAgentSubmission {
   final AgentConversationCreated? onConversationCreated;
   final ValueChanged<String>? onAcceptedTask;
   final VoidCallback? onRejected;
+  String localStatus;
+  String? errorReason;
+  String? errorCode;
+  String? actionHint;
+
+  String get operation => body['operationId'] as String;
 }
 
 class QueuedAgentSubmission {
-  QueuedAgentSubmission(this.completer, this.run);
+  QueuedAgentSubmission(this.pending, this.completer, this.run);
 
+  final PendingAgentSubmission pending;
   final Completer<bool> completer;
   final Future<void> Function() run;
 }
@@ -261,32 +292,3 @@ Map<String, dynamic> buildAgentSubmissionBody({
       'timeZone': ?timeZone,
     },
 };
-
-bool isAgentSubmissionRejected(
-  Object error, {
-  required bool approvalModeMismatch,
-}) =>
-    approvalModeMismatch ||
-    (error is ApiException &&
-        error.statusCode != null &&
-        error.statusCode! >= 400 &&
-        error.statusCode! < 500 &&
-        ![408, 429].contains(error.statusCode) &&
-        (error.statusCode != 409 ||
-            (error.code != null && error.code != 'operation_conflict')));
-
-({String message, bool shouldReloadModels}) classifyAgentSubmissionRejection(
-  Object error, {
-  required bool approvalModeMismatch,
-}) {
-  if (approvalModeMismatch) {
-    return (message: '会话审批模式已变化。请确认模式后重新发送。', shouldReloadModels: false);
-  }
-  if (error is ApiException && error.code == 'document_revision_conflict') {
-    return (message: '目标文章已更新。请重新选择目标文章后再发送。', shouldReloadModels: false);
-  }
-  if (error is ApiException && error.code == 'revision_conflict') {
-    return (message: '会话模型选择已变化。请确认模型后重新发送。', shouldReloadModels: true);
-  }
-  return (message: '发送未被受理：$error', shouldReloadModels: false);
-}

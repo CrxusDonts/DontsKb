@@ -8,6 +8,7 @@ import 'agent_conversation_draft.dart';
 import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_uploads.dart';
+import 'agent_protocol.dart';
 import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
 
@@ -40,6 +41,8 @@ class AgentComposerSubmission extends ChangeNotifier {
 
   final _operationExcerpts = <_MessageScope, AgentExcerpt>{};
   final _taskExcerpts = <_MessageScope, AgentExcerpt>{};
+  final _localDraftSnapshots =
+      <String, ({AgentDraftSnapshot sent, List<AgentInputUpload> uploads})>{};
 
   _MessageScope? _taskScope(String id) {
     final conversation = controller.id;
@@ -70,6 +73,14 @@ class AgentComposerSubmission extends ChangeNotifier {
     }
     if (controller.uncreatedMessage != null && draft.matches(null, _owner)) {
       draft.adopt(conversation, _owner);
+    }
+    if (_localDraftSnapshots.isNotEmpty) {
+      for (final message in current.messages) {
+        if (message['_localPending'] != true &&
+            message['operationId'] is String) {
+          _localDraftSnapshots.remove(message['operationId']);
+        }
+      }
     }
     if (_operationExcerpts.isEmpty) return;
     for (final task in current.tasks) {
@@ -193,7 +204,7 @@ class AgentComposerSubmission extends ChangeNotifier {
         uploads.hasUnfinished ||
         (draft.input.text.trim().isEmpty &&
             article?.target == null &&
-            !controller.hasPendingTaskSubmission)) {
+            controller.pendingSteer == null)) {
       return;
     }
     if (supplementTarget != null) {
@@ -203,7 +214,7 @@ class AgentComposerSubmission extends ChangeNotifier {
       return;
     }
     if (controller.hasPendingTaskSubmission && !controller.canQueueSubmission) {
-      await controller.retryPendingSubmission();
+      onNotice('请先在上方未确认消息上点击重试、编辑或删除');
       return;
     }
     if (controller.pendingSteer case final pending?) {
@@ -396,6 +407,10 @@ class AgentComposerSubmission extends ChangeNotifier {
         onQueued: (operation) {
           if (!_isCurrent(originalConversation, owner)) return;
           queued = true;
+          _localDraftSnapshots[operation] = (sent: sent, uploads: sentUploads);
+          while (_localDraftSnapshots.length > 20) {
+            _localDraftSnapshots.remove(_localDraftSnapshots.keys.first);
+          }
           if (excerpt != null && originalConversation != null) {
             operationScope = (
               conversation: originalConversation,
@@ -426,8 +441,6 @@ class AgentComposerSubmission extends ChangeNotifier {
         onRejected: () {
           if (!_isCurrent(submittedConversation, owner)) return;
           _operationExcerpts.remove(operationScope);
-          draft.restoreRejected(sent);
-          uploads.restoreCompleted(sentUploads);
         },
       );
     } finally {
@@ -461,11 +474,56 @@ class AgentComposerSubmission extends ChangeNotifier {
     }
   }
 
+  Future<void> discardLocalSubmission(String operationId) async {
+    final status = await controller.discardLocalSubmission(operationId);
+    if (_disposed || status == null) return;
+    _localDraftSnapshots.remove(operationId);
+    _operationExcerpts.removeWhere((scope, _) => scope.id == operationId);
+    if (status == 'unconfirmed') {
+      onNotice('已移除本地未确认消息；若服务端已受理，刷新后会同步显示');
+    }
+    notifyListeners();
+  }
+
+  Future<bool> editLocalSubmission(String operationId) async {
+    final remembered = _localDraftSnapshots[operationId];
+    final taken = await controller.takeLocalSubmissionForEdit(operationId);
+    if (_disposed || taken == null) return false;
+    _localDraftSnapshots.remove(operationId);
+    _operationExcerpts.removeWhere((scope, _) => scope.id == operationId);
+    if (remembered != null) {
+      draft.restoreForEdit(remembered.sent);
+      uploads.restoreCompleted(remembered.uploads);
+    } else {
+      final docs = <String, String>{};
+      final caps = <String, String>{};
+      for (final item in agentList(taken.body['_localSentReferences'])) {
+        if (item['purpose'] != 'context') continue;
+        final ref = agentMap(item['ref']);
+        final title = '${item['title'] ?? '未命名'}';
+        if (ref['refType'] == 'document' && ref['documentId'] is String) {
+          docs[ref['documentId'] as String] = title;
+        } else if (ref['refType'] == 'capture' && ref['captureId'] is String) {
+          caps[ref['captureId'] as String] = title;
+        }
+      }
+      draft.restoreTextForEdit(
+        '${taken.body['content'] ?? ''}',
+        documents: docs,
+        captures: caps,
+      );
+    }
+    onReadyForInput();
+    notifyListeners();
+    return true;
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _operationExcerpts.clear();
     _taskExcerpts.clear();
+    _localDraftSnapshots.clear();
     super.dispose();
   }
 }

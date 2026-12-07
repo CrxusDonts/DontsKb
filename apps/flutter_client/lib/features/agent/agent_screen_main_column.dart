@@ -189,6 +189,9 @@ class AgentScreenMainColumn extends StatelessWidget {
     required this.onOpenSentReference,
     required this.onShowMaterial,
     required this.onEditQueuedGoal,
+    this.onRetryLocalMessage,
+    this.onEditLocalMessage,
+    this.onDiscardLocalMessage,
     required this.buildDraftStart,
     required this.buildComposer,
     required this.buildRun,
@@ -253,6 +256,9 @@ class AgentScreenMainColumn extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>> onOpenSentReference;
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
   final ValueChanged<Map<String, dynamic>> onEditQueuedGoal;
+  final ValueChanged<String>? onRetryLocalMessage;
+  final ValueChanged<String>? onEditLocalMessage;
+  final ValueChanged<String>? onDiscardLocalMessage;
   final Widget Function({
     bool showHeading,
     bool centered,
@@ -454,6 +460,10 @@ class AgentScreenMainColumn extends StatelessWidget {
                           onOpenWorkRef: onOpenWorkRef,
                           onOpenSentReference: onOpenSentReference,
                           onShowMaterial: onShowMaterial,
+                          onRetryLocalMessage: onRetryLocalMessage,
+                          onEditLocalMessage: onEditLocalMessage,
+                          onDiscardLocalMessage: onDiscardLocalMessage,
+                          onOpenSettings: onSettings,
                           runBuilder: (_, task, answer, menu) =>
                               buildRun(task, answer, menu),
                         ),

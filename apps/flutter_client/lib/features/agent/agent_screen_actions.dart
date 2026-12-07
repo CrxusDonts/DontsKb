@@ -377,4 +377,44 @@ extension _AgentScreenActions on _AgentScreenState {
     }
     _refresh();
   }
+
+  void _retryLocalMessage(String operationId) {
+    unawaited(vm.retryPendingSubmission(operationId));
+  }
+
+  Future<void> _discardLocalMessage(String operationId) async {
+    await _submission.discardLocalSubmission(operationId);
+    _refresh();
+  }
+
+  Future<void> _editLocalMessage(String operationId) async {
+    final conversation = vm.id;
+    final owner = _navigation.account();
+    if (_draft.input.text.trim().isNotEmpty) {
+      final confirmed = await showKbDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('覆盖当前草稿？'),
+          content: const Text('当前输入框已有未发送草稿，是否用这条消息覆盖？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('覆盖'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true ||
+          !mounted ||
+          !_navigation.matchesScope(conversation, owner)) {
+        return;
+      }
+    }
+    await _submission.editLocalSubmission(operationId);
+    _refresh();
+  }
 }

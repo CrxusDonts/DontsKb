@@ -78,13 +78,21 @@ class AgentOutboxCoordinator {
   FirstAgentSubmission? _firstSubmission;
   String? _confirmedSubmissionOperation;
   final List<QueuedAgentSubmission> _queuedSubmissions = [];
+  final Map<
+    String,
+    ({String? conversation, Object? owner, Map<String, dynamic> body})
+  >
+  _rejectedBodies = {};
 
   FirstAgentSubmission? get _currentFirstSubmission {
     final first = _firstSubmission;
     return first != null && first.owner == goalOwner?.call() ? first : null;
   }
 
-  bool get hasUncreatedSubmission => _currentFirstSubmission != null;
+  bool get hasUncreatedSubmission {
+    final first = _currentFirstSubmission;
+    return first != null && first.localStatus != 'rejected';
+  }
 
   bool get canQueueSubmission =>
       isBusy() && _pendingSubmission != null && !hasPendingSteer();
@@ -105,11 +113,19 @@ class AgentOutboxCoordinator {
       first.body,
       conversation: conversation ?? '__pending__',
       createdAt: first.createdAt,
+      localStatus: first.localStatus,
+      errorReason: first.errorReason,
+      errorCode: first.errorCode,
+      actionHint: first.actionHint,
     );
   }
 
   void resetOnClearSelection() {
     recoveringSubmissions = false;
+    _rejectedBodies.clear();
+    if (_firstSubmission?.localStatus == 'rejected') {
+      _firstSubmission = null;
+    }
   }
 
   Future<void> _removeStored(
@@ -144,6 +160,7 @@ class AgentOutboxCoordinator {
     );
     if (!confirmed) return;
     _confirmedSubmissionOperation = pending.operation;
+    _rejectedBodies.remove(pending.operation);
     feedback.set(AgentFeedbackSource.submission, null);
     unawaited(
       _removeStored(pending.storedIn, pending.owner, pending.operation),
@@ -151,6 +168,29 @@ class AgentOutboxCoordinator {
     _pendingSubmission = null;
     _drainNextQueued();
   }
+
+  void _rememberRejectedBody(
+    String operationId, {
+    required String? conversation,
+    required Object? owner,
+    required Map<String, dynamic> body,
+  }) {
+    _rejectedBodies[operationId] = (
+      conversation: conversation,
+      owner: owner,
+      body: Map<String, dynamic>.of(body),
+    );
+    while (_rejectedBodies.length > 20) {
+      _rejectedBodies.remove(_rejectedBodies.keys.first);
+    }
+  }
+
+  Future<String?> discardLocalSubmission(String operationId) =>
+      _discardLocalSubmissionImpl(operationId);
+
+  Future<({Map<String, dynamic> body, String status})?>
+  takeLocalSubmissionForEdit(String operationId) =>
+      _takeLocalSubmissionForEditImpl(operationId);
 
   void _drainNextQueued() {
     if (!isDisposed() &&
@@ -339,42 +379,7 @@ class AgentOutboxCoordinator {
   Future<bool> _enqueuePending(
     PendingAgentSubmission pending, {
     ValueChanged<String>? onQueued,
-  }) {
-    final queued = Completer<bool>();
-    writeSnapshot(
-      readSnapshot()?.withPendingMessage(
-        buildPendingAgentMessage(
-          pending.body,
-          conversation: pending.conversation,
-          createdAt: pending.createdAt,
-          queued: true,
-        ),
-      ),
-    );
-    onQueued?.call(pending.operation);
-    notifyChanged();
-    _queuedSubmissions.add(
-      QueuedAgentSubmission(queued, () async {
-        if (!_isCurrentSubmission(pending)) {
-          if (!queued.isCompleted) queued.complete(false);
-          return;
-        }
-        writeSnapshot(
-          readSnapshot()?.withPendingMessage(
-            buildPendingAgentMessage(
-              pending.body,
-              conversation: pending.conversation,
-              createdAt: pending.createdAt,
-            ),
-          ),
-        );
-        final result = await _sendPending(pending);
-        if (!queued.isCompleted) queued.complete(result);
-      }),
-    );
-    _drainNextQueued();
-    return queued.future;
-  }
+  }) => _enqueuePendingImpl(pending, onQueued: onQueued);
 
   bool _isCurrentSubmission(PendingAgentSubmission pending) =>
       !isDisposed() &&
@@ -382,13 +387,18 @@ class AgentOutboxCoordinator {
       currentId() == pending.conversation &&
       (goalOwner == null || goalOwner!() == pending.owner);
 
-  Future<bool> retryPendingSubmission() async {
+  Future<bool> retryPendingSubmission([String? operationId]) async {
     if (isBusy()) return false;
-    if (_currentFirstSubmission case final first?) return _sendFirst(first);
+    if (_currentFirstSubmission case final first?) {
+      if (first.localStatus == 'rejected') return false;
+      if (operationId != null && first.operation != operationId) return false;
+      return _sendFirst(first);
+    }
     final pending = _pendingSubmission;
     if (pending == null || !_isCurrentSubmission(pending)) {
       return false;
     }
+    if (operationId != null && pending.operation != operationId) return false;
     return _sendPending(pending);
   }
 
@@ -397,7 +407,17 @@ class AgentOutboxCoordinator {
     final owner = pending.owner;
     final body = pending.body;
     bool current() => _isCurrentSubmission(pending);
+    pending.localStatus = 'sending';
+    pending.errorReason = null;
+    pending.errorCode = null;
+    pending.actionHint = null;
     _pendingSubmission = pending;
+    if (current()) {
+      writeSnapshot(
+        readSnapshot()?.markMessageStatus(pending.operation, status: 'sending'),
+      );
+      feedback.set(AgentFeedbackSource.submission, null);
+    }
     setBusy(true);
     notifyChanged();
     try {
@@ -417,12 +437,13 @@ class AgentOutboxCoordinator {
       final path =
           '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages';
       final request = Map<String, dynamic>.of(body)
-        ..remove('_localSentReferences');
+        ..removeWhere((key, _) => key.startsWith('_local'));
       final accepted = agentMap(await api.post(path, data: request));
       unawaited(
         _removeStored(pending.storedIn, owner, '${body['operationId']}'),
       );
       if (identical(_pendingSubmission, pending)) _pendingSubmission = null;
+      _rejectedBodies.remove(pending.operation);
       if (current() && readSnapshot() != null) {
         final user = agentMap(accepted['userMessage']);
         if (user.isNotEmpty) {
@@ -459,11 +480,11 @@ class AgentOutboxCoordinator {
         writeSnapshot: writeSnapshot,
       );
       if (conflict.aborted) return false;
-      final rejected = isAgentSubmissionRejected(
+      final failure = classifyAgentSubmissionFailure(
         e,
         approvalModeMismatch: conflict.mismatch,
       );
-      if (rejected) {
+      if (failure.rejected) {
         if (current()) {
           unawaited(
             _removeStored(pending.storedIn, owner, '${body['operationId']}'),
@@ -471,21 +492,59 @@ class AgentOutboxCoordinator {
         }
         if (identical(_pendingSubmission, pending)) _pendingSubmission = null;
         if (current()) {
+          _rememberRejectedBody(
+            pending.operation,
+            conversation: conversationId,
+            owner: owner,
+            body: body,
+          );
           pending.onRejected?.call();
           writeSnapshot(
-            readSnapshot()?.markMessageFailed('${body['operationId']}'),
+            readSnapshot()?.markMessageStatus(
+              pending.operation,
+              status: 'rejected',
+              errorReason: failure.reason,
+              errorCode: failure.code,
+              actionHint: failure.actionHint,
+            ),
           );
-          final outcome = classifyAgentSubmissionRejection(
-            e,
-            approvalModeMismatch: conflict.mismatch,
-          );
-          feedback.set(AgentFeedbackSource.submission, outcome.message);
-          if (outcome.shouldReloadModels) {
+          feedback.set(AgentFeedbackSource.submission, null);
+          if (failure.shouldReloadModels) {
             unawaited(loadModels());
           }
         }
-      } else if (current()) {
-        feedback.set(AgentFeedbackSource.submission, '发送结果尚未确认，请重试原消息：$e');
+      } else {
+        pending.localStatus = 'unconfirmed';
+        pending.errorReason = failure.reason;
+        pending.errorCode = failure.code;
+        pending.actionHint = failure.actionHint;
+        unawaited(
+          persistUnconfirmedAgentSubmissionError(
+            submissionStore: submissionStore,
+            origin: api.origin,
+            conversation: pending.storedIn,
+            owner: owner,
+            body: body,
+            createdAt: pending.createdAt,
+            createBody: pending.createBody,
+            errorReason: failure.reason,
+            errorCode: failure.code,
+            actionHint: failure.actionHint,
+            defaultModelParent: pending.defaultModelParent,
+          ),
+        );
+        if (current()) {
+          writeSnapshot(
+            readSnapshot()?.markMessageStatus(
+              pending.operation,
+              status: 'unconfirmed',
+              errorReason: failure.reason,
+              errorCode: failure.code,
+              actionHint: failure.actionHint,
+            ),
+          );
+          feedback.set(AgentFeedbackSource.submission, null);
+        }
       }
       return false;
     } finally {
@@ -502,5 +561,6 @@ class AgentOutboxCoordinator {
       }
     }
     _queuedSubmissions.clear();
+    _rejectedBodies.clear();
   }
 }

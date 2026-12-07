@@ -162,6 +162,10 @@ extension _AgentScreenBuild on _AgentScreenState {
           onOpenSentReference: (ref) => _references.openSent(context, ref),
           onShowMaterial: _showMaterial,
           onEditQueuedGoal: _editQueuedGoal,
+          onRetryLocalMessage: _retryLocalMessage,
+          onEditLocalMessage: (opId) => unawaited(_editLocalMessage(opId)),
+          onDiscardLocalMessage: (opId) =>
+              unawaited(_discardLocalMessage(opId)),
           buildDraftStart: _draftStart,
           buildComposer: _buildComposer,
           buildRun: _buildRun,

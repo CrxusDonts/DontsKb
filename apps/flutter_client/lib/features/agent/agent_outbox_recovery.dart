@@ -22,6 +22,35 @@ Future<void> removeStoredAgentSubmission({
   }
 }
 
+Future<void> persistUnconfirmedAgentSubmissionError({
+  required AgentSubmissionStore? submissionStore,
+  required String origin,
+  required String conversation,
+  required Object? owner,
+  required Map<String, dynamic> body,
+  required String? createdAt,
+  required String? errorReason,
+  required String? errorCode,
+  required String? actionHint,
+  Map<String, dynamic>? createBody,
+  String? defaultModelParent,
+}) async {
+  if (submissionStore == null || owner is! String || owner.isEmpty) return;
+  try {
+    await submissionStore.write(origin, owner, conversation, {
+      ...body,
+      '_localCreate': ?createBody,
+      '_localCreatedAt': ?createdAt,
+      '_localDefaultModelParent': ?defaultModelParent,
+      '_localErrorReason': ?errorReason,
+      '_localErrorCode': ?errorCode,
+      '_localActionHint': ?actionHint,
+    });
+  } catch (_) {
+    // Best-effort metadata persistence; original outbox record remains intact.
+  }
+}
+
 Future<FirstAgentSubmission?> loadFirstStoredAgentSubmission({
   required AgentSubmissionStore submissionStore,
   required String origin,
@@ -33,17 +62,28 @@ Future<FirstAgentSubmission?> loadFirstStoredAgentSubmission({
     agentFirstSubmissionScope,
   );
   if (records.isEmpty) return null;
-  final body = Map<String, dynamic>.from(records.first)
-    ..remove('_localCreatedAt');
+  final raw = records.first;
+  final body = Map<String, dynamic>.from(raw)
+    ..remove('_localCreatedAt')
+    ..remove('_localErrorReason')
+    ..remove('_localErrorCode')
+    ..remove('_localActionHint');
   final createBody = agentMap(body.remove('_localCreate'));
   if (createBody['operationId'] is! String) {
     throw const FormatException('缺少首次发送会话操作标识');
   }
+  final storedReason = raw['_localErrorReason'] as String?;
   return FirstAgentSubmission(
     owner: owner,
     body: body,
     createBody: createBody,
-    createdAt: records.first['_localCreatedAt'] as String?,
+    createdAt: raw['_localCreatedAt'] as String?,
+    localStatus: 'unconfirmed',
+    errorReason: storedReason != null && storedReason.trim().isNotEmpty
+        ? storedReason.trim()
+        : agentRestoredUnconfirmedReason,
+    errorCode: raw['_localErrorCode'] as String?,
+    actionHint: raw['_localActionHint'] as String?,
   );
 }
 

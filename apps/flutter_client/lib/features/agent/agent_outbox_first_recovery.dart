@@ -1,6 +1,46 @@
 part of 'agent_outbox_coordinator.dart';
 
 extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
+  Future<bool> _enqueuePendingImpl(
+    PendingAgentSubmission pending, {
+    ValueChanged<String>? onQueued,
+  }) {
+    final queued = Completer<bool>();
+    writeSnapshot(
+      readSnapshot()?.withPendingMessage(
+        buildPendingAgentMessage(
+          pending.body,
+          conversation: pending.conversation,
+          createdAt: pending.createdAt,
+          queued: true,
+        ),
+      ),
+    );
+    onQueued?.call(pending.operation);
+    notifyChanged();
+    _queuedSubmissions.add(
+      QueuedAgentSubmission(pending, queued, () async {
+        if (!_isCurrentSubmission(pending)) {
+          if (!queued.isCompleted) queued.complete(false);
+          return;
+        }
+        writeSnapshot(
+          readSnapshot()?.withPendingMessage(
+            buildPendingAgentMessage(
+              pending.body,
+              conversation: pending.conversation,
+              createdAt: pending.createdAt,
+            ),
+          ),
+        );
+        final result = await _sendPending(pending);
+        if (!queued.isCompleted) queued.complete(result);
+      }),
+    );
+    _drainNextQueued();
+    return queued.future;
+  }
+
   Future<void> _restoreFirstSubmissionImpl() async {
     final owner = goalOwner?.call();
     if (submissionStore == null || owner is! String || owner.isEmpty) return;
@@ -23,7 +63,7 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
         return;
       }
       _firstSubmission = restored;
-      feedback.set(AgentFeedbackSource.submission, '有未确认的首条消息，请核实并重试。');
+      feedback.set(AgentFeedbackSource.submission, null);
     } catch (_) {
       if (current()) {
         feedback.set(
@@ -44,6 +84,10 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
     bool current() =>
         !isDisposed() && identical(_currentFirstSubmission, first);
     var handedOff = false;
+    first.localStatus = 'sending';
+    first.errorReason = null;
+    first.errorCode = null;
+    first.actionHint = null;
     setBusy(true);
     feedback.set(AgentFeedbackSource.submission, null);
     notifyChanged();
@@ -63,7 +107,9 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
       if (currentId() != conversation ||
           !hasCurrentConversation() ||
           recoveringSubmissions) {
-        feedback.set(AgentFeedbackSource.submission, '首条消息已保存在本地，请核实并重试。');
+        first.localStatus = 'unconfirmed';
+        first.errorReason = '未能确认是否送达，可重试核实';
+        feedback.set(AgentFeedbackSource.submission, null);
         return false;
       }
       final pending = PendingAgentSubmission(
@@ -71,6 +117,8 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
         body: first.body,
         conversation: conversation,
         owner: first.owner,
+        createdAt: first.createdAt,
+        createBody: first.createBody,
         storageScope: agentFirstSubmissionScope,
         onRejected: first.onRejected,
         onAcceptedTask: first.onAcceptedTask,
@@ -93,13 +141,22 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
         _firstSubmission = null;
         return true;
       }
-      writeSnapshot(snapshot.withPendingMessage(uncreatedMessage!));
+      writeSnapshot(
+        snapshot.withPendingMessage(
+          buildPendingAgentMessage(
+            first.body,
+            conversation: conversation,
+            createdAt: first.createdAt,
+            localStatus: 'sending',
+          ),
+        ),
+      );
       final following = _pendingSubmission;
       if (following != null) {
         final noopCompleter = Completer<bool>();
         _queuedSubmissions.insert(
           0,
-          QueuedAgentSubmission(noopCompleter, () async {
+          QueuedAgentSubmission(following, noopCompleter, () async {
             final result = _isCurrentSubmission(following)
                 ? await _sendPending(following)
                 : false;
@@ -111,9 +168,50 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
       unawaited(loadList());
       handedOff = true;
       return await _sendPending(pending);
-    } catch (_) {
+    } catch (e) {
       if (current()) {
-        feedback.set(AgentFeedbackSource.submission, '首条消息已保存在本地，请核实并重试。');
+        final failure = classifyAgentSubmissionFailure(
+          e,
+          approvalModeMismatch: false,
+        );
+        if (failure.rejected) {
+          unawaited(
+            _removeStored(
+              agentFirstSubmissionScope,
+              first.owner,
+              first.operation,
+            ),
+          );
+          first.localStatus = 'rejected';
+          first.errorReason = failure.reason;
+          first.errorCode = failure.code;
+          first.actionHint = failure.actionHint;
+          feedback.set(AgentFeedbackSource.submission, null);
+          first.onRejected?.call();
+          if (failure.shouldReloadModels) {
+            unawaited(loadModels());
+          }
+        } else {
+          first.localStatus = 'unconfirmed';
+          first.errorReason = failure.reason;
+          first.errorCode = failure.code;
+          first.actionHint = failure.actionHint;
+          unawaited(
+            persistUnconfirmedAgentSubmissionError(
+              submissionStore: submissionStore,
+              origin: api.origin,
+              conversation: agentFirstSubmissionScope,
+              owner: first.owner,
+              body: first.body,
+              createdAt: first.createdAt,
+              createBody: first.createBody,
+              errorReason: failure.reason,
+              errorCode: failure.code,
+              actionHint: failure.actionHint,
+            ),
+          );
+          feedback.set(AgentFeedbackSource.submission, null);
+        }
       }
       return false;
     } finally {
@@ -151,7 +249,10 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
       }
       for (final record in records) {
         final body = Map<String, dynamic>.from(record)
-          ..remove('_localCreatedAt');
+          ..remove('_localCreatedAt')
+          ..remove('_localErrorReason')
+          ..remove('_localErrorCode')
+          ..remove('_localActionHint');
         final modelParent = body.remove('_localDefaultModelParent') as String?;
         final operation = body['operationId'] as String;
         final current = readSnapshot()!;
@@ -161,6 +262,17 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
           unawaited(_removeStored(conversation, owner, operation));
           continue;
         }
+        final isQueued = _pendingSubmission != null;
+        final storedReason = record['_localErrorReason'] as String?;
+        final errorReason = isQueued
+            ? null
+            : (storedReason != null && storedReason.trim().isNotEmpty
+                  ? storedReason.trim()
+                  : agentRestoredUnconfirmedReason);
+        final errorCode = isQueued ? null : record['_localErrorCode'] as String?;
+        final actionHint = isQueued
+            ? null
+            : record['_localActionHint'] as String?;
         final pending = PendingAgentSubmission(
           fingerprint: 'restored:$operation',
           body: body,
@@ -168,6 +280,10 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
           owner: owner,
           createdAt: record['_localCreatedAt'] as String?,
           defaultModelParent: modelParent,
+          localStatus: isQueued ? 'sending' : 'unconfirmed',
+          errorReason: errorReason,
+          errorCode: errorCode,
+          actionHint: actionHint,
         );
         writeSnapshot(
           current.withPendingMessage(
@@ -175,17 +291,21 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
               body,
               conversation: conversation,
               createdAt: record['_localCreatedAt'] as String?,
-              queued: _pendingSubmission != null,
+              queued: isQueued,
+              localStatus: pending.localStatus,
+              errorReason: pending.errorReason,
+              errorCode: pending.errorCode,
+              actionHint: pending.actionHint,
             ),
           ),
         );
-        if (_pendingSubmission == null) {
+        if (!isQueued) {
           _pendingSubmission = pending;
-          feedback.set(AgentFeedbackSource.submission, '有未确认的消息，请核实并重试。');
+          feedback.set(AgentFeedbackSource.submission, null);
         } else {
           final completer = Completer<bool>();
           _queuedSubmissions.add(
-            QueuedAgentSubmission(completer, () async {
+            QueuedAgentSubmission(pending, completer, () async {
               if (!_isCurrentSubmission(pending)) {
                 if (!completer.isCompleted) completer.complete(false);
                 return;
@@ -208,5 +328,113 @@ extension _AgentOutboxRecoveryMethods on AgentOutboxCoordinator {
         notifyChanged();
       }
     }
+  }
+
+  Future<String?> _discardLocalSubmissionImpl(String operationId) async {
+    if (_currentFirstSubmission case final first?
+        when first.operation == operationId) {
+      if (isBusy() && first.localStatus == 'sending') return null;
+      final status = first.localStatus;
+      _firstSubmission = null;
+      if (status != 'rejected') {
+        await _removeStored(agentFirstSubmissionScope, first.owner, operationId);
+      }
+      if (readSnapshot() case final current?) {
+        writeSnapshot(current.removeLocalMessage(operationId));
+      }
+      feedback.set(AgentFeedbackSource.submission, null);
+      notifyChanged();
+      return status;
+    }
+    if (_pendingSubmission case final pending?
+        when pending.operation == operationId && _isCurrentSubmission(pending)) {
+      if (isBusy() && pending.localStatus == 'sending') return null;
+      final status = pending.localStatus;
+      _pendingSubmission = null;
+      await _removeStored(pending.storedIn, pending.owner, operationId);
+      if (readSnapshot() case final current?) {
+        writeSnapshot(current.removeLocalMessage(operationId));
+      }
+      feedback.set(AgentFeedbackSource.submission, null);
+      notifyChanged();
+      _drainNextQueued();
+      return status;
+    }
+    final queuedIndex = _queuedSubmissions.indexWhere(
+      (entry) => entry.pending.operation == operationId,
+    );
+    if (queuedIndex >= 0) {
+      final entry = _queuedSubmissions.removeAt(queuedIndex);
+      if (!entry.completer.isCompleted) entry.completer.complete(false);
+      await _removeStored(
+        entry.pending.storedIn,
+        entry.pending.owner,
+        operationId,
+      );
+      if (readSnapshot() case final current?) {
+        writeSnapshot(current.removeLocalMessage(operationId));
+      }
+      notifyChanged();
+      return 'queued';
+    }
+    final removedRejected = _rejectedBodies.remove(operationId);
+    final current = readSnapshot();
+    final hasLocalInSnapshot =
+        current?.messages.any(
+          (m) => m['operationId'] == operationId && m['_localPending'] == true,
+        ) ==
+        true;
+    if (removedRejected != null || hasLocalInSnapshot) {
+      if (current != null) {
+        writeSnapshot(current.removeLocalMessage(operationId));
+      }
+      feedback.set(AgentFeedbackSource.submission, null);
+      notifyChanged();
+      return 'rejected';
+    }
+    return null;
+  }
+
+  Future<({Map<String, dynamic> body, String status})?>
+  _takeLocalSubmissionForEditImpl(String operationId) async {
+    Map<String, dynamic>? body;
+    if (_currentFirstSubmission case final first?
+        when first.operation == operationId) {
+      if (isBusy() && first.localStatus == 'sending') return null;
+      body = Map<String, dynamic>.of(first.body);
+    } else if (_pendingSubmission case final pending?
+        when pending.operation == operationId && _isCurrentSubmission(pending)) {
+      if (isBusy() && pending.localStatus == 'sending') return null;
+      body = Map<String, dynamic>.of(pending.body);
+    } else {
+      final queuedIndex = _queuedSubmissions.indexWhere(
+        (entry) => entry.pending.operation == operationId,
+      );
+      if (queuedIndex >= 0) {
+        body = Map<String, dynamic>.of(
+          _queuedSubmissions[queuedIndex].pending.body,
+        );
+      } else if (_rejectedBodies[operationId] case final rejected?) {
+        body = Map<String, dynamic>.of(rejected.body);
+      } else if (readSnapshot()?.messages
+              .where(
+                (m) =>
+                    m['operationId'] == operationId &&
+                    m['_localPending'] == true,
+              )
+              .firstOrNull
+          case final msg?) {
+        body = <String, dynamic>{
+          'operationId': operationId,
+          'content': '${msg['content'] ?? ''}',
+          if (msg['sentReferences'] is List)
+            '_localSentReferences': msg['sentReferences'],
+        };
+      }
+    }
+    if (body == null) return null;
+    final status = await _discardLocalSubmissionImpl(operationId);
+    if (status == null) return null;
+    return (body: body, status: status);
   }
 }

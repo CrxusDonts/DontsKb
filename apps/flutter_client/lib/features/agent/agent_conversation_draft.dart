@@ -393,6 +393,67 @@ class AgentConversationDraft {
     schedulePersist();
   }
 
+  void restoreForEdit(AgentDraftSnapshot sent) {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    adjustmentTarget = sent.adjustmentTarget;
+    _restoring = true;
+    try {
+      final text = sent.input.text;
+      input.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      documents
+        ..clear()
+        ..addAll(sent.documents);
+      captures
+        ..clear()
+        ..addAll(sent.captures);
+      skills
+        ..clear()
+        ..addAll(sent.skills);
+    } finally {
+      _restoring = false;
+    }
+    excerpt = sent.excerpt;
+    workflow = sent.workflow;
+    target = sent.target;
+    article = workflow == null && target == null ? sent.article : null;
+    schedulePersist();
+  }
+
+  void restoreTextForEdit(
+    String text, {
+    Map<String, String> documents = const {},
+    Map<String, String> captures = const {},
+  }) {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    _restoring = true;
+    try {
+      input.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      this.documents
+        ..clear()
+        ..addAll(documents);
+      this.captures
+        ..clear()
+        ..addAll(captures);
+      skills.clear();
+    } finally {
+      _restoring = false;
+    }
+    excerpt = null;
+    workflow = null;
+    target = null;
+    article = null;
+    adjustmentTarget = null;
+    schedulePersist();
+  }
+
   void _removeSent(Map<String, String> current, Map<String, String> sent) {
     for (final entry in sent.entries) {
       if (current[entry.key] == entry.value) current.remove(entry.key);
