@@ -730,3 +730,21 @@ it('keeps site fields in place without inserting a loading skeleton above the fo
   await act(async () => finishReload());
   expect(screen.getByLabelText('站点名称')).toHaveValue('我的博客');
 });
+
+it('renders a single-row site action bar and hides the footer bar on empty management tabs', async () => {
+  const { container } = render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  const actions = container.querySelector('[data-blog-settings-actions]');
+  expect(actions).toBeInTheDocument();
+  expect(actions).toHaveTextContent('资料已保存为草稿，博客尚未更新');
+  expect(actions?.querySelectorAll('p')).toHaveLength(1);
+
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '我的新博客' } });
+  expect(actions).toHaveTextContent('有未保存的修改');
+  expect(actions).not.toHaveTextContent('资料已保存为草稿，博客尚未更新');
+  expect(actions?.querySelectorAll('p')).toHaveLength(1);
+
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '文章管理' }), { button: 0, ctrlKey: false });
+  await screen.findByRole('heading', { name: '已发布文章' });
+  expect(container.querySelector('[data-blog-settings-actions]')).not.toBeInTheDocument();
+});

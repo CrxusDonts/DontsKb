@@ -284,22 +284,37 @@ export function BlogSettingsActionBar({
   onPrepare: () => void;
   onConfirm: () => void;
 }) {
+  const hasSiteBar = tab === 'site';
+  const hasWithdrawRetry = Boolean(unknown && pendingWithdrawal);
+  const hasBackgroundBusy = Boolean(busy && tab !== 'site');
+  if (!notice && !hasWithdrawRetry && !hasSiteBar && !hasBackgroundBusy) {
+    return null;
+  }
+
+  const siteStatusText = dirty
+    ? '有未保存的修改'
+    : step === 'preview'
+      ? '核对预览后确认发布，公开站点才会更新'
+      : revision > 0
+        ? '资料已保存为草稿，博客尚未更新'
+        : '填写资料后可保存草稿';
+
   return (
     <div
-      className="kb-glass-chrome sticky bottom-0 z-20 mt-auto rounded-none border-0 border-t-[0.5px] border-solid border-kb-hairline px-4 py-2.5 sm:px-6 sm:py-3"
+      className="pointer-events-none sticky bottom-0 z-20 mx-auto mt-auto w-full max-w-[980px] min-w-0 px-6 pt-2 pb-4 max-sm:px-4 max-sm:pb-3"
       data-blog-settings-actions
     >
-      <div className="mx-auto w-full max-w-[980px] min-w-0">
+      <div className="kb-glass-chrome pointer-events-auto min-w-0 rounded-kb-panel px-4 py-2.5 [--kb-elevation:var(--kb-shadow-overlay)] sm:px-5">
         {notice && (
-          <div className="mb-3" data-blog-settings-notice>
+          <div className={cn(hasWithdrawRetry || hasSiteBar || hasBackgroundBusy ? 'mb-2.5' : '')} data-blog-settings-notice>
             <InlineNotice tone={noticeTone}>
               <span>{notice}</span>
               {unknown && <p className="mt-1 mb-0">操作结果尚未确认，请沿用原请求重试。</p>}
             </InlineNotice>
           </div>
         )}
-        {unknown && pendingWithdrawal && (
-          <div className="flex flex-wrap items-center justify-end gap-3">
+        {hasWithdrawRetry && pendingWithdrawal && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="min-w-0 flex-1 text-xs break-words text-kb-fg-muted [overflow-wrap:anywhere]">
               确认「{pendingWithdrawal.metadata.title}」的撤回结果
             </span>
@@ -314,21 +329,22 @@ export function BlogSettingsActionBar({
             </Button>
           </div>
         )}
-        {tab === 'site' && (
-          <div className="flex flex-nowrap items-center justify-end gap-2 sm:flex-wrap sm:gap-3">
+        {hasSiteBar && (
+          <div className="flex items-center justify-between gap-2 sm:gap-3">
             {step === 'complete' ? (
               <>
-                <span className="text-xs text-kb-fg-muted">站点公开版本已确认</span>
-                <Button ref={resultButton} onClick={() => onMoveTo('basic')}>
+                <span className="min-w-0 truncate text-xs text-kb-fg-muted">站点公开版本已确认</span>
+                <Button ref={resultButton} className="shrink-0" onClick={() => onMoveTo('basic')}>
                   继续编辑
                 </Button>
               </>
             ) : unknown && hasPendingFlow ? (
               <>
-                <span className="hidden text-xs text-kb-fg-muted sm:inline">请先确认站点发布结果</span>
+                <span className="min-w-0 truncate text-xs text-kb-fg-muted">请先确认站点发布结果</span>
                 <Button
                   aria-label={busy ? '正在确认站点发布…' : undefined}
                   variant="primary"
+                  className="shrink-0"
                   aria-busy={busy}
                   disabled={busy}
                   onClick={onConfirm}
@@ -338,12 +354,20 @@ export function BlogSettingsActionBar({
               </>
             ) : (
               <>
-                {dirty && (
-                  <span className="mr-auto hidden text-[12px] font-medium text-kb-warning sm:inline">
-                    有未保存的修改
-                  </span>
-                )}
-                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <div className={cn('min-w-0 items-center gap-1.5', dirty ? 'flex' : 'hidden sm:flex')}>
+                  {dirty && (
+                    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-kb-warning" />
+                  )}
+                  <p
+                    className={cn(
+                      'm-0 min-w-0 truncate text-xs leading-5',
+                      dirty ? 'font-medium text-kb-warning' : 'text-kb-fg-muted',
+                    )}
+                  >
+                    {siteStatusText}
+                  </p>
+                </div>
+                <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
                   {step === 'about' && (
                     <Button variant="ghost" disabled={busy} onClick={() => onMoveTo('basic')}>
                       上一步
@@ -376,44 +400,39 @@ export function BlogSettingsActionBar({
                       <span className="hidden sm:inline">重新读取</span>
                     </Button>
                   )}
+                  {step === 'basic' ? (
+                    <Button variant="primary" className="shrink-0" disabled={!loaded || busy || unknown} onClick={onNext}>
+                      下一步
+                    </Button>
+                  ) : step === 'about' ? (
+                    <Button
+                      aria-label={busy && busyLabel === '正在保存草稿并生成预览…' ? busyLabel : undefined}
+                      variant="primary"
+                      className="shrink-0"
+                      busy={busy && busyLabel === '正在保存草稿并生成预览…'}
+                      disabled={!loaded || busy || unknown}
+                      onClick={onPrepare}
+                    >
+                      保存草稿并预览
+                    </Button>
+                  ) : (
+                    <Button
+                      aria-label={busy ? '正在确认站点发布…' : undefined}
+                      variant="primary"
+                      className="shrink-0"
+                      aria-busy={busy}
+                      disabled={busy || !previewReady || unknown}
+                      onClick={onConfirm}
+                    >
+                      确认发布站点资料
+                    </Button>
+                  )}
                 </div>
-                {step === 'basic' ? (
-                  <Button variant="primary" className="shrink-0" disabled={!loaded || busy || unknown} onClick={onNext}>
-                    下一步
-                  </Button>
-                ) : step === 'about' ? (
-                  <Button
-                    aria-label={busy && busyLabel === '正在保存草稿并生成预览…' ? busyLabel : undefined}
-                    variant="primary"
-                    className="shrink-0"
-                    busy={busy && busyLabel === '正在保存草稿并生成预览…'}
-                    disabled={!loaded || busy || unknown}
-                    onClick={onPrepare}
-                  >
-                    保存草稿并预览
-                  </Button>
-                ) : (
-                  <Button
-                    aria-label={busy ? '正在确认站点发布…' : undefined}
-                    variant="primary"
-                    className="shrink-0"
-                    aria-busy={busy}
-                    disabled={busy || !previewReady || unknown}
-                    onClick={onConfirm}
-                  >
-                    确认发布站点资料
-                  </Button>
-                )}
-                {step !== 'preview' && (
-                  <p className="m-0 hidden w-full text-xs leading-5 text-kb-fg-muted sm:block">
-                    {dirty ? '' : revision > 0 ? '资料已保存为草稿，博客尚未更新' : '填写资料后可保存草稿'}
-                  </p>
-                )}
               </>
             )}
           </div>
         )}
-        {busy && tab !== 'site' && (
+        {hasBackgroundBusy && (
           <p role="status" className="m-0 text-xs text-kb-fg-muted">
             {busyLabel}
           </p>
