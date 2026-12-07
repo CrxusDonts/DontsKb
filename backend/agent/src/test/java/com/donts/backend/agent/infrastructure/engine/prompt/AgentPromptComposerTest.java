@@ -17,7 +17,6 @@ class AgentPromptComposerTest {
     assertThat(prompt)
         .contains("DontsKb 个人助手", "write_doc", "edit_doc", "read_doc")
         .doesNotContain(
-            "horizontal-bar",
             "## 收集",
             "## 结果恢复",
             "tavily_",

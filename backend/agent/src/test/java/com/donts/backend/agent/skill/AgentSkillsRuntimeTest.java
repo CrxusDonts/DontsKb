@@ -121,14 +121,15 @@ class AgentSkillsRuntimeTest {
     AgentSkills service =
         new AgentSkills(builtIns, store, fetcher, clock, bundles, null, null, PARSER);
 
-    // 初始包含 3 个默认启用的内置技能
+    // 初始包含 4 个默认启用的内置技能
     List<AgentSkillSummary> initial = service.list("alice", null, null);
     assertThat(initial)
         .extracting(AgentSkillSummary::id)
         .containsExactly(
             "builtin:knowledge-synthesis",
             "builtin:data-analysis-chart",
-            "builtin:technical-writing");
+            "builtin:technical-writing",
+            "builtin:interactive-visual");
 
     // 保留内置名冲突 409，且不上传孤儿 bundle
     assertError(
@@ -267,6 +268,7 @@ class AgentSkillsRuntimeTest {
             "builtin:knowledge-synthesis",
             "builtin:data-analysis-chart",
             "builtin:technical-writing",
+            "builtin:interactive-visual",
             created.id());
     assertThat(frozen)
         .filteredOn(FrozenSkill::pinned)

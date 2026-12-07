@@ -30,7 +30,8 @@ public class BuiltInSkillCatalog {
       List.of(
           new BuiltInSpec("knowledge-synthesis", List.of()),
           new BuiltInSpec("data-analysis-chart", List.of("references/chart-style.md")),
-          new BuiltInSpec("technical-writing", List.of()));
+          new BuiltInSpec("technical-writing", List.of()),
+          new BuiltInSpec("interactive-visual", List.of()));
 
   /** 按固定顺序保存的内置技能详情列表。 */
   private final List<AgentSkillDetail> ordered;

@@ -116,7 +116,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 技能统一采用标准 `SKILL.md`（可附带 `references/*` 与 `scripts/*`），普通对话和 E2B 沙箱任务都能直接使用。
 
-- **管理与导入**：系统内置 3 项只读技能（`builtin:knowledge-synthesis`、`builtin:data-analysis-chart`、`builtin:technical-writing`），支持按账号开关启用状态。在「设置 → Agent → 技能」可切换表单或原始 `SKILL.md` 编辑，支持上传本地 `.md`（≤ 512 KiB）或 `.zip`（≤ 6 MiB），也支持直接粘贴 GitHub 仓库地址（`owner/repo`、仓库根路径、`/tree/`、`/blob/`）或公开 `.zip`/`SKILL.md` 链接，先用 `/skills/inspect-url` 预览目录再导入。单账号最多建 50 个自定义技能，更新使用 `baseRevision` 防止覆盖。
+- **管理与导入**：系统内置 4 项只读技能（`builtin:knowledge-synthesis`、`builtin:data-analysis-chart`、`builtin:technical-writing`、`builtin:interactive-visual`），支持按账号开关启用状态。在「设置 → Agent → 技能」可切换表单或原始 `SKILL.md` 编辑，支持上传本地 `.md`（≤ 512 KiB）或 `.zip`（≤ 6 MiB），也支持直接粘贴 GitHub 仓库地址（`owner/repo`、仓库根路径、`/tree/`、`/blob/`）或公开 `.zip`/`SKILL.md` 链接，先用 `/skills/inspect-url` 预览目录再导入。单账号最多建 50 个自定义技能，更新使用 `baseRevision` 防止覆盖。
 - **输入区选用、极简 `load_skill` 与激活持久化**：在输入框键入 `/` 可筛选并选中最多 5 个技能随消息提交（`skillIds`）。任务受理时冻结可用技能并在系统提示词注入精简 `<available_skills>`；沙箱冷启只先挂载显式 `pinned` 与本任务已持久化 `activated_skills` 中含附带文件的技能。任务中首次调用 `load_skill(name, path?)` 时一次返回 `SKILL.md` 正文与文件清单；沙箱模式下在返回前同步经 R2 预签名 URL 拉取校验解压到 `/home/user/workspace/skills/<name>/` 并幂等落库 `agent_tasks.activated_skills`，续跑或热复用沙箱自动恢复已激活技能目录。
 
 ## 远程 MCP 连接
@@ -148,7 +148,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 - **右侧工作台与热保活**：在完整页 `/agent` 中，点击文件、审阅入口或顶栏按钮可打开右侧工作台（桌面分栏、窄屏独立面板），通过 `GET /api/v1/agent/tasks/{id}/workspace` 按需加载「产物」「文件」「终端」三个视图。产物支持 HTML 隔离预览（`sandbox="allow-scripts"`、`referrerPolicy="no-referrer"`）、常见图片与惰性 SVG 缩放、Markdown、有界 CSV/TSV 表格与代码高亮，底部可直接下载、复制、发起「修改这版 / 质量返工重写」或「写入文章」。任务正常结束、等待审批暂停或模型请求超时（且沙箱健康）时，同会话且配置未变的 E2B 实例最多热保活 3–5 分钟（单账号单槽），减少连续追问与续跑的冷启动耗时。
 - **沙箱文章桥与离线高分渲染**：上传到任务的本地文件（单文件 ≤ 6 MiB、每任务 ≤ 5 个）和冻结材料会在首次沙箱 I/O 前静默同步投影到只读 `inputs/`；沙箱工具收敛为 `read_file`（自动识别图片并缩放为多模态预览）、`write_file`、`edit_file`、`execute` 与 `publish_output`，检查点降频至回合批次结束单次增量打包并同步 `outputs/`。`read_doc` 的 `outline` 模式默认仅返回顶层块并支持 `parentBlockId` 下钻，`block` 模式按需加载 `htmlEmbed`、`diagram`（DrawIO）、可读文本 `attachment` 源码及视觉模型下的 `assetImage` 缩放预览；答复与文档链接支持将已读/已编辑的 `m<n>`、`d<n>`、`c<n>` 短句柄统一展开为带已读证据的 `dontskb-material:<uuid>`。配置 E2B 时提供按需 `render_diagram` 工具（优先复用任务当前活跃沙箱，单次渲染隔离临时路径且暖沙箱瞬时环境失败时单次降级至临时沙箱而不毒化主沙箱，按真实 `viewBox` + 2x DPI 输出高清 Mermaid/draw.io/HTML 预览并按需上传永久私有资产），`write_doc`/`edit_doc` 引用已发布 `outputs/` 图片零沙箱直读资产，且自动转换 `[来源](dontskb-material:<id>)` 为已核验原始 `sourceUrl`。具体镜像、预算与安全约束见[E2B 代码沙箱](../backend/docs/features/agent-sandbox.md)与[原生语义与作品准备](../backend/docs/features/agent-rich-content.md)。
-- **对话与文档中的富视觉表达**：助手回复和文章 Markdown 在有助于阅读时可按需使用 `Mermaid`、GFM 表格、`> [!NOTE|TIP|WARNING]` 提示块，以及受控可视化代码块（`dontskb-chart`、`dontskb-metrics`、`dontskb-timeline`、`dontskb-tabs`、`dontskb-mindmap`），且 `NativeMarkdownImport` 已支持中文全角标点紧邻 `**粗体**` 正确解析；具体结构见[内容契约](content-contracts.md#受控可视化块与-github-提示块导入)。
+- **双层生成式 UI（对话与文档富视觉表达）**：聊天回复与文章正文同等原生渲染 `Mermaid`、GFM 表格、`> [!NOTE|TIP|WARNING]` 提示块，以及受控可视化代码块（`dontskb-chart`、`dontskb-metrics`、`dontskb-timeline`、`dontskb-tabs`、`dontskb-mindmap`），且 `NativeMarkdownImport` 已支持中文全角标点紧邻 `**粗体**` 正确解析（具体结构见[内容契约](content-contracts.md#受控可视化块与-github-提示块导入)）。对于滑块、模拟器、公式计算器等轻量交互微件，助手可在聊天回复中直接输出自包含无外链 HTML+CSS+JS 的 `dontskb-widget` 代码块，由客户端在隔离沙箱内注入语义主题变量（`--kb-*`）并自动测高内联渲染；首次或复杂微件制作可按需加载内置技能 `builtin:interactive-visual`，整页多面板仪表盘则继续写入沙箱 `outputs/*.html` 并通过 `publish_output` 交付工作台。客户端同时提供 `/` 视觉快捷命令与消息一键「转为图解」入口，方便按需将文字回答转为可视化表达。
 
 ## 模型与工具服务设置
 

@@ -109,7 +109,7 @@ class PromptSnapshotHarnessTest {
               assertThat(messages.getFirst().getTextContent())
                   .startsWith(AgentPromptComposer.compose(snapshot))
                   .contains("write_doc", "edit_doc", "read_doc")
-                  .doesNotContain("## 图形检查", "## 可用技能", "query_connection", "horizontal-bar");
+                  .doesNotContain("## 图形检查", "## 可用技能", "query_connection");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());

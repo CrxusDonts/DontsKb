@@ -213,10 +213,11 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(listResp.statusCode()).isEqualTo(200);
     assertThat(listResp.headers().firstValue("Cache-Control")).contains("no-store");
     JsonNode builtInList = responseData(listResp);
-    assertThat(builtInList).hasSize(3);
+    assertThat(builtInList).hasSize(4);
     assertThat(builtInList.get(0).get("id").asString()).isEqualTo("builtin:knowledge-synthesis");
     assertThat(builtInList.get(1).get("id").asString()).isEqualTo("builtin:data-analysis-chart");
     assertThat(builtInList.get(2).get("id").asString()).isEqualTo("builtin:technical-writing");
+    assertThat(builtInList.get(3).get("id").asString()).isEqualTo("builtin:interactive-visual");
 
     JsonNode chartDetail =
         responseData(

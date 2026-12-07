@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class BuiltInSkillCatalogTest {
   @Test
-  void loadsAllThreeBuiltInSkillsDeterministicallyWithValidContentAndFiles() {
+  void loadsAllFourBuiltInSkillsDeterministicallyWithValidContentAndFiles() {
     BuiltInSkillCatalog catalog = new BuiltInSkillCatalog(new AgentScopeSkillMarkdownParser());
     List<AgentSkillDetail> all = catalog.all();
 
@@ -23,7 +23,8 @@ class BuiltInSkillCatalogTest {
         .containsExactly(
             "builtin:knowledge-synthesis",
             "builtin:data-analysis-chart",
-            "builtin:technical-writing");
+            "builtin:technical-writing",
+            "builtin:interactive-visual");
     assertThat(all)
         .allSatisfy(
             skill -> {
@@ -63,9 +64,14 @@ class BuiltInSkillCatalogTest {
     assertThat(summaryRef.sha256()).isEqualTo(ref.sha256());
     assertThat(catalog.findFile("builtin:data-analysis-chart", "references/missing.md")).isEmpty();
 
+    AgentSkillDetail interactive = catalog.findById("builtin:interactive-visual").orElseThrow();
+    assertThat(interactive.files()).isEmpty();
+    assertThat(interactive.skillMd()).contains("dontskb-widget").contains("--kb-accent");
+
     assertThat(catalog.isReservedName("knowledge-synthesis")).isTrue();
     assertThat(catalog.isReservedName("data-analysis-chart")).isTrue();
     assertThat(catalog.isReservedName("technical-writing")).isTrue();
+    assertThat(catalog.isReservedName("interactive-visual")).isTrue();
     assertThat(catalog.isReservedName("custom-skill")).isFalse();
     assertThat(BuiltInSkillCatalog.isBuiltInId("builtin:technical-writing")).isTrue();
     assertThat(BuiltInSkillCatalog.isBuiltInId("custom-id")).isFalse();
