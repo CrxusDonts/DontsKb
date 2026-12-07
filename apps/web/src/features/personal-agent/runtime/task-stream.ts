@@ -3,6 +3,7 @@ import { deriveLiveContextUsage } from './task-stream-reconcile';
 import {
   type ConversationMessage,
   type DeliveryItem,
+  type MemoryUpdateEvent,
   type PersonalTask,
   requireMessageIdentity,
   type TaskEvent,
@@ -15,6 +16,7 @@ import { mergeWorkspaceOutputs } from './workspace-outputs';
 
 export {
   applyWorkspaceDetailOutputs,
+  markMemoryItemRevoked,
   mergeCompactionReceipt,
   mergeMessageReceipt,
   retainActivity,
@@ -22,6 +24,8 @@ export {
 export {
   type ConversationMessage,
   type DeliveryItem,
+  type MemoryUpdateEvent,
+  type MemoryUpdateItem,
   type PersonalTask,
   parseTaskEvents,
   type TaskEvent,
@@ -44,6 +48,28 @@ function upsertReference(references: WorkRefSummary[], incoming: WorkRefSummary 
   const index = references.findIndex(item => workRefKey(item.ref) === key);
   if (index >= 0) return references.map((item, idx) => (idx === index ? incoming : item));
   return [incoming, ...references];
+}
+
+function memoryUpdateEventKey(event: MemoryUpdateEvent): string {
+  const itemIds = event.items.map(item => item.id).join(',');
+  return `${event.taskId ?? ''}|${event.source}|${event.occurredAt ?? ''}|${itemIds}`;
+}
+
+function appendMemoryUpdate(
+  existing: MemoryUpdateEvent[] | undefined,
+  incoming: MemoryUpdateEvent | undefined,
+  event: TaskEvent,
+): MemoryUpdateEvent[] | undefined {
+  if (!incoming || !Array.isArray(incoming.items) || incoming.items.length === 0) return existing;
+  const normalized: MemoryUpdateEvent = {
+    ...incoming,
+    taskId: incoming.taskId ?? event.taskId ?? null,
+    occurredAt: incoming.occurredAt ?? event.occurredAt ?? null,
+  };
+  const current = existing ?? [];
+  const key = memoryUpdateEventKey(normalized);
+  if (current.some(item => memoryUpdateEventKey(item) === key)) return current;
+  return [...current, normalized];
 }
 
 function mergeTaskUpdate(
@@ -130,6 +156,33 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
         ...(event.occurredAt ? { updatedAt: event.occurredAt } : {}),
         sequence: event.sequence,
       },
+      ...contextUsagePatch,
+      sequence: event.sequence,
+    };
+  }
+  if (event.kind === 'title_changed') {
+    const nextTitle = typeof event.payload.title === 'string' ? event.payload.title.trim() : '';
+    return {
+      ...snapshot,
+      conversation: {
+        ...snapshot.conversation,
+        ...(nextTitle ? { title: nextTitle } : {}),
+        ...(event.occurredAt ? { updatedAt: event.occurredAt } : {}),
+        sequence: event.sequence,
+      },
+      ...contextUsagePatch,
+      sequence: event.sequence,
+    };
+  }
+  if (event.kind === 'memory_updated') {
+    const memoryUpdates = appendMemoryUpdate(snapshot.memoryUpdates, event.payload.memoryUpdate, event);
+    return {
+      ...snapshot,
+      conversation: {
+        ...snapshot.conversation,
+        sequence: event.sequence,
+      },
+      ...(memoryUpdates !== undefined ? { memoryUpdates } : {}),
       ...contextUsagePatch,
       sequence: event.sequence,
     };

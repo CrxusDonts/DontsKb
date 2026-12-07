@@ -2,6 +2,8 @@ import type { BackendComponents } from '@dontskb/api-client';
 
 export type ConversationMessage = BackendComponents['schemas']['AgentConversationMessage'];
 export type DeliveryItem = BackendComponents['schemas']['AgentDeliveryItem'];
+export type MemoryUpdateEvent = BackendComponents['schemas']['AgentMemoryUpdateEvent'];
+export type MemoryUpdateItem = BackendComponents['schemas']['AgentMemoryUpdateItem'];
 export type WorkRef = BackendComponents['schemas']['AgentWorkRef'];
 export type WorkRefSummary = BackendComponents['schemas']['AgentWorkRefSummary'];
 export type TaskSnapshot = Omit<BackendComponents['schemas']['AgentSnapshot'], 'tasks'> & { tasks: PersonalTask[] };
@@ -40,6 +42,8 @@ const VALID_EVENT_KINDS = new Set([
   'schedule_changed',
   'approval_mode_changed',
   'reasoning_effort_changed',
+  'title_changed',
+  'memory_updated',
   'delivery',
   'task',
   'message_delta',
@@ -53,6 +57,15 @@ const VALID_EVENT_KINDS = new Set([
   'workspace_checkpointed',
   'workspace_output',
   'sandbox_command',
+]);
+
+const OPTIONAL_TASK_ID_EVENT_KINDS = new Set([
+  'message',
+  'schedule_changed',
+  'approval_mode_changed',
+  'reasoning_effort_changed',
+  'title_changed',
+  'memory_updated',
 ]);
 
 export function requireMessageIdentity(event: TaskEvent) {
@@ -86,13 +99,7 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
   if ('taskId' in value && value.taskId !== null && value.taskId !== undefined && typeof value.taskId !== 'string')
     throw new TaskResyncRequired();
   const event = value as TaskEvent;
-  if (
-    event.kind !== 'message' &&
-    event.kind !== 'schedule_changed' &&
-    event.kind !== 'approval_mode_changed' &&
-    event.kind !== 'reasoning_effort_changed' &&
-    (typeof event.taskId !== 'string' || !event.taskId)
-  )
+  if (!OPTIONAL_TASK_ID_EVENT_KINDS.has(event.kind) && (typeof event.taskId !== 'string' || !event.taskId))
     throw new TaskResyncRequired();
   if (event.kind === 'message') {
     const message = event.payload.message;

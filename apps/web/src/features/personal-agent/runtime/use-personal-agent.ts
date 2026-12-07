@@ -18,7 +18,7 @@ import {
   selectionStorageKey,
   writeStoredSelection,
 } from './agent-storage';
-import { applyWorkspaceDetailOutputs } from './task-stream';
+import { applyWorkspaceDetailOutputs, markMemoryItemRevoked } from './task-stream';
 import { useAgentTaskActions } from './use-agent-task-actions';
 import { useConversationLifecycle } from './use-conversation-lifecycle';
 import { useConversationModel } from './use-conversation-model';
@@ -353,6 +353,17 @@ export function usePersonalAgent(
     void cache.invalidateQueries({ predicate: query => workspaceContentQueryRoots.has(String(query.queryKey[0])) });
   }, [cache]);
 
+  const markMemoryRevoked = useCallback(
+    (memoryId: string, revision?: number) => {
+      setSnapshot(previous =>
+        previous && previous.conversation.id === conversationId
+          ? markMemoryItemRevoked(previous, memoryId, revision)
+          : previous,
+      );
+    },
+    [conversationId, setSnapshot],
+  );
+
   const retry = useCallback(() => setReconnect(value => value + 1), []);
   const approvalScope = useMemo(() => JSON.stringify([origin, owner]), [origin, owner]);
 
@@ -429,6 +440,7 @@ export function usePersonalAgent(
       reasoningEffortBusy: effectiveReasoningEffortBusy,
       reasoningEffortError: effectiveReasoningEffortError,
       searchContext: api.searchContext,
+      markMemoryRevoked,
       retry,
     }),
     [
@@ -483,6 +495,7 @@ export function usePersonalAgent(
       setReasoningEffort,
       effectiveReasoningEffortBusy,
       effectiveReasoningEffortError,
+      markMemoryRevoked,
       retry,
     ],
   );

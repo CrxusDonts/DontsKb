@@ -225,6 +225,23 @@ export function useConversationStream({
               );
               void cache.invalidateQueries({ queryKey: conversationsQueryKey });
             }
+            if (event.kind === 'title_changed') {
+              const nextTitle = typeof event.payload.title === 'string' ? event.payload.title.trim() : '';
+              if (nextTitle) {
+                cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+                  previous?.map(item =>
+                    item.id === conversationId
+                      ? {
+                          ...item,
+                          title: nextTitle,
+                          ...(event.occurredAt ? { updatedAt: event.occurredAt } : {}),
+                          sequence: Math.max(item.sequence ?? 0, event.sequence),
+                        }
+                      : item,
+                  ),
+                );
+              }
+            }
             for (const task of observed.tasks) {
               for (const proposal of task.proposals ?? []) {
                 if (

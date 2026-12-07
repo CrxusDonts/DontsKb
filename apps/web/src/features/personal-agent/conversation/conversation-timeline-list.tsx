@@ -2,6 +2,7 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { AlertCircle, Clock } from 'lucide-react';
+import { useMemo } from 'react';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { resolveModelSettingsHref } from '../composer/agent-draft-storage';
 import { submissionReferences } from '../composer/submission-references';
@@ -9,12 +10,19 @@ import { Button } from '../cuelark/button';
 import { Message, MessageContent } from '../cuelark/message';
 import { CompactionSummaryDivider } from '../messages/compaction-summary-divider';
 import type { AgentDelegatedTask } from '../messages/delegated-task-meta';
+import { MemoryUpdatePill } from '../messages/memory-update-pill';
 import { SentReferences } from '../messages/sent-references';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
 import { AgentInternalLink } from '../navigation';
 import type { PendingMessage } from '../runtime/pending-messages';
-import type { ConversationMessage, PersonalTask, WorkRef, WorkRefSummary } from '../runtime/task-stream';
+import type {
+  ConversationMessage,
+  MemoryUpdateEvent,
+  PersonalTask,
+  WorkRef,
+  WorkRefSummary,
+} from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { ConversationFocusTarget } from './conversation-location';
@@ -113,6 +121,33 @@ export function ConversationTimelineList({
   onReadCaptureText,
   onAdjust,
 }: ConversationTimelineListProps) {
+  const renderedTaskIdsKey = timelineEntries
+    .filter((entry): entry is Extract<TimelineEntry, { kind: 'task' }> => entry.kind === 'task')
+    .map(entry => entry.task.id)
+    .join('\0');
+
+  const { memoryUpdatesByTaskId, unattachedMemoryUpdates } = useMemo(() => {
+    const byTask = new Map<string, MemoryUpdateEvent[]>();
+    const unattached: MemoryUpdateEvent[] = [];
+    const events = agent.snapshot?.memoryUpdates;
+    if (!events?.length) return { memoryUpdatesByTaskId: byTask, unattachedMemoryUpdates: unattached };
+    const renderedTaskIds = renderedTaskIdsKey ? renderedTaskIdsKey.split('\0') : [];
+    const renderedTaskIdSet = new Set(renderedTaskIds);
+    const lastRenderedTaskId = renderedTaskIds.length > 0 ? renderedTaskIds[renderedTaskIds.length - 1]! : null;
+    for (const event of events) {
+      if (!event.items?.length) continue;
+      const targetTaskId = event.taskId && renderedTaskIdSet.has(event.taskId) ? event.taskId : lastRenderedTaskId;
+      if (targetTaskId) {
+        const list = byTask.get(targetTaskId);
+        if (list) list.push(event);
+        else byTask.set(targetTaskId, [event]);
+      } else {
+        unattached.push(event);
+      }
+    }
+    return { memoryUpdatesByTaskId: byTask, unattachedMemoryUpdates: unattached };
+  }, [agent.snapshot?.memoryUpdates, renderedTaskIdsKey]);
+
   return (
     <>
       {timelineEntries.map((entry, entryIndex) =>
@@ -270,8 +305,19 @@ export function ConversationTimelineList({
             onRestartCapture={entry.task.workflow?.captureId ? onRestartCapture : undefined}
             onReadCaptureText={entry.task.workflow?.captureId ? onReadCaptureText : undefined}
             onAdjust={onAdjust}
+            memoryUpdates={memoryUpdatesByTaskId.get(entry.task.id)}
+            onMemoryRevoked={agent.markMemoryRevoked}
           />
         ),
+      )}
+      {unattachedMemoryUpdates.length > 0 && (
+        <div className="mb-4 flex min-w-0 items-center">
+          <MemoryUpdatePill
+            events={unattachedMemoryUpdates}
+            revokeMemory={agent.proposalApi?.revokeMemory}
+            onRevoked={agent.markMemoryRevoked}
+          />
+        </div>
       )}
     </>
   );

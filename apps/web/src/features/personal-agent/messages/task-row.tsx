@@ -16,7 +16,13 @@ import {
 import { isArticleProposal } from '../proposals/document-receipt';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { ConversationMessage, PersonalTask, WorkRef, WorkRefSummary } from '../runtime/task-stream';
+import type {
+  ConversationMessage,
+  MemoryUpdateEvent,
+  PersonalTask,
+  WorkRef,
+  WorkRefSummary,
+} from '../runtime/task-stream';
 import { ScheduleReceipt } from '../schedules/schedule-receipt';
 import type { Schedule, ScheduleChange } from '../schedules/use-conversation-schedules';
 import { TraceTab } from '../workspace/trace-tab';
@@ -24,6 +30,7 @@ import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { DelegatedTaskList } from './delegated-task-list';
 import type { AgentDelegatedTask } from './delegated-task-meta';
 import { MaterialViewer } from './material-viewer';
+import { MemoryUpdatePill } from './memory-update-pill';
 import { TaskMessage } from './task-message';
 
 const NOOP = () => {};
@@ -61,6 +68,8 @@ export const TaskRow = memo(function TaskRow({
   references,
   focusedProposalId,
   onOpenWorkspaceTrace,
+  memoryUpdates,
+  onMemoryRevoked,
   isLatest = false,
 }: {
   task: PersonalTask;
@@ -85,6 +94,8 @@ export const TaskRow = memo(function TaskRow({
   canReplaceSelection?: boolean | undefined;
   references?: readonly WorkRefSummary[] | undefined;
   focusedProposalId?: string | undefined;
+  memoryUpdates?: readonly MemoryUpdateEvent[] | undefined;
+  onMemoryRevoked?: ((memoryId: string, revision: number) => void) | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
   cancel: (task: PersonalTask) => Promise<void>;
@@ -371,6 +382,13 @@ export const TaskRow = memo(function TaskRow({
                 </ScheduleReceipt>
               ))}
             {task.proposals?.filter(item => !isArticleProposal(item)).map(renderProposal)}
+            {memoryUpdates?.length ? (
+              <MemoryUpdatePill
+                events={memoryUpdates}
+                revokeMemory={proposalApi?.revokeMemory}
+                onRevoked={onMemoryRevoked}
+              />
+            ) : null}
           </>
         }
       />

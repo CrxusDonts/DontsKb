@@ -189,12 +189,59 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
     return merged;
   });
   const keepContextUsage = fresh.contextUsage == null && previous.contextUsage != null;
-  if (!changed && !keepContextUsage) return fresh;
+  let memoryUpdates = fresh.memoryUpdates;
+  let memoryChanged = false;
+  if (fresh.memoryUpdates?.length && previous.memoryUpdates?.length) {
+    const revokedKeys = new Set<string>();
+    for (const event of previous.memoryUpdates) {
+      for (const item of event.items) {
+        if (item.revoked === true) revokedKeys.add(`${item.id}:${item.revision}`);
+      }
+    }
+    if (revokedKeys.size > 0) {
+      const mergedUpdates = fresh.memoryUpdates.map(event => {
+        let eventChanged = false;
+        const items = event.items.map(item => {
+          if (item.revoked !== true && revokedKeys.has(`${item.id}:${item.revision}`)) {
+            eventChanged = true;
+            return { ...item, revoked: true };
+          }
+          return item;
+        });
+        if (!eventChanged) return event;
+        memoryChanged = true;
+        return { ...event, items };
+      });
+      if (memoryChanged) memoryUpdates = mergedUpdates;
+    }
+  }
+  if (!changed && !keepContextUsage && !memoryChanged) return fresh;
   return {
     ...fresh,
     ...(changed ? { tasks } : {}),
     ...(keepContextUsage ? { contextUsage: previous.contextUsage } : {}),
+    ...(memoryChanged ? { memoryUpdates } : {}),
   };
+}
+
+/** Optimistically mark a revoked memory receipt item across the conversation snapshot. */
+export function markMemoryItemRevoked(snapshot: TaskSnapshot, memoryId: string, revision?: number): TaskSnapshot {
+  if (!snapshot.memoryUpdates?.length) return snapshot;
+  let changed = false;
+  const memoryUpdates = snapshot.memoryUpdates.map(event => {
+    let eventChanged = false;
+    const items = event.items.map(item => {
+      if (item.id !== memoryId) return item;
+      if (revision !== undefined && item.revision !== revision) return item;
+      if (item.revoked === true) return item;
+      eventChanged = true;
+      return { ...item, revoked: true };
+    });
+    if (!eventChanged) return event;
+    changed = true;
+    return { ...event, items };
+  });
+  return changed ? { ...snapshot, memoryUpdates } : snapshot;
 }
 
 /** Accept newer detail bytes without advancing the conversation stream or reviving an earlier goal. */

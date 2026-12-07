@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   observe: vi.fn<(_id: string, _after: number) => AsyncGenerator<any, void, unknown>>(async function* () {
     await new Promise(() => {});
   }),
-  queryClient: { invalidateQueries: vi.fn(), cancelQueries: vi.fn() },
+  queryClient: { invalidateQueries: vi.fn(), cancelQueries: vi.fn(), setQueryData: vi.fn() },
   queryOptions: [] as Array<{
     queryKey: unknown[];
     staleTime?: number;
@@ -842,4 +842,49 @@ it('syncs approvalMode and invalidates conversation list when approval_mode_chan
   await waitFor(() => expect(view.result.current.conversation?.approvalMode).toBe('bypass'));
   expect(view.result.current.approvalMode).toBe('bypass');
   expect(state.queryClient.invalidateQueries).toHaveBeenCalled();
+});
+
+it('updates conversation title and list cache immediately on title_changed SSE without full refetch', async () => {
+  state.queryClient.invalidateQueries.mockClear();
+  state.queryClient.setQueryData.mockClear();
+  state.snapshot.mockResolvedValue({
+    conversation: {
+      id: 'title-conv',
+      title: '新对话',
+      sequence: 2,
+      updatedAt: '2026-12-07T10:00:00Z',
+    },
+    tasks: [],
+    messages: [],
+    sequence: 2,
+  });
+  state.observe.mockImplementationOnce(async function* () {
+    yield {
+      schemaVersion: 2,
+      eventId: 'ev-title-1',
+      conversationId: 'title-conv',
+      taskId: null,
+      sequence: 3,
+      occurredAt: '2026-12-07T10:01:00Z',
+      kind: 'title_changed',
+      payload: { title: '季度复盘与行动项' },
+    };
+    await new Promise(() => {});
+  });
+
+  const view = renderHook(() => usePersonalAgent('title-conv'));
+  await waitFor(() => expect(view.result.current.conversation?.title).toBe('季度复盘与行动项'));
+  expect(state.queryClient.setQueryData).toHaveBeenCalledTimes(1);
+  const updater = state.queryClient.setQueryData.mock.calls[0]?.[1] as (
+    prev: Array<{ id: string; title: string; sequence: number; updatedAt: string }> | undefined,
+  ) => Array<{ id: string; title: string; sequence: number; updatedAt: string }> | undefined;
+  const updatedList = updater([
+    { id: 'title-conv', title: '新对话', sequence: 2, updatedAt: '2026-12-07T10:00:00Z' },
+    { id: 'other-conv', title: '其他对话', sequence: 1, updatedAt: '2026-12-07T09:00:00Z' },
+  ]);
+  expect(updatedList).toEqual([
+    { id: 'title-conv', title: '季度复盘与行动项', sequence: 3, updatedAt: '2026-12-07T10:01:00Z' },
+    { id: 'other-conv', title: '其他对话', sequence: 1, updatedAt: '2026-12-07T09:00:00Z' },
+  ]);
+  expect(state.queryClient.invalidateQueries).not.toHaveBeenCalled();
 });

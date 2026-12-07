@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyTaskEvent,
+  markMemoryItemRevoked,
   mergeCompactionReceipt,
   mergeMessageReceipt,
   type PersonalTask,
@@ -910,4 +911,155 @@ it('parses and applies reasoning_effort_changed SSE events, treating omitted pay
   expect(afterReset.conversation.reasoningEffort).toBeNull();
   expect(afterReset.conversation.updatedAt).toBe('2026-12-05T10:01:00Z');
   expect(afterReset.sequence).toBe(4);
+});
+
+it('parses and applies title_changed SSE events with null taskId and ignores blank titles', async () => {
+  const titleEvent: TaskEvent = {
+    ...event,
+    eventId: 'title-1',
+    taskId: null,
+    sequence: 3,
+    occurredAt: '2026-12-07T12:00:00Z',
+    kind: 'title_changed',
+    payload: { title: '  每周项目风险复盘  ' },
+  };
+  const blankTitleEvent: TaskEvent = {
+    ...event,
+    eventId: 'title-2',
+    taskId: null,
+    sequence: 4,
+    occurredAt: '2026-12-07T12:01:00Z',
+    kind: 'title_changed',
+    payload: { title: '   ' },
+  };
+
+  const parsed: TaskEvent[] = [];
+  for await (const item of parseTaskEvents(
+    frames(
+      `event: title_changed\ndata: ${JSON.stringify(titleEvent)}\n\nevent: title_changed\ndata: ${JSON.stringify(blankTitleEvent)}\n\n`,
+    ),
+    'c',
+  )) {
+    parsed.push(item);
+  }
+  expect(parsed).toEqual([titleEvent, blankTitleEvent]);
+
+  const renamed = applyTaskEvent(snapshot, parsed[0]!);
+  expect(renamed.conversation.title).toBe('每周项目风险复盘');
+  expect(renamed.conversation.updatedAt).toBe('2026-12-07T12:00:00Z');
+  expect(renamed.sequence).toBe(3);
+
+  const afterBlank = applyTaskEvent(renamed, parsed[1]!);
+  expect(afterBlank.conversation.title).toBe('每周项目风险复盘');
+  expect(afterBlank.sequence).toBe(4);
+});
+
+it('parses and applies memory_updated SSE events, deduplicates replays, and preserves revoked flags on resync', async () => {
+  const memEvent1: TaskEvent = {
+    ...event,
+    eventId: 'mem-1',
+    taskId: null,
+    sequence: 3,
+    occurredAt: '2026-12-07T12:02:00Z',
+    kind: 'memory_updated',
+    payload: {
+      memoryUpdate: {
+        taskId: 't',
+        source: 'tool',
+        occurredAt: '2026-12-07T12:02:00Z',
+        items: [
+          {
+            id: 'm1',
+            topic: '周报格式',
+            content: '以后写周报先列风险再列进展',
+            revision: 1,
+            action: 'saved',
+            revoked: false,
+          },
+        ],
+      },
+    },
+  };
+  const memEventReplay: TaskEvent = {
+    ...memEvent1,
+    eventId: 'mem-1-replay',
+    sequence: 4,
+  };
+  const memEventBackground: TaskEvent = {
+    ...event,
+    eventId: 'mem-2',
+    taskId: 't',
+    sequence: 5,
+    occurredAt: '2026-12-07T12:03:00Z',
+    kind: 'memory_updated',
+    payload: {
+      memoryUpdate: {
+        taskId: 't',
+        source: 'background',
+        occurredAt: '2026-12-07T12:03:00Z',
+        items: [
+          {
+            id: 'm2',
+            topic: '代码风格',
+            content: '偏好使用严格 TypeScript',
+            revision: 2,
+            action: 'updated',
+          },
+        ],
+      },
+    },
+  };
+  const memEventEmpty: TaskEvent = {
+    ...event,
+    eventId: 'mem-empty',
+    taskId: null,
+    sequence: 6,
+    occurredAt: '2026-12-07T12:04:00Z',
+    kind: 'memory_updated',
+    payload: {
+      memoryUpdate: {
+        taskId: null,
+        source: 'background',
+        items: [],
+      },
+    },
+  };
+
+  const parsed: TaskEvent[] = [];
+  for await (const item of parseTaskEvents(
+    frames(
+      [memEvent1, memEventReplay, memEventBackground, memEventEmpty]
+        .map(item => `event: memory_updated\ndata: ${JSON.stringify(item)}\n\n`)
+        .join(''),
+    ),
+    'c',
+  )) {
+    parsed.push(item);
+  }
+  expect(parsed).toHaveLength(4);
+
+  const s1 = applyTaskEvent(snapshot, parsed[0]!);
+  expect(s1.memoryUpdates).toHaveLength(1);
+  expect(s1.memoryUpdates?.[0]?.items[0]?.id).toBe('m1');
+
+  // Replayed memory update with same (taskId, source, occurredAt, item ids) is deduplicated.
+  const s2 = applyTaskEvent(s1, parsed[1]!);
+  expect(s2.memoryUpdates).toHaveLength(1);
+  expect(s2.sequence).toBe(4);
+
+  const s3 = applyTaskEvent(s2, parsed[2]!);
+  expect(s3.memoryUpdates).toHaveLength(2);
+  expect(s3.memoryUpdates?.[1]?.source).toBe('background');
+
+  const s4 = applyTaskEvent(s3, parsed[3]!);
+  expect(s4.memoryUpdates).toHaveLength(2);
+
+  // Local revocation persists across subsequent stream merges via retainActivity.
+  const revoked = markMemoryItemRevoked(s4, 'm1', 1);
+  expect(revoked.memoryUpdates?.[0]?.items[0]?.revoked).toBe(true);
+  expect(revoked.memoryUpdates?.[1]?.items[0]?.revoked).toBeUndefined();
+
+  const merged = retainActivity(s4, revoked);
+  expect(merged.memoryUpdates?.[0]?.items[0]?.revoked).toBe(true);
+  expect(merged.memoryUpdates?.[1]?.items[0]?.revoked).toBeUndefined();
 });
