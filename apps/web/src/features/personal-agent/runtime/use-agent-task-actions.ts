@@ -119,11 +119,15 @@ export function useAgentTaskActions({
           : submissionReferences(options)
               .filter(item => item.purpose === 'context')
               .map(item => item.ref);
+        const liveConversations = cache.getQueryData?.<AgentConversation[]>(conversationsQueryKey) ?? conversations;
+        const matchedApprovalMode =
+          id === conversationId
+            ? (conversation?.approvalMode ?? liveConversations?.find(c => c.id === id)?.approvalMode)
+            : liveConversations?.find(c => c.id === id)?.approvalMode;
         const expectedApprovalMode: ApprovalMode =
-          (id === conversationId ? conversation?.approvalMode : conversations?.find(c => c.id === id)?.approvalMode) ===
-          'bypass'
-            ? 'bypass'
-            : id === conversationId
+          matchedApprovalMode === 'bypass' || matchedApprovalMode === 'default'
+            ? matchedApprovalMode
+            : id === conversationId || conversationId === null
               ? approvalMode
               : 'default';
         const body: BackendComponents['schemas']['AgentPostMessageRequest'] = options?.steer

@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   observe: vi.fn<(_id: string, _after: number) => AsyncGenerator<any, void, unknown>>(async function* () {
     await new Promise(() => {});
   }),
-  queryClient: { invalidateQueries: vi.fn(), cancelQueries: vi.fn(), setQueryData: vi.fn() },
+  queryClient: { invalidateQueries: vi.fn(), cancelQueries: vi.fn(), setQueryData: vi.fn(), getQueryData: vi.fn() },
   queryOptions: [] as Array<{
     queryKey: unknown[];
     staleTime?: number;
@@ -887,4 +887,48 @@ it('updates conversation title and list cache immediately on title_changed SSE w
     { id: 'other-conv', title: '其他对话', sequence: 1, updatedAt: '2026-12-07T09:00:00Z' },
   ]);
   expect(state.queryClient.invalidateQueries).not.toHaveBeenCalled();
+});
+
+it('sends expectedApprovalMode=bypass on the first message immediately after creating a bypass conversation', async () => {
+  state.create.mockResolvedValueOnce({
+    id: 'new-bypass-conv',
+    title: '新对话',
+    approvalMode: 'bypass',
+    sequence: 0,
+    updatedAt: '2026-12-08T02:00:00Z',
+  });
+  state.postMessage.mockResolvedValueOnce({
+    action: 'new_task',
+    message: { id: 'm1', role: 'user', content: 'hi', operationId: 'op-1' },
+    task: { id: 't1', status: 'queued', goalRevision: 1 },
+  });
+  let cachedList: Array<{ id: string; approvalMode?: string }> | undefined;
+  state.queryClient.setQueryData.mockImplementation((_key: unknown, updater: unknown) => {
+    cachedList =
+      typeof updater === 'function'
+        ? (updater as (prev: typeof cachedList) => typeof cachedList)(cachedList)
+        : (updater as typeof cachedList);
+    return cachedList;
+  });
+  state.queryClient.getQueryData.mockImplementation(() => cachedList);
+
+  const select = vi.fn();
+  const view = renderHook(() => usePersonalAgent(undefined, select));
+  await act(async () => {
+    const createdId = await view.result.current.create(undefined, () => true, 'bypass');
+    expect(createdId).toBe('new-bypass-conv');
+    // Immediately send using the pre-rerender hook closure (conversationId is still null in closure).
+    const res = await view.result.current.send('op-1', '对比 DeepSeek 和 MiniMax', undefined, createdId);
+    expect(res.ok).toBe(true);
+  });
+
+  expect(state.postMessage).toHaveBeenCalledWith(
+    'new-bypass-conv',
+    expect.objectContaining({
+      operationId: 'op-1',
+      expectedApprovalMode: 'bypass',
+    }),
+  );
+  state.queryClient.setQueryData.mockReset();
+  state.queryClient.getQueryData.mockReset();
 });
