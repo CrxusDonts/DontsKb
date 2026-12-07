@@ -173,6 +173,9 @@ extension _AgentScreenRunComposer on _AgentScreenState {
         insert: widget.onInsertAnswer,
         open: widget.onOpenDocument,
         beforeSend: widget.beforeSend,
+        onQuickSend: _composer.canQuickSend
+            ? (prompt) => unawaited(_composer.sendQuickPrompt(prompt))
+            : null,
       ),
       onOpenWorkspace: () => _openTaskWorkspace(taskId),
       onOpenWorkspaceFile: (path) => _openTaskWorkspace(taskId, filePath: path),

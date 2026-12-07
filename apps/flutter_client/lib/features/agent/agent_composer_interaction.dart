@@ -415,6 +415,35 @@ class AgentComposerInteraction {
     focus.requestFocus();
   }
 
+  bool get canQuickSend =>
+      _navigation.editingCurrentDraft &&
+      !_navigation.switching &&
+      !_submission.preparing &&
+      !_workspaceArticle.selectingDocument &&
+      !_controller.recoveringSubmissions &&
+      (!_controller.busy || _controller.canQueueSubmission) &&
+      !_inputFiles.selecting &&
+      !_controller.hasUnresolvedSubmission;
+
+  Future<void> sendQuickPrompt(String prompt) {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty || !canQuickSend) return Future.value();
+    final ids = _contextIds();
+    return _submission.send(
+      blocked:
+          _navigation.switching ||
+          _workspaceArticle.selectingDocument ||
+          _inputFiles.selecting,
+      overrideText: trimmed,
+      documentId: ids.documentId,
+      captureId: ids.captureId,
+      beforeSend: _beforeSend(),
+      initialModelSelection: _model.initialSelection,
+      initialReasoningEffort: _model.initialReasoningEffort,
+      onConversationCreatedClearHeroEffort: _model.clearHeroReasoningEffort,
+    );
+  }
+
   Future<void> send({
     AgentGoalTarget? supplementTarget,
     bool proposalAdjustment = false,

@@ -26,8 +26,46 @@ class AgentComposerCompactCommandBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final parsed = parseAgentSlashCommand(text);
-    if (parsed == null) return const SizedBox.shrink();
     final kb = context.kb;
+    if (parsed == null) {
+      final visual = parseAgentVisualSlashCommand(text);
+      if (visual == null) return const SizedBox.shrink();
+      final modeLabel = visual.command.modeLabel ?? visual.command.title;
+      final hint = visual.argument.isEmpty
+          ? '$modeLabel · 输入主题或直接发送整理上一轮回答'
+          : '$modeLabel · Enter 发送生成';
+      return Container(
+        key: const ValueKey('agent-visual-command-bar'),
+        margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: kb.well.withValues(alpha: 0.65),
+          borderRadius: kb.borderRadiusRibbon,
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              agentSlashCommandIcon(visual.command.id),
+              size: 13.5,
+              color: kb.amber,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                hint,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: kb.uiTextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: kb.ink2,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final Widget leading;
     final String message;
     final Color textColor;

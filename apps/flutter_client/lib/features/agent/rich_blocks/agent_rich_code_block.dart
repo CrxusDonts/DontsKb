@@ -10,6 +10,7 @@ import 'package:val_highlight/val_highlight.dart'
 
 import '../../../ui/core/ui_core.dart';
 import '../agent_workspace_syntax.dart';
+import 'inline_widget_block.dart';
 import 'mermaid_block.dart';
 import 'rich_block_schema.dart';
 import 'rich_block_view.dart';
@@ -248,12 +249,14 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
   List<TextSpan>? _cachedSpans;
 
   String get _normalizedLang => widget.language.trim().toLowerCase();
+  bool get _isWidget => _normalizedLang == 'dontskb-widget';
   bool get _isRichBlock => isDontskbRichBlockLanguage(_normalizedLang);
   bool get _isMermaid => _normalizedLang == 'mermaid';
   bool get _isVisualBlock => _isRichBlock || _isMermaid;
   bool get _isProse => _defaultWrapLanguages.contains(_normalizedLang);
   bool get _isStreamingIncomplete => !widget.closed || widget.streaming;
   bool get _shouldHighlight =>
+      !_isWidget &&
       !_isProse &&
       _normalizedLang.isNotEmpty &&
       widget.code.isNotEmpty &&
@@ -337,6 +340,12 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isWidget) {
+      return AgentInlineWidgetBlock(
+        code: widget.code,
+        isStreaming: _isStreamingIncomplete,
+      );
+    }
     final kb = context.kb;
     final headerLabel = _isMermaid
         ? 'Mermaid 图表'

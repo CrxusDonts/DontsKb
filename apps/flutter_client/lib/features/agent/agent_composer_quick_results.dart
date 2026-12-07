@@ -5,6 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_quick_menu.dart';
+import 'agent_slash_commands.dart';
 
 class AgentComposerQuickResults extends StatelessWidget {
   const AgentComposerQuickResults({
@@ -62,7 +63,7 @@ class AgentComposerQuickResults extends StatelessWidget {
         : false;
 
     final iconData = switch (item.kind) {
-      'command' => LucideIcons.minimize2,
+      'command' => agentSlashCommandIcon(item.id),
       'skill' => LucideIcons.sparkles,
       'capture' => LucideIcons.inbox,
       _ => LucideIcons.fileText,

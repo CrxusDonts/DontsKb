@@ -5,11 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_composer_submission.dart';
 import 'agent_excerpt.dart';
 import 'agent_protocol.dart';
+import 'agent_slash_commands.dart';
+import 'agent_ui_kit.dart';
 
 typedef AgentAnswerInsert = Future<AgentInsertResult> Function(
   String markdown,
@@ -40,6 +43,7 @@ class AgentAnswerActions extends ChangeNotifier {
     AgentAnswerInsert? insert,
     ValueChanged<String>? open,
     Future<bool> Function()? beforeSend,
+    ValueChanged<String>? onQuickSend,
   }) {
     final markdown = _completedAnswer(task);
     if (markdown == null) return messageMenu;
@@ -72,6 +76,8 @@ class AgentAnswerActions extends ChangeNotifier {
           },
         ),
         ?messageMenu,
+        if (onQuickSend != null)
+          _AnswerVisualizeButton(taskId: taskId, onSelect: onQuickSend),
         for (final (mode, label) in const [
           (AgentInsertMode.cursor, '插入光标'),
           (AgentInsertMode.append, '追加文末'),
@@ -237,5 +243,132 @@ class AgentAnswerActions extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     super.dispose();
+  }
+}
+
+class _AnswerVisualizeButton extends StatefulWidget {
+  const _AnswerVisualizeButton({required this.taskId, required this.onSelect});
+
+  final String taskId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  State<_AnswerVisualizeButton> createState() => _AnswerVisualizeButtonState();
+}
+
+class _AnswerVisualizeButtonState extends State<_AnswerVisualizeButton> {
+  bool _hovered = false;
+
+  Future<void> _openCompactSheet(BuildContext context) async {
+    final chosen = await showAgentAdaptiveSheet<String>(
+      context: context,
+      title: '转为图解',
+      contentPadding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+      builder: (sheetContext) {
+        final kb = sheetContext.kb;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final option in agentAnswerVisualizeOptions)
+              ListTile(
+                key: ValueKey('agent-answer-visualize-option-${option.id}'),
+                dense: true,
+                shape: RoundedRectangleBorder(
+                  borderRadius: kb.borderRadiusRibbon,
+                ),
+                leading: Icon(option.icon, size: 16, color: kb.amber),
+                title: Text(
+                  option.label,
+                  style: kb.uiTextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: kb.ink,
+                  ),
+                ),
+                subtitle: Text(
+                  option.description,
+                  style: kb.uiTextStyle(fontSize: 12, color: kb.ink2),
+                ),
+                onTap: () => Navigator.of(sheetContext).pop(option.prompt),
+              ),
+          ],
+        );
+      },
+    );
+    if (chosen != null && chosen.isNotEmpty) {
+      widget.onSelect(chosen);
+    }
+  }
+
+  Widget _buildPill(KbTokens kb) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: _hovered ? kb.hover : Colors.transparent,
+      borderRadius: kb.borderRadiusFull,
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(
+          LucideIcons.sparkles,
+          size: 13.5,
+          color: _hovered ? kb.fg : kb.fgMuted,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          '转为图解',
+          style: kb.uiTextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: _hovered ? kb.fg : kb.fgMuted,
+          ),
+        ),
+        const SizedBox(width: 2),
+        Icon(
+          LucideIcons.chevronDown,
+          size: 12,
+          color: _hovered ? kb.fg : kb.fgFaint,
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final buttonKey = ValueKey('agent-answer-visualize-${widget.taskId}');
+    if (isCompactViewport(context)) {
+      return Tooltip(
+        message: '将本回答转为图解',
+        child: InkWell(
+          key: buttonKey,
+          borderRadius: kb.borderRadiusFull,
+          onTap: () => _openCompactSheet(context),
+          child: _buildPill(kb),
+        ),
+      );
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: PopupMenuButton<String>(
+        key: buttonKey,
+        tooltip: '将本回答转为图解',
+        padding: EdgeInsets.zero,
+        onSelected: widget.onSelect,
+        itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+          for (final option in agentAnswerVisualizeOptions)
+            kbPopupMenuItem<String>(
+              menuContext,
+              value: option.prompt,
+              icon: option.icon,
+              label: option.label,
+            ),
+        ],
+        child: _buildPill(kb),
+      ),
+    );
   }
 }

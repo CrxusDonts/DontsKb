@@ -58,8 +58,26 @@ void main() {
     });
 
     test('matches English name and Chinese aliases', () {
-      expect(matchAgentSlashCommands('').map((c) => c.id), ['compact']);
-      expect(matchAgentSlashCommands('com').map((c) => c.id), ['compact']);
+      expect(matchAgentSlashCommands('').map((c) => c.id), [
+        'compact',
+        'visual',
+        'mindmap',
+        'chart',
+        'metrics',
+        'timeline',
+        'tabs',
+        'mermaid',
+        'widget',
+      ]);
+      expect(matchAgentSlashCommands('com').map((c) => c.id), [
+        'compact',
+        'tabs',
+      ]);
+      expect(matchAgentSlashCommands('comp').map((c) => c.id), [
+        'compact',
+        'tabs',
+      ]);
+      expect(matchAgentSlashCommands('compact').map((c) => c.id), ['compact']);
       expect(matchAgentSlashCommands('压缩').map((c) => c.id), ['compact']);
       expect(matchAgentSlashCommands('上下文').map((c) => c.id), ['compact']);
       expect(matchAgentSlashCommands('nonexistent'), isEmpty);

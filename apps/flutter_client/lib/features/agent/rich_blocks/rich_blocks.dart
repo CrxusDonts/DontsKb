@@ -1,4 +1,5 @@
 export 'agent_rich_code_block.dart';
+export 'inline_widget_block.dart';
 export 'mermaid_block.dart';
 export 'rich_block_schema.dart';
 export 'rich_block_view.dart';

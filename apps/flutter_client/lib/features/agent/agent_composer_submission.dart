@@ -122,6 +122,7 @@ class AgentComposerSubmission extends ChangeNotifier {
 
   Future<void> send({
     required bool blocked,
+    String? overrideText,
     AgentGoalTarget? supplementTarget,
     String? documentId,
     String? captureId,
@@ -132,15 +133,20 @@ class AgentComposerSubmission extends ChangeNotifier {
   }) async {
     final owner = _owner;
     final originalConversation = controller.id;
-    final article = draft.articleFor(originalConversation, owner);
+    final isOverride = overrideText != null;
+    final article = isOverride
+        ? null
+        : draft.articleFor(originalConversation, owner);
     final composing = draft.input.value.composing;
-    if (composing.isValid && !composing.isCollapsed) {
+    if (!isOverride && composing.isValid && !composing.isCollapsed) {
       return;
     }
 
     // Intercept `/compact [instruction]` before any normal message or steer
     // pipeline so slash commands can NEVER leak into POST /messages.
-    final parsedCompact = parseAgentSlashCommand(draft.input.text);
+    final parsedCompact = isOverride
+        ? null
+        : parseAgentSlashCommand(draft.input.text);
     if (parsedCompact != null) {
       if (controller.compacting) return;
       if (originalConversation == null) {
@@ -201,13 +207,14 @@ class AgentComposerSubmission extends ChangeNotifier {
         !draft.matches(originalConversation, owner) ||
         !_isCurrent(originalConversation, owner) ||
         (controller.busy && !controller.canQueueSubmission) ||
-        uploads.hasUnfinished ||
-        (draft.input.text.trim().isEmpty &&
+        (!isOverride && uploads.hasUnfinished) ||
+        (!isOverride &&
+            draft.input.text.trim().isEmpty &&
             article?.target == null &&
             controller.pendingSteer == null)) {
       return;
     }
-    if (supplementTarget != null) {
+    if (!isOverride && supplementTarget != null) {
       if (!controller.hasUnresolvedSubmission) {
         await _steer(originalConversation, owner, supplementTarget);
       }
@@ -217,16 +224,20 @@ class AgentComposerSubmission extends ChangeNotifier {
       onNotice('请先在上方未确认消息上点击重试、编辑或删除');
       return;
     }
-    if (controller.pendingSteer case final pending?) {
-      await _steer(originalConversation, owner, pending.target);
+    if (!isOverride && controller.pendingSteer != null) {
+      await _steer(originalConversation, owner, controller.pendingSteer!.target);
       return;
     }
 
-    final sent = draft.snapshot(originalConversation, owner);
-    final sentUploads = uploads.entries;
-    final assetIds = uploads.assetIds;
+    final sent = isOverride ? null : draft.snapshot(originalConversation, owner);
+    final sentUploads = isOverride ? const <AgentInputUpload>[] : uploads.entries;
+    final assetIds = isOverride ? const <String>[] : uploads.assetIds;
     final target = article?.target;
-    var text = sent.input.text.trim();
+    var text = (isOverride ? overrideText : sent!.input.text).trim();
+    final parsedVisual = parseAgentVisualSlashCommand(text);
+    if (parsedVisual != null) {
+      text = parsedVisual.expandedPrompt;
+    }
     if (text.isEmpty && target != null) {
       final bypass = controller.approvalMode == 'bypass';
       text = target.documentId == null
@@ -235,8 +246,8 @@ class AgentComposerSubmission extends ChangeNotifier {
     }
     if (text.isEmpty) return;
 
-    final excerpt = sent.excerpt;
-    final workflow = sent.workflow;
+    final excerpt = sent?.excerpt;
+    final workflow = sent?.workflow;
     final messageText = excerpt?.quoteWith(text) ?? text;
     final creating = originalConversation == null;
     String? submittedConversation = originalConversation;
@@ -283,7 +294,7 @@ class AgentComposerSubmission extends ChangeNotifier {
         documentId: workflow == null ? documentId : null,
         captureId: workflow == null ? captureId : null,
         workflow: workflow,
-        targetRef: workflow == null ? sent.target?.ref : null,
+        targetRef: workflow == null ? sent?.target?.ref : null,
         documentDraft: target,
         contextRefs: [
           if (source != null)
@@ -326,8 +337,8 @@ class AgentComposerSubmission extends ChangeNotifier {
           if (workflow == null &&
               documentId != null &&
               documentId != target?.documentId &&
-              documentId != sent.target?.ref['documentId'] &&
-              !sent.documents.containsKey(documentId))
+              documentId != sent?.target?.ref['documentId'] &&
+              !(sent?.documents.containsKey(documentId) ?? false))
             {
               'purpose': 'context',
               'title': '当前文章',
@@ -339,8 +350,8 @@ class AgentComposerSubmission extends ChangeNotifier {
             },
           if (workflow == null &&
               captureId != null &&
-              captureId != sent.target?.ref['captureId'] &&
-              !sent.captures.containsKey(captureId))
+              captureId != sent?.target?.ref['captureId'] &&
+              !(sent?.captures.containsKey(captureId) ?? false))
             {
               'purpose': 'context',
               'title': '当前收集',
@@ -350,27 +361,29 @@ class AgentComposerSubmission extends ChangeNotifier {
                 'revision': 0,
               },
             },
-          for (final entry in sent.documents.entries)
-            {
-              'purpose': 'context',
-              'title': entry.value,
-              'ref': {
-                'refType': 'document',
-                'documentId': entry.key,
-                'revision': 0,
+          if (sent != null)
+            for (final entry in sent.documents.entries)
+              {
+                'purpose': 'context',
+                'title': entry.value,
+                'ref': {
+                  'refType': 'document',
+                  'documentId': entry.key,
+                  'revision': 0,
+                },
               },
-            },
-          for (final entry in sent.captures.entries)
-            {
-              'purpose': 'context',
-              'title': entry.value,
-              'ref': {
-                'refType': 'capture',
-                'captureId': entry.key,
-                'revision': 0,
+          if (sent != null)
+            for (final entry in sent.captures.entries)
+              {
+                'purpose': 'context',
+                'title': entry.value,
+                'ref': {
+                  'refType': 'capture',
+                  'captureId': entry.key,
+                  'revision': 0,
+                },
               },
-            },
-          if (sent.target case final target?)
+          if (sent?.target case final target?)
             {
               'purpose': 'edit_target',
               'title': target.title,
@@ -399,17 +412,22 @@ class AgentComposerSubmission extends ChangeNotifier {
               },
             },
         ],
-        documentIds: sent.documents.keys.toList(),
-        captureIds: sent.captures.keys.toList(),
-        skillIds: sent.skills.keys.toList(),
+        documentIds: sent?.documents.keys.toList() ?? const <String>[],
+        captureIds: sent?.captures.keys.toList() ?? const <String>[],
+        skillIds: sent?.skills.keys.toList() ?? const <String>[],
         inputAssetIds: assetIds,
         timeZone: timeZone,
         onQueued: (operation) {
           if (!_isCurrent(originalConversation, owner)) return;
           queued = true;
-          _localDraftSnapshots[operation] = (sent: sent, uploads: sentUploads);
-          while (_localDraftSnapshots.length > 20) {
-            _localDraftSnapshots.remove(_localDraftSnapshots.keys.first);
+          if (sent != null) {
+            _localDraftSnapshots[operation] = (
+              sent: sent,
+              uploads: sentUploads,
+            );
+            while (_localDraftSnapshots.length > 20) {
+              _localDraftSnapshots.remove(_localDraftSnapshots.keys.first);
+            }
           }
           if (excerpt != null && originalConversation != null) {
             operationScope = (
@@ -419,8 +437,10 @@ class AgentComposerSubmission extends ChangeNotifier {
             );
             _operationExcerpts[operationScope!] = excerpt;
           }
-          draft.consume(sent);
-          uploads.consume(sentUploads);
+          if (sent != null) {
+            draft.consume(sent);
+            uploads.consume(sentUploads);
+          }
           _setPreparing(false);
           onReadyForInput();
         },
@@ -455,7 +475,9 @@ class AgentComposerSubmission extends ChangeNotifier {
     Object? owner,
     AgentGoalTarget target,
   ) async {
-    final text = draft.input.text.trim();
+    final rawText = draft.input.text.trim();
+    final text =
+        parseAgentVisualSlashCommand(rawText)?.expandedPrompt ?? rawText;
     if (text.length > agentGoalLimit) {
       onNotice('补充内容最多 18000 个字符。');
       return;
@@ -467,7 +489,7 @@ class AgentComposerSubmission extends ChangeNotifier {
     );
     if (result == AgentGoalOutcome.acknowledged &&
         _isCurrent(conversation, owner) &&
-        draft.input.text.trim() == text) {
+        draft.input.text.trim() == rawText) {
       draft.adjustmentTarget = null;
       draft.input.clear();
       notifyListeners();
