@@ -20,6 +20,7 @@ import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.dto.TaskAdmissionQuery;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
+import com.donts.backend.agent.domain.conversation.service.ConversationTitleFormatter;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
@@ -202,7 +203,8 @@ class TaskAdmissionRepository {
         1L,
         command.goal(),
         TaskStatus.QUEUED.getCode());
-    conversations.updateTitle(command.conversationId(), command.goal());
+    conversations.updateTitle(
+        command.conversationId(), ConversationTitleFormatter.placeholder(command.goal()));
     TaskRow saved = control.requireTask(session.ownerId(), row.getId());
     TaskView view = control.resolveView(saved);
     EventPayload payload = new EventPayload(view, null, null);

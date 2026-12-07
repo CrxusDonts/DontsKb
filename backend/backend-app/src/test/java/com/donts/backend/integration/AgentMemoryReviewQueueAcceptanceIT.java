@@ -253,11 +253,16 @@ class AgentMemoryReviewQueueAcceptanceIT {
         owner,
         task,
         run);
-    MemoryReviewClaim bound = queue.claim(quiet);
-    assertThat(bound.messageId()).isEqualTo(queued);
-    queue.complete(bound, queue.source(bound), () -> {});
+    // V3 严格阶段隔离：只要关联任务仍在运行（即使已产生模型请求），后台记忆回顾均不得抢跑领取。
+    assertUnclaimedByAnotherPoll(quiet);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT attempts FROM agent_memory_reviews WHERE message_id=?",
+                Integer.class,
+                queued))
+        .isZero();
 
-    // 后续 steer 不沿用用户发出这句原话之前的模型请求。
+    // 后续 steer 在任务运行期间同样等待任务进入终态。
     String steer = steer(task, true);
     queue.enqueue(owner, steer);
     prioritize(steer);
@@ -268,9 +273,12 @@ class AgentMemoryReviewQueueAcceptanceIT {
                 Integer.class,
                 steer))
         .isZero();
-    // 前台结束后仍能领取无绑定的原话，由处理器记录模型不可用。收尾只影响本用例的任务。
+    // 前台任务进入终态后，后台记忆回顾才可顺序领取原话与 steer。
     jdbc.update("UPDATE agent_runs SET status='completed' WHERE id=?", run);
     jdbc.update("UPDATE agent_tasks SET status='completed' WHERE id=?", task);
+    MemoryReviewClaim firstCompleted = queue.claim(0);
+    assertThat(firstCompleted.messageId()).isEqualTo(queued);
+    queue.complete(firstCompleted, queue.source(firstCompleted), () -> {});
     MemoryReviewClaim terminal = queue.claim(0);
     assertThat(terminal.messageId()).isEqualTo(steer);
     queue.complete(terminal, queue.source(terminal), () -> {});

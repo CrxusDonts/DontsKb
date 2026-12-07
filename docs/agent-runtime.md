@@ -46,7 +46,7 @@ flowchart LR
 
 - **消息快照与来源核验**：用户发出的消息会记住当时附带的文章标题和用途；点开文章时客户端仍先校验当前访问权限。回答下方的参考来源只列出本轮真正读过的冻结材料。通用任务结束前会核对回答里的材料引用，如果发现模型漏读了来源，会尝试在任务内补读一次；若旧候选答复被撤回，客户端收到带 `discarded: true` 的 `message_closed` 事件后会将其隐藏。
 - **会话目录与 `attention` 提示**：`GET /api/v1/agent/conversations` 返回最近 50 个本人会话，按本地日期（今天、昨天、过去 7 天、更早）分组并支持按标题搜索。每个会话只通过 `attention` 列出具体需要留意的入口：正在排队、运行或停止中的任务，以及当前目标修订下未过期且等待用户决定的 `pending` 提案（`executing` 和 `unknown` 不算待确认）。
-- **重命名与深链定位**：`PUT /api/v1/agent/conversations/{id}/title` 支持把已保存会话改名为 1 至 80 个 Unicode 码点，后续消息不会覆盖手动标题。Web 通过 `/agent?c=<conversationId>&task=<taskId>&proposal=<proposalId>` 定位到指定任务或提案；跳转后只聚焦内容区域，不会把焦点放到写入按钮上，防止误触确认。
+- **标题生成、重命名与深链定位**：新会话首条消息会先清洗 Markdown/链接后截取不超过 36 个 Unicode 码点作为即时占位标题；非派生会话在首轮任务完成后若仍未手动命名，服务端异步触发一次性低思考轻量模型调用生成 6–18 字精炼标题，原子写入（`WHERE NOT title_manually_set`）并通过 `title_changed` SSE 事件实时同步各端侧栏与标题栏。`PUT /api/v1/agent/conversations/{id}/title` 支持把已保存会话改名为 1 至 80 个 Unicode 码点（同样推送 `title_changed`），后续自动命名或消息不会覆盖手动标题。Web 通过 `/agent?c=<conversationId>&task=<taskId>&proposal=<proposalId>` 定位到指定任务或提案；跳转后只聚焦内容区域，不会把焦点放到写入按钮上，防止误触确认。
 
 ## 审批模式、提案体系与 Bypass 恢复
 
@@ -107,7 +107,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | --- | --- |
 | 工作记忆 | 留在当前会话里：没有手动压缩锚点时载入最近最多 12 轮完整问答（上限 24,000 字）和再往前最多 10 个任务摘要，并为会话内全部引用对象持久分配单调短句柄（`m1`/`d1`/`c1`/`o1`/`p1`/`t1`，会话内永久固定，服务端在流式与文档编译边界自动展开为权威 UUID 或 `sourceUrl`），同时以紧凑投影注入模型上下文 |
 | 情景记忆 | 跨本人其他会话的已结束任务、回答与已登记交付；当你提起以前做过的事，模型按需调用 `memory(action="recall")`（支持 `query`、1–4 组近义 `queries[]` 与 `recentDays` 1–365 天时间窗口，支持仅传 `recentDays` 按近况浏览，最多返回 **8** 条）。后端融合 `pg_trgm` 稀疏路与 `pgvector` 向量稠密路，经 RRF（$k=60$）叠加 30 天时间衰减排序；未配置、关闭或 5 秒超时异常时自动无感降级回 `pg_trgm` + 时间衰减 |
-| 语义记忆 | 你表达过的长期偏好和规则正文（直接存提炼后的 `assertion` 规则，最多 500 条生效记忆与 500 条待印证观察，单条上限 1,000 字；每次请求自动注入最近最多 100 条 / 12,000 字，其余可按需调用 `memory(action="list", query=...)` 检索；带 `query` 时自动启用子串稀疏 + `pgvector` RRF 混合检索，未启用或无匹配向量时回退子串筛选）。既支持对话中前台直接调用 `memory`（`save` / `correct` / `forget` / `list`），也会在对话停顿后由后台语义分析补记遗漏（不做自然语言关键词正则拦截，Java 只守开关、本人消息来源、敏感凭据拦截、配额与版本乐观锁）；关闭开关会停止偏好读写、移除 `memory` 工具并停止跨会话召回 |
+| 语义记忆 | 你表达过的长期偏好和规则正文（直接存提炼后的 `assertion` 规则，最多 500 条生效记忆与 500 条待印证观察，单条上限 1,000 字；每次请求自动注入最近最多 100 条 / 12,000 字，其余可按需调用 `memory(action="list", query=...)` 检索；带 `query` 时自动启用子串稀疏 + `pgvector` RRF 混合检索，未启用或无匹配向量时回退子串筛选）。前后台采用严格阶段隔离：Phase 1 由前台任务内 `memory` 工具（`save` / `correct` / `forget` / `list`）处理显式变更；Phase 2 后台异步回顾（`MemoryReviewWorker`）仅在关联任务彻底离开 `queued`/`running`/`stopping`/`waiting_confirmation` 后启动，且若该任务已在前台写入过记忆则直接跳过，否则结合用户原话与只读助手答复摘要整合成单条内聚记忆。前后台共享 `pgvector` 写时语义去重门控（余弦距离 `<= 0.16` 即相似度 `>= 0.84` 时前台提示改用 `correct` 合并、后台自动跳过，未开启向量检索时静默降级）。无论前台还是后台写入，都会在同事务追加 `memory_updated` SSE 事件并在快照 `memoryUpdates` 中回填实时撤销态，Web 与 Flutter 在对应回合下方展示安静的轻量胶囊（如「已记住 · …」「已自动记住 · …」），点击可查看完整规则正文、一键「撤销」（`DELETE /api/v1/agent/memories/{id}`）或直达「管理记忆」；关闭开关会停止偏好读写、移除 `memory` 工具并停止跨会话召回 |
 | 程序性记忆 | 版本化的个人技能（`SKILL.md`）。作品卡片提供「保存为技能」，把成熟做法沉淀下来反复复用 |
 
 启用账号级语义检索后，后台虚拟线程 `MemoryEmbeddingWorker` 每 5 秒轮询（配置保存或测试成功时立即唤醒），按每批最多 16 条异步回填有效个人记忆与最近最多 2,000 条已结束任务（内容或配置指纹变更时自动重算，每分钟清理已撤销记忆旧向量，失败按 30s → 2m → 10m 指数退避且不阻塞聊天）。「设置 → Agent」的长期记忆页同时提供只读语义检索状态条（可一键跳转模型服务）与本地实时搜索栏（`X / 500 条`）。
@@ -166,7 +166,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 | 分组 | 端点（`/api/v1/agent` 前缀） | 用途 |
 | --- | --- | --- |
-| 会话与消息 | `GET/POST /conversations`、`PUT /conversations/{id}/title`、`GET /conversations/{id}/snapshot`、`POST /conversations/{id}/messages` | 会话列表（含 `attention`）、幂等创建、重命名、一致快照（含 `contextUsage`）与统一消息受理 |
+| 会话与消息 | `GET/POST /conversations`、`PUT /conversations/{id}/title`、`GET /conversations/{id}/snapshot`、`POST /conversations/{id}/messages` | 会话列表（含 `attention`）、幂等创建、重命名（推送 `title_changed`）、一致快照（含 `contextUsage`、`memoryUpdates`）与统一消息受理 |
 | 审批、压缩与分支 | `GET/PUT /approval-settings`、`PUT /conversations/{id}/approval-mode`、`POST /conversations/{id}/compactions`、`POST /conversations/{id}/forks` | 账号默认审批策略、单会话切换模式、手动上下文压缩与另开对话 |
 | 任务控制与明细 | `PATCH /tasks/{id}`、`POST /tasks/{id}/queue-action`、`POST /tasks/{id}/cancel`、`GET /tasks/{id}/messages`、`GET /tasks/{id}/materials/{materialId}`、`GET /tasks/{id}/workspace` | 队列编辑/移除/补充、停止任务、按固定序列读历史消息、冻结材料分页与工作区聚合 |
 | 执行项、引用与子任务 | `GET /conversations/{id}/references`、`GET /context-documents`、`GET /tasks/{id}/execution-items`、`GET /tasks/{id}/execution-items/{itemId}`、`GET /tasks/{id}/delegated/{childId}`、`POST /tasks/{id}/delegated/{childId}/cancel` | 工作引用检索、可选上下文文章、执行时间线摘要/详情、子任务按需详情与单停 |

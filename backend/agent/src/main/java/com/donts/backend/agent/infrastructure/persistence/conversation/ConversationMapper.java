@@ -109,6 +109,10 @@ public interface ConversationMapper extends ConversationForkStatements {
   @Select("SELECT id FROM agent_conversations WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
   String lockConversation(String owner, String id);
 
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select("SELECT title FROM agent_conversations WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE")
+  String lockConversationTitle(String owner, String id);
+
   @Update(
       """
       UPDATE agent_conversations
@@ -117,6 +121,53 @@ public interface ConversationMapper extends ConversationForkStatements {
       WHERE owner_id=#{owner} AND id=#{conversation}
       """)
   int renameConversation(String owner, String conversation, String title);
+
+  @Select(
+      """
+      SELECT EXISTS (
+        SELECT 1
+        FROM agent_conversations c
+        WHERE c.owner_id = #{ownerId}
+          AND c.id = #{conversationId}
+          AND c.fork_origin IS NULL
+          AND NOT c.title_manually_set
+          AND NOT EXISTS (
+            SELECT 1
+            FROM agent_events e
+            WHERE e.conversation_id = c.id
+              AND e.kind = 'title_changed'
+          )
+          AND (
+            SELECT COUNT(*)
+            FROM agent_tasks t
+            WHERE t.owner_id = c.owner_id
+              AND t.conversation_id = c.id
+              AND t.status = 'completed'
+          ) <= 1
+      )
+      """)
+  boolean isEligibleForAutoTitle(
+      @Param("ownerId") String ownerId, @Param("conversationId") String conversationId);
+
+  @Update(
+      """
+      UPDATE agent_conversations
+      SET title = #{title}, updated_at = clock_timestamp()
+      WHERE id = #{conversationId}
+        AND owner_id = #{ownerId}
+        AND fork_origin IS NULL
+        AND NOT title_manually_set
+        AND NOT EXISTS (
+          SELECT 1
+          FROM agent_events e
+          WHERE e.conversation_id = #{conversationId}
+            AND e.kind = 'title_changed'
+        )
+      """)
+  int updateAutoTitle(
+      @Param("ownerId") String ownerId,
+      @Param("conversationId") String conversationId,
+      @Param("title") String title);
 
   @Update(
       """

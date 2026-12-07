@@ -17,6 +17,7 @@ import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.domain.conversation.service.ConversationTitleFormatter;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
@@ -238,8 +239,14 @@ public class MybatisConversationStore implements ConversationStore {
   @Override
   @Transactional
   public ConversationView renameConversation(String ownerId, String conversationId, String title) {
-    if (conversations.renameConversation(ownerId, conversationId, title) == 0) {
+    String previousTitle = conversations.lockConversationTitle(ownerId, conversationId);
+    if (previousTitle == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    conversations.renameConversation(ownerId, conversationId, title);
+    if (!Objects.equals(previousTitle, title)) {
+      EventPayload payload = EventPayload.builder().title(title).build();
+      events.appendConversationEvent(conversationId, ConversationEventKind.TITLE_CHANGED, payload);
     }
     return requireConversation(ownerId, conversationId);
   }
@@ -408,7 +415,8 @@ public class MybatisConversationStore implements ConversationStore {
             .build();
     conversations.insertMessage(row);
     if (!command.content().isBlank()) {
-      conversations.updateTitle(command.conversationId(), command.content());
+      conversations.updateTitle(
+          command.conversationId(), ConversationTitleFormatter.placeholder(command.content()));
     }
     ConversationMessageView saved =
         conversations.findMessageById(command.ownerId(), command.conversationId(), id).view();

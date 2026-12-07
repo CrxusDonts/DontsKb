@@ -24,6 +24,8 @@ import lombok.Builder;
  * @param reasoningEffort 会话思考强度变更事件携带的最新强度编码，恢复跟随默认时为 null
  * @param currentAction 轻量活动进展事件携带的最新任务当前动作（空串表示清空），非进展事件时为 null
  * @param contextUsage 手动压缩完成事件携带的最新会话上下文窗口占用遥测，非压缩事件时为 null
+ * @param title 会话标题变更事件携带的最新标题文本，非标题事件时为 null
+ * @param memoryUpdate 个人记忆变更事件携带的记忆回执载荷，非记忆变更事件时为 null
  */
 @Builder(toBuilder = true)
 public record EventPayload(
@@ -40,12 +42,16 @@ public record EventPayload(
     String approvalMode,
     String reasoningEffort,
     String currentAction,
-    ConversationContextUsage contextUsage) {
+    ConversationContextUsage contextUsage,
+    String title,
+    MemoryUpdateEvent memoryUpdate) {
   public EventPayload {
     deliveries = deliveries == null ? null : List.copyOf(deliveries);
   }
 
   public EventPayload(TaskView task, String text, String code) {
-    this(task, text, code, null, null, null, null, null, null, null, null, null, null, null);
+    this(
+        task, text, code, null, null, null, null, null, null, null, null, null, null, null, null,
+        null);
   }
 }

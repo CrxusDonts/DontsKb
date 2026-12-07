@@ -53,6 +53,12 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
   /** 规则正文最大码点数（与前台工具保持一致）。 */
   private static final int MAX_ASSERTION_LENGTH = 1000;
 
+  /** 只读助手答复消歧上下文字符上限。 */
+  private static final int MAX_ASSISTANT_CONTEXT_CHARS = 600;
+
+  /** 单轮后台回顾最多允许输出的建议条数。 */
+  private static final int MAX_SUGGESTIONS = 2;
+
   /** 与当前会话选择、来源任务及请求绑定核对获准的目标模型。 */
   private final TaskModelSelectionStore selections;
 
@@ -83,7 +89,8 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
         || pending.size() > MAX_PENDING_ITEMS) {
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
     }
-    Input input = packWithinBudget(evidenceText, active, pending);
+    String assistantContext = sanitizeAssistantContext(source.assistantContext());
+    Input input = packWithinBudget(evidenceText, assistantContext, active, pending);
     String payload = JsonUtils.toJson(input);
     if (payload.length() > MAX_PAYLOAD_CHARS) {
       throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
@@ -173,21 +180,38 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
     }
   }
 
+  private static String sanitizeAssistantContext(String raw) {
+    if (StringUtils.isBlank(raw)) {
+      return null;
+    }
+    String cleaned = PreferenceTextSanitizer.forReview(raw);
+    if (cleaned.isEmpty()) {
+      return null;
+    }
+    if (cleaned.length() > MAX_ASSISTANT_CONTEXT_CHARS) {
+      return cleaned.substring(0, MAX_ASSISTANT_CONTEXT_CHARS);
+    }
+    return cleaned;
+  }
+
   private static Input packWithinBudget(
       String evidenceText,
+      String assistantContext,
       List<PreferenceCandidate> active,
       List<PendingPreferenceCandidate> pending) {
-    Input full = new Input(evidenceText, List.copyOf(active), List.copyOf(pending));
+    Input full =
+        new Input(evidenceText, assistantContext, List.copyOf(active), List.copyOf(pending));
     if (JsonUtils.toJson(full).length() <= MAX_PAYLOAD_CHARS) {
       return full;
     }
-    int baseChars = JsonUtils.toJson(new Input(evidenceText, List.of(), List.of())).length();
+    int baseChars =
+        JsonUtils.toJson(new Input(evidenceText, assistantContext, List.of(), List.of())).length();
     int remaining = Math.max(0, MAX_PAYLOAD_CHARS - baseChars - 256);
     int pendingBudget = Math.min(MAX_PENDING_BUDGET_CHARS, remaining / 4);
     int activeBudget = remaining - pendingBudget;
     List<PreferenceCandidate> packedActive = packList(active, activeBudget);
     List<PendingPreferenceCandidate> packedPending = packList(pending, pendingBudget);
-    return new Input(evidenceText, packedActive, packedPending);
+    return new Input(evidenceText, assistantContext, packedActive, packedPending);
   }
 
   private static <T> List<T> packList(List<T> items, int budgetChars) {
@@ -208,11 +232,15 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
    * 送往模型的非授权投影。
    *
    * @param message 当前消息经过结构清洗后的文本
+   * @param assistantContext 来源任务最终答复的有界只读摘录（仅供消歧，不作为用户偏好证据），可为空
    * @param active 本人当前生效的偏好
    * @param pending 本人以前的待印证观察
    */
   private record Input(
-      String message, List<PreferenceCandidate> active, List<PendingPreferenceCandidate> pending) {
+      String message,
+      String assistantContext,
+      List<PreferenceCandidate> active,
+      List<PendingPreferenceCandidate> pending) {
     @Override
     public String toString() {
       return "PreferenceAnalysisInput[redacted]";
@@ -226,7 +254,7 @@ public final class AgentPreferenceAnalyzer implements PreferenceAnalyzer {
    */
   private record Reply(List<PreferenceSuggestion> suggestions) {
     List<PreferenceSuggestion> checked(Input input) {
-      if (suggestions == null || suggestions.size() > 4) {
+      if (suggestions == null || suggestions.size() > MAX_SUGGESTIONS) {
         throw new PreferenceAnalysisException(Reason.MODEL_FAILED);
       }
       Set<String> targets = new HashSet<>();

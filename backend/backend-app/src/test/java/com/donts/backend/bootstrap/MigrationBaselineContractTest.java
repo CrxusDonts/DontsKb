@@ -18,7 +18,10 @@ class MigrationBaselineContractTest {
         new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/V*__*.sql");
     assertThat(resources)
         .extracting(resource -> resource.getFilename())
-        .containsExactlyInAnyOrder("V1__initial_schema.sql", "V2__document_shares.sql");
+        .containsExactlyInAnyOrder(
+            "V1__initial_schema.sql",
+            "V2__document_shares.sql",
+            "V3__agent_memory_and_title_events.sql");
 
     var v1 =
         java.util.Arrays.stream(resources)
@@ -41,6 +44,16 @@ class MigrationBaselineContractTest {
             .orElseThrow();
     assertThat(v2.getContentAsString(StandardCharsets.UTF_8))
         .contains("CREATE TABLE public.document_shares");
+
+    var v3 =
+        java.util.Arrays.stream(resources)
+            .filter(r -> "V3__agent_memory_and_title_events.sql".equals(r.getFilename()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(v3.getContentAsString(StandardCharsets.UTF_8))
+        .contains("memory_updated")
+        .contains("title_changed")
+        .contains("agent_memory_reviews_waiting_for_model");
   }
 
   private static int countMatches(Pattern pattern, String input) {

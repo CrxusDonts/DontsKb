@@ -14122,6 +14122,48 @@ components:
             - $ref: '#/components/schemas/AgentConversationContextUsage'
             - type: 'null'
           description: 服务端权威计算的会话上下文窗口占用与可压缩状态
+        memoryUpdates:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemoryUpdateEvent'
+          description: 本会话历史产生的个人长期记忆变更回执列表（含实时撤销状态回填）
+    AgentMemoryUpdateItem:
+      type: object
+      additionalProperties: false
+      required: [id, topic, content, revision, action]
+      properties:
+        id:
+          type: string
+        topic:
+          type: string
+        content:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        action:
+          type: string
+          enum: [saved, updated, forgotten]
+        revoked:
+          type: [boolean, 'null']
+          description: 当前记忆是否已被撤销（快照回填按最新表状态填充）
+    AgentMemoryUpdateEvent:
+      type: object
+      additionalProperties: false
+      required: [source, items]
+      properties:
+        taskId:
+          type: [string, 'null']
+        source:
+          type: string
+          enum: [tool, background]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemoryUpdateItem'
+        occurredAt:
+          type: [string, 'null']
+          format: date-time
     AgentExecutionItem:
       type: object
       additionalProperties: false
@@ -14281,6 +14323,12 @@ components:
         contextUsage:
           $ref: '#/components/schemas/AgentConversationContextUsage'
           description: 会话压缩消息等事件附带的最新上下文窗口占用状态
+        title:
+          type: string
+          description: title_changed 事件携带的最新会话标题
+        memoryUpdate:
+          $ref: '#/components/schemas/AgentMemoryUpdateEvent'
+          description: memory_updated 事件携带的个人长期记忆变更回执
     AgentEvent:
       type: object
       additionalProperties: false
@@ -14329,6 +14377,8 @@ components:
             - workspace_checkpointed
             - workspace_output
             - sandbox_command
+            - memory_updated
+            - title_changed
         payload:
           $ref: '#/components/schemas/AgentEventPayload'
     AgentCreateConversation:

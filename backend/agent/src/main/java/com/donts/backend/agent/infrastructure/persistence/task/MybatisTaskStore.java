@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
 import com.donts.backend.agent.application.conversation.port.ConversationContextUsageResolver;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.ConversationTitleGenerationTrigger;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
@@ -118,6 +119,9 @@ public class MybatisTaskStore implements TaskStore {
   /** 可选注入的实时会话上下文占用解析端口。 */
   private final ObjectProvider<ConversationContextUsageResolver> contextUsageResolver;
 
+  /** 可选注入的会话首轮异步标题生成触发端口。 */
+  private final ObjectProvider<ConversationTitleGenerationTrigger> titleGenerator;
+
   private TaskDeliveryStore deliveryStore() {
     return new TaskDeliveryStore(tasks, conversations, events, fence, temporaryAssets, ownedAssets);
   }
@@ -168,7 +172,8 @@ public class MybatisTaskStore implements TaskStore {
         workingSets,
         externalActions,
         deliveryStore(),
-        controlRepository());
+        controlRepository(),
+        titleGenerator);
   }
 
   @Override

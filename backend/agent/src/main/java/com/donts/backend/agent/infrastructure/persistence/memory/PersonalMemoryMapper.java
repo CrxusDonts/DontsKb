@@ -28,6 +28,22 @@ public interface PersonalMemoryMapper {
       "SELECT id,revision,preference_topic AS topic,scope,content,updated_at FROM agent_memories WHERE owner_id=#{owner} AND status='active' AND revoked_at IS NULL ORDER BY updated_at DESC,id LIMIT 500")
   List<PersonalMemoryCandidateRow> listCandidateRows(String owner);
 
+  /** 按标识集合批量读取生效个人记忆摘要（含 {@code preference_key}），供写时语义去重判断使用。 */
+  @Select(
+      """
+      <script>
+      SELECT id,revision,preference_key,preference_topic AS topic,scope,content
+      FROM agent_memories
+      WHERE owner_id=#{owner} AND status='active' AND revoked_at IS NULL
+        AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+          #{id}
+        </foreach>
+      </script>
+      """)
+  List<ActiveMemoryMatchRow> activeMatchesByIds(
+      @Param("owner") String owner, @Param("ids") List<String> ids);
+
   @Select(
       "SELECT count(*) FROM agent_memories WHERE owner_id=#{owner} AND status='active' AND revoked_at IS NULL")
   int countActive(String owner);

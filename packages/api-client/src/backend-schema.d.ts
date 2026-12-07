@@ -5877,6 +5877,27 @@ export interface components {
             sequence: number;
             /** @description 服务端权威计算的会话上下文窗口占用与可压缩状态 */
             contextUsage?: components["schemas"]["AgentConversationContextUsage"] | null;
+            /** @description 本会话历史产生的个人长期记忆变更回执列表（含实时撤销状态回填） */
+            memoryUpdates?: components["schemas"]["AgentMemoryUpdateEvent"][];
+        };
+        AgentMemoryUpdateItem: {
+            id: string;
+            topic: string;
+            content: string;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            action: "saved" | "updated" | "forgotten";
+            /** @description 当前记忆是否已被撤销（快照回填按最新表状态填充） */
+            revoked?: boolean | null;
+        };
+        AgentMemoryUpdateEvent: {
+            taskId?: string | null;
+            /** @enum {string} */
+            source: "tool" | "background";
+            items: components["schemas"]["AgentMemoryUpdateItem"][];
+            /** Format: date-time */
+            occurredAt?: string | null;
         };
         AgentExecutionItem: {
             id: string;
@@ -5973,6 +5994,10 @@ export interface components {
             currentAction?: string;
             /** @description 会话压缩消息等事件附带的最新上下文窗口占用状态 */
             contextUsage?: components["schemas"]["AgentConversationContextUsage"];
+            /** @description title_changed 事件携带的最新会话标题 */
+            title?: string;
+            /** @description memory_updated 事件携带的个人长期记忆变更回执 */
+            memoryUpdate?: components["schemas"]["AgentMemoryUpdateEvent"];
         };
         AgentEvent: {
             /** @constant */
@@ -5986,7 +6011,7 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "schedule_changed" | "approval_mode_changed" | "reasoning_effort_changed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
+            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "schedule_changed" | "approval_mode_changed" | "reasoning_effort_changed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command" | "memory_updated" | "title_changed";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {

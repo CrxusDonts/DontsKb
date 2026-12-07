@@ -4,7 +4,10 @@ import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
 import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
 import com.donts.backend.agent.domain.memory.service.PersonalMemoryPolicy;
 import com.donts.backend.agent.domain.memory.service.PreferenceTextSanitizer;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.json.JsonUtils;
+import java.util.Arrays;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -83,6 +86,22 @@ final class PreferenceValidator {
       return existingScope;
     }
     return safeText(evidence.scope(), SCOPE_LIMIT);
+  }
+
+  static String preferenceKey(String normalizedTopic, String normalizedScope) {
+    return ContentDigests.sha256(JsonUtils.toJson(Arrays.asList(normalizedTopic, normalizedScope)));
+  }
+
+  static String candidatePreferenceKey(PreferenceEvidence evidence) {
+    if (evidence == null || StringUtils.isBlank(evidence.topic())) {
+      return null;
+    }
+    String normalizedTopic = PreferenceTextSanitizer.normalizeKey(evidence.topic());
+    String normalizedScope =
+        StringUtils.isBlank(evidence.scope())
+            ? null
+            : PreferenceTextSanitizer.normalizeKey(evidence.scope());
+    return preferenceKey(normalizedTopic, normalizedScope);
   }
 
   static String safeText(String value, int limit) {

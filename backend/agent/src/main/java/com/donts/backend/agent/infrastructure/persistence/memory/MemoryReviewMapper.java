@@ -5,9 +5,11 @@ import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+/** 后台个人记忆回顾队列表、来源投影与前台写冲突检测的 MyBatis Mapper。 */
 @Mapper
 public interface MemoryReviewMapper {
   @Insert(
@@ -61,10 +63,34 @@ public interface MemoryReviewMapper {
 
   @Select(
       """
-      SELECT owner_id,conversation_id,task_id,message_id,created_at,content
-      FROM agent_memory_review_sources WHERE message_id=#{messageId} AND owner_id=#{ownerId}
+      SELECT s.owner_id,s.conversation_id,s.task_id,s.message_id,s.created_at,s.content,
+             left(t.answer,600) AS assistant_context
+      FROM agent_memory_review_sources s
+      LEFT JOIN agent_tasks t ON t.id=s.task_id AND t.owner_id=s.owner_id
+      WHERE s.message_id=#{messageId} AND s.owner_id=#{ownerId}
       """)
-  MemoryReviewSource source(MemoryReviewClaim claim);
+  MemoryReviewSourceRow sourceRow(MemoryReviewClaim claim);
+
+  /** 按领取凭证读取后台回顾来源并附带来源任务答复的有界只读上下文。 */
+  default MemoryReviewSource source(MemoryReviewClaim claim) {
+    MemoryReviewSourceRow row = sourceRow(claim);
+    return row == null ? null : row.toSource();
+  }
+
+  /** 检查来源任务是否已由前台 {@code memory} 工具修改过个人记忆或写入过 {@code memory_updated} 事件。 */
+  @Select(
+      """
+      SELECT EXISTS (
+        SELECT 1 FROM agent_memories
+        WHERE owner_id=#{ownerId} AND source_task_id=#{taskId}
+      ) OR EXISTS (
+        SELECT 1 FROM agent_events e
+        JOIN agent_conversations c ON c.id=e.conversation_id
+        WHERE c.owner_id=#{ownerId} AND e.task_id=#{taskId} AND e.kind='memory_updated'
+      )
+      """)
+  boolean taskAlreadyMutatedMemory(
+      @Param("ownerId") String ownerId, @Param("taskId") String taskId);
 
   @Update(
       """

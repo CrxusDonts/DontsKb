@@ -20,6 +20,8 @@ import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
 import com.donts.backend.agent.application.memory.dto.PreferenceListPage;
 import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
 import com.donts.backend.agent.application.memory.dto.PreferenceReceipt;
+import com.donts.backend.agent.application.memory.dto.SemanticDuplicateMatch;
+import com.donts.backend.agent.application.memory.port.PersonalMemorySemanticGuard;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
@@ -29,16 +31,17 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** 统一长期记忆与跨会话情景召回工具（{@code memory}）：合并 {@code save}/{@code correct}/{@code forget}/{@code list}/{@code recall} 五动作。 */
 @Component
-@RequiredArgsConstructor
 public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, Object> {
   /** 参数名：动作类型。 */
   private static final String FIELD_ACTION = "action";
@@ -124,6 +127,35 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** 跨会话情景记忆检索服务。 */
   private final EpisodeMemorySearch episodes;
 
+  /** 可选写时语义去重门控，在保存前拦截语义高度重复的新增记忆并引导合并更正。 */
+  private final PersonalMemorySemanticGuard semanticGuard;
+
+  /** Spring 自动装配构造器。 */
+  @Autowired
+  public MemoryToolHandler(
+      PersonalMemoryStore preferences,
+      EpisodeMemorySearch episodes,
+      ObjectProvider<PersonalMemorySemanticGuard> semanticGuardProvider) {
+    this(
+        preferences,
+        episodes,
+        semanticGuardProvider == null ? null : semanticGuardProvider.getIfAvailable());
+  }
+
+  /** 兼容既有测试的二参数构造器（不启用写时语义去重门控）。 */
+  public MemoryToolHandler(PersonalMemoryStore preferences, EpisodeMemorySearch episodes) {
+    this(preferences, episodes, (PersonalMemorySemanticGuard) null);
+  }
+
+  MemoryToolHandler(
+      PersonalMemoryStore preferences,
+      EpisodeMemorySearch episodes,
+      PersonalMemorySemanticGuard semanticGuard) {
+    this.preferences = preferences;
+    this.episodes = episodes;
+    this.semanticGuard = semanticGuard;
+  }
+
   @Override
   public String name() {
     return AgentToolNames.MEMORY;
@@ -156,7 +188,7 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
     }
     RunLease lease = call.lease();
     return switch (input.action()) {
-      case ACTION_SAVE -> preferenceOutcome(preferences.observeReceipt(lease, input.evidence()));
+      case ACTION_SAVE -> saveOutcome(lease, input.evidence());
       case ACTION_CORRECT ->
           preferenceOutcome(
               preferences.correctReceipt(lease, input.id(), input.revision(), input.evidence()));
@@ -175,6 +207,42 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
       }
       default -> throw new IllegalArgumentException("不支持的 memory action: " + input.action());
     };
+  }
+
+  private ToolOutcome<Object> saveOutcome(RunLease lease, PreferenceEvidence evidence) {
+    if (semanticGuard != null) {
+      Optional<SemanticDuplicateMatch> duplicate =
+          semanticGuard.findNearDuplicate(lease.ownerId(), evidence);
+      if (duplicate.isPresent()) {
+        return semanticDuplicateOutcome(duplicate.get());
+      }
+    }
+    return preferenceOutcome(preferences.observeReceipt(lease, evidence));
+  }
+
+  private static ToolOutcome<Object> semanticDuplicateOutcome(SemanticDuplicateMatch match) {
+    String diagnostic =
+        "已存在语义高度相近的个人记忆（id="
+            + match.id()
+            + "，revision="
+            + match.revision()
+            + "，topic="
+            + match.topic()
+            + "，摘要："
+            + match.contentExcerpt()
+            + "），已阻止重复新增。";
+    String suggestedAction =
+        "请改用 memory(action=\"correct\", id=\""
+            + match.id()
+            + "\", revision="
+            + match.revision()
+            + ", assertion=...) 将新规则合并到既有记忆中，切勿重复创建。";
+    return new ToolOutcome.Failed<>(
+        ToolFailureCategory.INVALID_ARGUMENTS,
+        "memory_semantic_duplicate",
+        diagnostic,
+        true,
+        suggestedAction);
   }
 
   private static ToolOutcome<Object> listOutcome(PreferenceListPage page) {

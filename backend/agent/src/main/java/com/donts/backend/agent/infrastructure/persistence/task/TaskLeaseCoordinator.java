@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationEventKin
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
+import com.donts.backend.agent.application.conversation.port.ConversationTitleGenerationTrigger;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
@@ -36,6 +37,8 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 任务领取、运行输入加载、租约心跳、终结结算与过期提案/租约恢复协调器。 */
 @RequiredArgsConstructor
@@ -75,6 +78,9 @@ class TaskLeaseCoordinator {
 
   /** 任务状态控制协作者。 */
   private final TaskControlRepository control;
+
+  /** 可选注入的会话首轮异步标题生成触发端口。 */
+  private final ObjectProvider<ConversationTitleGenerationTrigger> titleGenerator;
 
   Optional<RunLease> claim() {
     // 1. 跳过已被其他调度器持有的会话锁，确保同一会话仅有一个活跃任务。
@@ -271,8 +277,34 @@ class TaskLeaseCoordinator {
     TaskRow saved = control.requireTask(lease.ownerId(), lease.taskId());
     TaskView view = control.resolveView(saved);
     control.appendTransitionEvent(saved, view, transition.eventIntent(), next.blocker());
+    if (next.status() == TaskStatus.COMPLETED) {
+      scheduleAutoTitleAfterCommit(lease, next.goal(), next.answer());
+    }
     if (transition.requeue()) {
       control.wakeQueueAfterCommit();
+    }
+  }
+
+  private void scheduleAutoTitleAfterCommit(RunLease lease, String goal, String answer) {
+    ConversationTitleGenerationTrigger trigger =
+        titleGenerator == null ? null : titleGenerator.getIfAvailable();
+    if (trigger == null) {
+      return;
+    }
+    Runnable schedule =
+        () ->
+            trigger.scheduleIfEligible(
+                lease.ownerId(), lease.conversationId(), lease.taskId(), goal, answer);
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              schedule.run();
+            }
+          });
+    } else {
+      schedule.run();
     }
   }
 

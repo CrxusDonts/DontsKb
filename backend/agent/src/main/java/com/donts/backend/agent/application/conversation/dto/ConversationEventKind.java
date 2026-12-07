@@ -68,7 +68,13 @@ public enum ConversationEventKind {
   APPROVAL_MODE_CHANGED("approval_mode_changed", "审批模式变更事件"),
 
   /** 会话思考强度覆盖已切换或随模型切换自动重置。 */
-  REASONING_EFFORT_CHANGED("reasoning_effort_changed", "思考强度变更事件");
+  REASONING_EFFORT_CHANGED("reasoning_effort_changed", "思考强度变更事件"),
+
+  /** 本会话触发了个人长期记忆保存、更新或遗忘（覆盖前台工具与后台异步沉淀）。 */
+  MEMORY_UPDATED("memory_updated", "个人记忆变更事件"),
+
+  /** 会话标题已更新（首轮异步模型命名或用户手动重命名）。 */
+  TITLE_CHANGED("title_changed", "会话标题变更事件");
 
   /**
    * 数据库事件表与 SSE 事件名称沿用的稳定小写编码。

@@ -39,6 +39,8 @@ public enum AgentPrompt {
   CONTEXT_COMPACTION("completion/context-compaction.md"),
   /** 手动会话级上下文压缩提示词。 */
   CONVERSATION_COMPACTION("completion/conversation-compaction.md"),
+  /** 会话首轮完成后异步生成侧边栏标题提示词。 */
+  CONVERSATION_TITLE("conversation-title.md"),
   /** context/previous-output.md。 */
   PREVIOUS_OUTPUT("context/previous-output.md", "previous_output"),
   /** context/materials.md。 */

@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationPromptCa
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
+import com.donts.backend.agent.application.conversation.dto.MemoryUpdateEvent;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationCompactionStore;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
@@ -19,6 +20,7 @@ import com.donts.backend.agent.application.material.dto.ContextDocumentItem;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.memory.port.ConversationMemoryUpdateStore;
 import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
@@ -41,8 +43,8 @@ import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.Query;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.SearchHit;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +54,6 @@ import org.springframework.transaction.annotation.Transactional;
  * 统一会话消息的创建、引导、恢复与状态查询已收口至 {@code ConversationMessageService}。
  */
 @Service
-@RequiredArgsConstructor
 public class AgentService {
   /**
    * 可信执行身份与原始会话有效性的访问入口。
@@ -105,6 +106,70 @@ public class AgentService {
 
   /** 可选注入的任务模型预算存储端口，用于在快照内聚合已结算 Prompt 缓存命中统计。 */
   private final ObjectProvider<TaskBudgetStore> taskBudgets;
+
+  /** 可选注入的会话记忆变更回执只读存储端口，用于在快照内回填带实时撤销态的记忆变更记录。 */
+  private final ObjectProvider<ConversationMemoryUpdateStore> memoryUpdates;
+
+  /** Spring 自动装配构造器。 */
+  @Autowired
+  public AgentService(
+      ExecutionIdentity identity,
+      ConversationStore conversations,
+      TaskStore tasks,
+      TaskStreamStore streams,
+      TaskMaterialStore taskMaterials,
+      KnowledgeMaterials materials,
+      ConversationReferences references,
+      KnowledgeSearchApi search,
+      ConversationCompactionStore compactions,
+      SessionModelAdmission modelSelections,
+      ObjectProvider<ExecutionHistoryStore> executionHistory,
+      ObjectProvider<TaskBudgetStore> taskBudgets,
+      ObjectProvider<ConversationMemoryUpdateStore> memoryUpdates) {
+    this.identity = identity;
+    this.conversations = conversations;
+    this.tasks = tasks;
+    this.streams = streams;
+    this.taskMaterials = taskMaterials;
+    this.materials = materials;
+    this.references = references;
+    this.search = search;
+    this.compactions = compactions;
+    this.modelSelections = modelSelections;
+    this.executionHistory = executionHistory;
+    this.taskBudgets = taskBudgets;
+    this.memoryUpdates = memoryUpdates;
+  }
+
+  /** 兼容既有十二参数构造器，供单元测试直接实例化。 */
+  public AgentService(
+      ExecutionIdentity identity,
+      ConversationStore conversations,
+      TaskStore tasks,
+      TaskStreamStore streams,
+      TaskMaterialStore taskMaterials,
+      KnowledgeMaterials materials,
+      ConversationReferences references,
+      KnowledgeSearchApi search,
+      ConversationCompactionStore compactions,
+      SessionModelAdmission modelSelections,
+      ObjectProvider<ExecutionHistoryStore> executionHistory,
+      ObjectProvider<TaskBudgetStore> taskBudgets) {
+    this(
+        identity,
+        conversations,
+        tasks,
+        streams,
+        taskMaterials,
+        materials,
+        references,
+        search,
+        compactions,
+        modelSelections,
+        executionHistory,
+        taskBudgets,
+        null);
+  }
 
   private static String operation(String id) {
     return UuidStrings.require(id);
@@ -288,7 +353,11 @@ public class AgentService {
     ConversationContextUsage contextUsage =
         ConversationContextUsageCalculator.calculate(
             base, latestCompaction, activeProfile, activeTaskItems, promptCache);
-    return base.toBuilder().contextUsage(contextUsage).build();
+    ConversationMemoryUpdateStore memoryUpdateStore =
+        memoryUpdates == null ? null : memoryUpdates.getIfAvailable();
+    List<MemoryUpdateEvent> hydratedMemoryUpdates =
+        memoryUpdateStore == null ? List.of() : memoryUpdateStore.listByConversation(ownerId, id);
+    return base.toBuilder().contextUsage(contextUsage).memoryUpdates(hydratedMemoryUpdates).build();
   }
 
   /**
