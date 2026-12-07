@@ -54,6 +54,7 @@ def cleanup(root: Path, sha: str, in_use):
             subprocess.run(['docker', 'image', 'rm', 'dontskb-backend:' + directory.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             shutil.rmtree(directory)
     subprocess.run(['docker', 'image', 'prune', '-f', '--filter', 'label=io.dontskb.component=backend'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(['docker', 'builder', 'prune', '-f', '--keep-storage=4GB'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def activate(root: Path, sha: str, inherited_fd=None):

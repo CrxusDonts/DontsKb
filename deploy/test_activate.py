@@ -103,6 +103,7 @@ if 'up' in sys.argv and os.environ.get('FAIL_NEW')=='1' and any('.candidate' in 
         self.assertFalse((self.root / 'releases/web' / ('3' * 40)).exists())
         self.assertEqual('preserve', sentinel.read_text())
         self.assertTrue(any(c[:2] == ['image', 'rm'] for c in self.commands()))
+        self.assertTrue(any(c == ['builder', 'prune', '-f', '--keep-storage=4GB'] for c in self.commands()))
         self.assertFalse(any('system' in c or '--volumes' in c for c in self.commands()))
 
     def test_invalid_compose_does_not_stop_the_current_component(self):
