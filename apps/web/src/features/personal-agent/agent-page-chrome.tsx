@@ -118,7 +118,14 @@ export function AgentPageTopBar({
         </div>
         {!home && (
           <div className="flex shrink-0 items-center gap-1.5">
-            {!overviewDocked && (
+            <div
+              aria-hidden={overviewDocked || undefined}
+              inert={overviewDocked}
+              className={cn(
+                'flex shrink-0 items-center motion-safe:transition-[opacity,transform] motion-safe:duration-(--kb-dur-fast) motion-safe:ease-(--kb-ease-out)',
+                overviewDocked ? 'pointer-events-none scale-95 opacity-0' : 'scale-100 opacity-100',
+              )}
+            >
               <AgentOverviewHub
                 summary={overviewSummary}
                 workspaceOpen={workspaceOpen}
@@ -138,7 +145,7 @@ export function AgentPageTopBar({
                 onOpenSettings={onOpenSettings}
                 onCloseWorkspace={onCloseWorkspace}
               />
-            )}
+            </div>
             {!desktopViewport && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

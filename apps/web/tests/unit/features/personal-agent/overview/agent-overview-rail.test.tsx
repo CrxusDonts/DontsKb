@@ -168,9 +168,10 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
     const mainColumn = container.querySelector('[data-agent-main-column]')!;
     expect(mainColumn).toHaveClass('max-w-[960px]');
 
-    // Click card header button 收起概览 -> collapses card, reveals top-right toggle, persists in localStorage
+    // Click card header button 收起概览 -> smoothly collapses card to width 0 (aria-hidden), reveals top-right toggle, persists in localStorage
     fireEvent.click(screen.getByRole('button', { name: '收起概览' }));
-    expect(container.querySelector('[data-agent-overview-rail]')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: '概览' })).not.toBeInTheDocument();
+    expect(container.querySelector('aside[data-overview-docked="false"]')).toHaveStyle({ width: '0px' });
     expect(window.localStorage.getItem(OVERVIEW_RAIL_COLLAPSED_KEY)).toBe('true');
 
     const trigger = screen.getByRole('button', { name: '概览' });
@@ -183,13 +184,14 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
     // Remount honors persisted collapsed preference
     unmount();
     const remounted = render(<AgentPage c="conv-wide" />);
-    expect(remounted.container.querySelector('[data-agent-overview-rail]')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: '概览' })).not.toBeInTheDocument();
+    expect(remounted.container.querySelector('aside[data-overview-docked="false"]')).toHaveStyle({ width: '0px' });
     expect(remounted.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
 
-    // Expand via top-right 概览 button -> floating card returns and header toggle hides
+    // Expand via top-right 概览 button -> floating card slides back open and header toggle hides
     const trigger2 = screen.getByRole('button', { name: '概览' });
     fireEvent.click(trigger2);
-    expect(remounted.container.querySelector('[data-agent-overview-rail]')).toBeVisible();
+    expect(screen.getByRole('complementary', { name: '概览' })).toHaveStyle({ width: '272px' });
     expect(screen.queryByRole('button', { name: '概览' })).not.toBeInTheDocument();
     expect(window.localStorage.getItem(OVERVIEW_RAIL_COLLAPSED_KEY)).toBe('false');
     expect(remounted.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');

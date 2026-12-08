@@ -347,26 +347,40 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
             </div>
           </div>
 
-          {overviewDocked && (
+          {canDockOverview && (
             <aside
               aria-label="概览"
-              style={{ width: OVERVIEW_RAIL_WIDTH }}
-              className="flex shrink-0 flex-col items-stretch justify-start self-stretch overflow-hidden pt-2.5 pr-3 pb-3 pl-0"
+              aria-hidden={!overviewDocked || undefined}
+              inert={!overviewDocked}
+              data-overview-docked={String(overviewDocked)}
+              style={{ width: overviewDocked ? OVERVIEW_RAIL_WIDTH : 0 }}
+              className={cn(
+                'relative flex min-h-0 shrink-0 flex-col items-stretch justify-start self-stretch overflow-hidden bg-transparent motion-safe:transition-[width,opacity] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+                overviewDocked ? 'opacity-100' : 'pointer-events-none opacity-0',
+              )}
             >
-              <AgentOverviewRail
-                summary={ws.overviewSummary}
-                activeSubagent={ws.activeDelegatedTask}
-                onCollapse={collapseOverviewRail}
-                onOpenReview={ws.openOverviewReview}
-                onOpenOutputsOrFiles={ws.openOverviewOutputsOrFiles}
-                onOpenTerminal={ws.openWorkspaceTerminal}
-                onOpenTrace={ws.openWorkspaceTrace}
-                onOpenSubagent={ws.openDelegatedTask}
-                onOpenSkills={openSkillsSettings}
-                onOpenConnections={openConnectionsSettings}
-                onOpenSchedules={history.onSchedules}
-                onOpenSettings={openAgentSettings}
-              />
+              <div
+                style={{ width: OVERVIEW_RAIL_WIDTH }}
+                className={cn(
+                  'flex max-h-full min-h-0 flex-col pt-2.5 pr-3 pb-3 pl-0 motion-safe:transition-transform motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+                  overviewDocked ? 'translate-x-0' : 'translate-x-3.5',
+                )}
+              >
+                <AgentOverviewRail
+                  summary={ws.overviewSummary}
+                  activeSubagent={ws.activeDelegatedTask}
+                  onCollapse={collapseOverviewRail}
+                  onOpenReview={ws.openOverviewReview}
+                  onOpenOutputsOrFiles={ws.openOverviewOutputsOrFiles}
+                  onOpenTerminal={ws.openWorkspaceTerminal}
+                  onOpenTrace={ws.openWorkspaceTrace}
+                  onOpenSubagent={ws.openDelegatedTask}
+                  onOpenSkills={openSkillsSettings}
+                  onOpenConnections={openConnectionsSettings}
+                  onOpenSchedules={history.onSchedules}
+                  onOpenSettings={openAgentSettings}
+                />
+              </div>
             </aside>
           )}
 
