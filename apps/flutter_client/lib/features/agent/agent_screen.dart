@@ -511,7 +511,7 @@ class _AgentScreenState extends State<AgentScreen> {
   bool get _isStandaloneHeroEmpty {
     if (widget.onClose != null) return false;
     if (vm.uncreatedMessage != null) return false;
-    if (_navigation.switching && vm.snapshot == null) return false;
+    if (_navigation.switching) return false;
     final snapshot = vm.snapshot;
     return snapshot == null ||
         (snapshot.tasks.isEmpty && snapshot.messages.isEmpty);

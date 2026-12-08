@@ -56,13 +56,12 @@ extension _AgentScreenBuild on _AgentScreenState {
         final queue = vm.hasCurrentConversation && !_navigation.switching
             ? agentWaitingQueue(vm.snapshot!.tasks)
             : const <Map<String, dynamic>>[];
-        final showComposer =
-            focusTask == null &&
-            (!_navigation.switching || streamSnapshot != null);
+        final showComposer = focusTask == null;
         final home =
             _location.view == AgentView.home &&
             vm.uncreatedMessage == null &&
-            vm.id == null;
+            vm.id == null &&
+            !_navigation.switching;
         final currentSnapshot = vm.snapshot;
         final hasConversationContent =
             currentSnapshot != null &&
@@ -83,11 +82,11 @@ extension _AgentScreenBuild on _AgentScreenState {
         );
         final overviewRailVisible =
             canDockOverviewRail && !_overviewRailCollapsed;
-        final rightPanelOpen = taskId != null || overviewRailVisible;
+        final splitWithWorkspace = taskId != null;
         final mainColumnMaxWidth = resolveAgentMainColumnMaxWidth(
-          rightPanelOpen: rightPanelOpen,
+          rightPanelOpen: splitWithWorkspace,
         );
-        final waitingQueueMaxWidth = rightPanelOpen
+        final waitingQueueMaxWidth = splitWithWorkspace
             ? kAgentWaitingQueueSplitMaxWidth
             : kAgentWaitingQueueWideMaxWidth;
         final overviewSummary = (!home && !_overview)
@@ -171,6 +170,7 @@ extension _AgentScreenBuild on _AgentScreenState {
           home: home,
           desktopHomeComposer: home && !compact && showComposer,
           switching: _navigation.switching,
+          loadingConversationId: _navigation.loadingConversationId,
           forking: _navigation.forking,
           hasPendingSubmission:
               vm.hasUnresolvedSubmission || _submission.preparing,
@@ -249,23 +249,28 @@ extension _AgentScreenBuild on _AgentScreenState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Expanded(child: mainColumn),
-            if (overviewRailVisible && overviewSummary != null)
-              AgentDockedOverviewRail(
-                key: const ValueKey('agent-docked-overview-rail'),
-                summary: overviewSummary,
-                activeSubagent: activeSubagent,
-                onCollapse: () => _setOverviewRailCollapsed(true),
-                onOpenReview: openReview,
-                onLocatePendingOther: locatePendingOther,
-                onOpenOutputsOrFiles: openOutputsOrFiles,
-                onOpenTerminal: openTerminal,
-                onOpenTrace: openTrace,
-                onOpenSubagent: openSubagent,
-                onOpenSkills: openSkills,
-                onOpenConnections: openConnections,
-                onOpenSchedules: _openSchedulesFromOverview,
-                onOpenSettings: _openSettings,
-              ),
+            KbAnimatedSideCard(
+              open: overviewRailVisible && overviewSummary != null,
+              width: kAgentDockedOverviewOuterWidth,
+              child: overviewSummary == null
+                  ? null
+                  : AgentDockedOverviewRail(
+                      key: const ValueKey('agent-docked-overview-rail'),
+                      summary: overviewSummary,
+                      activeSubagent: activeSubagent,
+                      onCollapse: () => _setOverviewRailCollapsed(true),
+                      onOpenReview: openReview,
+                      onLocatePendingOther: locatePendingOther,
+                      onOpenOutputsOrFiles: openOutputsOrFiles,
+                      onOpenTerminal: openTerminal,
+                      onOpenTrace: openTrace,
+                      onOpenSubagent: openSubagent,
+                      onOpenSkills: openSkills,
+                      onOpenConnections: openConnections,
+                      onOpenSchedules: _openSchedulesFromOverview,
+                      onOpenSettings: _openSettings,
+                    ),
+            ),
           ],
         );
 

@@ -272,9 +272,35 @@ class _DocumentShareDialogState extends State<_DocumentShareDialog> {
         ),
       ],
       child: _loading
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          ? KbSkeleton(
+              enabled: true,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: kb.well,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: kb.hairline, width: 0.5),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '通过链接只读访问',
+                      style: kb.uiTextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: kb.fg,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '正在读取当前文章的公开分享链接与访问权限设置…',
+                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                    ),
+                  ],
+                ),
+              ),
             )
           : Column(
               mainAxisSize: MainAxisSize.min,

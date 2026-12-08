@@ -237,3 +237,90 @@ class _KbPanelTransitionState extends State<KbPanelTransition>
     super.dispose();
   }
 }
+
+/// Smooth horizontal reveal (`300ms`, `KbMotion.curve`) for pure-Flutter right
+/// floating cards (such as the Agent overview card), combining width reveal,
+/// subtle slide (`14px`), and opacity fade. Retains the last non-null [child]
+/// only during the closing animation and unmounts cleanly once dismissed.
+class KbAnimatedSideCard extends StatefulWidget {
+  const KbAnimatedSideCard({
+    super.key,
+    required this.open,
+    required this.width,
+    required this.child,
+  });
+
+  final bool open;
+  final double width;
+  final Widget? child;
+
+  @override
+  State<KbAnimatedSideCard> createState() => _KbAnimatedSideCardState();
+}
+
+class _KbAnimatedSideCardState extends State<KbAnimatedSideCard> {
+  Widget? _cachedChild;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.open) _cachedChild = widget.child;
+  }
+
+  @override
+  void didUpdateWidget(KbAnimatedSideCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.open && widget.child != null) {
+      _cachedChild = widget.child;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeChild = widget.open
+        ? (widget.child ?? _cachedChild)
+        : _cachedChild;
+    return KbPanelTransition(
+      open: widget.open && activeChild != null,
+      onHidden: () {
+        if (mounted && !widget.open && _cachedChild != null) {
+          setState(() => _cachedChild = null);
+        }
+      },
+      child: activeChild,
+      builder: (context, progress, child) {
+        if (child == null || progress <= 0.001) {
+          return const SizedBox.shrink();
+        }
+        final t = progress.clamp(0.0, 1.0);
+        return IgnorePointer(
+          ignoring: !widget.open,
+          child: ExcludeSemantics(
+            excluding: !widget.open,
+            child: ExcludeFocus(
+              excluding: !widget.open,
+              child: ClipRect(
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox(
+                  width: widget.width * t,
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minWidth: widget.width,
+                    maxWidth: widget.width,
+                    child: Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset((1 - t) * 14, 0),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

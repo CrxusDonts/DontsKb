@@ -44,6 +44,7 @@ class AgentConversationNavigation extends ChangeNotifier {
   bool _disposed = false;
 
   bool get switching => _loadingId != null;
+  String? get loadingConversationId => _loadingId;
   bool get forking => _forkSelection == _selection;
   bool get editingCurrentDraft =>
       !switching && _draft.matches(_controller.id, account());

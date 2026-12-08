@@ -173,6 +173,79 @@ Future<T?> showAgentAdaptiveSheet<T>({
   );
 }
 
+/// Realistic conversation-shaped skeleton (right-aligned user prompt bubble +
+/// left-aligned assistant answer lines) shown while switching conversations.
+class AgentConversationSkeleton extends StatelessWidget {
+  const AgentConversationSkeleton({super.key, this.maxContentWidth = 960.0});
+
+  final double maxContentWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxContentWidth),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: KbSkeleton(
+            enabled: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    width: 240,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: kb.well,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Container(
+                  height: 14,
+                  width: 180,
+                  decoration: BoxDecoration(
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusRibbon,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final factor in const <double>[1.0, 0.92, 0.78]) ...<Widget>[
+                  FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: factor,
+                    child: Container(
+                      height: 13,
+                      decoration: BoxDecoration(
+                        color: kb.well,
+                        borderRadius: kb.borderRadiusRibbon,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                ],
+                const SizedBox(height: 10),
+                Container(
+                  height: 88,
+                  decoration: BoxDecoration(
+                    color: kb.well,
+                    borderRadius: kb.borderRadiusTile,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Quiet Native skeleton block replacing jarring linear progress bars.
 class AgentLoadingPlaceholder extends StatelessWidget {
   const AgentLoadingPlaceholder({

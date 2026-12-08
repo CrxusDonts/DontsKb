@@ -228,23 +228,30 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                       !(AgentMobileScope.maybeOf(context)?.isCompanion ??
                           false),
                 );
-                return ConstrainedBox(
-                  key: const ValueKey('agent-composer-max-width'),
-                  constraints: BoxConstraints(maxWidth: widget.maxWidth),
-                  child: useSingleRowPill
-                      ? SafeArea(
-                          top: false,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                            child: card,
-                          ),
-                        )
-                      : Padding(
-                          padding: isCompactViewport(context)
-                              ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
-                              : const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                final paddedCard = useSingleRowPill
+                    ? SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                           child: card,
                         ),
+                      )
+                    : Padding(
+                        padding: isCompactViewport(context)
+                            ? const EdgeInsets.fromLTRB(12, 4, 12, 8)
+                            : const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                        child: card,
+                      );
+                return TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: widget.maxWidth),
+                  duration: KbMotion.panelOf(context),
+                  curve: KbMotion.curve,
+                  child: paddedCard,
+                  builder: (context, animatedMaxWidth, child) => ConstrainedBox(
+                    key: const ValueKey('agent-composer-max-width'),
+                    constraints: BoxConstraints(maxWidth: animatedMaxWidth),
+                    child: child,
+                  ),
                 );
               },
             ),

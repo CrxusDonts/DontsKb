@@ -49,6 +49,7 @@ class AgentConversationHeader extends StatefulWidget {
     this.onRenameConversation,
     this.compacting = false,
     this.switching = false,
+    this.loadingConversationId,
     this.hasPendingSubmission = false,
     this.onCompactConversation,
     this.onOpenHistory,
@@ -71,7 +72,7 @@ class AgentConversationHeader extends StatefulWidget {
   final ValueChanged<String> onSelectConversation;
   final AgentOverviewSummary? overviewSummary;
   final Map<String, Map<String, dynamic>> cachedWorkspaces;
-  final String? approvalMode;
+  final String? approvalMode, loadingConversationId;
   final int schedulesCount;
   final ({String taskId, String childId})? activeSubagent;
   final void Function(String taskId, String proposalId)? onOpenReview;
@@ -167,9 +168,22 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     ),
   );
 
+  String get _displayTitle {
+    final loadingId = widget.loadingConversationId;
+    if (loadingId != null) {
+      for (final item in widget.conversations) {
+        if (item['id'] == loadingId) {
+          final title = '${item['title'] ?? ''}'.trim();
+          if (title.isNotEmpty) return title;
+        }
+      }
+    }
+    return '${widget.snapshot?.conversation['title'] ?? 'Agent'}';
+  }
+
   Widget _buildCompanionHeader(BuildContext context) {
     final kb = context.kb;
-    final currentTitle = '${widget.snapshot?.conversation['title'] ?? 'Agent'}';
+    final currentTitle = _displayTitle;
     final openHistory = widget.onOpenHistory;
     final summary = _resolveOverviewSummary();
     final conversations = List<Map<String, dynamic>>.of(widget.conversations)
@@ -465,7 +479,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Text(
-                              '${widget.snapshot?.conversation['title'] ?? 'Agent'}',
+                              _displayTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: kb.uiTextStyle(
@@ -528,14 +542,23 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
                     ),
                   ],
                 ),
-              ] else ...<Widget>[
-                _buildOverviewHub(
-                  summary,
-                  companion: false,
-                  iconOnly: tight,
-                  narrowBadge: constraints.maxWidth < 460,
+              ] else
+                AnimatedSwitcher(
+                  duration: KbMotion.crossFadeOf(context),
+                  switchInCurve: KbMotion.curve,
+                  switchOutCurve: KbMotion.curve,
+                  child: (widget.overviewDockedMode && widget.overviewDockedOpen)
+                      ? const SizedBox.shrink(key: ValueKey('agent-overview-hidden'))
+                      : KeyedSubtree(
+                          key: const ValueKey('agent-overview-visible'),
+                          child: _buildOverviewHub(
+                            summary,
+                            companion: false,
+                            iconOnly: tight,
+                            narrowBadge: constraints.maxWidth < 460,
+                          ),
+                        ),
                 ),
-              ],
             ],
           ),
         );
@@ -545,12 +568,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
 }
 
 class _CompanionConversationTrigger extends StatelessWidget {
-  const _CompanionConversationTrigger({
-    super.key,
-    required this.title,
-    required this.onTap,
-    this.tooltip = '切换会话',
-  });
+  const _CompanionConversationTrigger({super.key, required this.title, required this.onTap, this.tooltip = '切换会话'});
   final String title, tooltip;
   final VoidCallback onTap;
   @override
@@ -558,35 +576,23 @@ class _CompanionConversationTrigger extends StatelessWidget {
     message: tooltip,
     child: TextButton(
       onPressed: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          const SizedBox(width: 4),
-          const Icon(LucideIcons.chevronDown, size: 14),
-        ],
-      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        const SizedBox(width: 4),
+        const Icon(LucideIcons.chevronDown, size: 14),
+      ]),
     ),
   );
 }
 
 class _CompanionMenuAction extends StatelessWidget {
-  const _CompanionMenuAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
+  const _CompanionMenuAction({required this.icon, required this.label, required this.onTap});
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => TextButton.icon(
-    style: TextButton.styleFrom(
-      alignment: Alignment.centerLeft,
-      foregroundColor: context.kb.fg,
-    ),
+    style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: context.kb.fg),
     onPressed: onTap,
     icon: Icon(icon, size: 15),
     label: Text(label),

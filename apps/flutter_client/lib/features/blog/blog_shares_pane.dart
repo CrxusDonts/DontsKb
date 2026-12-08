@@ -217,9 +217,45 @@ class _BlogSharesPaneState extends State<BlogSharesPane> {
         ],
         const SizedBox(height: 16),
         if (_loading && !_loaded)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          KbSkeleton(
+            enabled: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (var i = 0; i < 3; i++) ...<Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: kb.well,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: kb.hairline, width: 0.5),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '公开分享文档标题占位文案',
+                          style: kb.uiTextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: kb.fg,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'https://kb.ddonts.com/s/placeholder-token',
+                          style: kb.uiTextStyle(
+                            fontSize: 12,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (i < 2) const SizedBox(height: 10),
+                ],
+              ],
+            ),
           )
         else if (filtered.isEmpty)
           Container(

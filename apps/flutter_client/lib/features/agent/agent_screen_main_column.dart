@@ -177,6 +177,7 @@ class AgentScreenMainColumn extends StatelessWidget {
     required this.home,
     required this.desktopHomeComposer,
     required this.switching,
+    this.loadingConversationId,
     required this.forking,
     required this.hasPendingSubmission,
     required this.canChooseSendMode,
@@ -251,6 +252,7 @@ class AgentScreenMainColumn extends StatelessWidget {
   final bool home;
   final bool desktopHomeComposer;
   final bool switching;
+  final String? loadingConversationId;
   final bool forking;
   final bool hasPendingSubmission;
   final bool canChooseSendMode;
@@ -366,6 +368,7 @@ class AgentScreenMainColumn extends StatelessWidget {
               onRenameConversation: onRenameConversation,
               compacting: vm.compacting,
               switching: switching,
+              loadingConversationId: loadingConversationId,
               hasPendingSubmission: hasPendingSubmission,
               onCompactConversation: onCompactConversation,
               onCreateConversation: onCreateConversation,
@@ -465,6 +468,17 @@ class AgentScreenMainColumn extends StatelessWidget {
                         ),
                         composer: null,
                       )
+                    : switching &&
+                        (streamSnapshot == null ||
+                            (loadingConversationId != null &&
+                                streamSnapshot!.conversation['id'] !=
+                                    loadingConversationId))
+                    ? KeyedSubtree(
+                        key: const ValueKey('agent-loading-stage'),
+                        child: AgentConversationSkeleton(
+                          maxContentWidth: mainColumnMaxWidth,
+                        ),
+                      )
                     : focusTask != null && selectedTask == null
                     ? const Center(child: Text('未找到该次任务记录'))
                     : heroEmpty
@@ -474,22 +488,13 @@ class AgentScreenMainColumn extends StatelessWidget {
                       )
                     : streamSnapshot == null
                     ? KeyedSubtree(
-                        key: ValueKey(
-                          switching
-                              ? 'agent-loading-stage'
-                              : 'agent-panel-empty-stage',
-                        ),
-                        child: switching
-                            ? const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(24),
-                                  child: AgentLoadingPlaceholder(lines: 3),
-                                ),
-                              )
-                            : buildDraftStart(),
+                        key: const ValueKey('agent-panel-empty-stage'),
+                        child: buildDraftStart(),
                       )
                     : KeyedSubtree(
-                        key: const ValueKey('agent-stream-stage'),
+                        key: ValueKey(
+                          'agent-stream-stage-${streamSnapshot!.conversation['id'] ?? ''}',
+                        ),
                         child: AgentThreadView(
                           snapshot: streamSnapshot!,
                           controller: streamController,

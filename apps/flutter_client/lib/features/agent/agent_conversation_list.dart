@@ -266,33 +266,83 @@ class AgentConversationList extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: entries.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 20,
-                    ),
-                    child: loading && conversations.isEmpty
-                        ? const Align(
-                            alignment: Alignment.topLeft,
-                            child: KbLoadingStatus('正在读取历史会话'),
-                          )
-                        : Text(
-                            searching ? '没有匹配的会话' : '暂无历史会话',
-                            style: kb.uiTextStyle(
-                              fontSize: isTouch ? 13 : 12,
-                              color: kb.fgFaint,
+            child: AnimatedSwitcher(
+              duration: KbMotion.crossFadeOf(context),
+              switchInCurve: KbMotion.curve,
+              switchOutCurve: KbMotion.curve,
+              child: entries.isEmpty
+                  ? loading && conversations.isEmpty
+                        ? Padding(
+                            key: const ValueKey('agent-history-skeleton'),
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                            child: KbSkeleton(
+                              enabled: true,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  for (var i = 0; i < 5; i++) ...<Widget>[
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 9,
+                                      ),
+                                      child: Row(
+                                        children: <Widget>[
+                                          Expanded(
+                                            child: Text(
+                                              i.isEven
+                                                  ? '历史对话标题占位长度参考'
+                                                  : '简短历史对话标题',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: kb.uiTextStyle(
+                                                fontSize: isTouch ? 13.5 : 12.5,
+                                                color: kb.ink,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            '10m',
+                                            style: kb.uiTextStyle(
+                                              fontSize: 11,
+                                              color: kb.fgFaint,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
-                          ),
-                  )
-                : ListView(
-                    keyboardDismissBehavior: isTouch
-                        ? ScrollViewKeyboardDismissBehavior.onDrag
-                        : ScrollViewKeyboardDismissBehavior.manual,
-                    padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
-                    children: <Widget>[
-                      for (final group in groups) ...<Widget>[
-                        AgentConversationDateGroupHeader(
+                          )
+                        : Padding(
+                            key: const ValueKey('agent-history-empty'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 20,
+                            ),
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: Text(
+                                searching ? '没有匹配的会话' : '暂无历史会话',
+                                style: kb.uiTextStyle(
+                                  fontSize: isTouch ? 13 : 12,
+                                  color: kb.fgFaint,
+                                ),
+                              ),
+                            ),
+                          )
+                  : ListView(
+                      key: const ValueKey('agent-history-list'),
+                      keyboardDismissBehavior: isTouch
+                          ? ScrollViewKeyboardDismissBehavior.onDrag
+                          : ScrollViewKeyboardDismissBehavior.manual,
+                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
+                      children: <Widget>[
+                        for (final group in groups) ...<Widget>[
+                          AgentConversationDateGroupHeader(
                           label: group.label,
                           count: group.items.length,
                           expanded: expandedByDefault
@@ -327,6 +377,7 @@ class AgentConversationList extends StatelessWidget {
                       ],
                     ],
                   ),
+            ),
           ),
           if (isTouch && (onSchedules != null || onSettings != null))
             SafeArea(

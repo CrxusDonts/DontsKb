@@ -235,9 +235,10 @@ class AgentHomeQuickResumePanel extends StatelessWidget {
               ),
             ),
           if (conversations.isEmpty && loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-              child: KbLoadingStatus('正在读取最近会话'),
+            AgentHomeQuickResumeSkeleton(
+              rowCount: compact ? 3 : 2,
+              compact: compact,
+              embedded: true,
             )
           else if (conversations.isEmpty)
             Padding(
@@ -265,6 +266,81 @@ class AgentHomeQuickResumePanel extends StatelessWidget {
             ],
         ],
       ),
+    );
+  }
+}
+
+class AgentHomeQuickResumeSkeleton extends StatelessWidget {
+  const AgentHomeQuickResumeSkeleton({
+    super.key,
+    required this.rowCount,
+    required this.compact,
+    this.embedded = false,
+  });
+
+  final int rowCount;
+  final bool compact;
+  final bool embedded;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final rows = KbSkeleton(
+      enabled: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (var i = 0; i < rowCount; i++) ...<Widget>[
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 14 : 18,
+                vertical: compact ? 13 : 12,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: kb.well,
+                      borderRadius: kb.borderRadiusFull,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      i.isEven ? '最近一次对话的标题占位文案长度示例' : '另一次对话的简短标题占位',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(fontSize: 13.5, color: kb.ink),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    '刚刚',
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.ink3),
+                  ),
+                ],
+              ),
+            ),
+            if (i < rowCount - 1)
+              Divider(
+                height: 0.5,
+                thickness: 0.5,
+                indent: compact ? 14 : 18,
+                endIndent: compact ? 14 : 18,
+                color: kb.hairline,
+              ),
+          ],
+        ],
+      ),
+    );
+    if (embedded) return rows;
+    return KbGlassPanel(
+      radius: kb.radiusPanel,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: rows,
     );
   }
 }

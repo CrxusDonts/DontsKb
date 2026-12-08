@@ -13,6 +13,7 @@ import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_overview_rail.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_thread_view.dart';
+import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
 class _AdaptiveRailApi extends ApiClient {
@@ -20,11 +21,13 @@ class _AdaptiveRailApi extends ApiClient {
     required this.conversations,
     required this.tasks,
     required this.messages,
+    this.snapshotGate,
   }) : super(origin: Uri.parse('http://localhost'));
 
   final List<Map<String, dynamic>> conversations;
   final List<Map<String, dynamic>> tasks;
   final List<Map<String, dynamic>> messages;
+  final Completer<void>? snapshotGate;
   final StreamController<List<int>> events =
       StreamController<List<int>>.broadcast();
 
@@ -76,6 +79,9 @@ class _AdaptiveRailApi extends ApiClient {
       return {'items': const <Object>[]};
     }
     if (path.endsWith('/snapshot')) {
+      if (snapshotGate != null) {
+        await snapshotGate!.future;
+      }
       return {
         'conversation': conversations.isNotEmpty
             ? conversations.first
@@ -217,48 +223,29 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Wide (>=1280) non-empty conversation with workspace closed:
-      //    docked overview rail auto-renders at 288px width, main column is 768px.
+      //    compact floating overview card auto-renders at 272px width (content-sized
+      //    height, NOT full viewport height), hides duplicate header trigger, and
+      //    keeps main column wide at 960px.
       final railFinder = find.byKey(const ValueKey('agent-docked-overview-rail'));
+      final cardFinder = find.byKey(const ValueKey('agent-docked-overview-card'));
       expect(railFinder, findsOneWidget);
-      expect(tester.getSize(railFinder).width, kAgentDockedOverviewWidth);
+      expect(cardFinder, findsOneWidget);
+      expect(tester.getSize(cardFinder).width, kAgentDockedOverviewWidth);
+      expect(tester.getSize(cardFinder).height, lessThan(450));
+      expect(find.byKey(const ValueKey('agent-overview-trigger')), findsNothing);
       expect(
         find.byKey(const ValueKey('agent-overview-popover-surface')),
         findsNothing,
       );
 
-      final threadSplit = tester.widget<AgentThreadView>(
+      final threadWide = tester.widget<AgentThreadView>(
         find.byType(AgentThreadView),
       );
-      final composerSplit = tester.widget<AgentComposerCard>(
+      final composerWide = tester.widget<AgentComposerCard>(
         find.byType(AgentComposerCard),
       );
-      expect(threadSplit.maxContentWidth, kAgentMainColumnSplitMaxWidth);
-      expect(composerSplit.maxWidth, kAgentMainColumnSplitMaxWidth);
-      expect(
-        tester
-            .getSize(find.byKey(const ValueKey('agent-composer-max-width')))
-            .width,
-        kAgentMainColumnSplitMaxWidth,
-      );
-
-      // 2. Clicking top-right 概览 toggle collapses docked rail without opening
-      //    a redundant popover, and widens main column to 920px.
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
-
-      expect(railFinder, findsNothing);
-      expect(
-        find.byKey(const ValueKey('agent-overview-popover-surface')),
-        findsNothing,
-      );
-      expect(
-        tester.widget<AgentThreadView>(find.byType(AgentThreadView)).maxContentWidth,
-        kAgentMainColumnWideMaxWidth,
-      );
-      expect(
-        tester.widget<AgentComposerCard>(find.byType(AgentComposerCard)).maxWidth,
-        kAgentMainColumnWideMaxWidth,
-      );
+      expect(threadWide.maxContentWidth, kAgentMainColumnWideMaxWidth);
+      expect(composerWide.maxWidth, kAgentMainColumnWideMaxWidth);
       expect(
         tester
             .getSize(find.byKey(const ValueKey('agent-composer-max-width')))
@@ -266,39 +253,38 @@ void main() {
         kAgentMainColumnWideMaxWidth,
       );
 
-      // 3. Clicking top-right 概览 toggle again re-expands the docked rail
-      //    and returns main column width to 768px.
-      await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
-      await tester.pumpAndSettle();
-
-      expect(railFinder, findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('agent-overview-popover-surface')),
-        findsNothing,
-      );
-      expect(
-        tester.widget<AgentThreadView>(find.byType(AgentThreadView)).maxContentWidth,
-        kAgentMainColumnSplitMaxWidth,
-      );
-
-      // 4. Clicking header collapse button (收起概览) collapses the rail.
+      // 2. Clicking card header collapse button (收起概览) hides the floating
+      //    card and restores the top-right 概览 toggle button.
       await tester.tap(
         find.byKey(const ValueKey('agent-overview-rail-collapse')),
       );
       await tester.pumpAndSettle();
+
       expect(railFinder, findsNothing);
+      expect(find.byKey(const ValueKey('agent-overview-trigger')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('agent-overview-popover-surface')),
+        findsNothing,
+      );
       expect(
         tester.widget<AgentThreadView>(find.byType(AgentThreadView)).maxContentWidth,
         kAgentMainColumnWideMaxWidth,
       );
 
-      // Re-expand rail so we can verify handoff to WorkspacePane.
+      // 3. Clicking top-right 概览 toggle re-expands the floating card and hides
+      //    the duplicate top-right trigger again.
       await tester.tap(find.byKey(const ValueKey('agent-overview-trigger')));
       await tester.pumpAndSettle();
-      expect(railFinder, findsOneWidget);
 
-      // 5. Clicking 执行轨迹 inside docked rail opens WorkspacePane and
-      //    automatically hides the docked overview rail (never two right panels).
+      expect(railFinder, findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-overview-trigger')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-overview-popover-surface')),
+        findsNothing,
+      );
+
+      // 4. Clicking 执行轨迹 inside floating card opens WorkspacePane, hides the
+      //    floating card (never two right panels), and tightens main column to 768px.
       await tester.tap(find.byKey(const ValueKey('agent-overview-row-trace')));
       await tester.pumpAndSettle();
 
@@ -316,7 +302,7 @@ void main() {
         kAgentMainColumnSplitMaxWidth,
       );
 
-      // 6. Closing WorkspacePane restores the docked overview rail automatically.
+      // 5. Closing WorkspacePane restores the floating overview card and 960px main column.
       await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
       expect(
@@ -326,7 +312,7 @@ void main() {
       expect(railFinder, findsOneWidget);
       expect(
         tester.widget<AgentThreadView>(find.byType(AgentThreadView)).maxContentWidth,
-        kAgentMainColumnSplitMaxWidth,
+        kAgentMainColumnWideMaxWidth,
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -436,6 +422,65 @@ void main() {
         find.byKey(const ValueKey('agent-docked-overview-rail')),
         findsNothing,
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'Clicking a conversation from AgentHome immediately shows conversation skeleton, keeps composer mounted, and displays target title while snapshot loads',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.reset);
+
+      final snapshotGate = Completer<void>();
+      final api = _AdaptiveRailApi(
+        conversations: [
+          {
+            'id': 'conv-1',
+            'title': '宽屏自适应验证',
+            'updatedAt': '2026-12-08T01:00:00Z',
+            'attention': const <Object>[],
+          },
+        ],
+        tasks: _nonEmptyApi().tasks,
+        messages: _nonEmptyApi().messages,
+        snapshotGate: snapshotGate,
+      );
+      addTearDown(() => api.events.isClosed ? null : api.events.close());
+
+      await tester.pumpWidget(
+        _wrapScreen(
+          AgentScreen(
+            api: api,
+            hideSidebar: true,
+            location: agentLocation(AgentView.home),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('有什么可以帮你？'), findsOneWidget);
+      await tester.tap(find.text('宽屏自适应验证'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+
+      // While snapshot is still in flight: Home is gone, conversation skeleton
+      // is shown, composer stays mounted, and header shows the target title.
+      expect(find.text('有什么可以帮你？'), findsNothing);
+      expect(find.byType(AgentConversationSkeleton), findsOneWidget);
+      expect(find.byType(AgentComposerCard), findsOneWidget);
+      expect(find.text('宽屏自适应验证'), findsOneWidget);
+
+      snapshotGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AgentConversationSkeleton), findsNothing);
+      expect(find.byType(AgentThreadView), findsOneWidget);
+      expect(find.byType(AgentComposerCard), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();

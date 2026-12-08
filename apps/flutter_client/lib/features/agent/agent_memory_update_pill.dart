@@ -359,14 +359,7 @@ class _AgentMemoryUpdateDetailBodyState
                   size: ShadButtonSize.sm,
                   onPressed: revoking ? null : () => _handleRevoke(item),
                   leading: revoking
-                      ? SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.6,
-                            color: kb.fgMuted,
-                          ),
-                        )
+                      ? KbSpinner(size: 12, color: kb.fgMuted)
                       : Icon(
                           LucideIcons.rotateCcw,
                           size: 12,

@@ -192,21 +192,34 @@ class AgentHome extends StatelessWidget {
                             const SizedBox(height: 16),
                             composer!,
                           ],
-                          if (quickResume.isNotEmpty) ...<Widget>[
+                          if (quickResume.isNotEmpty || loading) ...<Widget>[
                             const SizedBox(height: 14),
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
                               ),
-                              child: AgentHomeQuickResumePanel(
-                                conversations: quickResume,
-                                compact: false,
-                                onConversation: onConversation,
+                              child: AnimatedSwitcher(
+                                duration: KbMotion.crossFadeOf(context),
+                                switchInCurve: KbMotion.curve,
+                                switchOutCurve: KbMotion.curve,
+                                child: quickResume.isNotEmpty
+                                    ? AgentHomeQuickResumePanel(
+                                        key: const ValueKey(
+                                          'agent-home-quick-resume-list',
+                                        ),
+                                        conversations: quickResume,
+                                        compact: false,
+                                        onConversation: onConversation,
+                                      )
+                                    : const AgentHomeQuickResumeSkeleton(
+                                        key: ValueKey(
+                                          'agent-home-quick-resume-skeleton',
+                                        ),
+                                        rowCount: 2,
+                                        compact: false,
+                                      ),
                               ),
                             ),
-                          ] else if (loading) ...<Widget>[
-                            const SizedBox(height: 12),
-                            const Center(child: KbLoadingStatus('正在读取最近会话')),
                           ],
                         ],
                       ),

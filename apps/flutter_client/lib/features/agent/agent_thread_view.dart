@@ -441,10 +441,10 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                       return KeyedSubtree(
                         key: ValueKey(entry.id),
                         child: Center(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: widget.maxContentWidth,
-                            ),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween<double>(end: widget.maxContentWidth),
+                            duration: KbMotion.panelOf(context),
+                            curve: KbMotion.curve,
                             child: buildAgentThreadEntry(
                               context,
                               entry: entry,
@@ -472,6 +472,13 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                               isLastEntry: index == entries.length - 1,
                               hasActiveTask: hasActiveTask,
                             ),
+                            builder: (context, animatedMaxWidth, child) =>
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: animatedMaxWidth,
+                                  ),
+                                  child: child,
+                                ),
                           ),
                         ),
                       );

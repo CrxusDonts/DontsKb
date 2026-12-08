@@ -15,7 +15,7 @@ class KbSkeleton extends StatelessWidget {
     this.ignoreContainers,
     this.justifyMultiLineText = true,
     this.ignorePointers = true,
-    this.enableSwitchAnimation = false,
+    this.enableSwitchAnimation = true,
   }) : _mode = _KbSkeletonMode.standard;
 
   const KbSkeleton.zone({
@@ -25,7 +25,7 @@ class KbSkeleton extends StatelessWidget {
     this.ignoreContainers,
     this.justifyMultiLineText = true,
     this.ignorePointers = true,
-    this.enableSwitchAnimation = false,
+    this.enableSwitchAnimation = true,
   }) : _mode = _KbSkeletonMode.zone;
 
   const KbSkeleton.sliver({
@@ -64,6 +64,13 @@ class KbSkeleton extends StatelessWidget {
     final kb = context.kb;
     final effect = effectFor(context, kb);
     final textRadius = TextBoneBorderRadius(kb.borderRadiusRibbon);
+    final animateSwitch =
+        enableSwitchAnimation && !KbMotion.isReduced(context);
+    final switchConfig = SwitchAnimationConfig(
+      duration: KbMotion.crossFadeOf(context),
+      switchInCurve: KbMotion.curve,
+      switchOutCurve: KbMotion.curve,
+    );
 
     final skeleton = switch (_mode) {
       _KbSkeletonMode.standard => Skeletonizer(
@@ -74,7 +81,8 @@ class KbSkeleton extends StatelessWidget {
         ignoreContainers: ignoreContainers,
         justifyMultiLineText: justifyMultiLineText,
         ignorePointers: ignorePointers,
-        enableSwitchAnimation: enableSwitchAnimation,
+        enableSwitchAnimation: animateSwitch,
+        switchAnimationConfig: switchConfig,
         child: child,
       ),
       _KbSkeletonMode.zone => Skeletonizer.zone(
@@ -85,7 +93,8 @@ class KbSkeleton extends StatelessWidget {
         ignoreContainers: ignoreContainers,
         justifyMultiLineText: justifyMultiLineText,
         ignorePointers: ignorePointers,
-        enableSwitchAnimation: enableSwitchAnimation,
+        enableSwitchAnimation: animateSwitch,
+        switchAnimationConfig: switchConfig,
         child: child,
       ),
       _KbSkeletonMode.sliver => Skeletonizer.sliver(

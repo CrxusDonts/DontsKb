@@ -192,96 +192,110 @@ class AgentScreenWorkspaceOverlay extends StatelessWidget {
     );
 
     return LayoutBuilder(
-      builder: (context, constraints) => Stack(
-        children: <Widget>[
-          Positioned.fill(
-            right: taskId != null && docked ? paneWidth + 1 : 0,
-            child: conversation,
-          ),
-          if (modal)
-            Positioned.fill(
-              left: compactMobileSheet || fullScreen ? 0 : historyWidth,
-              child: ModalBarrier(
-                color: kb.scrim,
-                onDismiss: () =>
-                    onCloseWorkspace(restoreComposer: desktopInput),
-                semanticsLabel: '关闭预览',
+      builder: (context, constraints) {
+        final duration = KbMotion.panelOf(context);
+        final sheetHeight = constraints.maxHeight * 0.92;
+        final dockedPaneWidth = paneWidth <= 180.0
+            ? paneWidth
+            : (paneWidth - kWorkspaceFloatingMargin).clamp(180.0, paneWidth);
+        final desktopTargetRight = docked ? kWorkspaceFloatingMargin : 0.0;
+        final desktopPanelWidth = docked ? dockedPaneWidth : paneWidth;
+        return KbPanelTransition(
+          open: taskId != null,
+          child: conversation,
+          builder: (context, reveal, conv) => Stack(
+            children: <Widget>[
+              AnimatedPositioned(
+                duration: duration,
+                curve: KbMotion.curve,
+                left: 0,
+                top: 0,
+                bottom: 0,
+                right: taskId != null && docked ? paneWidth + 1 : 0,
+                child: conv!,
               ),
-            ),
-          if (taskId != null && compactMobileSheet)
-            Positioned(
-              key: const ValueKey('agent-workspace-pane'),
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: constraints.maxHeight * 0.92,
-              child: KbGlassPanel.reading(
-                key: const ValueKey('agent-workspace-mobile-sheet'),
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(kb.radiusHeroPanel),
-                ),
-                showShadow: true,
-                shadows: kb.shadowOverlay,
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onVerticalDragEnd: (details) {
-                          if ((details.primaryVelocity ?? 0) > 240) {
-                            onCloseWorkspace(restoreComposer: false);
-                          }
-                        },
-                        child: const KbSheetGrabber(),
-                      ),
-                      Expanded(child: buildWorkspaceBody()),
-                    ],
+              if (modal)
+                Positioned.fill(
+                  left: compactMobileSheet || fullScreen ? 0 : historyWidth,
+                  child: ModalBarrier(
+                    color: kb.scrim.withValues(alpha: kb.scrim.a * reveal),
+                    onDismiss: () =>
+                        onCloseWorkspace(restoreComposer: desktopInput),
+                    semanticsLabel: '关闭预览',
                   ),
                 ),
-              ),
-            )
-          else if (taskId != null)
-            Positioned(
-              key: const ValueKey('agent-workspace-pane'),
-              top: docked ? kWorkspaceFloatingMargin : 0,
-              bottom: docked ? kWorkspaceFloatingMargin : 0,
-              right: docked ? kWorkspaceFloatingMargin : 0,
-              width: docked
-                  ? (paneWidth - kWorkspaceFloatingMargin).clamp(
-                      180.0,
-                      paneWidth,
-                    )
-                  : paneWidth,
-              child: KbGlassPanel.reading(
-                borderRadius: fullScreen
-                    ? BorderRadius.zero
-                    : modal
-                    ? BorderRadius.horizontal(
-                        left: Radius.circular(kb.radiusHeroPanel),
-                      )
-                    : kb.borderRadiusPanel,
-                solid: fullScreen,
-                showShadow: !fullScreen,
-                shadows: modal ? kb.shadowOverlay : kb.shadowGlass,
-                child: buildWorkspaceBody(),
-              ),
-            ),
-          if (taskId != null && docked)
-            Positioned(
-              right: paneWidth - 3,
-              top: 0,
-              bottom: 0,
-              width: 8,
-              child: AgentWorkspaceDivider(
-                pane: pane,
-                width: paneWidth,
-                maxWidth: paneMaxWidth,
-              ),
-            ),
-        ],
-      ),
+              if (taskId != null && compactMobileSheet)
+                Positioned(
+                  key: const ValueKey('agent-workspace-pane'),
+                  left: 0,
+                  right: 0,
+                  bottom: -sheetHeight * (1 - reveal),
+                  height: sheetHeight,
+                  child: KbGlassPanel.reading(
+                    key: const ValueKey('agent-workspace-mobile-sheet'),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(kb.radiusHeroPanel),
+                    ),
+                    showShadow: true,
+                    shadows: kb.shadowOverlay,
+                    child: SafeArea(
+                      top: false,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onVerticalDragEnd: (details) {
+                              if ((details.primaryVelocity ?? 0) > 240) {
+                                onCloseWorkspace(restoreComposer: false);
+                              }
+                            },
+                            child: const KbSheetGrabber(),
+                          ),
+                          Expanded(child: buildWorkspaceBody()),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else if (taskId != null)
+                Positioned(
+                  key: const ValueKey('agent-workspace-pane'),
+                  top: docked ? kWorkspaceFloatingMargin : 0,
+                  bottom: docked ? kWorkspaceFloatingMargin : 0,
+                  right:
+                      desktopTargetRight - desktopPanelWidth * (1 - reveal),
+                  width: desktopPanelWidth,
+                  child: KbGlassPanel.reading(
+                    borderRadius: fullScreen
+                        ? BorderRadius.zero
+                        : modal
+                        ? BorderRadius.horizontal(
+                            left: Radius.circular(kb.radiusHeroPanel),
+                          )
+                        : kb.borderRadiusPanel,
+                    solid: fullScreen,
+                    showShadow: !fullScreen,
+                    shadows: modal ? kb.shadowOverlay : kb.shadowGlass,
+                    child: buildWorkspaceBody(),
+                  ),
+                ),
+              if (taskId != null && docked)
+                Positioned(
+                  right: paneWidth - 3,
+                  top: 0,
+                  bottom: 0,
+                  width: 8,
+                  child: AgentWorkspaceDivider(
+                    pane: pane,
+                    width: paneWidth,
+                    maxWidth: paneMaxWidth,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

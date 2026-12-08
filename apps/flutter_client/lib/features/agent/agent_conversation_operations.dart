@@ -33,7 +33,17 @@ class AgentConversationOperations {
     required this.selectConversation,
     required this.nextOperationId,
     required this.notifyChanged,
-  });
+  }) {
+    final cached = _cachedListsByApi[api]?[goalOwner?.call()];
+    if (cached != null && cached.isNotEmpty) {
+      conversations = List<Map<String, dynamic>>.of(cached);
+    }
+  }
+
+  static final Expando<Map<Object?, List<Map<String, dynamic>>>>
+  _cachedListsByApi = Expando<Map<Object?, List<Map<String, dynamic>>>>(
+    'agent_conversation_list_cache',
+  );
 
   final ApiClient api;
   final AgentSubmissionStore? submissionStore;
@@ -75,6 +85,9 @@ class AgentConversationOperations {
       final fresh = agentList(await api.get('/api/v1/agent/conversations'));
       if (!current()) return;
       conversations = fresh.map(retainNewerTitle).toList();
+      final byOwner = _cachedListsByApi[api] ??=
+          <Object?, List<Map<String, dynamic>>>{};
+      byOwner[owner] = List<Map<String, dynamic>>.unmodifiable(conversations);
       feedback.set(AgentFeedbackSource.list, null);
     } catch (e) {
       if (!current()) return;
