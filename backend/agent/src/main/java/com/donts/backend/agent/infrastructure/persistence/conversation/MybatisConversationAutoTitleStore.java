@@ -29,16 +29,18 @@ public class MybatisConversationAutoTitleStore implements ConversationAutoTitleS
 
   @Override
   @Transactional
-  public boolean applyAutoTitle(String ownerId, String conversationId, String title) {
+  public boolean applyAutoTitle(
+      String ownerId, String conversationId, String taskId, String title) {
     if (StringUtils.isBlank(ownerId)
         || StringUtils.isBlank(conversationId)
+        || StringUtils.isBlank(taskId)
         || StringUtils.isBlank(title)) {
       return false;
     }
     if (conversations.lockConversation(ownerId, conversationId) == null) {
       return false;
     }
-    int updated = conversations.updateAutoTitle(ownerId, conversationId, title);
+    int updated = conversations.updateAutoTitle(ownerId, conversationId, taskId, title);
     if (updated != 1) {
       return false;
     }

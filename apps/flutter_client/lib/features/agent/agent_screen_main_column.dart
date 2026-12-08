@@ -26,7 +26,7 @@ AgentSnapshot? buildAgentStreamSnapshot(
   String? focusTask,
 ) {
   final selectedTask = snapshot?.tasks
-      .where((task) => task['id'] == focusTask)
+      .where((task) => task['id'] == focusTask && !isAgentTaskSuperseded(task))
       .firstOrNull;
   if (snapshot == null || selectedTask == null) return snapshot;
   return AgentSnapshot(
@@ -216,6 +216,8 @@ class AgentScreenMainColumn extends StatelessWidget {
     this.onRetryLocalMessage,
     this.onEditLocalMessage,
     this.onDiscardLocalMessage,
+    this.editingTaskId,
+    this.onEditLatestTask,
     required this.buildDraftStart,
     required this.buildComposer,
     required this.buildRun,
@@ -294,6 +296,8 @@ class AgentScreenMainColumn extends StatelessWidget {
   final ValueChanged<String>? onRetryLocalMessage;
   final ValueChanged<String>? onEditLocalMessage;
   final ValueChanged<String>? onDiscardLocalMessage;
+  final String? editingTaskId;
+  final ValueChanged<Map<String, dynamic>>? onEditLatestTask;
   final Widget Function({
     bool showHeading,
     bool centered,
@@ -512,6 +516,11 @@ class AgentScreenMainColumn extends StatelessWidget {
                           onRetryLocalMessage: onRetryLocalMessage,
                           onEditLocalMessage: onEditLocalMessage,
                           onDiscardLocalMessage: onDiscardLocalMessage,
+                          hasPendingSubmission: hasPendingSubmission,
+                          editingTaskId: editingTaskId,
+                          onEditLatestTask: focusTask == null
+                              ? onEditLatestTask
+                              : null,
                           onOpenSettings: onSettings,
                           onRevokeMemory: vm.revokeMemoryUpdate,
                           onOpenMemorySettings:

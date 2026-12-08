@@ -1063,3 +1063,140 @@ it('parses and applies memory_updated SSE events, deduplicates replays, and pres
   expect(merged.memoryUpdates?.[0]?.items[0]?.revoked).toBe(true);
   expect(merged.memoryUpdates?.[1]?.items[0]?.revoked).toBeUndefined();
 });
+
+it('merges task_replaced receipt by marking supersededByTaskId and removing old task memoryUpdates', () => {
+  const oldTask = {
+    ...task,
+    id: 't-old',
+    status: 'waiting_confirmation' as const,
+    triggerMessageId: 'm-old',
+  } as PersonalTask;
+  const keepTask = {
+    ...task,
+    id: 't-earlier',
+    status: 'completed' as const,
+    triggerMessageId: 'm-earlier',
+  } as PersonalTask;
+  const base: TaskSnapshot = {
+    ...snapshot,
+    sequence: 5,
+    tasks: [keepTask, oldTask],
+    messages: [
+      {
+        id: 'm-old',
+        conversationId: 'c',
+        role: 'user',
+        kind: 'user_input',
+        content: '旧问题',
+        linkedTaskId: 't-old',
+        references: [],
+        createdAt: '2026-12-08T10:00:00Z',
+      },
+    ],
+    memoryUpdates: [
+      {
+        taskId: 't-earlier',
+        source: 'tool',
+        items: [{ id: 'mem-keep', topic: '保留', content: '保留记忆', revision: 1, action: 'saved' }],
+      },
+      {
+        taskId: 't-old',
+        source: 'tool',
+        items: [{ id: 'mem-drop', topic: '旧轮次', content: '应排除', revision: 1, action: 'saved' }],
+      },
+    ],
+  };
+  const newUserMessage = {
+    id: 'm-new',
+    conversationId: 'c',
+    role: 'user' as const,
+    kind: 'user_input' as const,
+    content: '修改后的问题',
+    linkedTaskId: 't-new',
+    references: [],
+    createdAt: '2026-12-08T10:01:00Z',
+    operationId: 'op-replace-1',
+  };
+  const newTask = {
+    ...task,
+    id: 't-new',
+    status: 'queued' as const,
+    goal: '修改后的问题',
+    triggerMessageId: 'm-new',
+  } as PersonalTask;
+  const receipt: Parameters<typeof mergeMessageReceipt>[1] = {
+    resolution: 'task_replaced',
+    supersededTaskId: 't-old',
+    sequence: 8,
+    userMessage: newUserMessage,
+    assistantMessage: null,
+    task: newTask,
+  };
+
+  const merged = mergeMessageReceipt(base, receipt);
+  expect(merged.sequence).toBe(5);
+  const updatedOld = merged.tasks.find(item => item.id === 't-old');
+  expect(updatedOld?.supersededByTaskId).toBe('t-new');
+  expect(updatedOld?.status).toBe('cancelled');
+  expect(merged.tasks.some(item => item.id === 't-new')).toBe(true);
+  expect(merged.messages.some(item => item.id === 'm-new')).toBe(true);
+  expect(merged.memoryUpdates?.map(item => item.taskId)).toEqual(['t-earlier']);
+});
+
+it('handles SSE supersededByTaskId update by pruning old task memoryUpdates and ignoring late ones', () => {
+  const oldTask = {
+    ...task,
+    id: 't-old',
+    status: 'completed' as const,
+    triggerMessageId: 'm-old',
+  } as PersonalTask;
+  const base: TaskSnapshot = {
+    ...snapshot,
+    sequence: 2,
+    tasks: [oldTask],
+    memoryUpdates: [
+      {
+        taskId: 't-old',
+        source: 'tool',
+        items: [{ id: 'mem-old', topic: '旧轮次', content: '旧记忆', revision: 1, action: 'saved' }],
+      },
+    ],
+  };
+
+  const supersededEvent: TaskEvent = {
+    ...event,
+    eventId: 'ev-superseded',
+    taskId: 't-old',
+    sequence: 3,
+    kind: 'task',
+    payload: {
+      task: {
+        ...oldTask,
+        supersededByTaskId: 't-new',
+      },
+    },
+  };
+
+  const afterSuperseded = applyTaskEvent(base, supersededEvent);
+  expect(afterSuperseded.sequence).toBe(3);
+  expect(afterSuperseded.tasks[0]?.supersededByTaskId).toBe('t-new');
+  expect(afterSuperseded.memoryUpdates ?? []).toEqual([]);
+
+  const lateMemoryEvent: TaskEvent = {
+    ...event,
+    eventId: 'ev-late-mem',
+    taskId: 't-old',
+    sequence: 4,
+    kind: 'memory_updated',
+    payload: {
+      memoryUpdate: {
+        taskId: 't-old',
+        source: 'background',
+        items: [{ id: 'mem-late', topic: '迟到', content: '不应挂载', revision: 1, action: 'saved' }],
+      },
+    },
+  };
+  const afterLateMem = applyTaskEvent(afterSuperseded, lateMemoryEvent);
+  expect(afterLateMem.sequence).toBe(4);
+  expect(afterLateMem.memoryUpdates ?? []).toEqual([]);
+});

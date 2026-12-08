@@ -1,11 +1,17 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { FileText, Inbox, Layers, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
+import { FileText, Inbox, Layers, Pencil, RotateCcw, Sparkles, TextQuote, X } from 'lucide-react';
 import type { AssetUploadSnapshot } from '../../assets/asset-upload-controller';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { Button } from '../cuelark/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { AgentInternalLink } from '../navigation';
-import type { AgentDraft, DocumentDraftSelection, OutputContext, TargetRefMeta } from './agent-draft-storage';
+import type {
+  AgentDraft,
+  DocumentDraftSelection,
+  OutputContext,
+  ReplaceTaskTarget,
+  TargetRefMeta,
+} from './agent-draft-storage';
 import type { Attachment } from './attachment-picker';
 import { ComposerFileChips } from './file-upload-bar';
 
@@ -51,6 +57,8 @@ function ComposerAttachmentChip({
 }
 
 export function ComposerContextArea({
+  replaceTask,
+  onCancelReplaceTask,
   workflow,
   currentDocument,
   currentCapture,
@@ -82,6 +90,8 @@ export function ComposerContextArea({
   onRetryPendingUpload,
   onRemovePendingUpload,
 }: {
+  replaceTask?: ReplaceTaskTarget | undefined;
+  onCancelReplaceTask?: (() => void) | undefined;
   workflow?: AgentDocumentWorkflow | undefined;
   currentDocument?: (Attachment & { revision: number }) | undefined;
   currentCapture?: (Attachment & { revision: number }) | undefined;
@@ -129,6 +139,35 @@ export function ComposerContextArea({
 
   return (
     <>
+      {replaceTask && (
+        <div
+          data-slot="composer-replace-task-banner"
+          role="status"
+          className="mx-1 mt-0.5 mb-1 flex flex-col gap-1 rounded-kb-ribbon bg-kb-well/70 px-2.5 py-1.5 text-xs text-kb-ink-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-kb-ink">
+              <Pencil aria-hidden className="size-3.5 shrink-0 text-kb-amber" />
+              <span className="truncate">正在修改上一条消息</span>
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 shrink-0 px-2 text-[11.5px] text-kb-ink-2 hover:text-kb-ink"
+              disabled={frozenInput}
+              onClick={onCancelReplaceTask}
+            >
+              取消
+            </Button>
+          </div>
+          {replaceTask.hasSideEffects && (
+            <p data-slot="composer-replace-side-effects-notice" className="m-0 text-[11px] leading-4 text-kb-ink-3">
+              上一轮已保存的文档、记忆或定时任务不会自动撤销，发送后将基于当前最新状态重新生成。
+            </p>
+          )}
+        </div>
+      )}
       {(workflow || hasQuickAttach) && (
         <div className="flex flex-wrap items-center gap-1.5 px-2 pt-1 pb-0.5 text-xs text-kb-fg-muted">
           {workflow && (

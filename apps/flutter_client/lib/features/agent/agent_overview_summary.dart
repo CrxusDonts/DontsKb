@@ -239,9 +239,7 @@ class AgentOverviewSummary {
   }) {
     final activeTasks = <Map<String, dynamic>>[
       for (final task in tasks)
-        if (task['queueDisposition'] != 'removed' &&
-            task['queueDisposition'] != 'applied')
-          task,
+        if (!isAgentTaskHiddenInLineage(task)) task,
     ];
 
     var pendingDocCount = 0;

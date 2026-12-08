@@ -38,6 +38,7 @@ class AgentThreadWorkRefIndex {
     final taskGoals = <Object?, String>{};
 
     for (final task in snapshot.tasks) {
+      if (isAgentTaskHiddenInLineage(task)) continue;
       final taskId = task['id'];
       if (taskId != null) {
         final goal = '${task['goal'] ?? ''}'.trim();

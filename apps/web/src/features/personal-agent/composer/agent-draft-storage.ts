@@ -30,6 +30,12 @@ export interface TargetRefMeta {
   versionLabel?: string | null | undefined;
 }
 
+export interface ReplaceTaskTarget {
+  id: string;
+  goalRevision: number;
+  hasSideEffects?: boolean | undefined;
+}
+
 export interface SendOptions {
   workflowTitle?: string | undefined;
   workflow?: AgentDocumentWorkflow | undefined;
@@ -39,6 +45,7 @@ export interface SendOptions {
   captures?: Attachment[] | undefined;
   contexts?: Attachment[] | undefined;
   steer?: { id: string; goalRevision: number } | undefined;
+  replaceTask?: ReplaceTaskTarget | undefined;
   action?: PostMessageAction | undefined;
   targetRef?: WorkRef | undefined;
   targetRefMeta?: TargetRefMeta | undefined;

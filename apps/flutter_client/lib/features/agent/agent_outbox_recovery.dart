@@ -173,6 +173,13 @@ Future<({bool mismatch, bool aborted})> checkApprovalModeMismatchOnConflict({
       }
       return (mismatch: true, aborted: false);
     }
+    if (body['replaceTaskId'] is String) {
+      if (readSnapshot() case final previous?) {
+        writeSnapshot(fresh.retainingActivityFrom(previous));
+      } else {
+        writeSnapshot(fresh);
+      }
+    }
   } catch (_) {
     // Keep original operation_conflict handling if snapshot read fails.
   }

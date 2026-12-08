@@ -8,6 +8,7 @@ import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_uploads.dart';
 import 'agent_protocol.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_workflow.dart';
 import 'agent_workspace_data.dart';
 
@@ -84,10 +85,17 @@ class AgentConversationDraft {
   AgentGoalTarget? adjustmentTarget;
   AgentDraftTarget? target;
   AgentArticleDraft? article;
+  AgentReplaceTaskTarget? replaceTask;
+  AgentDraftSnapshot? _replaceBackup;
 
   Object? _owner;
   String? _conversation;
   final AgentDraftBook _saved;
+  final Map<
+    ({Object? owner, String? conversation}),
+    ({AgentReplaceTaskTarget target, AgentDraftSnapshot? backup})
+  >
+  _savedReplace = {};
   SharedPreferencesAsync? _resolvedPreferences;
   bool _preferencesUnavailable = false;
   Timer? _persistTimer;
@@ -149,7 +157,9 @@ class AgentConversationDraft {
     final key = _storageKeyFor(conversation, owner);
     if (prefs == null || key == null) return;
     final snap = matches(conversation, owner)
-        ? snapshot(conversation, owner)
+        ? (replaceTask != null
+              ? _replaceBackup
+              : snapshot(conversation, owner))
         : _saved[(owner: owner, conversation: conversation)];
     final text = snap?.input.text ?? '';
     final docs = snap?.documents ?? const <String, String>{};
@@ -300,10 +310,13 @@ class AgentConversationDraft {
     if (!matches(conversation, owner)) return;
     _persistTimer?.cancel();
     _persistTimer = null;
-    _saved[(owner: owner, conversation: conversation)] = snapshot(
-      conversation,
-      owner,
-    );
+    final scope = (owner: owner, conversation: conversation);
+    _saved[scope] = snapshot(conversation, owner);
+    if (replaceTask case final activeReplace?) {
+      _savedReplace[scope] = (target: activeReplace, backup: _replaceBackup);
+    } else {
+      _savedReplace.remove(scope);
+    }
     unawaited(_persistScope(conversation, owner));
   }
 
@@ -313,7 +326,11 @@ class AgentConversationDraft {
     final generation = ++_restoreGeneration;
     _conversation = conversation;
     _owner = owner;
-    final saved = _saved[(owner: owner, conversation: conversation)];
+    final scope = (owner: owner, conversation: conversation);
+    final saved = _saved[scope];
+    final savedReplace = _savedReplace[scope];
+    replaceTask = pendingSteer == null ? savedReplace?.target : null;
+    _replaceBackup = pendingSteer == null ? savedReplace?.backup : null;
     files = saved?.files ?? [];
     _restoring = true;
     try {
@@ -360,6 +377,9 @@ class AgentConversationDraft {
     if (adjustmentTarget == sent.adjustmentTarget) adjustmentTarget = null;
     if (identical(target, sent.target)) target = null;
     if (identical(article, sent.article)) article = null;
+    replaceTask = null;
+    _replaceBackup = null;
+    _savedReplace.remove((owner: _owner, conversation: _conversation));
     _removeSent(documents, sent.documents);
     _removeSent(captures, sent.captures);
     _removeSent(skills, sent.skills);
@@ -451,6 +471,74 @@ class AgentConversationDraft {
     target = null;
     article = null;
     adjustmentTarget = null;
+    replaceTask = null;
+    _replaceBackup = null;
+    _savedReplace.remove((owner: _owner, conversation: _conversation));
+    schedulePersist();
+  }
+
+  void startReplaceTask(
+    AgentReplaceTaskTarget replaceTarget, {
+    required String text,
+    required Map<String, String> documents,
+    required Map<String, String> captures,
+    AgentDraftTarget? targetRef,
+    required List<AgentInputUpload> currentUploads,
+  }) {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    if (replaceTask == null) {
+      files = List<AgentInputUpload>.of(currentUploads);
+      _replaceBackup = snapshot(_conversation, _owner);
+    }
+    replaceTask = replaceTarget;
+    files = <AgentInputUpload>[];
+    _restoring = true;
+    try {
+      input.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      this.documents
+        ..clear()
+        ..addAll(documents);
+      this.captures
+        ..clear()
+        ..addAll(captures);
+      skills.clear();
+    } finally {
+      _restoring = false;
+    }
+    excerpt = null;
+    workflow = null;
+    adjustmentTarget = null;
+    target = targetRef;
+    article = null;
+  }
+
+  List<AgentInputUpload>? cancelReplaceTask() {
+    if (replaceTask == null) return null;
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    final backup = _replaceBackup;
+    replaceTask = null;
+    _replaceBackup = null;
+    _savedReplace.remove((owner: _owner, conversation: _conversation));
+    if (backup != null) {
+      files = List<AgentInputUpload>.of(backup.files);
+      restoreForEdit(backup);
+      return files;
+    }
+    files = <AgentInputUpload>[];
+    restoreTextForEdit('');
+    return files;
+  }
+
+  void clearReplaceTaskKeepingCurrentDraft() {
+    if (replaceTask == null) return;
+    replaceTask = null;
+    _replaceBackup = null;
+    _savedReplace.remove((owner: _owner, conversation: _conversation));
     schedulePersist();
   }
 

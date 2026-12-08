@@ -1,4 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
+import { collectSupersededTaskIds } from '../conversation/latest-task-edit';
 import { deriveLiveContextUsage } from './task-stream-reconcile';
 import {
   type ConversationMessage,
@@ -59,6 +60,7 @@ function appendMemoryUpdate(
   existing: MemoryUpdateEvent[] | undefined,
   incoming: MemoryUpdateEvent | undefined,
   event: TaskEvent,
+  supersededTaskIds: ReadonlySet<string>,
 ): MemoryUpdateEvent[] | undefined {
   if (!incoming || !Array.isArray(incoming.items) || incoming.items.length === 0) return existing;
   const normalized: MemoryUpdateEvent = {
@@ -66,10 +68,22 @@ function appendMemoryUpdate(
     taskId: incoming.taskId ?? event.taskId ?? null,
     occurredAt: incoming.occurredAt ?? event.occurredAt ?? null,
   };
+  if (normalized.taskId && supersededTaskIds.has(normalized.taskId)) return existing;
   const current = existing ?? [];
   const key = memoryUpdateEventKey(normalized);
   if (current.some(item => memoryUpdateEventKey(item) === key)) return current;
   return [...current, normalized];
+}
+
+function pruneSupersededMemoryUpdates(
+  existing: MemoryUpdateEvent[] | undefined,
+  tasks: readonly PersonalTask[],
+): MemoryUpdateEvent[] | undefined {
+  if (!existing?.length) return existing;
+  const supersededIds = collectSupersededTaskIds(tasks);
+  if (supersededIds.size === 0) return existing;
+  const filtered = existing.filter(item => !item.taskId || !supersededIds.has(item.taskId));
+  return filtered.length === existing.length ? existing : filtered;
 }
 
 function mergeTaskUpdate(
@@ -175,7 +189,8 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     };
   }
   if (event.kind === 'memory_updated') {
-    const memoryUpdates = appendMemoryUpdate(snapshot.memoryUpdates, event.payload.memoryUpdate, event);
+    const supersededIds = collectSupersededTaskIds(snapshot.tasks);
+    const memoryUpdates = appendMemoryUpdate(snapshot.memoryUpdates, event.payload.memoryUpdate, event, supersededIds);
     return {
       ...snapshot,
       conversation: {
@@ -215,12 +230,14 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       update,
       tasks,
     );
+    const memoryUpdates = pruneSupersededMemoryUpdates(snapshot.memoryUpdates, tasks);
     return {
       ...snapshot,
       conversation: { ...snapshot.conversation, sequence: event.sequence },
       messages,
       tasks,
       references,
+      ...(memoryUpdates !== undefined && memoryUpdates !== snapshot.memoryUpdates ? { memoryUpdates } : {}),
       ...messageUsagePatch,
       sequence: event.sequence,
     };
@@ -315,12 +332,14 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
     update,
     tasks,
   );
+  const memoryUpdates = pruneSupersededMemoryUpdates(snapshot.memoryUpdates, tasks);
   return {
     ...snapshot,
     conversation: { ...snapshot.conversation, sequence: event.sequence },
     messages,
     tasks,
     references,
+    ...(memoryUpdates !== undefined && memoryUpdates !== snapshot.memoryUpdates ? { memoryUpdates } : {}),
     ...resolvedContextUsagePatch,
     sequence: event.sequence,
   };

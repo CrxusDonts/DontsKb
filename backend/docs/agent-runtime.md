@@ -54,7 +54,7 @@
 
 `POST /api/v1/agent/conversations/{id}/messages` 为唯一对话与任务受理入口：
 
-- `auto` / `new_task`：在同一数据库事务内写入用户消息并原子入队（返回 HTTP 200，`resolution = task_created`），事务提交后经 `TaskQueueSignal` 立即唤醒 `AgentWorker`。
+- `auto` / `new_task`：在同一数据库事务内写入用户消息并原子入队（返回 HTTP 200，`resolution = task_created`），事务提交后经 `TaskQueueSignal` 立即唤醒 `AgentWorker`。成对传入 `replaceTaskId` 与 `replaceTaskRevision` 时由 `MybatisTaskReplaceStore` 在同一会话锁事务内完成最近一轮准入校验、`waiting_confirmation` 提案作废与 `fence` 递增、软标记 `superseded_by_task_id`、待回顾记忆与旧情景向量清理、首轮占位标题与 `auto_titled_task_id` 重置，并返回 `resolution = task_replaced` 与 `supersededTaskId`（单会话未替换上限 100、总任务行硬上限 300）。
 - `status_query`：零副作用直接返回 `status_reply`。
 - `steer` / `resume`：核验目标任务与 `goalRevision` 后推进修订或创建新预算轮次；同 `operationId` 指纹冲突返回 `409 operation_conflict`。
 - 队列操作通过 `POST /api/v1/agent/tasks/{id}/queue-action`（`withdraw` 移除等待项、`apply` 将文字补入指定运行中任务）管理；运行中任务停止通过 `POST /api/v1/agent/tasks/{id}/cancel` 先置 `stopping`，框架确认停止后置 `cancelled`。
@@ -211,7 +211,7 @@ OAuth 使用一次性 `state`（`agent_mcp_oauth_states`）、PKCE S256 与短�
 
 | 领域 | 核心表 | 说明 |
 | --- | --- | --- |
-| 会话、任务、流与执行项 | `agent_conversations`（含 `reasoning_effort`/`initial_reasoning_effort`）、`agent_conversation_messages`、`agent_tasks`（含 `activated_skills`）、`agent_runs`、`agent_events`、`agent_execution_items`、`agent_execution_results`、`agent_execution_policies`、`agent_model_request_bindings`、`agent_model_reservations` | 统一 V1 基线 |
+| 会话、任务、流与执行项 | `agent_conversations`（含 `reasoning_effort`/`initial_reasoning_effort`/`auto_titled_task_id`）、`agent_conversation_messages`、`agent_tasks`（含 `activated_skills`/`superseded_by_task_id`）、`agent_runs`、`agent_events`、`agent_execution_items`、`agent_execution_results`、`agent_execution_policies`、`agent_model_request_bindings`、`agent_model_reservations` | 统一 V1 基线 + `V4` 增量列 |
 | 审批、确认与外部写入 | `agent_proposals`、`agent_approval_settings`、`agent_approval_settings_operations`、`agent_external_operations`、`agent_capture_grants` | 含 `user_input` 与 Bypass `auto_approved` |
 | 模型服务商与配置 | `agent_model_providers`、`agent_model_provider_versions`、`agent_model_provider_operations`、`agent_model_profiles`、`agent_model_configuration_versions`（含 `reasoning_summary`）、`agent_model_catalogs`、`agent_model_catalog_cursors`、`agent_conversation_models` | 统一 V1 基线 |
 | 沙箱、工作区与个人技能 | `agent_sandbox_runs`、`agent_workspace_checkpoints`、`agent_workspace_outputs`、`agent_workspace_output_versions`、`agent_skills`（R2 bundle） | 统一 V1 基线 |

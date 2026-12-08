@@ -37,6 +37,16 @@ public final class AgentTask {
       EnumSet.of(TaskStatus.QUEUED, TaskStatus.WAITING_CONFIRMATION, TaskStatus.BLOCKED);
 
   /**
+   * 允许作为最近一轮被用户修改重跑替换的任务状态集合。
+   */
+  private static final EnumSet<TaskStatus> REPLACEABLE_STATUSES =
+      EnumSet.of(
+          TaskStatus.COMPLETED,
+          TaskStatus.BLOCKED,
+          TaskStatus.CANCELLED,
+          TaskStatus.WAITING_CONFIRMATION);
+
+  /**
    * 任务稳定标识。
    */
   private final String id;
@@ -128,6 +138,11 @@ public final class AgentTask {
    * 若本任务是用户明确要求的质量返工，指向被返工的原任务标识。
    */
   private final String reworkOfTaskId;
+
+  /**
+   * 若本任务已被用户修改重跑替代，指向替代新任务标识。
+   */
+  private final String supersededByTaskId;
 
   /**
    * 调度器领取排队中的任务并分配新的运行标识与递增隔离令牌。
@@ -308,6 +323,52 @@ public final class AgentTask {
           .build();
     }
     // 3. STOPPING / COMPLETED / CANCELLED 重复取消为幂等空操作。
+    return TaskTransition.builder()
+        .next(this)
+        .invalidatePendingProposals(false)
+        .openNewBudgetEpoch(false)
+        .closeActiveStream(false)
+        .requeue(false)
+        .eventIntent(TaskEventIntent.NONE)
+        .build();
+  }
+
+  /**
+   * 校验当前任务是否允许被用户修改重跑替换，并为待确认任务生成取消与提案作废迁移。
+   *
+   * @param expectedRevision 调用方观察到的目标修订，用于乐观并发防冲突
+   * @return 替换前状态收尾迁移（终态任务不改状态，待确认任务转为 CANCELLED 并递增隔离令牌）
+   */
+  public TaskTransition prepareReplace(long expectedRevision) {
+    requireExpectedRevision(expectedRevision);
+    if (workflowBacked
+        || hasInFlightExternalAction
+        || hasUnknownDelivery
+        || (supersededByTaskId != null && !supersededByTaskId.isBlank())
+        || triggerMessageId == null
+        || triggerMessageId.isBlank()
+        || !REPLACEABLE_STATUSES.contains(status)) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (status == TaskStatus.WAITING_CONFIRMATION) {
+      AgentTask next =
+          toBuilder()
+              .status(TaskStatus.CANCELLED)
+              .fence(fence + 1)
+              .answer(null)
+              .blocker(null)
+              .currentRunId(null)
+              .hasPendingProposals(false)
+              .build();
+      return TaskTransition.builder()
+          .next(next)
+          .invalidatePendingProposals(true)
+          .openNewBudgetEpoch(false)
+          .closeActiveStream(true)
+          .requeue(false)
+          .eventIntent(TaskEventIntent.TASK)
+          .build();
+    }
     return TaskTransition.builder()
         .next(this)
         .invalidatePendingProposals(false)

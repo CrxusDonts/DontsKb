@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'agent_protocol.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_workflow.dart';
 
 export 'agent_submission_errors.dart';
@@ -57,6 +58,7 @@ class PendingAgentSubmission {
     required this.owner,
     this.onAcceptedTask,
     this.onRejected,
+    this.onReplaceConflict,
     this.storageScope,
     this.createdAt,
     this.createBody,
@@ -73,6 +75,7 @@ class PendingAgentSubmission {
   final Map<String, dynamic>? createBody;
   final ValueChanged<String>? onAcceptedTask;
   final VoidCallback? onRejected;
+  final ValueChanged<String>? onReplaceConflict;
   final String? storageScope, createdAt;
   String? defaultModelParent;
   String localStatus;
@@ -148,7 +151,25 @@ AgentValidatedSubmissionInput validateAgentSubmissionInput({
   required List<String> skillIds,
   required List<String> inputAssetIds,
   required AgentWorkflow? workflow,
+  AgentReplaceTaskTarget? replaceTask,
 }) {
+  if (replaceTask != null) {
+    if (conversationId == null ||
+        replaceTask.taskId.isEmpty ||
+        replaceTask.goalRevision < 1 ||
+        workflow != null ||
+        !const {'auto', 'new_task'}.contains(action)) {
+      return (
+        error: '修改上一条消息参数无效，请取消后重试。',
+        fingerprint: null,
+        refs: const [],
+        skills: const [],
+        assets: const [],
+        workflowPayload: null,
+        documentDraftPayload: null,
+      );
+    }
+  }
   if (trimmed.length > 18000) {
     return (
       error: '发送内容最多 18000 个字符（含选区）。请缩短问题或移除选区。',
@@ -241,6 +262,7 @@ AgentValidatedSubmissionInput validateAgentSubmissionInput({
     assets,
     workflowPayload,
     documentDraftPayload,
+    if (replaceTask != null) [replaceTask.taskId, replaceTask.goalRevision],
   ]);
   return (
     error: null,
@@ -268,9 +290,14 @@ Map<String, dynamic> buildAgentSubmissionBody({
   required List<String> skills,
   required List<String> assets,
   required String? timeZone,
+  AgentReplaceTaskTarget? replaceTask,
 }) => <String, dynamic>{
   'operationId': operationId,
   'content': trimmed,
+  if (replaceTask != null) ...{
+    'replaceTaskId': replaceTask.taskId,
+    'replaceTaskRevision': replaceTask.goalRevision,
+  },
   if (localSentReferences.isNotEmpty)
     '_localSentReferences': localSentReferences,
   'action': action,

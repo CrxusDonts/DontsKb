@@ -6,6 +6,7 @@ import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
 import { createModelProfilesApi } from '../../settings/model-profiles-api';
+import { isSupersededTask } from '../conversation/latest-task-edit';
 import { useConversationList } from '../conversation/use-conversation-list';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { useConversationSchedules } from '../schedules/use-conversation-schedules';
@@ -160,7 +161,10 @@ export function usePersonalAgent(
   const selectedSnapshot =
     snapshotScope === selectionKey && snapshot?.conversation.id === conversationId ? snapshot : null;
   const hasActiveSnapshotTask = Boolean(
-    selectedSnapshot && selectedSnapshot.tasks.some(task => activeTaskStatuses.has(task.status)),
+    selectedSnapshot &&
+      selectedSnapshot.tasks.some(
+        task => !task.queueDisposition && !isSupersededTask(task) && activeTaskStatuses.has(task.status),
+      ),
   );
   const list = useConversationList(api, origin, owner, hasActiveSnapshotTask);
   const { scheduleQuery, schedulesByTask, changeSchedule, refreshSchedules } = useConversationSchedules(

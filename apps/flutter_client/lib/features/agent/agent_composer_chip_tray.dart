@@ -6,7 +6,94 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_excerpt.dart';
 import 'agent_input_uploads.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_workflow.dart';
+
+class AgentComposerReplaceBanner extends StatelessWidget {
+  const AgentComposerReplaceBanner({
+    super.key,
+    required this.target,
+    required this.disabled,
+    required this.onCancel,
+  });
+
+  final AgentReplaceTaskTarget target;
+  final bool disabled;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Container(
+      key: const ValueKey('agent-composer-replace-banner'),
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: kb.accentSoft.withValues(alpha: 0.7),
+        borderRadius: kb.borderRadiusRibbon,
+        border: Border.all(color: kb.rimFlat, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(LucideIcons.pencil, size: 13, color: kb.amber),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '正在修改上一条消息',
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: kb.ink,
+                  ),
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('agent-composer-replace-cancel'),
+                style: TextButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(0, 24),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: disabled ? null : onCancel,
+                child: Text(
+                  '取消',
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: disabled ? kb.fgFaint : kb.fgMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (target.hasSideEffects)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                agentReplaceSideEffectNotice,
+                key: const ValueKey(
+                  'agent-composer-replace-side-effect-notice',
+                ),
+                style: kb.uiTextStyle(
+                  fontSize: 11.5,
+                  height: 1.45,
+                  color: kb.fgMuted,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 class AgentComposerChipTray extends StatelessWidget {
   const AgentComposerChipTray({

@@ -19,7 +19,10 @@ public enum PostMessageResolution {
   TASK_STEERED("task_steered", "已引导任务"),
 
   /** 已恢复现有受阻任务并重新入队。 */
-  TASK_RESUMED("task_resumed", "已恢复任务");
+  TASK_RESUMED("task_resumed", "已恢复任务"),
+
+  /** 已原地替换最近一轮任务并创建新任务重新执行。 */
+  TASK_REPLACED("task_replaced", "已替换任务");
 
   /** 公开接口沿用的稳定小写编码。 */
   private final String code;

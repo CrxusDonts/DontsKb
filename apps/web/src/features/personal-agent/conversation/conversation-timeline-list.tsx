@@ -26,6 +26,7 @@ import type {
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import type { ConversationFocusTarget } from './conversation-location';
+import { canEditLatestTask, collectSupersededTaskIds } from './latest-task-edit';
 import type { useConversationTimeline } from './use-conversation-timeline';
 
 type TimelineEntry = ReturnType<typeof useConversationTimeline>['timelineEntries'][number];
@@ -79,6 +80,8 @@ export interface ConversationTimelineListProps {
   onRestartCapture: (task: PersonalTask, providedText?: string) => Promise<void>;
   onReadCaptureText: (captureId: string) => Promise<string>;
   onAdjust: (task: PersonalTask, text: string) => void;
+  hasPendingLocal?: boolean | undefined;
+  onEditLatestTask?: ((task: PersonalTask) => void) | undefined;
 }
 
 export function ConversationTimelineList({
@@ -126,11 +129,15 @@ export function ConversationTimelineList({
   onRestartCapture,
   onReadCaptureText,
   onAdjust,
+  hasPendingLocal = false,
+  onEditLatestTask,
 }: ConversationTimelineListProps) {
   const renderedTaskIdsKey = timelineEntries
     .filter((entry): entry is Extract<TimelineEntry, { kind: 'task' }> => entry.kind === 'task')
     .map(entry => entry.task.id)
     .join('\0');
+
+  const supersededTaskIds = useMemo(() => collectSupersededTaskIds(tasks), [tasks]);
 
   const { memoryUpdatesByTaskId, unattachedMemoryUpdates } = useMemo(() => {
     const byTask = new Map<string, MemoryUpdateEvent[]>();
@@ -142,6 +149,7 @@ export function ConversationTimelineList({
     const lastRenderedTaskId = renderedTaskIds.length > 0 ? renderedTaskIds[renderedTaskIds.length - 1]! : null;
     for (const event of events) {
       if (!event.items?.length) continue;
+      if (event.taskId && supersededTaskIds.has(event.taskId)) continue;
       const targetTaskId = event.taskId && renderedTaskIdSet.has(event.taskId) ? event.taskId : lastRenderedTaskId;
       if (targetTaskId) {
         const list = byTask.get(targetTaskId);
@@ -152,7 +160,7 @@ export function ConversationTimelineList({
       }
     }
     return { memoryUpdatesByTaskId: byTask, unattachedMemoryUpdates: unattached };
-  }, [agent.snapshot?.memoryUpdates, renderedTaskIdsKey]);
+  }, [agent.snapshot?.memoryUpdates, renderedTaskIdsKey, supersededTaskIds]);
 
   return (
     <>
@@ -209,12 +217,7 @@ export function ConversationTimelineList({
                       >
                         重试
                       </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => void onEditPending(entry.pending)}
-                      >
+                      <Button type="button" size="xs" variant="ghost" onClick={() => void onEditPending(entry.pending)}>
                         编辑
                       </Button>
                       <Button
@@ -314,6 +317,8 @@ export function ConversationTimelineList({
             onAdjust={onAdjust}
             memoryUpdates={memoryUpdatesByTaskId.get(entry.task.id)}
             onMemoryRevoked={agent.markMemoryRevoked}
+            canEditLatest={Boolean(onEditLatestTask) && canEditLatestTask(agent.snapshot, entry.task, hasPendingLocal)}
+            onEditLatestTask={onEditLatestTask}
           />
         ),
       )}

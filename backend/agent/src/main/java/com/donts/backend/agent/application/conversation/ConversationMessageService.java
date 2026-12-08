@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.conversation.dto.PostMessageResolutio
 import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.TaskReplacePort;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -98,6 +99,9 @@ public class ConversationMessageService {
 
   /** 仅在真实用户消息与独立任务关联完成后登记偏好回顾。 */
   private final MemoryReviewSubmissions reviews;
+
+  /** 最近一轮替换重跑的准入核验、旧任务软标记与重放反查端口。 */
+  private final TaskReplacePort taskReplace;
 
   /** 合并本实例同时收到的同一消息重试；数据库会话锁校验跨实例最终写入。 */
   private final ConcurrentHashMap<MessageOperation, PendingMessage> operations =
@@ -273,8 +277,8 @@ public class ConversationMessageService {
             .build();
     ConversationMessageView saved = conversations.appendMessage(assistant);
     long sequence = conversations.currentSequence(owner, req.conversationId());
-    return new MessageAcceptedView(
-        PostMessageResolution.REPLIED.getCode(), user, saved, responseTask, sequence);
+    return MessageAcceptedView.of(
+        PostMessageResolution.REPLIED, user, saved, responseTask, null, sequence);
   }
 
   private MessageAcceptedView appendTaskAction(
@@ -290,7 +294,7 @@ public class ConversationMessageService {
       reviews.enqueue(owner, user.id());
     }
     long sequence = conversations.currentSequence(owner, req.conversationId());
-    return new MessageAcceptedView(resolution.getCode(), user, null, task, sequence);
+    return MessageAcceptedView.of(resolution, user, null, task, null, sequence);
   }
 
   private MessageAcceptedView enqueue(
@@ -298,11 +302,24 @@ public class ConversationMessageService {
       ConversationMessageRequest req,
       Plan.NewTask plan,
       PreparedNewTask prepared) {
+    String ownerId = session.ownerId();
+    boolean replacing = req.replaceTaskId() != null;
+    String preallocatedTaskId = replacing ? UUID.randomUUID().toString() : null;
+    if (replacing) {
+      taskReplace.prepareAndSupersede(
+          ownerId,
+          req.conversationId(),
+          req.replaceTaskId(),
+          req.replaceTaskRevision(),
+          preallocatedTaskId,
+          req.content());
+    }
     ConversationMessageView user =
-        appendUserMessage(
-            session.ownerId(), req, ConversationMessageAction.NEW_TASK, null, null, null);
+        appendUserMessage(ownerId, req, ConversationMessageAction.NEW_TASK, null, null, null);
     EnqueueTaskCommand enqueue =
         EnqueueTaskCommand.builder()
+            .taskId(preallocatedTaskId)
+            .replacingTask(replacing)
             .session(session)
             .conversationId(req.conversationId())
             .operationId(req.operationId())
@@ -322,13 +339,13 @@ public class ConversationMessageService {
             .initialDeliveries(DocumentDraftRequest.deliveries(req.documentDraft(), 1))
             .build();
     TaskView created = tasks.enqueue(enqueue);
-    reviews.enqueue(session.ownerId(), user.id());
-    referenceService.recordAll(
-        session.ownerId(), req.conversationId(), prepared.referencesToIndex());
+    reviews.enqueue(ownerId, user.id());
+    referenceService.recordAll(ownerId, req.conversationId(), prepared.referencesToIndex());
     ConversationMessageView linked = user.toBuilder().linkedTaskId(created.id()).build();
-    long sequence = conversations.currentSequence(session.ownerId(), req.conversationId());
-    return new MessageAcceptedView(
-        PostMessageResolution.TASK_CREATED.getCode(), linked, null, created, sequence);
+    long sequence = conversations.currentSequence(ownerId, req.conversationId());
+    PostMessageResolution resolution =
+        replacing ? PostMessageResolution.TASK_REPLACED : PostMessageResolution.TASK_CREATED;
+    return MessageAcceptedView.of(resolution, linked, null, created, req.replaceTaskId(), sequence);
   }
 
   /**
@@ -513,9 +530,15 @@ public class ConversationMessageService {
             : userMessage.linkedTaskId();
     TaskView task =
         responseTaskId == null ? null : tasks.findView(ownerId, responseTaskId).orElse(null);
-    PostMessageResolution resolution = resolveReplayResolution(userMessage, assistantMessage, task);
+    String supersededTaskId =
+        task == null ? null : taskReplace.findSupersededTaskId(ownerId, task.id()).orElse(null);
+    PostMessageResolution resolution =
+        supersededTaskId != null
+            ? PostMessageResolution.TASK_REPLACED
+            : resolveReplayResolution(userMessage, assistantMessage, task);
     long seq = conversations.currentSequence(ownerId, conversationId);
-    return new MessageAcceptedView(resolution.getCode(), userMessage, assistantMessage, task, seq);
+    return MessageAcceptedView.of(
+        resolution, userMessage, assistantMessage, task, supersededTaskId, seq);
   }
 
   private static PostMessageResolution resolveReplayResolution(

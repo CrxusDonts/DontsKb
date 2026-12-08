@@ -71,6 +71,8 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceTrace,
   memoryUpdates,
   onMemoryRevoked,
+  canEditLatest = false,
+  onEditLatestTask,
   isLatest = false,
 }: {
   task: PersonalTask;
@@ -98,6 +100,8 @@ export const TaskRow = memo(function TaskRow({
   focusedProposalId?: string | undefined;
   memoryUpdates?: readonly MemoryUpdateEvent[] | undefined;
   onMemoryRevoked?: ((memoryId: string, revision: number) => void) | undefined;
+  canEditLatest?: boolean | undefined;
+  onEditLatestTask?: ((task: PersonalTask) => void) | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
   cancel: (task: PersonalTask) => Promise<void>;
@@ -172,6 +176,10 @@ export const TaskRow = memo(function TaskRow({
   const handleResume = useCallback(() => {
     void action(task, 'resume');
   }, [action, task]);
+  const handleEditLatest = useMemo(
+    () => (canEditLatest && onEditLatestTask ? () => onEditLatestTask(task) : undefined),
+    [canEditLatest, onEditLatestTask, task],
+  );
   const handleCloseMaterial = useCallback(() => setSelected(null), []);
   const handleRetryDelegated = useMemo(
     () => (onRetryDelegatedTask ? (child: AgentDelegatedTask) => onRetryDelegatedTask(task, child) : undefined),
@@ -298,6 +306,7 @@ export const TaskRow = memo(function TaskRow({
         onInsertToDocument={onInsertToDocument}
         onCreatePageFromAnswer={onCreatePageFromAnswer}
         onQuickVisualFollowUp={onQuickVisualFollowUp}
+        onEditLatest={handleEditLatest}
         canReplaceSelection={canReplaceSelection}
         isLatest={isLatest}
         busy={busy}

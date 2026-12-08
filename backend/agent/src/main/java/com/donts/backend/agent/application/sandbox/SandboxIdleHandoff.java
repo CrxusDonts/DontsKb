@@ -80,6 +80,7 @@ final class SandboxIdleHandoff {
       SandboxRun idle, RunLease lease, String template, String credVersion, boolean allowInternet) {
     Instant minAlive = clock.instant().plusSeconds(30);
     return SandboxRunStatus.IDLE.getCode().equals(idle.status())
+        && !store.isTaskSuperseded(idle.ownerId(), idle.taskId())
         && Objects.equals(idle.conversationId(), lease.conversationId())
         && Objects.equals(idle.templateId(), template)
         && Objects.equals(idle.credentialVersion(), credVersion)

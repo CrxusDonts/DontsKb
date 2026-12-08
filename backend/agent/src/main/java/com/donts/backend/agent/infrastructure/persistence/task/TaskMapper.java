@@ -47,7 +47,7 @@ public interface TaskMapper {
           + "t.in_flight_model_request::text AS in_flight_model_request,"
           + "t.workflow_input::text AS workflow_input,t.workflow_checkpoint::text AS workflow_checkpoint,"
           + "t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
-          + "t.rework_of_task_id,t.queue_text_only,t.queue_disposition,"
+          + "t.rework_of_task_id,t.queue_text_only,t.queue_disposition,t.superseded_by_task_id,"
           + "COALESCE(t.activated_skills,'[]'::jsonb)::text AS activated_skills_json,"
           + "t.created_at,t.updated_at,"
           + " s.id AS schedule_id,s.created_by_task_id AS schedule_creator_task_id,t.scheduled_for,"
@@ -113,7 +113,9 @@ public interface TaskMapper {
           + "created_at,updated_at FROM agent_task_deliveries ";
 
   @Select(
-      TASK_SELECT + "WHERE t.conversation_id=#{conversation} ORDER BY t.created_at,t.id LIMIT 101")
+      TASK_SELECT
+          + "WHERE t.conversation_id=#{conversation} AND t.superseded_by_task_id IS NULL"
+          + " ORDER BY t.created_at,t.id LIMIT 101")
   List<TaskRow> tasks(String conversation);
 
   @Update(
@@ -134,8 +136,86 @@ public interface TaskMapper {
   void cancelRunningDelegations(String owner, String task);
 
   @Select(
-      "SELECT count(*) FROM agent_tasks WHERE owner_id=#{ownerId} AND conversation_id=#{conversation}")
+      "SELECT count(*) FROM agent_tasks WHERE owner_id=#{ownerId} AND conversation_id=#{conversation}"
+          + " AND superseded_by_task_id IS NULL")
   int taskCount(String ownerId, String conversation);
+
+  @Select(
+      "SELECT count(*) FROM agent_tasks WHERE owner_id=#{ownerId} AND conversation_id=#{conversation}")
+  int totalTaskCount(String ownerId, String conversation);
+
+  @Update(
+      "UPDATE agent_tasks SET superseded_by_task_id=#{replacementTaskId},updated_at=clock_timestamp()"
+          + " WHERE id=#{taskId} AND owner_id=#{owner} AND superseded_by_task_id IS NULL")
+  int markSuperseded(
+      @Param("owner") String owner,
+      @Param("taskId") String taskId,
+      @Param("replacementTaskId") String replacementTaskId);
+
+  @Select(
+      "SELECT id FROM agent_tasks WHERE owner_id=#{owner} AND superseded_by_task_id=#{replacementTaskId} LIMIT 1")
+  String findSupersededTaskId(
+      @Param("owner") String owner, @Param("replacementTaskId") String replacementTaskId);
+
+  @Select(
+      """
+      SELECT EXISTS (
+        SELECT 1
+        FROM agent_tasks target
+        JOIN agent_tasks newer
+          ON newer.owner_id = target.owner_id
+         AND newer.conversation_id = target.conversation_id
+        WHERE target.owner_id = #{ownerId}
+          AND target.conversation_id = #{conversationId}
+          AND target.id = #{taskId}
+          AND newer.superseded_by_task_id IS NULL
+          AND newer.queue_disposition IS NULL
+          AND (newer.created_at, newer.id) > (target.created_at, target.id)
+      )
+      """)
+  boolean hasNewerVisibleTask(
+      @Param("ownerId") String ownerId,
+      @Param("conversationId") String conversationId,
+      @Param("taskId") String taskId);
+
+  @Select(
+      """
+      SELECT EXISTS (
+        SELECT 1
+        FROM agent_tasks target
+        JOIN agent_tasks earlier
+          ON earlier.owner_id = target.owner_id
+         AND earlier.conversation_id = target.conversation_id
+        WHERE target.owner_id = #{ownerId}
+          AND target.conversation_id = #{conversationId}
+          AND target.id = #{taskId}
+          AND earlier.superseded_by_task_id IS NULL
+          AND earlier.queue_disposition IS NULL
+          AND (earlier.created_at, earlier.id) < (target.created_at, target.id)
+      )
+      """)
+  boolean hasEarlierVisibleTask(
+      @Param("ownerId") String ownerId,
+      @Param("conversationId") String conversationId,
+      @Param("taskId") String taskId);
+
+  @Select(
+      """
+      SELECT EXISTS (
+        SELECT 1
+        FROM agent_tasks t
+        WHERE t.owner_id = #{ownerId}
+          AND t.conversation_id = #{conversationId}
+          AND t.id <> #{excludeTaskId}
+          AND t.superseded_by_task_id IS NULL
+          AND t.queue_disposition IS NULL
+          AND t.status IN ('queued', 'running', 'stopping', 'waiting_confirmation')
+      )
+      """)
+  boolean hasActiveOrQueuedOtherTask(
+      @Param("ownerId") String ownerId,
+      @Param("conversationId") String conversationId,
+      @Param("excludeTaskId") String excludeTaskId);
 
   @Select(TASK_SELECT + "WHERE t.id=#{id} AND t.owner_id=#{owner}")
   TaskRow task(String owner, String id);
@@ -153,8 +233,9 @@ public interface TaskMapper {
 
   /** 仅查 {@code agent_tasks} 单表上下文占用所需最小字段，供模型结算与任务终态实时推送 {@code contextUsage}。 */
   @Select(
-      "SELECT id,goal,goal_revision,status,answer,blocker,queue_disposition,created_at "
+      "SELECT id,goal,goal_revision,status,answer,blocker,queue_disposition,superseded_by_task_id,created_at "
           + "FROM agent_tasks WHERE owner_id=#{owner} AND conversation_id=#{conversation} "
+          + "AND superseded_by_task_id IS NULL "
           + "ORDER BY created_at,id LIMIT 101")
   List<TaskContextRow> findContextUsageTasks(
       @Param("owner") String owner, @Param("conversation") String conversation);
@@ -198,16 +279,16 @@ public interface TaskMapper {
   void workflowCheckpoint(String owner, String task, String checkpoint);
 
   @Select(
-      "SELECT id FROM agent_conversations c WHERE EXISTS(SELECT 1 FROM agent_tasks t WHERE t.conversation_id=c.id AND t.status='queued'"
+      "SELECT id FROM agent_conversations c WHERE EXISTS(SELECT 1 FROM agent_tasks t WHERE t.conversation_id=c.id AND t.status='queued' AND t.superseded_by_task_id IS NULL"
           + CURRENT_ELIGIBLE
-          + ") AND NOT EXISTS(SELECT 1 FROM agent_tasks a WHERE a.conversation_id=c.id AND a.status IN ("
+          + ") AND NOT EXISTS(SELECT 1 FROM agent_tasks a WHERE a.conversation_id=c.id AND a.superseded_by_task_id IS NULL AND a.status IN ("
           + ACTIVE_STATUSES
           + ")) ORDER BY updated_at,id LIMIT 1 FOR UPDATE SKIP LOCKED")
   String claimConversation();
 
   @Select(
       TASK_SELECT
-          + "WHERE t.conversation_id=#{conversation} AND t.status='queued'"
+          + "WHERE t.conversation_id=#{conversation} AND t.status='queued' AND t.superseded_by_task_id IS NULL"
           + CURRENT_ELIGIBLE
           + " ORDER BY t.created_at,t.id LIMIT 1 FOR UPDATE OF t")
   TaskRow nextQueued(String conversation);

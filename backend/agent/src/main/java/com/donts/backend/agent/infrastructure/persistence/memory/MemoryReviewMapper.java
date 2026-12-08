@@ -38,6 +38,7 @@ public interface MemoryReviewMapper {
         AND t.rework_of_task_id IS NULL
         AND t.source_ref_json IS NULL
         AND t.queue_disposition IS NULL
+        AND t.superseded_by_task_id IS NULL
         AND t.schedule_id IS NULL
         AND COALESCE((s.value->>'enabled')::boolean, true)
         AND (
@@ -189,6 +190,22 @@ public interface MemoryReviewMapper {
         WHERE claim_token IS NOT NULL AND lease_until<=statement_timestamp() LIMIT 128 FOR UPDATE SKIP LOCKED)
       """)
   void recoverExpired();
+
+  @Delete(
+      """
+      DELETE FROM agent_memory_reviews q
+      WHERE q.owner_id = #{owner}
+        AND q.finished_at IS NULL
+        AND q.message_id IN (
+          SELECT m.id
+          FROM agent_conversation_messages m
+          LEFT JOIN agent_tasks t
+            ON t.id = #{taskId} AND t.owner_id = #{owner}
+          WHERE m.owner_id = #{owner}
+            AND (m.linked_task_id = #{taskId} OR m.id = t.trigger_message_id)
+        )
+      """)
+  int deletePendingForTask(@Param("owner") String owner, @Param("taskId") String taskId);
 
   @Delete(
       """

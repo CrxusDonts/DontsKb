@@ -19,6 +19,7 @@ import 'agent_mobile_composer_sheet.dart';
 import 'agent_transcript.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_slash_commands.dart';
 import 'agent_workspace_article_flow.dart';
 import 'agent_workspace_data.dart';
@@ -191,13 +192,15 @@ class AgentComposerInteraction {
   }
 
   Map<String, dynamic>? get _activeTask {
-    final tasks = _controller.snapshot?.tasks ?? const [];
-    return tasks.where((task) => task['status'] == 'running').firstOrNull ??
-        tasks.where((task) => task['status'] == 'stopping').firstOrNull ??
-        tasks
-            .where((task) => task['status'] == 'waiting_confirmation')
-            .firstOrNull ??
-        agentLaunchingTask(tasks);
+    final tasks = [
+      for (final task in _controller.snapshot?.tasks ?? const <Map<String, dynamic>>[])
+        if (!isAgentTaskHiddenInLineage(task)) task,
+    ];
+    for (final status in const ['running', 'stopping', 'waiting_confirmation']) {
+      final hit = tasks.where((task) => task['status'] == status).firstOrNull;
+      if (hit != null) return hit;
+    }
+    return agentLaunchingTask(tasks);
   }
 
   Widget build({
@@ -253,6 +256,7 @@ class AgentComposerInteraction {
       compactDisabledReason: compactState.disabledReason,
       onSupplement:
           canSend &&
+              _draft.replaceTask == null &&
               !_controller.hasUnresolvedSubmission &&
               steerTarget != null &&
               !_hasSteerAttachments(allowImplicitContext: canSubmitAdjustment)
@@ -310,6 +314,8 @@ class AgentComposerInteraction {
       modelControl: AgentModelPicker(model: _model),
       contextMeterControl: contextMeterControl,
       mobileConfig: mobileConfig,
+      replaceTask: _draft.replaceTask,
+      onCancelReplaceTask: _submission.cancelReplaceTask,
     );
   }
 
@@ -361,9 +367,9 @@ class AgentComposerInteraction {
 
   String get _sendLabel => _controller.pendingSteer != null
       ? '核实并重试'
-      : _activeTask != null
-      ? '排队发送'
-      : '发送';
+      : _draft.replaceTask != null || _activeTask == null
+      ? '发送'
+      : '排队发送';
 
   KeyEventResult _composerKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -381,7 +387,12 @@ class AgentComposerInteraction {
       return KeyEventResult.ignored;
     }
     if (_controller.hasUnresolvedSubmission) {
-      if (event.logicalKey == LogicalKeyboardKey.enter &&
+      if (event.logicalKey == LogicalKeyboardKey.escape &&
+        _draft.replaceTask != null) {
+      _submission.cancelReplaceTask();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.enter &&
           !HardwareKeyboard.instance.isShiftPressed) {
         unawaited(send());
         return KeyEventResult.handled;
@@ -414,6 +425,11 @@ class AgentComposerInteraction {
           return KeyEventResult.handled;
         }
       }
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        _draft.replaceTask != null) {
+      _submission.cancelReplaceTask();
+      return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.enter &&
         !HardwareKeyboard.instance.isShiftPressed) {

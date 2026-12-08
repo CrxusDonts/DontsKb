@@ -156,6 +156,11 @@ public class MybatisSandboxStore implements SandboxStore {
     return Optional.ofNullable(tasks.task(owner, task)).map(TaskRow::view);
   }
 
+  @Override
+  public boolean isTaskSuperseded(String ownerId, String taskId) {
+    return ownerId != null && taskId != null && mapper.isTaskSuperseded(ownerId, taskId);
+  }
+
   private void lock(SandboxRun run) {
     TaskRow row = tasks.task(run.ownerId(), run.taskId());
     if (row == null

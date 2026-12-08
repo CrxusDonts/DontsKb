@@ -21,12 +21,14 @@ public interface ConversationMapper extends ConversationForkStatements {
             CASE t.status WHEN 'running' THEN 0 WHEN 'stopping' THEN 1 ELSE 2 END AS priority,
             t.created_at,t.id
           FROM agent_tasks t WHERE t.conversation_id=c.id AND t.owner_id=c.owner_id
+            AND t.superseded_by_task_id IS NULL
             AND t.status IN ('queued','running','stopping')
           UNION ALL
           SELECT jsonb_build_object('kind','approval','taskId',t.id,'proposalId',p.id,
             'title',p.summary,'status',p.status),3,p.created_at,p.id
           FROM agent_proposals p JOIN agent_tasks t ON t.id=p.task_id AND t.owner_id=p.owner_id
           WHERE t.conversation_id=c.id AND p.owner_id=c.owner_id
+            AND t.superseded_by_task_id IS NULL
             AND p.status='pending' AND p.goal_revision=t.goal_revision AND p.expires_at>now()
             AND t.status='waiting_confirmation'
         ) a),'[]'::jsonb)::text AS attention_json FROM agent_conversations c
@@ -131,17 +133,13 @@ public interface ConversationMapper extends ConversationForkStatements {
           AND c.id = #{conversationId}
           AND c.fork_origin IS NULL
           AND NOT c.title_manually_set
-          AND NOT EXISTS (
-            SELECT 1
-            FROM agent_events e
-            WHERE e.conversation_id = c.id
-              AND e.kind = 'title_changed'
-          )
+          AND c.auto_titled_task_id IS NULL
           AND (
             SELECT COUNT(*)
             FROM agent_tasks t
             WHERE t.owner_id = c.owner_id
               AND t.conversation_id = c.id
+              AND t.superseded_by_task_id IS NULL
               AND t.status = 'completed'
           ) <= 1
       )
@@ -152,22 +150,88 @@ public interface ConversationMapper extends ConversationForkStatements {
   @Update(
       """
       UPDATE agent_conversations
-      SET title = #{title}, updated_at = clock_timestamp()
+      SET title = #{title},
+          auto_titled_task_id = #{taskId},
+          updated_at = clock_timestamp()
       WHERE id = #{conversationId}
         AND owner_id = #{ownerId}
         AND fork_origin IS NULL
         AND NOT title_manually_set
-        AND NOT EXISTS (
+        AND auto_titled_task_id IS NULL
+        AND EXISTS (
           SELECT 1
-          FROM agent_events e
-          WHERE e.conversation_id = #{conversationId}
-            AND e.kind = 'title_changed'
+          FROM agent_tasks t
+          WHERE t.id = #{taskId}
+            AND t.owner_id = #{ownerId}
+            AND t.conversation_id = #{conversationId}
+            AND t.superseded_by_task_id IS NULL
         )
       """)
   int updateAutoTitle(
       @Param("ownerId") String ownerId,
       @Param("conversationId") String conversationId,
+      @Param("taskId") String taskId,
       @Param("title") String title);
+
+  @Update(
+      """
+      UPDATE agent_conversations
+      SET title = left(#{title}, 80),
+          auto_titled_task_id = NULL,
+          updated_at = clock_timestamp()
+      WHERE owner_id = #{ownerId}
+        AND id = #{conversationId}
+        AND fork_origin IS NULL
+        AND NOT title_manually_set
+      """)
+  int resetPlaceholderTitle(
+      @Param("ownerId") String ownerId,
+      @Param("conversationId") String conversationId,
+      @Param("title") String title);
+
+  @Select(
+      """
+      SELECT EXISTS (
+        SELECT 1
+        FROM agent_tasks target
+        JOIN agent_conversation_messages m
+          ON m.owner_id = target.owner_id
+         AND m.conversation_id = target.conversation_id
+        WHERE target.owner_id = #{ownerId}
+          AND target.conversation_id = #{conversationId}
+          AND target.id = #{taskId}
+          AND m.linked_task_id IS NULL
+          AND (target.trigger_message_id IS NULL OR m.id <> target.trigger_message_id)
+          AND NOT EXISTS (
+            SELECT 1
+            FROM agent_tasks st
+            WHERE st.owner_id = m.owner_id
+              AND st.conversation_id = m.conversation_id
+              AND st.superseded_by_task_id IS NOT NULL
+              AND (st.trigger_message_id = m.id OR st.id = m.linked_task_id)
+          )
+          AND (
+            m.created_at > target.created_at
+            OR (
+              m.created_at = target.created_at
+              AND COALESCE(
+                (SELECT MIN(e.sequence) FROM agent_events e
+                  WHERE e.conversation_id = m.conversation_id AND e.kind = 'message'
+                    AND e.payload#>>'{message,id}' = m.id),
+                0
+              ) > COALESCE(
+                (SELECT MIN(e.sequence) FROM agent_events e
+                  WHERE e.conversation_id = target.conversation_id AND e.task_id = target.id),
+                0
+              )
+            )
+          )
+      )
+      """)
+  boolean hasStandaloneMessageAfterTask(
+      @Param("ownerId") String ownerId,
+      @Param("conversationId") String conversationId,
+      @Param("taskId") String taskId);
 
   @Update(
       """
@@ -219,8 +283,14 @@ public interface ConversationMapper extends ConversationForkStatements {
 
   @Select(
       MESSAGE_SELECT
-          + "WHERE m.owner_id=#{owner} AND m.conversation_id=#{conversation} ORDER BY m.created_at"
-          + " ASC,m.id ASC LIMIT 500")
+          + "WHERE m.owner_id=#{owner} AND m.conversation_id=#{conversation}"
+          + " AND NOT EXISTS ("
+          + "   SELECT 1 FROM agent_tasks st"
+          + "   WHERE st.owner_id=m.owner_id AND st.conversation_id=m.conversation_id"
+          + "     AND st.superseded_by_task_id IS NOT NULL"
+          + "     AND (st.trigger_message_id=m.id OR st.id=m.linked_task_id)"
+          + " )"
+          + " ORDER BY m.created_at ASC,m.id ASC LIMIT 500")
   List<ConversationMessageRow> listMessages(String owner, String conversation);
 
   @Insert(
@@ -333,10 +403,17 @@ public interface ConversationMapper extends ConversationForkStatements {
 
   @Select(
       REFERENCE_SELECT
-          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND (#{refType}::text IS"
-          + " NULL OR ref_type=#{refType}) AND (#{query}::text IS NULL OR title ILIKE '%' ||"
-          + " #{query} || '%' OR object_key ILIKE '%' || #{query} || '%') ORDER BY touched_at"
-          + " DESC,id ASC LIMIT #{limit}")
+          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation}"
+          + " AND (source_task_id IS NULL OR NOT EXISTS ("
+          + "   SELECT 1 FROM agent_tasks st"
+          + "   WHERE st.id=agent_conversation_references.source_task_id"
+          + "     AND st.owner_id=agent_conversation_references.owner_id"
+          + "     AND st.superseded_by_task_id IS NOT NULL"
+          + " ))"
+          + " AND (#{refType}::text IS NULL OR ref_type=#{refType})"
+          + " AND (#{query}::text IS NULL OR title ILIKE '%' || #{query} || '%'"
+          + "   OR object_key ILIKE '%' || #{query} || '%')"
+          + " ORDER BY touched_at DESC,id ASC LIMIT #{limit}")
   List<ConversationReferenceRow> listReferences(
       @Param("owner") String owner,
       @Param("conversation") String conversation,
@@ -384,6 +461,12 @@ public interface ConversationMapper extends ConversationForkStatements {
           + "FROM agent_conversation_references "
           + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND ref_type='material' "
           + "AND short_handle IS NOT NULL AND ref_json->>'materialId' IS NOT NULL "
+          + "AND (source_task_id IS NULL OR NOT EXISTS ("
+          + "  SELECT 1 FROM agent_tasks st "
+          + "  WHERE st.id=agent_conversation_references.source_task_id "
+          + "    AND st.owner_id=agent_conversation_references.owner_id "
+          + "    AND st.superseded_by_task_id IS NOT NULL"
+          + ")) "
           + "ORDER BY touched_at ASC, id ASC")
   List<MaterialHandleRow> listMaterialHandles(
       @Param("owner") String owner, @Param("conversation") String conversation);

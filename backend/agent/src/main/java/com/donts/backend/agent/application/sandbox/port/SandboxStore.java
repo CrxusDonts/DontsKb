@@ -37,4 +37,8 @@ public interface SandboxStore {
   default Optional<TaskView> task(String owner, String task) {
     return Optional.empty();
   }
+
+  default boolean isTaskSuperseded(String ownerId, String taskId) {
+    return false;
+  }
 }

@@ -115,7 +115,7 @@ AgentCompactionButtonState agentConversationCompactionState(
       hasPendingSubmission ||
       snapshot.tasks.any(
         (task) =>
-            !const {'removed', 'applied'}.contains(task['queueDisposition']) &&
+            !isAgentTaskHiddenInLineage(task) &&
             const {
               'queued',
               'running',
@@ -128,7 +128,7 @@ AgentCompactionButtonState agentConversationCompactionState(
   }
   final terminalTasks = snapshot.tasks.where(
     (task) =>
-        !const {'removed', 'applied'}.contains(task['queueDisposition']) &&
+        !isAgentTaskHiddenInLineage(task) &&
         const {'completed', 'blocked', 'cancelled'}.contains(task['status']),
   );
   final compactions = snapshot.messages
@@ -186,23 +186,31 @@ AgentCompactionButtonState agentConversationCompactionState(
 
 List<Map<String, dynamic>> _orderedQueuedTasks(
   List<Map<String, dynamic>> tasks,
-) => tasks.where((task) => task['status'] == 'queued').toList()
-  ..sort((a, b) {
-    final aTime = DateTime.tryParse('${a['createdAt']}');
-    final bTime = DateTime.tryParse('${b['createdAt']}');
-    final timeOrder = (aTime?.microsecondsSinceEpoch ?? 0).compareTo(
-      bTime?.microsecondsSinceEpoch ?? 0,
-    );
-    return timeOrder == 0 ? '${a['id']}'.compareTo('${b['id']}') : timeOrder;
-  });
+) =>
+    tasks
+        .where(
+          (task) =>
+              !isAgentTaskHiddenInLineage(task) && task['status'] == 'queued',
+        )
+        .toList()
+      ..sort((a, b) {
+        final aTime = DateTime.tryParse('${a['createdAt']}');
+        final bTime = DateTime.tryParse('${b['createdAt']}');
+        final timeOrder = (aTime?.microsecondsSinceEpoch ?? 0).compareTo(
+          bTime?.microsecondsSinceEpoch ?? 0,
+        );
+        return timeOrder == 0 ? '${a['id']}'.compareTo('${b['id']}') : timeOrder;
+      });
 
 Map<String, dynamic>? agentLaunchingTask(List<Map<String, dynamic>> tasks) {
   if (tasks.any(
-    (task) => const {
-      'running',
-      'stopping',
-      'waiting_confirmation',
-    }.contains(task['status']),
+    (task) =>
+        !isAgentTaskHiddenInLineage(task) &&
+        const {
+          'running',
+          'stopping',
+          'waiting_confirmation',
+        }.contains(task['status']),
   )) {
     return null;
   }
@@ -257,8 +265,7 @@ List<AgentStreamEntry> agentTranscript(AgentSnapshot snapshot) {
 
   for (var i = 0; i < snapshot.tasks.length; i++) {
     final task = snapshot.tasks[i];
-    if (queuedIds.contains(task['id']) ||
-        const {'removed', 'applied'}.contains(task['queueDisposition'])) {
+    if (queuedIds.contains(task['id']) || isAgentTaskHiddenInLineage(task)) {
       continue;
     }
     timeline.add((

@@ -23,6 +23,10 @@ public class ConversationMessageRouter {
   private final ConversationReferences referenceService;
 
   ConversationMessageRoute route(SessionReference session, ConversationMessageRequest request) {
+    if (request.replaceTaskId() != null) {
+      return new ConversationMessageRoute(
+          request, resolveNewTaskLinkage(session.ownerId(), request));
+    }
     Plan plan =
         switch (request.action()) {
           case STATUS_QUERY -> new Plan.StatusQuery(request.targetTaskId());

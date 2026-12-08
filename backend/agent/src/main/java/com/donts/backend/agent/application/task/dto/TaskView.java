@@ -60,6 +60,7 @@ import lombok.Builder;
  * @param reworkOfTaskId 用户明确要求返工的原任务标识，非返工任务为 null
  * @param delegatedTasks 当前目标修订的派生工作，按发起顺序排列
  * @param queueDisposition 排队操作后的源任务处置状态，普通任务为 null
+ * @param supersededByTaskId 若已被用户修改重跑替代，指向替代新任务标识，否则为 null
  * @param canManageQueuedTask 任务处于从未运行的首次排队阶段
  * @param canApplyQueuedText 此排队任务可作为纯文本补充
  * @param createdAt 创建时刻，对外采用 ISO 8601 UTC 字符串
@@ -106,6 +107,7 @@ public record TaskView(
     String reworkOfTaskId,
     List<DelegatedTaskView> delegatedTasks,
     String queueDisposition,
+    String supersededByTaskId,
     Boolean canManageQueuedTask,
     Boolean canApplyQueuedText,
     Instant createdAt,

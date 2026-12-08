@@ -48,7 +48,9 @@ extension _AgentScreenBuild on _AgentScreenState {
         final snapshot = vm.streamSnapshot;
         final focusTask = _location.task;
         final selectedTask = snapshot?.tasks
-            .where((task) => task['id'] == focusTask)
+            .where(
+              (task) => task['id'] == focusTask && !isAgentTaskSuperseded(task),
+            )
             .firstOrNull;
         final streamSnapshot = buildAgentStreamSnapshot(snapshot, focusTask);
         final streamConversation = vm.id;
@@ -240,6 +242,12 @@ extension _AgentScreenBuild on _AgentScreenState {
           onEditLocalMessage: (opId) => unawaited(_editLocalMessage(opId)),
           onDiscardLocalMessage: (opId) =>
               unawaited(_discardLocalMessage(opId)),
+          editingTaskId: _draft.replaceTask?.taskId,
+          onEditLatestTask:
+              streamConversation == null ||
+                  !_navigation.matchesScope(streamConversation, streamOwner)
+              ? null
+              : _startReplaceLatestTask,
           buildDraftStart: _draftStart,
           buildComposer: _buildComposer,
           buildRun: _buildRun,

@@ -228,7 +228,7 @@ public class ConversationTitleGenerator implements ConversationTitleGenerationTr
         invokeTitleModel(ownerId, conversationId, taskId, bound, limited, messages, userContent);
     String sanitized = ConversationTitleFormatter.sanitizeGenerated(rawTitle);
     if (sanitized != null) {
-      titleStore.applyAutoTitle(ownerId, conversationId, sanitized);
+      titleStore.applyAutoTitle(ownerId, conversationId, taskId, sanitized);
     } else {
       int rawLength = rawTitle == null ? 0 : rawTitle.length();
       String modelName =

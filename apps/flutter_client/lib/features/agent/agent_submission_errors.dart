@@ -15,6 +15,19 @@ typedef AgentSubmissionFailure = ({
   bool shouldReloadModels,
 });
 
+bool isAgentReplaceStateConflict(
+  Object error, {
+  required Map<String, dynamic> body,
+  required bool approvalModeMismatch,
+}) {
+  if (approvalModeMismatch || body['replaceTaskId'] is! String) return false;
+  if (error is! ApiException) return false;
+  final status = error.statusCode;
+  final code = error.code;
+  return status == 404 ||
+      (status == 409 && (code == 'operation_conflict' || code == null));
+}
+
 bool isAgentSubmissionRejected(
   Object error, {
   required bool approvalModeMismatch,
@@ -71,6 +84,7 @@ AgentSubmissionFailure _failure(
 AgentSubmissionFailure classifyAgentSubmissionFailure(
   Object error, {
   required bool approvalModeMismatch,
+  bool isReplaceTask = false,
 }) {
   if (approvalModeMismatch) {
     return _failure(
@@ -80,7 +94,7 @@ AgentSubmissionFailure classifyAgentSubmissionFailure(
     );
   }
   if (error is ApiException) {
-    return _classifyApiException(error);
+    return _classifyApiException(error, isReplaceTask: isReplaceTask);
   }
   if (error is TimeoutException) {
     return _failure('请求超时，未能确认是否送达', rejected: false);
@@ -94,9 +108,22 @@ AgentSubmissionFailure classifyAgentSubmissionFailure(
   return _failure('未能确认是否送达，可重试核实', rejected: false);
 }
 
-AgentSubmissionFailure _classifyApiException(ApiException error) {
+AgentSubmissionFailure _classifyApiException(
+  ApiException error, {
+  bool isReplaceTask = false,
+}) {
   final code = error.code;
   final status = error.statusCode;
+  if (isReplaceTask &&
+      (status == 404 ||
+          (status == 409 &&
+              (code == 'operation_conflict' || code == null)))) {
+    return _failure(
+      '上一条消息状态已变化，请确认后重发',
+      rejected: true,
+      code: code,
+    );
+  }
   if (code == 'agent_model_unavailable') {
     return _failure(
       '模型服务暂不可用，请先检查模型配置',

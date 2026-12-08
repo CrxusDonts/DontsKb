@@ -48,6 +48,7 @@ interface EpisodeMemoryMapper {
       ) deliveries ON true
       WHERE t.owner_id = #{owner}
         AND t.conversation_id != #{conversation}
+        AND t.superseded_by_task_id IS NULL
         AND t.status IN ('completed', 'blocked', 'cancelled')
         AND t.updated_at >= clock_timestamp() - make_interval(days => CAST(#{recentDays} AS integer))
       ORDER BY t.updated_at DESC, t.id
@@ -88,6 +89,7 @@ interface EpisodeMemoryMapper {
         CROSS JOIN sub_terms q
         WHERE t.owner_id = #{owner}
           AND t.conversation_id != #{conversation}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
           AND (CAST(#{recentDays} AS integer) IS NULL
                OR t.updated_at &gt;= clock_timestamp() - make_interval(days => CAST(#{recentDays} AS integer)))
@@ -101,6 +103,7 @@ interface EpisodeMemoryMapper {
         CROSS JOIN sub_terms q
         WHERE d.owner_id = #{owner}
           AND t.conversation_id != #{conversation}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
           AND (CAST(#{recentDays} AS integer) IS NULL
                OR t.updated_at &gt;= clock_timestamp() - make_interval(days => CAST(#{recentDays} AS integer)))
@@ -112,6 +115,7 @@ interface EpisodeMemoryMapper {
         CROSS JOIN sub_terms q
         WHERE c.owner_id = #{owner}
           AND c.id != #{conversation}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
           AND (CAST(#{recentDays} AS integer) IS NULL
                OR t.updated_at &gt;= clock_timestamp() - make_interval(days => CAST(#{recentDays} AS integer)))
@@ -128,6 +132,7 @@ interface EpisodeMemoryMapper {
         CROSS JOIN exact_terms q
         WHERE t.owner_id = #{owner}
           AND t.conversation_id != #{conversation}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
           AND (CAST(#{recentDays} AS integer) IS NULL
                OR t.updated_at &gt;= clock_timestamp() - make_interval(days => CAST(#{recentDays} AS integer)))
@@ -141,6 +146,7 @@ interface EpisodeMemoryMapper {
         CROSS JOIN exact_terms q
         WHERE d.owner_id = #{owner}
           AND t.conversation_id != #{conversation}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
           AND (CAST(#{recentDays} AS integer) IS NULL
                OR t.updated_at &gt;= clock_timestamp() - make_interval(days => CAST(#{recentDays} AS integer)))
@@ -152,6 +158,7 @@ interface EpisodeMemoryMapper {
         CROSS JOIN exact_terms q
         WHERE c.owner_id = #{owner}
           AND c.id != #{conversation}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
           AND (CAST(#{recentDays} AS integer) IS NULL
                OR t.updated_at &gt;= clock_timestamp() - make_interval(days => CAST(#{recentDays} AS integer)))
@@ -165,6 +172,7 @@ interface EpisodeMemoryMapper {
       SELECT t.id, t.updated_at
       FROM per_term h
       JOIN agent_tasks t ON t.id = h.id AND t.owner_id = #{owner}
+        AND t.superseded_by_task_id IS NULL
       JOIN agent_conversations c ON c.id = t.conversation_id AND c.owner_id = t.owner_id
       GROUP BY t.id, t.updated_at
       ORDER BY sum(h.weight * char_length(h.term)) DESC, t.updated_at DESC, t.id
@@ -247,6 +255,7 @@ interface EpisodeMemoryMapper {
         ) d
       ) deliveries ON true
       WHERE t.conversation_id != #{conversation}
+        AND t.superseded_by_task_id IS NULL
         AND t.status IN ('completed', 'blocked', 'cancelled')
       </script>
       """)

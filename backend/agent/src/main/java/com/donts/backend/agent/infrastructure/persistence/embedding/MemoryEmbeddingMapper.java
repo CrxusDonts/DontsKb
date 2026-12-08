@@ -53,6 +53,7 @@ public interface MemoryEmbeddingMapper {
                t.updated_at
         FROM agent_tasks t
         WHERE t.owner_id = #{ownerId}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
         ORDER BY t.updated_at DESC, t.id
         LIMIT #{maxRecentEpisodes}
@@ -169,6 +170,7 @@ public interface MemoryEmbeddingMapper {
       FROM agent_tasks t
       WHERE t.id = #{write.taskId}
         AND t.owner_id = #{write.ownerId}
+        AND t.superseded_by_task_id IS NULL
         AND t.status IN ('completed', 'blocked', 'cancelled')
         AND t.updated_at <= CAST(#{write.taskUpdatedAt} AS timestamptz)
       ON CONFLICT (task_id) DO UPDATE
@@ -217,6 +219,14 @@ public interface MemoryEmbeddingMapper {
 
   @Delete(
       """
+      DELETE FROM agent_episode_embeddings
+      WHERE owner_id = #{ownerId}
+        AND task_id = #{taskId}
+      """)
+  int deleteEpisodeEmbedding(@Param("ownerId") String ownerId, @Param("taskId") String taskId);
+
+  @Delete(
+      """
       DELETE FROM agent_memory_embeddings e
       USING agent_memories m
       WHERE e.memory_id = m.id
@@ -254,6 +264,7 @@ public interface MemoryEmbeddingMapper {
       SELECT CAST(LEAST(count(*), #{maxRecentEpisodes}) AS integer)
       FROM agent_tasks
       WHERE owner_id = #{ownerId}
+        AND superseded_by_task_id IS NULL
         AND status IN ('completed', 'blocked', 'cancelled')
       """)
   int countTotalEpisodes(
@@ -265,6 +276,7 @@ public interface MemoryEmbeddingMapper {
         SELECT t.id, t.owner_id
         FROM agent_tasks t
         WHERE t.owner_id = #{ownerId}
+          AND t.superseded_by_task_id IS NULL
           AND t.status IN ('completed', 'blocked', 'cancelled')
         ORDER BY t.updated_at DESC, t.id
         LIMIT #{maxRecentEpisodes}

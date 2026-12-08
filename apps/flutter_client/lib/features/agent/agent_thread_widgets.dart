@@ -17,6 +17,8 @@ class AgentThreadGoalBubble extends StatefulWidget {
     required this.maxBubbleWidth,
     required this.allowCopy,
     required this.authoredByUser,
+    this.onEdit,
+    this.isEditing = false,
   });
 
   final Widget? menu;
@@ -24,6 +26,8 @@ class AgentThreadGoalBubble extends StatefulWidget {
   final bool compact;
   final double maxBubbleWidth;
   final bool allowCopy, authoredByUser;
+  final VoidCallback? onEdit;
+  final bool isEditing;
 
   @override
   State<AgentThreadGoalBubble> createState() => _AgentThreadGoalBubbleState();
@@ -91,7 +95,9 @@ class _AgentThreadGoalBubbleState extends State<AgentThreadGoalBubble> {
       ),
     );
 
-    if (!widget.allowCopy) return bubble;
+    if (!widget.allowCopy && widget.onEdit == null && widget.menu == null) {
+      return bubble;
+    }
 
     return Focus(
       canRequestFocus: false,
@@ -104,28 +110,46 @@ class _AgentThreadGoalBubbleState extends State<AgentThreadGoalBubble> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             ?widget.menu,
-            AnimatedOpacity(
-              opacity: showCopy ? 1 : 0,
-              duration: KbMotion.fastOf(context),
-              child: IgnorePointer(
-                ignoring: !showCopy,
-                child: Tooltip(
-                  message: _copied ? '已复制' : '复制内容',
-                  child: InkWell(
-                    borderRadius: kb.borderRadiusControl,
-                    onTap: _copy,
-                    child: Padding(
-                      padding: EdgeInsets.all(touch ? 12 : 6),
-                      child: Icon(
-                        _copied ? LucideIcons.check : LucideIcons.copy,
-                        size: 13.5,
-                        color: _copied ? kb.success : kb.fgFaint,
+            if (widget.onEdit case final onEdit?)
+              Tooltip(
+                message: '编辑',
+                child: InkWell(
+                  key: const ValueKey('agent-edit-latest-message'),
+                  borderRadius: kb.borderRadiusControl,
+                  onTap: onEdit,
+                  child: Padding(
+                    padding: EdgeInsets.all(touch ? 12 : 6),
+                    child: Icon(
+                      LucideIcons.pencil,
+                      size: 13.5,
+                      color: widget.isEditing ? kb.amber : kb.fgMuted,
+                    ),
+                  ),
+                ),
+              ),
+            if (widget.allowCopy)
+              AnimatedOpacity(
+                opacity: showCopy ? 1 : 0,
+                duration: KbMotion.fastOf(context),
+                child: IgnorePointer(
+                  ignoring: !showCopy,
+                  child: Tooltip(
+                    message: _copied ? '已复制' : '复制内容',
+                    child: InkWell(
+                      borderRadius: kb.borderRadiusControl,
+                      onTap: _copy,
+                      child: Padding(
+                        padding: EdgeInsets.all(touch ? 12 : 6),
+                        child: Icon(
+                          _copied ? LucideIcons.check : LucideIcons.copy,
+                          size: 13.5,
+                          color: _copied ? kb.success : kb.fgFaint,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
             const SizedBox(width: 4),
             Flexible(child: bubble),
           ],

@@ -372,7 +372,10 @@ class TaskLeaseCoordinator {
   private HistoryWindow freezeContextOnClaim(TaskRow row, String conversationId) {
     List<TaskRow> previousTasks = tasks.tasks(conversationId);
     List<TaskRow> candidates =
-        previousTasks.stream().filter(task -> !task.getId().equals(row.getId())).toList();
+        previousTasks.stream()
+            .filter(task -> !task.getId().equals(row.getId()))
+            .filter(task -> task.getSupersededByTaskId() == null)
+            .toList();
     Map<String, String> latestByTaskRevision = loadLatestStreamTexts(row.getOwnerId(), candidates);
     List<TaskView> historyViews =
         candidates.stream().map(task -> historyView(task, latestByTaskRevision)).toList();

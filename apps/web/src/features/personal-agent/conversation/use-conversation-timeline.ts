@@ -7,6 +7,7 @@ import {
   type WorkRefSummary,
   workRefKey,
 } from '../runtime/task-stream';
+import { collectSupersededMessageIds, collectSupersededTaskIds, isSupersededTask } from './latest-task-edit';
 
 const EMPTY_MESSAGES: ConversationMessage[] = [];
 
@@ -18,24 +19,38 @@ export function useConversationTimeline(
   queuedTaskIds: ReadonlySet<string>,
 ) {
   const { standaloneMessages, triggerMessages } = useMemo(() => {
-    const byId = new Map(messages.filter(message => message.role === 'user').map(message => [message.id, message]));
+    const supersededMessageIds = collectSupersededMessageIds(tasks, messages);
+    const byId = new Map(
+      messages
+        .filter(message => message.role === 'user' && !supersededMessageIds.has(message.id))
+        .map(message => [message.id, message]),
+    );
     const triggerMessages = new Map<string, ConversationMessage>();
     const triggerIds = new Set<string>();
     for (const task of tasks) {
+      if (isSupersededTask(task)) continue;
       const trigger = task.triggerMessageId ? byId.get(task.triggerMessageId) : undefined;
       if (trigger) {
         triggerMessages.set(task.id, trigger);
         triggerIds.add(trigger.id);
       }
     }
-    return { standaloneMessages: messages.filter(message => !triggerIds.has(message.id)), triggerMessages };
+    return {
+      standaloneMessages: messages.filter(
+        message => !triggerIds.has(message.id) && !supersededMessageIds.has(message.id),
+      ),
+      triggerMessages,
+    };
   }, [messages, tasks]);
   const referencesByKey = useMemo(() => {
     const map = new Map<string, WorkRefSummary>();
+    const supersededTaskIds = collectSupersededTaskIds(tasks);
     for (const summary of references ?? []) {
+      if (summary.sourceTaskId && supersededTaskIds.has(summary.sourceTaskId)) continue;
       map.set(workRefKey(summary.ref), summary);
     }
     for (const task of tasks) {
+      if (isSupersededTask(task)) continue;
       if (task.sourceRef) {
         const key = workRefKey(task.sourceRef.ref);
         if (!map.has(key)) map.set(key, task.sourceRef);
@@ -96,7 +111,7 @@ export function useConversationTimeline(
         pending,
       })),
       ...tasks.flatMap((task, index) => {
-        if (task.queueDisposition || queuedTaskIds.has(task.id)) return [];
+        if (task.queueDisposition || isSupersededTask(task) || queuedTaskIds.has(task.id)) return [];
 
         const parsed = Date.parse(task.createdAt);
         return {

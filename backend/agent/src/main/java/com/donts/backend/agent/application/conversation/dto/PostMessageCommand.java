@@ -24,6 +24,8 @@ import lombok.Builder;
  * @param expectedApprovalMode 调用方确认的会话审批模式，可为空
  * @param documentDraft 用户明确请求的文章草稿交付
  * @param workflow 显式文档工作流输入，普通对话消息为 null
+ * @param replaceTaskId 可选待原地替换的最近一轮任务标识，可为空
+ * @param replaceTaskRevision 可选待替换旧任务的预期目标修订号，可为空
  */
 @Builder(toBuilder = true)
 public record PostMessageCommand(
@@ -41,7 +43,9 @@ public record PostMessageCommand(
     Long expectedSelectionRevision,
     String expectedApprovalMode,
     DocumentWorkflowInput workflow,
-    DocumentDraftRequest documentDraft) {
+    DocumentDraftRequest documentDraft,
+    String replaceTaskId,
+    Long replaceTaskRevision) {
   public PostMessageCommand {
     contextRefs = contextRefs == null ? List.of() : List.copyOf(contextRefs);
     skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);

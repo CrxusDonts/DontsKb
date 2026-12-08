@@ -15,6 +15,7 @@ import 'agent_mobile_composer_sheet.dart';
 import 'agent_mobile_layout.dart';
 import 'agent_page_reference.dart';
 import 'agent_quick_menu.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
 
@@ -78,6 +79,8 @@ class AgentComposerCard extends StatefulWidget {
     this.compactDisabledReason,
     this.maxWidth = 768.0,
     this.mobileConfig,
+    this.replaceTask,
+    this.onCancelReplaceTask,
   });
 
   final TextEditingController inputController;
@@ -135,6 +138,8 @@ class AgentComposerCard extends StatefulWidget {
   final String? compactDisabledReason;
   final double maxWidth;
   final AgentMobileComposerConfig? mobileConfig;
+  final AgentReplaceTaskTarget? replaceTask;
+  final VoidCallback? onCancelReplaceTask;
 
   @override
   State<AgentComposerCard> createState() => _AgentComposerCardState();
@@ -306,6 +311,12 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                if (widget.replaceTask case final target?)
+                  AgentComposerReplaceBanner(
+                    target: target,
+                    disabled: widget.preparingSend || widget.busy,
+                    onCancel: widget.onCancelReplaceTask,
+                  ),
                 ListenableBuilder(
                   listenable: widget.inputController,
                   builder: (context, _) => AgentComposerCompactCommandBar(

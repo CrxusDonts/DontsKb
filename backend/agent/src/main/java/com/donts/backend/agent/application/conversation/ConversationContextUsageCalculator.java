@@ -389,6 +389,7 @@ public final class ConversationContextUsageCalculator {
 
   private static boolean isActiveTask(TaskView task) {
     return task != null
+        && task.supersededByTaskId() == null
         && task.queueDisposition() == null
         && ACTIVE_TASK_STATUSES.contains(task.status());
   }

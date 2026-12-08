@@ -33,6 +33,7 @@ import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.PostMessageResolution;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.TaskReplacePort;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
@@ -185,7 +186,8 @@ class ConversationMessageRoutingTest {
             workspaceOutputs,
             immediateTransactions(),
             router,
-            mock(MemoryReviewSubmissions.class));
+            mock(MemoryReviewSubmissions.class),
+            mock(TaskReplacePort.class));
   }
 
   @Test

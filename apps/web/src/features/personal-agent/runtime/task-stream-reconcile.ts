@@ -1,6 +1,13 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { isRecord } from '../../../ui/format-utils';
-import type { ConversationMessage, PersonalTask, TaskEvent, TaskSnapshot } from './task-stream-types';
+import { collectSupersededTaskIds, isSupersededTask } from '../conversation/latest-task-edit';
+import type {
+  ConversationMessage,
+  MemoryUpdateEvent,
+  PersonalTask,
+  TaskEvent,
+  TaskSnapshot,
+} from './task-stream-types';
 import { mergeWorkspaceOutputs } from './workspace-outputs';
 
 const ACTIVE_TASK_STATUSES = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
@@ -86,11 +93,14 @@ export function deriveLiveContextUsage(
   if (previousUsage == null || updatedTask === undefined) {
     return {};
   }
-  const hasActiveTask = nextTasks.some(task => !task.queueDisposition && ACTIVE_TASK_STATUSES.has(task.status));
+  const hasActiveTask = nextTasks.some(
+    task => !task.queueDisposition && !isSupersededTask(task) && ACTIVE_TASK_STATUSES.has(task.status),
+  );
   const nextExact = resolveTaskExactInputTokens(updatedTask);
   const prevExact = resolveTaskExactInputTokens(currentTask);
   const exactChanged = nextExact !== null && (nextExact !== prevExact || nextExact !== previousUsage.usedTokens);
-  const activeTaskUpdate = !updatedTask.queueDisposition && ACTIVE_TASK_STATUSES.has(updatedTask.status);
+  const activeTaskUpdate =
+    !updatedTask.queueDisposition && !isSupersededTask(updatedTask) && ACTIVE_TASK_STATUSES.has(updatedTask.status);
   const shouldUpdateExact = nextExact !== null && (activeTaskUpdate || exactChanged);
   const shouldDisableCompact = hasActiveTask && previousUsage.canCompact;
   if (!shouldUpdateExact && !shouldDisableCompact) {
@@ -215,6 +225,14 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
       if (memoryChanged) memoryUpdates = mergedUpdates;
     }
   }
+  const supersededIds = collectSupersededTaskIds(tasks);
+  if (memoryUpdates?.length && supersededIds.size > 0) {
+    const filteredMemory = memoryUpdates.filter(event => !event.taskId || !supersededIds.has(event.taskId));
+    if (filteredMemory.length !== memoryUpdates.length) {
+      memoryUpdates = filteredMemory;
+      memoryChanged = true;
+    }
+  }
   if (!changed && !keepContextUsage && !memoryChanged) return fresh;
   return {
     ...fresh,
@@ -273,9 +291,38 @@ export function mergeMessageReceipt(
     }
   }
   const task = receipt.task;
-  const tasks =
-    task && !snapshot.tasks.some(current => current.id === task.id) ? [...snapshot.tasks, task] : snapshot.tasks;
-  return messages === snapshot.messages && tasks === snapshot.tasks ? snapshot : { ...snapshot, messages, tasks };
+  const supersededTaskId = receipt.supersededTaskId ?? null;
+  let tasks = snapshot.tasks;
+  if (supersededTaskId && task) {
+    let marked = false;
+    const nextTasks = tasks.map(current => {
+      if (current.id !== supersededTaskId) return current;
+      const alreadySuperseded = isSupersededTask(current);
+      if (alreadySuperseded && current.status !== 'waiting_confirmation') return current;
+      marked = true;
+      return {
+        ...current,
+        ...(current.status === 'waiting_confirmation' ? { status: 'cancelled' as const } : {}),
+        supersededByTaskId: task.id,
+      };
+    });
+    if (marked) tasks = nextTasks;
+  }
+  if (task && !tasks.some(current => current.id === task.id)) {
+    tasks = [...tasks, task];
+  }
+  let memoryUpdates: MemoryUpdateEvent[] | undefined = snapshot.memoryUpdates;
+  if (supersededTaskId && memoryUpdates?.some(event => event.taskId === supersededTaskId)) {
+    memoryUpdates = memoryUpdates.filter(event => event.taskId !== supersededTaskId);
+  }
+  return messages === snapshot.messages && tasks === snapshot.tasks && memoryUpdates === snapshot.memoryUpdates
+    ? snapshot
+    : {
+        ...snapshot,
+        messages,
+        tasks,
+        ...(memoryUpdates !== undefined && memoryUpdates !== snapshot.memoryUpdates ? { memoryUpdates } : {}),
+      };
 }
 
 /** Overlay an acknowledged manual compaction without advancing the stream cursor or duplicating SSE messages. */

@@ -19,6 +19,7 @@ public interface ConversationWorkingSetMapper {
           + ")::text "
           + "FROM agent_proposals p JOIN agent_tasks t ON t.id=p.task_id AND t.owner_id=p.owner_id "
           + "WHERE p.owner_id=#{owner} AND t.conversation_id=#{conversation} "
+          + "AND t.superseded_by_task_id IS NULL "
           + "AND p.status IN ('applied','rejected','conflicted','expired','cancelled') "
           + "ORDER BY p.updated_at,p.id")
   List<String> products(String owner, String conversation);
@@ -31,17 +32,20 @@ public interface ConversationWorkingSetMapper {
           + ")::text "
           + "FROM agent_task_materials m JOIN agent_tasks t ON t.id=m.task_id AND t.owner_id=m.owner_id "
           + "WHERE m.owner_id=#{owner} AND t.conversation_id=#{conversation} "
+          + "AND t.superseded_by_task_id IS NULL "
           + "ORDER BY m.last_touched_at,m.id")
   List<String> materials(String owner, String conversation);
 
   @Select(
       "SELECT jsonb_build_object("
-          + "'ref',jsonb_build_object('refType','document','documentId',document_id,'revision',revision),"
-          + "'title',title,'versionLabel','r'||revision,'sourceTaskId',task_id,'goalRevision',goal_revision,'touchedAt',touched_at"
+          + "'ref',jsonb_build_object('refType','document','documentId',r.document_id,'revision',r.revision),"
+          + "'title',r.title,'versionLabel','r'||r.revision,'sourceTaskId',r.task_id,'goalRevision',r.goal_revision,'touchedAt',r.touched_at"
           + ")::text "
-          + "FROM agent_conversation_document_reads "
-          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} "
-          + "ORDER BY touched_at,task_id,document_id")
+          + "FROM agent_conversation_document_reads r "
+          + "JOIN agent_tasks t ON t.id=r.task_id AND t.owner_id=r.owner_id "
+          + "WHERE r.owner_id=#{owner} AND r.conversation_id=#{conversation} "
+          + "AND t.superseded_by_task_id IS NULL "
+          + "ORDER BY r.touched_at,r.task_id,r.document_id")
   List<String> reads(String owner, String conversation);
 
   @Select(
@@ -50,7 +54,9 @@ public interface ConversationWorkingSetMapper {
           + "'title',wo.file_name,'versionLabel','v'||wo.version,'status',wo.role,'sourceTaskId',wo.task_id,'goalRevision',wo.goal_revision,'touchedAt',wo.updated_at"
           + ")::text "
           + "FROM agent_workspace_outputs wo "
+          + "JOIN agent_tasks t ON t.id=wo.task_id AND t.owner_id=wo.owner_id "
           + "WHERE wo.owner_id=#{owner} AND wo.conversation_id=#{conversation} "
+          + "AND t.superseded_by_task_id IS NULL "
           + "ORDER BY wo.updated_at,wo.id")
   List<String> outputs(String owner, String conversation);
 

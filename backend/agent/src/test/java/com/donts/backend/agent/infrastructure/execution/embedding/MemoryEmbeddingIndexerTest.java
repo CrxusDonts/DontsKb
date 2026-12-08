@@ -647,6 +647,16 @@ class MemoryEmbeddingIndexerTest {
     }
 
     @Override
+    public int deleteEpisodeEmbedding(String ownerId, String taskId) {
+      EpisodeEmbeddingRow existing = episodeEmbeddings.get(taskId);
+      if (existing != null && existing.ownerId().equals(ownerId)) {
+        episodeEmbeddings.remove(taskId);
+        return 1;
+      }
+      return 0;
+    }
+
+    @Override
     public List<EmbeddingWorkItem.MemoryItem> findMemoriesNeedingEmbedding(
         String ownerId, String activeFingerprint, int limit) {
       return memories.values().stream()

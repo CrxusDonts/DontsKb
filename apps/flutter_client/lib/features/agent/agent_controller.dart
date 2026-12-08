@@ -18,6 +18,7 @@ import 'agent_goal_operation.dart';
 import 'agent_outbox_coordinator.dart';
 import 'agent_proposal_decisions.dart';
 import 'agent_protocol.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_submission_store.dart';
 import 'agent_task_requests.dart';
 import 'agent_task_stream_hub.dart';
@@ -271,9 +272,11 @@ class AgentController extends ChangeNotifier {
     List<String> inputAssetIds = const [],
     String? timeZone,
     AgentWorkflow? workflow,
+    AgentReplaceTaskTarget? replaceTask,
     ValueChanged<String>? onAcceptedTask,
     ValueChanged<String>? onQueued,
     VoidCallback? onRejected,
+    ValueChanged<String>? onReplaceConflict,
     bool createConversation = false,
     Map<String, Object?>? initialModelSelection,
     String? initialReasoningEffort,
@@ -294,9 +297,11 @@ class AgentController extends ChangeNotifier {
     inputAssetIds: inputAssetIds,
     timeZone: timeZone,
     workflow: workflow,
+    replaceTask: replaceTask,
     onAcceptedTask: onAcceptedTask,
     onQueued: onQueued,
     onRejected: onRejected,
+    onReplaceConflict: onReplaceConflict,
     createConversation: createConversation,
     initialModelSelection: initialModelSelection,
     initialReasoningEffort: initialReasoningEffort,

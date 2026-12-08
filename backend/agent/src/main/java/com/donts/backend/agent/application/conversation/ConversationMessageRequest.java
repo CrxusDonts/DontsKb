@@ -38,6 +38,8 @@ import lombok.Builder;
  * @param expectedApprovalMode 可选预期审批模式
  * @param documentDraft 用户选定的文章草稿交付
  * @param workflow 规范化文档工作流输入
+ * @param replaceTaskId 可选规范化待替换最近一轮任务标识
+ * @param replaceTaskRevision 可选待替换旧任务的预期目标修订号
  * @param sentReferences 权威校验完成后的发送快照
  * @param fingerprint 规范化请求 SHA-256 指纹
  */
@@ -58,6 +60,8 @@ record ConversationMessageRequest(
     String expectedApprovalMode,
     DocumentWorkflowInput workflow,
     DocumentDraftRequest documentDraft,
+    String replaceTaskId,
+    Long replaceTaskRevision,
     List<SentReference> sentReferences,
     String fingerprint) {
 
@@ -99,6 +103,10 @@ record ConversationMessageRequest(
             : ApprovalMode.fromCode(raw.expectedApprovalMode().strip()).getCode();
     DocumentWorkflowInput workflow = raw.workflow() == null ? null : raw.workflow().normalized();
     validateWorkflowCompatibility(workflow, action, raw, executionInputs, skillIds);
+    String replaceTaskId = optionalUuid(raw.replaceTaskId());
+    Long replaceTaskRevision = raw.replaceTaskRevision();
+    validateReplaceRequest(
+        action, targetTaskId, expectedRevision, replaceTaskId, replaceTaskRevision, workflow);
     if (raw.documentDraft() != null
         && (workflow != null
             || raw.targetRef() != null
@@ -117,7 +125,9 @@ record ConversationMessageRequest(
             executionInputs,
             skillIds,
             expectedApprovalMode,
-            workflow);
+            workflow,
+            replaceTaskId,
+            replaceTaskRevision);
     return ConversationMessageRequest.builder()
         .conversationId(raw.conversationId().strip())
         .operationId(operationId)
@@ -134,6 +144,8 @@ record ConversationMessageRequest(
         .expectedApprovalMode(expectedApprovalMode)
         .workflow(workflow)
         .documentDraft(raw.documentDraft())
+        .replaceTaskId(replaceTaskId)
+        .replaceTaskRevision(replaceTaskRevision)
         .fingerprint(fingerprint)
         .build();
   }
@@ -189,6 +201,30 @@ record ConversationMessageRequest(
     }
   }
 
+  private static void validateReplaceRequest(
+      ConversationMessageAction action,
+      String targetTaskId,
+      Long expectedRevision,
+      String replaceTaskId,
+      Long replaceTaskRevision,
+      DocumentWorkflowInput workflow) {
+    if ((replaceTaskId == null) != (replaceTaskRevision == null)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (replaceTaskId == null) {
+      return;
+    }
+    boolean actionAllowed =
+        action == ConversationMessageAction.AUTO || action == ConversationMessageAction.NEW_TASK;
+    if (replaceTaskRevision < 1
+        || !actionAllowed
+        || workflow != null
+        || targetTaskId != null
+        || expectedRevision != null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
   private static String computeFingerprint(
       ConversationMessageAction action,
       String normalizedContent,
@@ -198,7 +234,9 @@ record ConversationMessageRequest(
       ExecutionInputs executionInputs,
       List<String> skillIds,
       String expectedApprovalMode,
-      DocumentWorkflowInput workflow) {
+      DocumentWorkflowInput workflow,
+      String replaceTaskId,
+      Long replaceTaskRevision) {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("action", action.getCode());
     payload.put("content", normalizedContent);
@@ -216,6 +254,10 @@ record ConversationMessageRequest(
     payload.put("workflowDigest", workflow == null ? null : workflow.digest());
     if (raw.documentDraft() != null) {
       payload.put("documentDraft", raw.documentDraft());
+    }
+    if (replaceTaskId != null) {
+      payload.put("replaceTaskId", replaceTaskId);
+      payload.put("replaceTaskRevision", replaceTaskRevision);
     }
     return ContentDigests.sha256(JsonUtils.toCanonicalJson(payload));
   }

@@ -78,6 +78,10 @@ public interface SandboxMapper {
       Instant idleUntil);
 
   @Select(
-      "SELECT s.payload::text FROM agent_sandbox_runs s JOIN agent_tasks t ON t.id=s.task_id LEFT JOIN agent_runs r ON r.id=s.agent_run_id WHERE s.status IN ('creating','running','idle','closing','unknown') AND s.cleanup_until<=clock_timestamp() AND ((s.status='idle' AND (s.idle_until IS NULL OR s.idle_until<=clock_timestamp() OR s.deadline<=clock_timestamp())) OR (s.status<>'idle' AND (s.status='closing' OR (s.status='unknown' AND COALESCE(s.payload->>'outcome','')<>'creation_dispatched') OR s.deadline<=clock_timestamp() OR t.status<>'running' OR r.status<>'running' OR r.lease_until<=clock_timestamp() OR (s.payload->>'goalRevision')::bigint<>t.goal_revision))) ORDER BY s.updated_at LIMIT 20")
+      "SELECT EXISTS(SELECT 1 FROM agent_tasks WHERE owner_id=#{owner} AND id=#{task} AND superseded_by_task_id IS NOT NULL)")
+  boolean isTaskSuperseded(@Param("owner") String owner, @Param("task") String task);
+
+  @Select(
+      "SELECT s.payload::text FROM agent_sandbox_runs s JOIN agent_tasks t ON t.id=s.task_id LEFT JOIN agent_runs r ON r.id=s.agent_run_id WHERE s.status IN ('creating','running','idle','closing','unknown') AND s.cleanup_until<=clock_timestamp() AND ((s.status='idle' AND (t.superseded_by_task_id IS NOT NULL OR s.idle_until IS NULL OR s.idle_until<=clock_timestamp() OR s.deadline<=clock_timestamp())) OR (s.status<>'idle' AND (s.status='closing' OR (s.status='unknown' AND COALESCE(s.payload->>'outcome','')<>'creation_dispatched') OR s.deadline<=clock_timestamp() OR t.status<>'running' OR r.status<>'running' OR r.lease_until<=clock_timestamp() OR (s.payload->>'goalRevision')::bigint<>t.goal_revision))) ORDER BY s.updated_at LIMIT 20")
   List<String> cleanupCandidates();
 }

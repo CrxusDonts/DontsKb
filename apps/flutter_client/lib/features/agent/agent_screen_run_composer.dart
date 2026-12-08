@@ -70,7 +70,9 @@ extension _AgentScreenRunComposer on _AgentScreenState {
     final snapshot = vm.snapshot;
     final hasRunningTask =
         snapshot?.tasks.any(
-          (task) => const {'running', 'stopping'}.contains(task['status']),
+          (task) =>
+              !isAgentTaskHiddenInLineage(task) &&
+              const {'running', 'stopping'}.contains(task['status']),
         ) ??
         false;
     final ultraCramped =
@@ -284,4 +286,47 @@ extension _AgentScreenRunComposer on _AgentScreenState {
 
   Future<void> _showProposal(Map<String, dynamic> proposal) =>
       _references.openProposal(context, proposal);
+
+  void _startReplaceLatestTask(Map<String, dynamic> task) {
+    final snapshot = vm.snapshot;
+    if (snapshot == null) return;
+    if (!canEditLatestAgentTask(
+      snapshot,
+      task,
+      hasPendingSubmission: vm.hasUnresolvedSubmission || _submission.preparing,
+    )) {
+      return;
+    }
+    final taskId = task['id'] as String;
+    final goalRevision = task['goalRevision'] as int;
+    final triggerMessage = findAgentTaskTriggerMessage(snapshot, task);
+    final createdSchedules = vm.schedules?.forTask(taskId).length ?? 0;
+    final hasSideEffects = agentTaskHasAppliedSideEffects(
+      task,
+      createdSchedules: createdSchedules,
+      memoryUpdates: snapshot.memoryUpdates,
+    );
+    final restored = extractAgentReplaceContextRefs(
+      task,
+      triggerMessage,
+      currentDocumentId: widget.documentId,
+      currentCaptureId: _singleCaptureId,
+    );
+    _draft.startReplaceTask(
+      AgentReplaceTaskTarget(
+        taskId: taskId,
+        goalRevision: goalRevision,
+        hasSideEffects: hasSideEffects,
+      ),
+      text: agentReplaceInitialText(task, triggerMessage),
+      documents: restored.documents,
+      captures: restored.captures,
+      targetRef: restored.target,
+      currentUploads: uploads.entries,
+    );
+    uploads.selectDraft(_draft.files);
+    _composer.dismissQuickMenu();
+    _composer.focus.requestFocus();
+    _refresh();
+  }
 }

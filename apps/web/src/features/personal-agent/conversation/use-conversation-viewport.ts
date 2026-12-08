@@ -2,6 +2,7 @@ import { type ComponentPropsWithRef, useCallback, useEffect, useLayoutEffect, us
 import { usePrefersReducedMotion } from '../../../ui/use-media-query';
 import type { TaskSnapshot } from '../runtime/task-stream';
 import type { ConversationFocusTarget } from './conversation-location';
+import { isSupersededTask } from './latest-task-edit';
 
 const BOTTOM_FOLLOW_TOLERANCE_PX = 16;
 
@@ -41,11 +42,14 @@ export function useConversationViewport({
   const located = useRef<string | undefined>(undefined);
   const alignedTarget = useRef<HTMLElement | null>(null);
   const readingAnchor = useRef<{ el: Element; top: number } | null>(null);
-  const wantsLocation = !!focusTarget && focusTarget.conversationId === conversationId;
-  const snapshotReady = wantsLocation && snapshot?.conversation.id === focusTarget.conversationId;
-  const targetTask = snapshotReady
-    ? snapshot?.tasks.find(task => task.id === focusTarget.taskId && !task.queueDisposition)
-    : undefined;
+  const rawWantsLocation = !!focusTarget && focusTarget.conversationId === conversationId;
+  const snapshotReady = rawWantsLocation && snapshot?.conversation.id === focusTarget.conversationId;
+  const matchedTask = snapshotReady ? snapshot?.tasks.find(task => task.id === focusTarget.taskId) : undefined;
+  const targetTask =
+    matchedTask && !matchedTask.queueDisposition && !isSupersededTask(matchedTask) ? matchedTask : undefined;
+  const fallBackSupersededToBottom =
+    snapshotReady && !targetTask && (isSupersededTask(matchedTask) || !focusTarget?.proposalId);
+  const wantsLocation = rawWantsLocation && !fallBackSupersededToBottom;
   const targetProposal = targetTask?.proposals.find(item => item.id === focusTarget?.proposalId);
   const locationNotice =
     !wantsLocation || (!snapshotReady && loadingFailed)

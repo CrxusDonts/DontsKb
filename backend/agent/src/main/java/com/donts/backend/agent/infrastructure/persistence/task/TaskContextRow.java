@@ -14,6 +14,7 @@ import lombok.Builder;
  * @param answer 任务完成答复正文，未完成时可为空
  * @param blocker 阻塞原因编码，未阻塞时可为空
  * @param queueDisposition 排队处置标记，普通任务可为空
+ * @param supersededByTaskId 被修改重跑替代后的新任务标识，未替换时为空
  * @param createdAt 任务创建时刻
  */
 @Builder
@@ -25,6 +26,7 @@ public record TaskContextRow(
     String answer,
     String blocker,
     String queueDisposition,
+    String supersededByTaskId,
     Instant createdAt) {
   /**
    * 转为仅供上下文计量与历史窗口裁剪使用的轻量 {@link TaskView}。
@@ -40,6 +42,7 @@ public record TaskContextRow(
         .answer(answer)
         .blocker(blocker)
         .queueDisposition(queueDisposition)
+        .supersededByTaskId(supersededByTaskId)
         .createdAt(createdAt)
         .build();
   }

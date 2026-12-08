@@ -41,6 +41,7 @@ flowchart LR
   - 如果想调整当前回答的方向，输入纯文字后点「补充到当前任务」（或把排队中的纯文字转为补充），服务端会沿用已有资料和预算推进 `goalRevision`，并撤销尚未生效的旧提案。带附件、引用或指定技能的消息会保留为独立任务，避免丢掉这些输入。
   - 停止任务（`POST /tasks/{id}/cancel`）先进入 `stopping`，等后台确认中止后转为 `cancelled`；关掉标签页或断网只是停止监听，不会中断后台执行。
   - 若任务因服务重启中断（`blocked/execution_interrupted`）或达到执行预算上限（`agent_budget_exhausted`），已收集的材料、进度和回执都会保留。客户端根据服务端的 `canResume` 显示「继续任务」，用户点击后才开启新的预算轮次。
+  - **修改最近一次消息（原地替换重跑）**：针对当前会话严格最近一轮且处于 `completed` / `blocked` / `cancelled` / `waiting_confirmation` 的普通任务（非定时、非工作流、无 `executing`/`unknown` 外部写入与未知交付、其后无压缩锚点或独立消息、且无其他活跃/排队任务），`POST /api/v1/agent/conversations/{id}/messages` 支持成对传入可选 `replaceTaskId` 与 `replaceTaskRevision`（仅允许 `action` 为 `auto` 或 `new_task`）。服务端在单会话锁事务内将旧任务软标记 `superseded_by_task_id`（若原为 `waiting_confirmation` 则先取消、递增 `fence` 并作废挂起提案）、清理未完成的后台记忆回顾与旧情景向量、按序推送旧任务 `task` 更新（携带 `supersededByTaskId`）与新消息/新任务事件（附带回落基线后的 `contextUsage`），并返回 `resolution = "task_replaced"` 及 `supersededTaskId`（复用同一 `operationId` 幂等重放）。被替换的旧一轮彻底退出后续模型上下文、工作集、快照、分支、情景/向量记忆与暖沙箱复用，未替换任务数上限保持 100（替换净增 0，单会话总任务行硬上限 300）；若被替换的是未手动改名会话的首轮，立即刷新占位标题并重置 `auto_titled_task_id` 以允许新一轮再次 AI 自动命名；已落库的知识库、记忆或定时任务副作用不会自动撤销。
 
 ### 引用依据、会话提示与定位
 

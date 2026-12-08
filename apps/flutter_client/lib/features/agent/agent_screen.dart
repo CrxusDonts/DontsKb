@@ -40,6 +40,7 @@ import 'agent_proposal_flow.dart';
 import 'agent_protocol.dart';
 import 'agent_queued_goal_editor.dart';
 import 'agent_reference_navigation.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_run_turn.dart';
 import 'agent_screen_main_column.dart';
 import 'agent_screen_workspace_overlay.dart';

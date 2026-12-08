@@ -444,6 +444,15 @@ class AgentEvent {
   }
 }
 
+bool isAgentTaskSuperseded(Map<String, dynamic> task) {
+  final supersededBy = task['supersededByTaskId'];
+  return supersededBy is String && supersededBy.isNotEmpty;
+}
+
+bool isAgentTaskHiddenInLineage(Map<String, dynamic> task) =>
+    isAgentTaskSuperseded(task) ||
+    const {'removed', 'applied'}.contains(task['queueDisposition']);
+
 Stream<AgentEvent> parseAgentEvents(
   Stream<List<int>> bytes,
   String conversationId,

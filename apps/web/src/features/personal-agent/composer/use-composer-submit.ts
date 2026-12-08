@@ -40,6 +40,7 @@ export interface UseComposerSubmitOptions {
   ) => Promise<SendMessageResult | boolean | 'rejected'>;
   onStage?: ((operationId: string, goal: string, options?: SendOptions, draft?: AgentDraft) => boolean) | undefined;
   onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
+  onSubmitted?: (() => void) | undefined;
 }
 
 export function useComposerSubmit({
@@ -69,6 +70,7 @@ export function useComposerSubmit({
   onSend,
   onStage,
   onSelectionTaskSubmitted,
+  onSubmitted,
 }: UseComposerSubmitOptions) {
   const sendingNow = useRef(0);
   const compactingRef = useRef(false);
@@ -167,13 +169,17 @@ export function useComposerSubmit({
       hasPendingUploads
     )
       return;
+    const isReplacing = Boolean(currentDraft.options?.replaceTask);
     const options = currentDraft.operationId
       ? currentDraft.options
       : {
           ...currentDraft.options,
-          action: running && !supplement ? 'new_task' : currentDraft.options?.action,
-          steer: supplement && activeTask ? { id: activeTask.id, goalRevision: activeTask.goalRevision } : undefined,
-          expectedSelectionRevision: supplement ? undefined : selectionRevision,
+          action: isReplacing ? 'new_task' : running && !supplement ? 'new_task' : currentDraft.options?.action,
+          steer:
+            !isReplacing && supplement && activeTask
+              ? { id: activeTask.id, goalRevision: activeTask.goalRevision }
+              : undefined,
+          expectedSelectionRevision: !isReplacing && supplement ? undefined : selectionRevision,
         };
     const frozen: AgentDraft = {
       ...currentDraft,
@@ -199,6 +205,7 @@ export function useComposerSubmit({
         if (!onStage(frozen.operationId!, goal, frozen.options, frozen)) return;
         if (!persist({ text: '', inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } }))
           return;
+        onSubmitted?.();
         if (refocusInput) inputRef.current?.focus({ preventScroll: true });
         await onSend(frozen.operationId!, goal, frozen.options);
         return;
@@ -223,6 +230,7 @@ export function useComposerSubmit({
       }
       if (isOk) {
         persist({ text: '', inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } });
+        onSubmitted?.();
       }
     } catch {
       /* Unknown result keeps the exact operation and frozen input for replay. */

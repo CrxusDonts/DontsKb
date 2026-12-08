@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { queryKeys, workspaceContentQueryRoots } from '../../../app/query-keys';
 import { publishAgentWrite } from '../approval/write-recovery';
+import { isSupersededTask } from '../conversation/latest-task-edit';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import {
   applyTaskEvent,
@@ -243,6 +244,7 @@ export function useConversationStream({
               }
             }
             for (const task of observed.tasks) {
+              if (isSupersededTask(task)) continue;
               for (const proposal of task.proposals ?? []) {
                 if (
                   proposal.status === 'applied' &&

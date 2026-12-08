@@ -16,9 +16,14 @@ public interface ConversationMemoryUpdateMapper {
         SELECT e.event_id,e.task_id,e.sequence,e.payload::text AS payload_json,e.occurred_at
         FROM agent_events e
         JOIN agent_conversations c ON c.id=e.conversation_id
+        LEFT JOIN agent_tasks t
+          ON t.id=COALESCE(e.task_id, e.payload#>>'{memoryUpdate,taskId}')
+         AND t.owner_id=c.owner_id
+         AND t.conversation_id=e.conversation_id
         WHERE c.owner_id=#{ownerId}
           AND e.conversation_id=#{conversationId}
           AND e.kind='memory_updated'
+          AND t.superseded_by_task_id IS NULL
         ORDER BY e.sequence DESC
         LIMIT #{limit}
       ) recent

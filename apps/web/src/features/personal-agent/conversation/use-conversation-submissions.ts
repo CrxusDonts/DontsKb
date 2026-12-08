@@ -58,6 +58,31 @@ type SubmissionAgent = Pick<
   'origin' | 'owner' | 'snapshot' | 'conversationId' | 'create' | 'send' | 'pendingCreate' | 'hasPendingCreate'
 >;
 
+function stripReplaceTask(draft: AgentDraft): AgentDraft {
+  if (!draft.options?.replaceTask) return draft;
+  const { replaceTask: _cleared, ...restOptions } = draft.options;
+  return {
+    ...draft,
+    options: Object.values(restOptions).some(value => value !== undefined) ? restOptions : undefined,
+  };
+}
+
+function isComposerDraftEmpty(draft: AgentDraft): boolean {
+  return !(
+    draft.text.trim() ||
+    draft.operationId ||
+    draft.options?.outputContext ||
+    draft.options?.documentDraft ||
+    draft.options?.workflow ||
+    draft.options?.targetRef ||
+    draft.options?.contexts?.length ||
+    draft.options?.captures?.length ||
+    draft.selection ||
+    draft.inputAssets?.length ||
+    draft.selectedSkills?.length
+  );
+}
+
 export function useConversationSubmissions(
   agent: SubmissionAgent,
   composerScope: string,
@@ -198,9 +223,7 @@ export function useConversationSubmissions(
         pendingRef.current = {
           ...pendingRef.current,
           [scope]: items.map(item =>
-            JSON.stringify(item) === JSON.stringify(current)
-              ? buildUpdatedPending(item, 'unconfirmed', failure)
-              : item,
+            JSON.stringify(item) === JSON.stringify(current) ? buildUpdatedPending(item, 'unconfirmed', failure) : item,
           ),
         };
         setPendingByScope(pendingRef.current);
@@ -322,6 +345,7 @@ export function useConversationSubmissions(
     } catch (caught) {
       const classified = classifyMessageSendFailure(caught, {
         steer: Boolean(options?.steer),
+        replaceTask: Boolean(options?.replaceTask),
         documentDraftKind: options?.documentDraft?.request.kind,
         hasWorkflow: Boolean(options?.workflow),
       });
@@ -334,6 +358,29 @@ export function useConversationSubmissions(
       };
     } finally {
       if (!agent.conversationId) creating.current = false;
+    }
+    if (options?.replaceTask && !outcome.ok && outcome.status === 'rejected' && outcome.code === 'operation_conflict') {
+      const currentDraft = readAgentDraft(pendingScope);
+      if (isComposerDraftEmpty(currentDraft)) {
+        const { operationId: _op, ...baseDraft } = request.draft ?? {
+          text: request.content,
+          options: request.options,
+        };
+        try {
+          clearFrozenRequest(pendingScope, operationId);
+          writeAgentDraft(pendingScope, stripReplaceTask(baseDraft));
+          changePending(pendingScope, items => items.filter(item => item.operationId !== operationId));
+          setDraftSyncSeq(value => value + 1);
+          notify({
+            topic: 'agent-replace-task-conflict',
+            tone: 'error',
+            message: outcome.reason,
+          });
+          return outcome;
+        } catch {
+          /* Fall through to keep the failed pending entry visible for recovery. */
+        }
+      }
     }
     setPendingStatus(
       pendingScope,
@@ -372,10 +419,11 @@ export function useConversationSubmissions(
       if (!confirmed) return;
       if (!pendingFor(targetScope).some(item => item.operationId === pending.operationId)) return;
     }
-    const { operationId: _operationId, ...editable } = pending.draft ?? {
+    const { operationId: _operationId, ...rawEditable } = pending.draft ?? {
       text: pending.content,
       options: pending.options,
     };
+    const editable = pending.errorCode === 'operation_conflict' ? stripReplaceTask(rawEditable) : rawEditable;
     try {
       clearFrozenRequest(targetScope, pending.operationId);
       writeAgentDraft(targetScope, editable);

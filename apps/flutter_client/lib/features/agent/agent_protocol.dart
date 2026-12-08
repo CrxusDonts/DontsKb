@@ -246,6 +246,7 @@ class AgentSnapshot {
     final userMsg = agentMap(accepted['userMessage']);
     final assistantMsg = agentMap(accepted['assistantMessage']);
     final acceptedTask = agentMap(accepted['task']);
+    final supersededTaskId = kbNonEmptyString(accepted['supersededTaskId']);
     final hasUser =
         userMsg['id'] is String && (userMsg['id'] as String).isNotEmpty;
     final hasAssistant =
@@ -256,7 +257,9 @@ class AgentSnapshot {
         (acceptedTask['id'] as String).isNotEmpty &&
         acceptedTask['status'] is String &&
         (acceptedTask['status'] as String).isNotEmpty;
-    if (!hasUser && !hasAssistant && !hasTask) return this;
+    if (!hasUser && !hasAssistant && !hasTask && supersededTaskId == null) {
+      return this;
+    }
     final nextMessages = messages
         .map((m) => Map<String, dynamic>.from(m))
         .toList();
@@ -265,9 +268,24 @@ class AgentSnapshot {
     }
     if (hasAssistant) upsertAgentSnapshotMessage(nextMessages, assistantMsg);
     final nextTasks = tasks.map((t) => Map<String, dynamic>.from(t)).toList();
+    if (supersededTaskId != null && hasTask) {
+      for (final task in nextTasks) {
+        if (task['id'] == supersededTaskId) {
+          task['supersededByTaskId'] = acceptedTask['id'];
+          if (task['status'] == 'waiting_confirmation') {
+            task['status'] = 'cancelled';
+          }
+        }
+      }
+    }
     if (hasTask && !nextTasks.any((t) => t['id'] == acceptedTask['id'])) {
       nextTasks.add(acceptedTask);
     }
+    final nextMemoryUpdates = supersededTaskId == null
+        ? memoryUpdates
+        : memoryUpdates
+              .where((event) => event.taskId != supersededTaskId)
+              .toList(growable: false);
     final rawContextUsage = accepted['contextUsage'];
     return copyWith(
       tasks: nextTasks,
@@ -275,6 +293,7 @@ class AgentSnapshot {
       contextUsage: rawContextUsage is Map
           ? agentMap(rawContextUsage)
           : contextUsage,
+      memoryUpdates: nextMemoryUpdates,
     );
   }
 

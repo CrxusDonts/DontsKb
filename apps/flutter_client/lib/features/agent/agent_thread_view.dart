@@ -10,6 +10,7 @@ import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_memory_update_pill.dart';
 import 'agent_protocol.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_thread_entries.dart';
 import 'agent_thread_support.dart';
 import 'agent_thread_widgets.dart';
@@ -62,6 +63,9 @@ class AgentThreadView extends StatefulWidget {
     this.onRetryLocalMessage,
     this.onEditLocalMessage,
     this.onDiscardLocalMessage,
+    this.hasPendingSubmission = false,
+    this.editingTaskId,
+    this.onEditLatestTask,
     this.onOpenSettings,
     this.onRevokeMemory,
     this.onOpenMemorySettings,
@@ -89,6 +93,9 @@ class AgentThreadView extends StatefulWidget {
   final ValueChanged<String>? onRetryLocalMessage;
   final ValueChanged<String>? onEditLocalMessage;
   final ValueChanged<String>? onDiscardLocalMessage;
+  final bool hasPendingSubmission;
+  final String? editingTaskId;
+  final ValueChanged<Map<String, dynamic>>? onEditLatestTask;
   final VoidCallback? onOpenSettings;
   final AgentMemoryRevokeCallback? onRevokeMemory;
   final VoidCallback? onOpenMemorySettings;
@@ -348,12 +355,27 @@ class _AgentThreadViewState extends State<AgentThreadView> {
     final entries = agentTranscript(widget.snapshot);
     _lastEntries = entries;
     final hasActiveTask = widget.snapshot.tasks.any(
-      (task) => const {
-        'running',
-        'stopping',
-        'waiting_confirmation',
-      }.contains(task['status']),
+      (task) =>
+          !isAgentTaskHiddenInLineage(task) &&
+          const {
+            'running',
+            'stopping',
+            'waiting_confirmation',
+          }.contains(task['status']),
     );
+    Map<String, dynamic>? editableLatestTask;
+    if (widget.onEditLatestTask != null && entries.isNotEmpty) {
+      final last = entries.last;
+      if (last is AgentRunTurn &&
+          canEditLatestAgentTask(
+            widget.snapshot,
+            last.task,
+            hasPendingSubmission: widget.hasPendingSubmission,
+          )) {
+        editableLatestTask = last.task;
+      }
+    }
+    final editableTaskId = editableLatestTask?['id'] as String?;
     final renderedTaskIds = <String>{
       for (final entry in entries)
         if (entry is AgentRunTurn && entry.task['id'] is String)
@@ -361,7 +383,7 @@ class _AgentThreadViewState extends State<AgentThreadView> {
     };
     final memoryUpdatesByTask = <String, List<AgentMemoryUpdateEvent>>{};
     final orphanMemoryUpdates = <AgentMemoryUpdateEvent>[];
-    for (final update in widget.snapshot.memoryUpdates) {
+    for (final update in agentVisibleMemoryUpdates(widget.snapshot)) {
       if (update.items.isEmpty) continue;
       final tid = update.taskId;
       if (tid != null && renderedTaskIds.contains(tid)) {
@@ -464,6 +486,19 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                               onEditLocalMessage: widget.onEditLocalMessage,
                               onDiscardLocalMessage:
                                   widget.onDiscardLocalMessage,
+                              onEditLatestTask:
+                                  entry is AgentStreamGoal &&
+                                      entry.taskId != null &&
+                                      entry.taskId == editableTaskId &&
+                                      editableLatestTask != null
+                                  ? () => widget.onEditLatestTask!(
+                                      editableLatestTask!,
+                                    )
+                                  : null,
+                              isEditingLatestTask:
+                                  entry is AgentStreamGoal &&
+                                  entry.taskId != null &&
+                                  entry.taskId == widget.editingTaskId,
                               onOpenSettings: widget.onOpenSettings,
                               memoryUpdates: turnMemoryUpdates,
                               onRevokeMemory: widget.onRevokeMemory,

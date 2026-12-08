@@ -70,6 +70,8 @@ Widget buildAgentThreadEntry(
   ValueChanged<String>? onRetryLocalMessage,
   ValueChanged<String>? onEditLocalMessage,
   ValueChanged<String>? onDiscardLocalMessage,
+  VoidCallback? onEditLatestTask,
+  bool isEditingLatestTask = false,
   VoidCallback? onOpenSettings,
   List<AgentMemoryUpdateEvent> memoryUpdates = const [],
   AgentMemoryRevokeCallback? onRevokeMemory,
@@ -202,6 +204,8 @@ Widget buildAgentThreadEntry(
                     compact: compact,
                     maxBubbleWidth: (contentWidth * 0.80).clamp(180.0, 608.0),
                     allowCopy: !pending && text.trim().isNotEmpty,
+                    onEdit: onEditLatestTask,
+                    isEditing: isEditingLatestTask,
                   ),
                   if (sentReferences.isNotEmpty)
                     Wrap(

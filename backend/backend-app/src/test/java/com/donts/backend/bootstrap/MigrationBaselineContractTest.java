@@ -21,7 +21,8 @@ class MigrationBaselineContractTest {
         .containsExactlyInAnyOrder(
             "V1__initial_schema.sql",
             "V2__document_shares.sql",
-            "V3__drop_db_business_logic_and_constraints.sql");
+            "V3__drop_db_business_logic_and_constraints.sql",
+            "V4__agent_task_superseded_by.sql");
 
     var v1 =
         java.util.Arrays.stream(resources)
@@ -55,6 +56,24 @@ class MigrationBaselineContractTest {
         .contains("DROP FUNCTION IF EXISTS")
         .contains("DROP VIEW IF EXISTS")
         .contains("con.contype IN ('f', 'c')");
+
+    var v4 =
+        java.util.Arrays.stream(resources)
+            .filter(r -> "V4__agent_task_superseded_by.sql".equals(r.getFilename()))
+            .findFirst()
+            .orElseThrow();
+    String v4Sql = v4.getContentAsString(StandardCharsets.UTF_8);
+    assertThat(v4Sql)
+        .contains("ADD COLUMN superseded_by_task_id")
+        .contains("idx_agent_tasks_superseded_by_task_id")
+        .contains("idx_agent_tasks_conversation_active_lineage")
+        .contains("ADD COLUMN auto_titled_task_id")
+        .doesNotContainIgnoringCase("FOREIGN KEY")
+        .doesNotContainIgnoringCase("REFERENCES ")
+        .doesNotContainIgnoringCase("CHECK (")
+        .doesNotContainIgnoringCase("TRIGGER")
+        .doesNotContainIgnoringCase("FUNCTION")
+        .doesNotContainIgnoringCase("CREATE VIEW");
   }
 
   private static int countMatches(Pattern pattern, String input) {

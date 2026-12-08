@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ContextMeter, type ContextMeterSlice, formatTokenCount } from '../cuelark/context-meter';
 import type { ConversationMessage, PersonalTask } from '../runtime/task-stream';
+import { isSupersededTask } from './latest-task-edit';
 
 const ACTIVE_TASK_STATUSES = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
 const TERMINAL_TASK_STATUSES = new Set(['completed', 'blocked', 'cancelled']);
@@ -38,7 +39,8 @@ function taskTimestamp(task: PersonalTask): number {
 }
 
 function summarizeSessionUsage(tasks: readonly PersonalTask[]): ConversationSessionUsage {
-  const totals = tasks.reduce(
+  const activeTasks = tasks.filter(item => !isSupersededTask(item));
+  const totals = activeTasks.reduce(
     (sum, item) => ({
       models: sum.models + (Number.isFinite(item.modelRequests) ? item.modelRequests : 0),
       tools: sum.tools + (Number.isFinite(item.toolCalls) ? item.toolCalls : 0),
@@ -52,7 +54,7 @@ function summarizeSessionUsage(tasks: readonly PersonalTask[]): ConversationSess
     models: totals.models,
     tools: totals.tools,
     duration,
-    taskCount: tasks.length,
+    taskCount: activeTasks.length,
   };
 }
 
@@ -185,11 +187,15 @@ export function getConversationCompactionState({
   if (compacting) {
     return { disabled: true, reason: '正在压缩上下文…' };
   }
-  const hasActiveTask = tasks.some(task => !task.queueDisposition && ACTIVE_TASK_STATUSES.has(task.status));
+  const hasActiveTask = tasks.some(
+    task => !task.queueDisposition && !isSupersededTask(task) && ACTIVE_TASK_STATUSES.has(task.status),
+  );
   if (hasActiveTask) {
     return { disabled: true, reason: '当前有任务运行、排队或等待确认，完成后可压缩上下文' };
   }
-  const terminalTasks = tasks.filter(task => !task.queueDisposition && TERMINAL_TASK_STATUSES.has(task.status));
+  const terminalTasks = tasks.filter(
+    task => !task.queueDisposition && !isSupersededTask(task) && TERMINAL_TASK_STATUSES.has(task.status),
+  );
   const hasForkHistory = messages.some(message => message.kind === 'fork_history');
   const compactionMessages = messages.filter(message => message.kind === 'compaction_summary');
   if (compactionMessages.length === 0) {

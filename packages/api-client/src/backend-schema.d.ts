@@ -5867,6 +5867,11 @@ export interface components {
              * @description 用户明确要求质量返工时的原任务标识
              */
             reworkOfTaskId?: string | null;
+            /**
+             * Format: uuid
+             * @description 若已被用户修改重跑替代，指向替代新任务标识，否则为 null
+             */
+            supersededByTaskId?: string | null;
         };
         AgentSnapshot: {
             conversation: components["schemas"]["AgentConversation"];
@@ -6121,13 +6126,28 @@ export interface components {
             expectedApprovalMode?: "default" | "bypass";
             documentDraft?: components["schemas"]["AgentDocumentDraftRequest"];
             workflow?: components["schemas"]["AgentDocumentWorkflowInput"];
+            /**
+             * Format: uuid
+             * @description 可选待原地替换的最近一轮任务 UUID；须与 replaceTaskRevision 成对传入，仅允许 action 为 auto 或 new_task
+             */
+            replaceTaskId?: string | null;
+            /**
+             * Format: int64
+             * @description 可选待替换旧任务的预期目标修订号（>= 1）；须与 replaceTaskId 成对传入
+             */
+            replaceTaskRevision?: number | null;
         };
         AgentMessageAccepted: {
             /** @enum {string} */
-            resolution: "replied" | "task_created" | "task_steered" | "task_resumed";
+            resolution: "replied" | "task_created" | "task_steered" | "task_resumed" | "task_replaced";
             userMessage: components["schemas"]["AgentConversationMessage"];
             assistantMessage?: components["schemas"]["AgentConversationMessage"] | null;
             task?: components["schemas"]["AgentTask"] | null;
+            /**
+             * Format: uuid
+             * @description 替换路径中被软标记替代的旧任务标识，普通消息路径为 null
+             */
+            supersededTaskId?: string | null;
             /** Format: int64 */
             sequence: number;
         };

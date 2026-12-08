@@ -15,6 +15,7 @@ export interface MessageSendFailure {
 
 export interface MessageSendFailureContext {
   steer?: boolean | undefined;
+  replaceTask?: boolean | undefined;
   documentDraftKind?: string | undefined;
   hasWorkflow?: boolean | undefined;
 }
@@ -48,10 +49,7 @@ function isTimeoutError(error: unknown): boolean {
   return error.name === 'AbortError' || error.name === 'TimeoutError';
 }
 
-export function classifyMessageSendFailure(
-  error: unknown,
-  context?: MessageSendFailureContext,
-): MessageSendFailure {
+export function classifyMessageSendFailure(error: unknown, context?: MessageSendFailureContext): MessageSendFailure {
   if (error instanceof BackendApiError) {
     const code = error.code || undefined;
 
@@ -125,14 +123,21 @@ export function classifyMessageSendFailure(
     if (error.status === 409) {
       switch (error.code) {
         case 'operation_conflict':
-          return context?.steer
-            ? { status: 'rejected', reason: '当前任务已变化，请核对后再发', code }
-            : {
+          return context?.replaceTask
+            ? {
                 status: 'rejected',
-                reason: '会话审批模式或状态已变化，请确认后再发',
+                reason: '上一条消息状态已变化，请确认后重发',
                 code,
                 invalidateConversations: true,
-              };
+              }
+            : context?.steer
+              ? { status: 'rejected', reason: '当前任务已变化，请核对后再发', code }
+              : {
+                  status: 'rejected',
+                  reason: '会话审批模式或状态已变化，请确认后再发',
+                  code,
+                  invalidateConversations: true,
+                };
         case 'document_revision_conflict':
           return {
             status: 'rejected',

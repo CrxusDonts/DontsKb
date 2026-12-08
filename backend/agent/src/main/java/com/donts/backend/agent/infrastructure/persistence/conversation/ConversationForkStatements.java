@@ -49,13 +49,22 @@ public interface ConversationForkStatements {
       SELECT MIN(e.sequence) FROM agent_events e
       WHERE e.conversation_id=#{source} AND CASE #{anchor.kind}
         WHEN 'message' THEN e.kind='message' AND e.payload#>>'{message,id}'=#{anchor.id}
+          AND NOT EXISTS (SELECT 1 FROM agent_tasks st WHERE st.owner_id=#{owner}
+            AND st.conversation_id=#{source} AND st.superseded_by_task_id IS NOT NULL
+            AND (st.trigger_message_id=e.payload#>>'{message,id}' OR st.id=e.payload#>>'{message,linkedTaskId}'))
         WHEN 'task_message' THEN e.kind='message_closed' AND e.payload->>'messageId'=#{anchor.id}
+          AND EXISTS (SELECT 1 FROM agent_tasks t WHERE t.id=e.task_id
+            AND t.owner_id=#{owner} AND t.conversation_id=e.conversation_id AND t.superseded_by_task_id IS NULL)
           AND EXISTS (SELECT 1 FROM agent_stream_messages m WHERE m.id=#{anchor.id}
             AND m.owner_id=#{owner} AND m.task_id=e.task_id AND m.closed_sequence=e.sequence AND m.content<>'')
         WHEN 'task_goal' THEN e.task_id=#{anchor.id}
+          AND EXISTS (SELECT 1 FROM agent_tasks t WHERE t.id=e.task_id
+            AND t.owner_id=#{owner} AND t.conversation_id=e.conversation_id AND t.superseded_by_task_id IS NULL)
           AND e.payload#>>'{task,goalRevision}'=CAST(#{anchor.goalRevision} AS text)
           AND e.payload#>>'{task,goal}'<>''
         WHEN 'task_answer' THEN e.task_id=#{anchor.id}
+          AND EXISTS (SELECT 1 FROM agent_tasks t WHERE t.id=e.task_id
+            AND t.owner_id=#{owner} AND t.conversation_id=e.conversation_id AND t.superseded_by_task_id IS NULL)
           AND e.payload#>>'{task,goalRevision}'=CAST(#{anchor.goalRevision} AS text)
           AND e.payload#>>'{task,answer}'<>''
         ELSE false END
@@ -83,9 +92,11 @@ public interface ConversationForkStatements {
           e.payload#>>'{task,goalRevision}' AS revision,
           e.payload#>>'{task,goal}' AS goal,e.payload#>>'{task,answer}' AS answer,
           e.payload#>>'{task,triggerMessageId}' AS trigger_id,
-          e.payload#>>'{task,queueDisposition}' AS disposition
+          e.payload#>>'{task,queueDisposition}' AS disposition,
+          e.payload#>>'{task,supersededByTaskId}' AS superseded_by
         FROM agent_events e JOIN agent_tasks t ON t.id=e.task_id AND t.owner_id=#{owner}
           AND t.conversation_id=e.conversation_id
+          AND t.superseded_by_task_id IS NULL
         WHERE e.conversation_id=#{source} AND e.sequence<=#{cutoff}
           AND e.kind IN ('task','result','activity','delivery','approval','error')
           AND e.payload#>>'{task,goal}' IS NOT NULL
@@ -94,7 +105,7 @@ public interface ConversationForkStatements {
       ), goals AS (
         SELECT DISTINCT ON (e.task_id) e.* FROM task_states e
         JOIN latest l ON e.task_id=l.task_id AND e.revision=l.revision
-        WHERE l.disposition IS NULL ORDER BY e.task_id,e.sequence
+        WHERE l.disposition IS NULL AND l.superseded_by IS NULL ORDER BY e.task_id,e.sequence
       ), answers AS (
         SELECT DISTINCT ON (e.task_id) e.* FROM task_states e
         JOIN goals g ON e.task_id=g.task_id AND e.revision=g.revision
@@ -118,6 +129,10 @@ public interface ConversationForkStatements {
         WHERE e.conversation_id=#{source} AND e.sequence<=#{cutoff} AND e.kind='message'
           AND NOT EXISTS (SELECT 1 FROM latest t
             WHERE t.trigger_id=m.id OR t.task_id=e.payload#>>'{message,linkedTaskId}')
+          AND NOT EXISTS (SELECT 1 FROM agent_tasks st
+            WHERE st.owner_id=#{owner} AND st.conversation_id=#{source}
+              AND st.superseded_by_task_id IS NOT NULL
+              AND (st.trigger_message_id=m.id OR st.id=m.linked_task_id))
         UNION ALL SELECT 'task_goal',g.entry_time,g.entry_sequence,0,g.sequence,g.occurred_at,
           CASE WHEN s.id IS NULL THEN 'user' ELSE 'system' END,
           NULL,

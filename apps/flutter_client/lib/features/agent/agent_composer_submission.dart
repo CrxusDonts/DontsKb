@@ -9,6 +9,7 @@ import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_uploads.dart';
 import 'agent_protocol.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
 
@@ -73,6 +74,24 @@ class AgentComposerSubmission extends ChangeNotifier {
     }
     if (controller.uncreatedMessage != null && draft.matches(null, _owner)) {
       draft.adopt(conversation, _owner);
+    }
+    if (draft.replaceTask case final replacing?
+        when !controller.hasPendingTaskSubmission && !_preparing) {
+      final targetTask = current.tasks
+          .where((t) => t['id'] == replacing.taskId)
+          .firstOrNull;
+      final stillValid =
+          targetTask != null &&
+          targetTask['goalRevision'] == replacing.goalRevision &&
+          canEditLatestAgentTask(
+            current,
+            targetTask,
+            hasPendingSubmission: false,
+          );
+      if (!stillValid) {
+        draft.clearReplaceTaskKeepingCurrentDraft();
+        onNotice('上一条消息状态已变化，已退出修改模式并保留输入内容');
+      }
     }
     if (_localDraftSnapshots.isNotEmpty) {
       for (final message in current.messages) {
@@ -142,9 +161,10 @@ class AgentComposerSubmission extends ChangeNotifier {
       return;
     }
 
+    final replaceTask = isOverride ? null : draft.replaceTask;
     // Intercept `/compact [instruction]` before any normal message or steer
     // pipeline so slash commands can NEVER leak into POST /messages.
-    final parsedCompact = isOverride
+    final parsedCompact = isOverride || replaceTask != null
         ? null
         : parseAgentSlashCommand(draft.input.text);
     if (parsedCompact != null) {
@@ -272,9 +292,11 @@ class AgentComposerSubmission extends ChangeNotifier {
 
       final source = article?.source;
       _MessageScope? operationScope;
+      String? submittedOperation;
       await controller.submit(
         messageText,
         createConversation: creating,
+        replaceTask: replaceTask,
         initialModelSelection: model,
         initialReasoningEffort: reasoningEffort,
         onConversationCreated: (conversation, operation) {
@@ -420,6 +442,7 @@ class AgentComposerSubmission extends ChangeNotifier {
         onQueued: (operation) {
           if (!_isCurrent(originalConversation, owner)) return;
           queued = true;
+          submittedOperation = operation;
           if (sent != null) {
             _localDraftSnapshots[operation] = (
               sent: sent,
@@ -462,6 +485,22 @@ class AgentComposerSubmission extends ChangeNotifier {
           if (!_isCurrent(submittedConversation, owner)) return;
           _operationExcerpts.remove(operationScope);
         },
+        onReplaceConflict: replaceTask == null
+            ? null
+            : (reason) {
+                if (!_isCurrent(submittedConversation, owner)) return;
+                if (submittedOperation != null) {
+                  _localDraftSnapshots.remove(submittedOperation);
+                }
+                _operationExcerpts.remove(operationScope);
+                if (sent != null) {
+                  draft.restoreForEdit(sent);
+                  uploads.restoreCompleted(sentUploads);
+                }
+                onNotice(reason);
+                onReadyForInput();
+                notifyListeners();
+              },
       );
     } finally {
       if (!queued) {
@@ -494,6 +533,14 @@ class AgentComposerSubmission extends ChangeNotifier {
       draft.input.clear();
       notifyListeners();
     }
+  }
+
+  void cancelReplaceTask() {
+    final restored = draft.cancelReplaceTask();
+    if (restored == null) return;
+    uploads.selectDraft(restored);
+    onReadyForInput();
+    notifyListeners();
   }
 
   Future<void> discardLocalSubmission(String operationId) async {

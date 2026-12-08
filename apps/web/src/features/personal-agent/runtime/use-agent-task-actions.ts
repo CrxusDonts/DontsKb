@@ -130,6 +130,7 @@ export function useAgentTaskActions({
             : id === conversationId || conversationId === null
               ? approvalMode
               : 'default';
+        const replaceTask = options?.replaceTask;
         const body: BackendComponents['schemas']['AgentPostMessageRequest'] = options?.steer
           ? {
               operationId,
@@ -143,9 +144,15 @@ export function useAgentTaskActions({
           : {
               operationId,
               content: goal,
-              action: documentDraft ? 'new_task' : (options?.action ?? 'auto'),
+              action: documentDraft || replaceTask ? 'new_task' : (options?.action ?? 'auto'),
               expectedApprovalMode,
               rework: Boolean(options?.rework),
+              ...(replaceTask
+                ? {
+                    replaceTaskId: replaceTask.id,
+                    replaceTaskRevision: replaceTask.goalRevision,
+                  }
+                : {}),
               ...(targetRef ? { targetRef } : {}),
               ...(contextRefs.length ? { contextRefs } : {}),
               ...(documentDraft ? { documentDraft } : {}),
@@ -211,7 +218,7 @@ export function useAgentTaskActions({
           if (!saved) writeFrozenRequest(requestScope, operationId, frozen);
           const receipt = await api.postMessage(id, frozen);
           if (
-            receipt?.resolution === 'task_created' &&
+            (receipt?.resolution === 'task_created' || receipt?.resolution === 'task_replaced') &&
             (frozen.expectedSelectionRevision === 0 ||
               (targetConversationId && frozen.expectedSelectionRevision === undefined)) &&
             ownsModelScope()
@@ -245,6 +252,7 @@ export function useAgentTaskActions({
       } catch (failure) {
         const classified = classifyMessageSendFailure(failure, {
           steer: Boolean(options?.steer),
+          replaceTask: Boolean(options?.replaceTask),
           documentDraftKind: options?.documentDraft?.request.kind,
           hasWorkflow: Boolean(options?.workflow),
         });
@@ -255,6 +263,9 @@ export function useAgentTaskActions({
           }
           if (classified.invalidateConversations) {
             void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+          }
+          if (options?.replaceTask && classified.code === 'operation_conflict') {
+            setReconnect(value => value + 1);
           }
         }
         return {
@@ -294,6 +305,7 @@ export function useAgentTaskActions({
       conversationsQueryKey,
       catalog,
       conversationModel,
+      setReconnect,
     ],
   );
 

@@ -60,6 +60,7 @@ export const TaskMessage = memo(function TaskMessage({
   onInsertToDocument,
   onCreatePageFromAnswer,
   onQuickVisualFollowUp,
+  onEditLatest,
   canReplaceSelection = false,
   isLatest = false,
 }: {
@@ -82,6 +83,7 @@ export const TaskMessage = memo(function TaskMessage({
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
   onQuickVisualFollowUp?: ((prompt: string) => void | Promise<unknown>) | undefined;
+  onEditLatest?: (() => void) | undefined;
   canReplaceSelection?: boolean | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
@@ -232,7 +234,15 @@ export const TaskMessage = memo(function TaskMessage({
             />
           </div>
         )}
-        <MessageActions className={task.status === 'queued' ? 'opacity-100' : undefined}>
+        <MessageActions
+          className={
+            task.status === 'queued'
+              ? 'opacity-100'
+              : onEditLatest
+                ? 'opacity-55 group-hover/message:opacity-100 group-focus-within/message:opacity-100 pointer-coarse:opacity-100'
+                : undefined
+          }
+        >
           {task.status === 'queued' && !task.workflow && !editing && (
             <Button
               size="sm"
@@ -242,6 +252,20 @@ export const TaskMessage = memo(function TaskMessage({
               className="h-6 px-1.5 text-[11px] text-kb-fg-muted hover:text-kb-fg"
               disabled={busy}
               onClick={() => setEditing(true)}
+            >
+              编辑
+            </Button>
+          )}
+          {task.status !== 'queued' && onEditLatest && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="编辑消息"
+              data-slot="edit-latest-message-button"
+              className="h-6 px-1.5 text-[11px] text-kb-fg-muted hover:text-kb-fg"
+              disabled={busy}
+              onClick={onEditLatest}
             >
               编辑
             </Button>
@@ -350,10 +374,7 @@ export const TaskMessage = memo(function TaskMessage({
                       />
                     )}
                     {text && !active && task.status === 'completed' && onQuickVisualFollowUp && (
-                      <QuickVisualFollowUpMenu
-                        onQuickVisualFollowUp={onQuickVisualFollowUp}
-                        disabled={busy}
-                      />
+                      <QuickVisualFollowUpMenu onQuickVisualFollowUp={onQuickVisualFollowUp} disabled={busy} />
                     )}
                     {text &&
                       !active &&

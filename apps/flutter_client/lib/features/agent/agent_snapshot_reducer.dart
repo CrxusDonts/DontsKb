@@ -130,7 +130,13 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
   }
   if (event.kind == 'memory_updated') {
     final update = event.memoryUpdate;
-    final nextUpdates = (update != null && update.items.isNotEmpty)
+    final belongsToSuperseded =
+        update?.taskId != null &&
+        tasks.any(
+          (t) => t['id'] == update!.taskId && isAgentTaskSuperseded(t),
+        );
+    final nextUpdates =
+        (update != null && update.items.isNotEmpty && !belongsToSuperseded)
         ? appendAgentMemoryUpdate(memoryUpdates, update)
         : memoryUpdates;
     return (
@@ -146,6 +152,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
   List<Map<String, dynamic>>? nextTasks;
   List<Map<String, dynamic>>? nextMessages;
   List<Map<String, dynamic>>? nextRefs;
+  List<AgentMemoryUpdateEvent>? nextMemoryUpdates;
 
   List<Map<String, dynamic>> ensureTasks() =>
       nextTasks ??= List<Map<String, dynamic>>.of(tasks);
@@ -224,6 +231,18 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
       }
       for (final key in agentLiveActivityKeys) {
         if (old.containsKey(key)) incoming[key] = old[key];
+      }
+    }
+    if (!isAgentTaskSuperseded(incoming) && isAgentTaskSuperseded(old)) {
+      incoming['supersededByTaskId'] = old['supersededByTaskId'];
+    }
+    if (isAgentTaskSuperseded(incoming)) {
+      final supersededId = incoming['id'];
+      final source = nextMemoryUpdates ?? memoryUpdates;
+      if (source.any((entry) => entry.taskId == supersededId)) {
+        nextMemoryUpdates = source
+            .where((entry) => entry.taskId != supersededId)
+            .toList(growable: false);
       }
     }
     list[index] = incoming;
@@ -401,7 +420,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
     messages: nextMessages ?? messages,
     visibleRefs: nextRefs ?? visibleRefs,
     contextUsage: nextContextUsage,
-    memoryUpdates: memoryUpdates,
+    memoryUpdates: nextMemoryUpdates ?? memoryUpdates,
   );
 }
 

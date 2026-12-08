@@ -8,13 +8,13 @@ import { createCaptureApi } from '../../captures/capture-api';
 import { createDocumentApi } from '../../documents/use-document';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
-import { AgentComposer } from '../composer/agent-composer';
+import { AgentComposer, type ReplaceEditRequest, type ReplaceTaskTarget } from '../composer/agent-composer';
 import { Conversation, ConversationContent } from '../cuelark/conversation';
 import { TooltipProvider } from '../cuelark/tooltip';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { MaterialViewer } from '../messages/material-viewer';
 import { useAgentNavigate } from '../navigation';
-import type { WorkRef } from '../runtime/task-stream';
+import type { PersonalTask, WorkRef } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { AgentMessagesSkeleton } from './agent-route-loading';
@@ -26,6 +26,12 @@ import {
 } from './conversation-empty-state';
 import type { ConversationFocusTarget } from './conversation-location';
 import { ConversationTimelineList } from './conversation-timeline-list';
+import {
+  buildReplaceDraftPayload,
+  canEditLatestTask,
+  isSupersededTask,
+  taskHasAppliedSideEffects,
+} from './latest-task-edit';
 import { PendingTaskQueue } from './pending-task-queue';
 import { useConversationModelChoice } from './use-conversation-model-choice';
 import { type ExternalStarterPayload, useConversationStarters } from './use-conversation-starters';
@@ -142,15 +148,15 @@ function AgentConversationContent({
   const activeConversationKey = agent.conversationId ?? '__new__';
   const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
   const currentTask =
-    tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
-    tasks.find(task => task.status === 'waiting_confirmation');
+    tasks.find(task => !isSupersededTask(task) && (task.status === 'running' || task.status === 'stopping')) ??
+    tasks.find(task => !isSupersededTask(task) && task.status === 'waiting_confirmation');
   const activeComposerTask = currentTask?.status === 'running' && !currentTask.workflow ? currentTask : undefined;
   const hasActiveRunningTask = Boolean(currentTask);
 
   const orderedQueuedTasks = useMemo(
     () =>
       tasks
-        .filter(task => task.status === 'queued' && !task.queueDisposition)
+        .filter(task => task.status === 'queued' && !task.queueDisposition && !isSupersededTask(task))
         .sort(
           (a, b) =>
             a.createdAt.replace(/Z$/, '').localeCompare(b.createdAt.replace(/Z$/, '')) || a.id.localeCompare(b.id),
@@ -198,7 +204,12 @@ function AgentConversationContent({
     onExternalStarterConsumed,
   });
 
-  const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
+  const running = tasks.some(
+    task =>
+      !task.queueDisposition &&
+      !isSupersededTask(task) &&
+      ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status),
+  );
   const initialScope = JSON.stringify([agent.origin, agent.owner]);
   const { available, modelLabel, initialSelection, composerModelChoice, composerAvailable, selectionRevision } =
     useConversationModelChoice(agent, initialScope);
@@ -222,6 +233,33 @@ function AgentConversationContent({
       scrollToTaskRequest,
       timelineSize: timelineEntries.length,
     });
+
+  const [replaceEditRequest, setReplaceEditRequest] = useState<ReplaceEditRequest>();
+  const clearReplaceEditRequest = useCallback(() => setReplaceEditRequest(undefined), []);
+  const handleEditLatestTask = useCallback(
+    (task: PersonalTask) => {
+      const hasSideEffects = taskHasAppliedSideEffects(
+        task,
+        agent.schedulesByTask?.get(task.id)?.length ?? 0,
+        agent.snapshot?.memoryUpdates,
+      );
+      setReplaceEditRequest({
+        id: crypto.randomUUID(),
+        draft: buildReplaceDraftPayload(task, triggerMessages.get(task.id), hasSideEffects),
+      });
+    },
+    [agent.schedulesByTask, agent.snapshot?.memoryUpdates, triggerMessages],
+  );
+  const canStillReplaceTask = useCallback(
+    (target: ReplaceTaskTarget) => {
+      if (!agent.snapshot || visiblePending.length > 0) return true;
+      const found = agent.snapshot.tasks.find(item => item.id === target.id);
+      return Boolean(
+        found && found.goalRevision === target.goalRevision && canEditLatestTask(agent.snapshot, found, false),
+      );
+    },
+    [agent.snapshot, visiblePending.length],
+  );
 
   const onOpenWorkspaceOutputRef = useRef(onOpenWorkspaceOutput);
   onOpenWorkspaceOutputRef.current = onOpenWorkspaceOutput;
@@ -441,6 +479,8 @@ function AgentConversationContent({
                 onRestartCapture={handleRestartCapture}
                 onReadCaptureText={handleReadCaptureText}
                 onAdjust={handleAdjust}
+                hasPendingLocal={visiblePending.length > 0}
+                onEditLatestTask={handleEditLatestTask}
               />
             ) : (
               <ConversationEmptyState
@@ -522,6 +562,9 @@ function AgentConversationContent({
               if (starter?.selection) onSelectionConsumed?.();
               setStarter(undefined);
             }}
+            replaceEditRequest={replaceEditRequest}
+            onReplaceEditConsumed={clearReplaceEditRequest}
+            canStillReplaceTask={canStillReplaceTask}
             onStop={stoppableTask ? () => void cancelTask(stoppableTask) : undefined}
             stopLabel={stoppableTask?.status === 'queued' && stoppableTask.canManageQueuedTask ? '撤销排队' : undefined}
             onSearch={agent.searchContext}

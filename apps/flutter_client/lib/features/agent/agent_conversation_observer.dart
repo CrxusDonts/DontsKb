@@ -121,6 +121,7 @@ class AgentConversationObserver with WidgetsBindingObserver {
   void _notifyNewAutoApplied(AgentSnapshot snap) {
     var triggered = false;
     for (final task in snap.tasks) {
+      if (isAgentTaskHiddenInLineage(task)) continue;
       for (final proposal in agentList(task['proposals'])) {
         final id = proposal['id'];
         if (proposal['status'] == 'applied' &&

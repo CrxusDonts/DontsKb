@@ -143,6 +143,8 @@ public final class ConversationHistory {
       return List.of();
     }
     return tasks.stream()
+        .filter(task -> task.supersededByTaskId() == null)
+        .filter(task -> task.queueDisposition() == null)
         .filter(task -> TERMINAL_STATUSES.contains(task.status()))
         .filter(task -> task.goal() != null)
         .toList();

@@ -472,6 +472,57 @@ class ConversationContextUsageTest {
         .isGreaterThan(withoutTools.breakdown().currentTask() + 150);
   }
 
+  @Test
+  void excludesSupersededTasksFromHistoryAndActiveTaskUsage() {
+    TaskView kept =
+        TaskView.builder()
+            .id("t-1")
+            .goal("保留轮次")
+            .status("completed")
+            .answer("保留回答")
+            .createdAt(NOW.minusSeconds(120))
+            .build();
+    TaskView supersededDone =
+        TaskView.builder()
+            .id("t-old-done")
+            .goal("被替换的长问题".repeat(100))
+            .status("completed")
+            .answer("被替换的长回答".repeat(100))
+            .supersededByTaskId("t-new")
+            .createdAt(NOW.minusSeconds(60))
+            .build();
+    TaskView supersededWaiting =
+        TaskView.builder()
+            .id("t-old-wait")
+            .goal("被替换的待确认问题")
+            .status("waiting_confirmation")
+            .supersededByTaskId("t-new")
+            .createdAt(NOW.minusSeconds(30))
+            .build();
+
+    ConversationSnapshot baseline =
+        ConversationSnapshot.builder()
+            .conversation(conversation())
+            .messages(List.of())
+            .tasks(List.of(kept))
+            .references(List.of())
+            .sequence(5L)
+            .build();
+    ConversationSnapshot withSuperseded =
+        baseline.toBuilder().tasks(List.of(kept, supersededDone, supersededWaiting)).build();
+
+    ConversationContextUsage baseUsage =
+        ConversationContextUsageCalculator.calculate(baseline, null, null);
+    ConversationContextUsage filteredUsage =
+        ConversationContextUsageCalculator.calculate(withSuperseded, null, null);
+
+    assertThat(filteredUsage.usedTokens()).isEqualTo(baseUsage.usedTokens());
+    assertThat(filteredUsage.historyTurns()).isEqualTo(1);
+    assertThat(filteredUsage.compactableTurns()).isEqualTo(1);
+    assertThat(filteredUsage.canCompact()).isTrue();
+    assertThat(filteredUsage.breakdown().currentTask()).isZero();
+  }
+
   private static ConversationSnapshot emptySnapshot() {
     return ConversationSnapshot.builder()
         .conversation(conversation())

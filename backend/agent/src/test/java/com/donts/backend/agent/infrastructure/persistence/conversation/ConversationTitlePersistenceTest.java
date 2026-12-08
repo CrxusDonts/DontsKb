@@ -26,6 +26,7 @@ import org.mockito.ArgumentCaptor;
 class ConversationTitlePersistenceTest {
   private static final String OWNER = "owner-1";
   private static final String CONVERSATION = "conv-1";
+  private static final String TASK = "task-1";
 
   @Test
   void manualRenameEmitsTitleChangedEventWhenTitleChanges() {
@@ -178,9 +179,9 @@ class ConversationTitlePersistenceTest {
         new MybatisConversationAutoTitleStore(conversations, events);
 
     when(conversations.lockConversation(OWNER, CONVERSATION)).thenReturn(CONVERSATION);
-    when(conversations.updateAutoTitle(OWNER, CONVERSATION, "异步生成标题")).thenReturn(1);
+    when(conversations.updateAutoTitle(OWNER, CONVERSATION, TASK, "异步生成标题")).thenReturn(1);
 
-    boolean applied = store.applyAutoTitle(OWNER, CONVERSATION, "异步生成标题");
+    boolean applied = store.applyAutoTitle(OWNER, CONVERSATION, TASK, "异步生成标题");
 
     assertThat(applied).isTrue();
     ArgumentCaptor<EventPayload> payloadCaptor = ArgumentCaptor.captor();
@@ -198,9 +199,9 @@ class ConversationTitlePersistenceTest {
         new MybatisConversationAutoTitleStore(conversations, events);
 
     when(conversations.lockConversation(OWNER, CONVERSATION)).thenReturn(CONVERSATION);
-    when(conversations.updateAutoTitle(OWNER, CONVERSATION, "异步生成标题")).thenReturn(0);
+    when(conversations.updateAutoTitle(OWNER, CONVERSATION, TASK, "异步生成标题")).thenReturn(0);
 
-    assertThat(store.applyAutoTitle(OWNER, CONVERSATION, "异步生成标题")).isFalse();
+    assertThat(store.applyAutoTitle(OWNER, CONVERSATION, TASK, "异步生成标题")).isFalse();
     verify(events, never()).appendConversationEvent(any(), any(), any());
   }
 }

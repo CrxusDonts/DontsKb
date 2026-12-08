@@ -14090,6 +14090,10 @@ components:
           type: [string, 'null']
           format: uuid
           description: 用户明确要求质量返工时的原任务标识
+        supersededByTaskId:
+          type: [string, 'null']
+          format: uuid
+          description: 若已被用户修改重跑替代，指向替代新任务标识，否则为 null
     AgentSnapshot:
       type: object
       additionalProperties: false
@@ -14537,6 +14541,15 @@ components:
           $ref: '#/components/schemas/AgentDocumentDraftRequest'
         workflow:
           $ref: '#/components/schemas/AgentDocumentWorkflowInput'
+        replaceTaskId:
+          type: [string, 'null']
+          format: uuid
+          description: 可选待原地替换的最近一轮任务 UUID；须与 replaceTaskRevision 成对传入，仅允许 action 为 auto 或 new_task
+        replaceTaskRevision:
+          type: [integer, 'null']
+          format: int64
+          minimum: 1
+          description: 可选待替换旧任务的预期目标修订号（>= 1）；须与 replaceTaskId 成对传入
     AgentMessageAccepted:
       type: object
       additionalProperties: false
@@ -14552,6 +14565,7 @@ components:
             - task_created
             - task_steered
             - task_resumed
+            - task_replaced
         userMessage:
           $ref: '#/components/schemas/AgentConversationMessage'
         assistantMessage:
@@ -14562,6 +14576,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AgentTask'
             - type: 'null'
+        supersededTaskId:
+          type: [string, 'null']
+          format: uuid
+          description: 替换路径中被软标记替代的旧任务标识，普通消息路径为 null
         sequence:
           type: integer
           format: int64

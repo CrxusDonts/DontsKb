@@ -7,7 +7,7 @@ import type { SendMessageResult } from '../runtime/operation-outcome';
 import type { AgentSkillsApi } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import type { ApprovalMode } from './agent-approval-control';
-import type { AgentDraft, SendOptions } from './agent-draft-storage';
+import type { AgentDraft, ReplaceTaskTarget, SendOptions } from './agent-draft-storage';
 import type { AgentModelChoice } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
 import { ComposerContextArea, ComposerStatusNotices } from './composer-context-chips';
@@ -24,11 +24,13 @@ import { parseAgentSlashCommand } from './slash-commands';
 import { useComposerAttachments } from './use-composer-attachments';
 import { useComposerDraft } from './use-composer-draft';
 import { useComposerQuickMenuController } from './use-composer-quick-menu-controller';
+import { type ReplaceEditRequest, useComposerReplaceEdit } from './use-composer-replace-edit';
 import { type ComposerStarter, useComposerStarter } from './use-composer-starter';
 import { useComposerSubmit } from './use-composer-submit';
 
-export type { SendOptions } from './agent-draft-storage';
+export type { ReplaceTaskTarget, SendOptions } from './agent-draft-storage';
 export { DONTSKB_DOCUMENT_DRAG_MIME } from './use-composer-attachments';
+export type { ReplaceEditRequest } from './use-composer-replace-edit';
 
 export function AgentComposer({
   scope,
@@ -56,6 +58,9 @@ export function AgentComposer({
   stopLabel = '停止',
   starter,
   onStarterConsumed,
+  replaceEditRequest,
+  onReplaceEditConsumed,
+  canStillReplaceTask,
   onSelectionTaskSubmitted,
   skillsApi,
   skillsScope = scope,
@@ -105,6 +110,9 @@ export function AgentComposer({
   onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
   starter?: ComposerStarter | undefined;
   onStarterConsumed?: (() => void) | undefined;
+  replaceEditRequest?: ReplaceEditRequest | undefined;
+  onReplaceEditConsumed?: (() => void) | undefined;
+  canStillReplaceTask?: ((target: ReplaceTaskTarget) => boolean) | undefined;
 }) {
   const [sending, setSending] = useState(false);
   const [compactingLocal, setCompactingLocal] = useState(false);
@@ -237,6 +245,22 @@ export function AgentComposer({
       inputRef: input,
     });
 
+  const { replaceTask, cancelReplaceTask, clearReplaceBackup } = useComposerReplaceEdit({
+    scope,
+    scopeRef,
+    draft,
+    draftRef,
+    persist,
+    frozenInput,
+    storageError,
+    inputRef: input,
+    setCaret,
+    setDismissedTrigger,
+    replaceEditRequest,
+    onReplaceEditConsumed,
+    canStillReplaceTask,
+  });
+
   const filesFull = inputAssets.length + pendingUploads.length >= maxInputAssets;
   const targetRef = draft.options?.targetRef;
   const targetRefMeta = draft.options?.targetRefMeta;
@@ -245,6 +269,7 @@ export function AgentComposer({
   const isRework = Boolean(draft.options?.rework);
   const canSupplement =
     !!activeTask &&
+    !replaceTask &&
     !isCompactCommand &&
     !frozenInput &&
     !isComposingState &&
@@ -287,11 +312,13 @@ export function AgentComposer({
     onSend,
     onStage,
     onSelectionTaskSubmitted,
+    onSubmitted: clearReplaceBackup,
   });
 
   draftCallbacksRef.current = {
     onPersist: clearAutoSendStarter,
     onScopeReset: restoredText => {
+      clearReplaceBackup();
       resetStarterState();
       setDismissedTrigger(null);
       setPicker(null);
@@ -327,7 +354,7 @@ export function AgentComposer({
     input.current.style.height = `${Math.min(input.current.scrollHeight, 184)}px`;
   }, [draft.text]);
 
-  const sendLabel = draft.operationId ? '核实并重试' : running ? '排队为新任务' : '发送';
+  const sendLabel = draft.operationId ? '核实并重试' : replaceTask ? '发送' : running ? '排队为新任务' : '发送';
   const hasSendTarget = !!draft.text.trim() || !!articlePrompt;
   const compactTooLong = parsedSlashCommand?.kind === 'compact' && parsedSlashCommand.tooLong;
   const sendDisabled = isCompactCommand
@@ -469,6 +496,8 @@ export function AgentComposer({
           />
         )}
         <ComposerContextArea
+          replaceTask={replaceTask}
+          onCancelReplaceTask={cancelReplaceTask}
           workflow={workflow}
           currentDocument={currentDocument}
           currentCapture={currentCapture}

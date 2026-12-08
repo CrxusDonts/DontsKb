@@ -45,4 +45,39 @@ class ConversationHistoryTest {
     assertThat(result.exchanges().getFirst().answer()).isEqualTo("已经读取但未保存");
     assertThat(result.exchanges().getLast().answer()).isNull();
   }
+
+  @Test
+  void excludesSupersededAndDisposedTasksFromFreezeAndCompaction() {
+    var kept = TaskView.builder().id("t-1").goal("第一轮").status("completed").answer("回答一").build();
+    var superseded =
+        TaskView.builder()
+            .id("t-2")
+            .goal("被替换的旧问题")
+            .status("completed")
+            .answer("旧回答")
+            .supersededByTaskId("t-3")
+            .build();
+    var removedQueued =
+        TaskView.builder()
+            .id("t-removed")
+            .goal("已撤回排队")
+            .status("cancelled")
+            .queueDisposition("removed")
+            .build();
+    var replacement =
+        TaskView.builder().id("t-3").goal("修改后的问题").status("completed").answer("新回答").build();
+
+    var frozen = ConversationHistory.freeze(List.of(kept, superseded, removedQueued, replacement));
+    assertThat(frozen.exchanges())
+        .extracting(exchange -> exchange.question())
+        .containsExactly("第一轮", "修改后的问题");
+
+    var compactable =
+        ConversationHistory.collectForCompaction(
+            List.of(), List.of(kept, superseded, removedQueued, replacement), null);
+    assertThat(compactable.exchanges())
+        .extracting(exchange -> exchange.question())
+        .containsExactly("第一轮", "修改后的问题");
+    assertThat(compactable.anchorTaskId()).isEqualTo("t-3");
+  }
 }

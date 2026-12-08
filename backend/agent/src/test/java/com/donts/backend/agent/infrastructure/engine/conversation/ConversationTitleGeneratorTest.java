@@ -88,7 +88,8 @@ class ConversationTitleGeneratorTest {
   @Test
   void happyPathGeneratesSanitizesAndPersistsTitleWithLowThinkingAndBoundedPrompt() {
     when(titleStore.isEligibleForAutoTitle(OWNER, CONVERSATION)).thenReturn(true);
-    when(titleStore.applyAutoTitle(OWNER, CONVERSATION, "优化 PostgreSQL 查询索引")).thenReturn(true);
+    when(titleStore.applyAutoTitle(OWNER, CONVERSATION, TASK, "优化 PostgreSQL 查询索引"))
+        .thenReturn(true);
     bindModel("gemini", "gemini-2.5-flash", List.of("none", "low", "medium", "high"));
 
     ArgumentCaptor<List<Msg>> messagesCaptor = ArgumentCaptor.captor();
@@ -114,13 +115,14 @@ class ConversationTitleGeneratorTest {
     assertThat(userText).contains("答".repeat(400)).doesNotContain("答".repeat(401));
     assertThat(userText).doesNotContain(OWNER, CONVERSATION, TASK);
 
-    verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, "优化 PostgreSQL 查询索引");
+    verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, TASK, "优化 PostgreSQL 查询索引");
   }
 
   @Test
   void capsMaxOutputTokensAtMinOf1024AndConfiguredLimitAndStripsVisualPrefix() {
     when(titleStore.isEligibleForAutoTitle(OWNER, CONVERSATION)).thenReturn(true);
-    when(titleStore.applyAutoTitle(OWNER, CONVERSATION, "DeepSeek 与 MiniMax 对比")).thenReturn(true);
+    when(titleStore.applyAutoTitle(OWNER, CONVERSATION, TASK, "DeepSeek 与 MiniMax 对比"))
+        .thenReturn(true);
     ModelSelection selection = bindModel("gemini", "gemini-2.5-pro", List.of("low", "high"));
     when(profiles.optionsForDispatch(OWNER, selection))
         .thenReturn(new ModelExecutionOptions("high", 512, 180));
@@ -143,7 +145,7 @@ class ConversationTitleGeneratorTest {
     assertThat(messagesCaptor.getValue().getLast().getTextContent())
         .contains("对比一下DeepSeek 1017和 miniMax h4")
         .doesNotContain("dontskb-metrics");
-    verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, "DeepSeek 与 MiniMax 对比");
+    verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, TASK, "DeepSeek 与 MiniMax 对比");
   }
 
   @Test
@@ -153,7 +155,7 @@ class ConversationTitleGeneratorTest {
     syncGenerator().scheduleIfEligible(OWNER, CONVERSATION, TASK, "用户问题", "助手回答");
 
     verify(titleStore).isEligibleForAutoTitle(OWNER, CONVERSATION);
-    verify(titleStore, never()).applyAutoTitle(any(), any(), any());
+    verify(titleStore, never()).applyAutoTitle(any(), any(), any(), any());
     verifyNoInteractions(selections, profiles, factory, model);
   }
 
@@ -169,7 +171,7 @@ class ConversationTitleGeneratorTest {
     ArgumentCaptor<ModelExecutionOptions> optionsCaptor = ArgumentCaptor.captor();
     verify(factory).create(eq(OWNER), eq("v1"), optionsCaptor.capture());
     assertThat(optionsCaptor.getValue().reasoningEffort()).isNull();
-    verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, "Fix Login Flow");
+    verify(titleStore).applyAutoTitle(OWNER, CONVERSATION, TASK, "Fix Login Flow");
   }
 
   @Test
@@ -199,7 +201,7 @@ class ConversationTitleGeneratorTest {
     generator.scheduleIfEligible(OWNER, CONVERSATION, TASK, "问题二", "回答二");
     generator.scheduleIfEligible(OWNER, CONVERSATION, TASK, "问题三", "回答三");
 
-    verify(titleStore, never()).applyAutoTitle(any(), any(), any());
+    verify(titleStore, never()).applyAutoTitle(any(), any(), any(), any());
   }
 
   @Test
@@ -218,7 +220,7 @@ class ConversationTitleGeneratorTest {
               release.await(3, TimeUnit.SECONDS);
               return Flux.just(textChunk("并发去重标题", "completed"));
             });
-    when(titleStore.applyAutoTitle(OWNER, CONVERSATION, "并发去重标题"))
+    when(titleStore.applyAutoTitle(OWNER, CONVERSATION, TASK, "并发去重标题"))
         .thenAnswer(
             invocation -> {
               finished.countDown();
@@ -238,6 +240,6 @@ class ConversationTitleGeneratorTest {
 
     assertThat(finished.await(3, TimeUnit.SECONDS)).isTrue();
     verify(model, times(1)).stream(anyList(), eq(List.of()), isNull());
-    verify(titleStore, times(1)).applyAutoTitle(OWNER, CONVERSATION, "并发去重标题");
+    verify(titleStore, times(1)).applyAutoTitle(OWNER, CONVERSATION, TASK, "并发去重标题");
   }
 }

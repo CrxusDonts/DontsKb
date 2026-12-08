@@ -218,6 +218,9 @@ public class TaskRow {
   /** 排队撤回或转交后的持久化标记。 */
   private String queueDisposition;
 
+  /** 被用户修改重跑替代后的新任务标识。 */
+  private String supersededByTaskId;
+
   /** 任务内已激活的技能名称列表 JSON。 */
   private String activatedSkillsJson;
 
@@ -252,7 +255,8 @@ public class TaskRow {
         && parentTaskId == null
         && sourceRefJson == null
         && reworkOfTaskId == null
-        && queueDisposition == null;
+        && queueDisposition == null
+        && supersededByTaskId == null;
   }
 
   public boolean canApplyQueuedText() {
@@ -287,6 +291,7 @@ public class TaskRow {
         .parentTaskId(parentTaskId)
         .triggerMessageId(triggerMessageId)
         .reworkOfTaskId(reworkOfTaskId)
+        .supersededByTaskId(supersededByTaskId)
         .build();
   }
 
@@ -422,6 +427,7 @@ public class TaskRow {
         .sourceRef(sourceRef())
         .reworkOfTaskId(reworkOfTaskId)
         .queueDisposition(queueDisposition)
+        .supersededByTaskId(supersededByTaskId)
         .canManageQueuedTask(canManageQueuedTask())
         .canApplyQueuedText(canApplyQueuedText())
         .createdAt(createdAt)

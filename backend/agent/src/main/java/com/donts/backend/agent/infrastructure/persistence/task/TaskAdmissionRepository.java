@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
+import com.donts.backend.agent.application.conversation.dto.ConversationContextUsage;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
@@ -44,8 +45,11 @@ import org.springframework.beans.factory.ObjectProvider;
 /** 任务准入幂等校验、新任务行入库与全量依赖快照冻结协作者。 */
 @RequiredArgsConstructor
 class TaskAdmissionRepository {
-  /** 单会话最大任务数上限。 */
+  /** 单会话最大未替换任务数上限。 */
   private static final int MAX_TASKS_PER_CONVERSATION = 100;
+
+  /** 单会话总任务行硬上限（含已替换历史任务），防止反复替换刷表。 */
+  private static final int MAX_TOTAL_TASKS_PER_CONVERSATION = 300;
 
   /** 任务、运行与交付专属 Mapper。 */
   private final TaskMapper tasks;
@@ -115,7 +119,8 @@ class TaskAdmissionRepository {
   }
 
   boolean atConversationLimit(String ownerId, String conversationId) {
-    return tasks.taskCount(ownerId, conversationId) >= MAX_TASKS_PER_CONVERSATION;
+    return tasks.taskCount(ownerId, conversationId) >= MAX_TASKS_PER_CONVERSATION
+        || tasks.totalTaskCount(ownerId, conversationId) >= MAX_TOTAL_TASKS_PER_CONVERSATION;
   }
 
   TaskView enqueue(EnqueueTaskCommand command, McpConnectionStore connections) {
@@ -209,7 +214,9 @@ class TaskAdmissionRepository {
         command.conversationId(), ConversationTitleFormatter.placeholder(command.goal()));
     TaskRow saved = control.requireTask(session.ownerId(), row.getId());
     TaskView view = control.resolveView(saved);
-    EventPayload payload = new EventPayload(view, null, null);
+    ConversationContextUsage contextUsage =
+        command.replacingTask() ? control.resolveTerminalContextUsage(saved, view) : null;
+    EventPayload payload = EventPayload.builder().task(view).contextUsage(contextUsage).build();
     events.append(saved, ConversationEventKind.TASK, payload);
     control.wakeQueueAfterCommit();
     return view;
@@ -218,7 +225,11 @@ class TaskAdmissionRepository {
   private TaskRow buildNewTaskRow(
       EnqueueTaskCommand command, ModelView model, List<String> contextIds) {
     TaskRow row = new TaskRow();
-    row.setId(UUID.randomUUID().toString());
+    String id =
+        command.taskId() == null || command.taskId().isBlank()
+            ? UUID.randomUUID().toString()
+            : command.taskId().strip();
+    row.setId(id);
     row.setConversationId(command.conversationId());
     row.setOwnerId(command.session().ownerId());
     row.setOperationId(command.operationId());

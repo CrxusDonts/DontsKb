@@ -34,6 +34,8 @@ import lombok.Builder;
  * @param reworkOfTaskId 用户明确要求质量返工时的原任务标识，可为空
  * @param scheduleTrigger 定时投递来源；存在时冻结计划专属权限快照
  * @param initialDeliveries 准入时确定的初始逐项交付要求，为空时自动生成默认答复交付要求
+ * @param taskId 可选预分配任务标识（用于替换重跑场景保持软标记与新任务 ID 一致），为空时自动生成 UUID
+ * @param replacingTask 本次入队是否用于替换最近一轮任务（为真时在入队 TASK 事件中附带重算后的 contextUsage）
  */
 @Builder(toBuilder = true)
 public record EnqueueTaskCommand(
@@ -55,7 +57,9 @@ public record EnqueueTaskCommand(
     WorkRefSummary sourceRef,
     String reworkOfTaskId,
     List<DeliveryRequirement> initialDeliveries,
-    ScheduleTrigger scheduleTrigger) {
+    ScheduleTrigger scheduleTrigger,
+    String taskId,
+    boolean replacingTask) {
   public EnqueueTaskCommand {
     requestedOutputs = requestedOutputs == null ? List.of() : List.copyOf(requestedOutputs);
     contextMaterials = contextMaterials == null ? List.of() : List.copyOf(contextMaterials);

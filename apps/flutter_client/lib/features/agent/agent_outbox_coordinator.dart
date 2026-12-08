@@ -7,6 +7,7 @@ import 'agent_feedback.dart';
 import 'agent_outbox_payload.dart';
 import 'agent_outbox_recovery.dart';
 import 'agent_protocol.dart';
+import 'agent_replace_task_support.dart';
 import 'agent_submission_store.dart';
 import 'agent_workflow.dart';
 
@@ -217,9 +218,11 @@ class AgentOutboxCoordinator {
     List<String> inputAssetIds = const [],
     String? timeZone,
     AgentWorkflow? workflow,
+    AgentReplaceTaskTarget? replaceTask,
     ValueChanged<String>? onAcceptedTask,
     ValueChanged<String>? onQueued,
     VoidCallback? onRejected,
+    ValueChanged<String>? onReplaceConflict,
     bool createConversation = false,
     Map<String, Object?>? initialModelSelection,
     String? initialReasoningEffort,
@@ -252,6 +255,7 @@ class AgentOutboxCoordinator {
       skillIds: skillIds,
       inputAssetIds: inputAssetIds,
       workflow: workflow,
+      replaceTask: replaceTask,
     );
     if (validated.error case final validationError?) {
       feedback.set(AgentFeedbackSource.submission, validationError);
@@ -285,6 +289,7 @@ class AgentOutboxCoordinator {
       skills: validated.skills,
       assets: validated.assets,
       timeZone: timeZone,
+      replaceTask: replaceTask,
     );
     final owner = goalOwner?.call();
     final previous = _pendingSubmission;
@@ -358,6 +363,7 @@ class AgentOutboxCoordinator {
       defaultModelParent: modelParent,
       onAcceptedTask: onAcceptedTask,
       onRejected: onRejected,
+      onReplaceConflict: onReplaceConflict,
     );
     if (queueing) {
       return _enqueuePending(pending, onQueued: onQueued);
@@ -480,9 +486,11 @@ class AgentOutboxCoordinator {
         writeSnapshot: writeSnapshot,
       );
       if (conflict.aborted) return false;
+      final isReplace = body['replaceTaskId'] is String;
       final failure = classifyAgentSubmissionFailure(
         e,
         approvalModeMismatch: conflict.mismatch,
+        isReplaceTask: isReplace,
       );
       if (failure.rejected) {
         if (current()) {
@@ -492,23 +500,34 @@ class AgentOutboxCoordinator {
         }
         if (identical(_pendingSubmission, pending)) _pendingSubmission = null;
         if (current()) {
-          _rememberRejectedBody(
-            pending.operation,
-            conversation: conversationId,
-            owner: owner,
+          final replaceConflict = isAgentReplaceStateConflict(
+            e,
             body: body,
+            approvalModeMismatch: conflict.mismatch,
           );
-          pending.onRejected?.call();
-          writeSnapshot(
-            readSnapshot()?.markMessageStatus(
+          if (replaceConflict && pending.onReplaceConflict != null) {
+            writeSnapshot(readSnapshot()?.removeLocalMessage(pending.operation));
+            feedback.set(AgentFeedbackSource.submission, null);
+            pending.onReplaceConflict!(failure.reason);
+          } else {
+            _rememberRejectedBody(
               pending.operation,
-              status: 'rejected',
-              errorReason: failure.reason,
-              errorCode: failure.code,
-              actionHint: failure.actionHint,
-            ),
-          );
-          feedback.set(AgentFeedbackSource.submission, null);
+              conversation: conversationId,
+              owner: owner,
+              body: body,
+            );
+            pending.onRejected?.call();
+            writeSnapshot(
+              readSnapshot()?.markMessageStatus(
+                pending.operation,
+                status: 'rejected',
+                errorReason: failure.reason,
+                errorCode: failure.code,
+                actionHint: failure.actionHint,
+              ),
+            );
+            feedback.set(AgentFeedbackSource.submission, null);
+          }
           if (failure.shouldReloadModels) {
             unawaited(loadModels());
           }

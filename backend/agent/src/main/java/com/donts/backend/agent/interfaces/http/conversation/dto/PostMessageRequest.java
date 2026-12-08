@@ -24,6 +24,8 @@ import lombok.Builder;
  * @param expectedApprovalMode 可选用户确认的会话审批模式（default | bypass）
  * @param documentDraft 用户明确请求的文章草稿交付
  * @param workflow 可选显式文档工作流目标
+ * @param replaceTaskId 可选待原地替换的最近一轮任务 UUID（须与 replaceTaskRevision 成对传入）
+ * @param replaceTaskRevision 可选待替换旧任务的预期目标修订号（>= 1）
  */
 @Builder
 public record PostMessageRequest(
@@ -40,4 +42,6 @@ public record PostMessageRequest(
     Long expectedSelectionRevision,
     String expectedApprovalMode,
     DocumentWorkflowInput workflow,
-    DocumentDraftRequest documentDraft) {}
+    DocumentDraftRequest documentDraft,
+    String replaceTaskId,
+    Long replaceTaskRevision) {}

@@ -1,5 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { formatCompactDurationMs as formatCompactDuration } from '../../../ui/format-utils';
+import { isSupersededTask } from '../conversation/latest-task-edit';
 import type { AgentDelegatedTask } from '../messages/delegated-task-meta';
 import type { PersonalTask } from '../runtime/task-stream';
 import { mergeWorkspaceOutputs } from '../runtime/workspace-outputs';
@@ -111,7 +112,7 @@ export function buildConversationOverview({
   schedulesCount = 0,
 }: BuildConversationOverviewParams): ConversationOverviewSummary {
   const effectiveTasks = tasks.filter(
-    task => task.queueDisposition !== 'removed' && task.queueDisposition !== 'applied',
+    task => task.queueDisposition !== 'removed' && task.queueDisposition !== 'applied' && !isSupersededTask(task),
   );
 
   // 1. Reviews & Changes
