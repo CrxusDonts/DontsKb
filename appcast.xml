@@ -5,15 +5,51 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>DontsKb macOS 更新</title>
     <link>https://github.com/CrxusDonts/DontsKb/releases</link>
     <item>
-      <title>DontsKb 0.2.54</title>
-      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.54</link>
-      <sparkle:version>56</sparkle:version>
-      <sparkle:shortVersionString>0.2.54</sparkle:shortVersionString>
+      <title>DontsKb 0.2.55</title>
+      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.55</link>
+      <sparkle:version>57</sparkle:version>
+      <sparkle:shortVersionString>0.2.55</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.54/DontsKb-Flutter-0.2.54-macos.zip" length="39102772" type="application/octet-stream" sparkle:edSignature="IciGr1q8a5pSUTSeBl3IyTnD3Sy3BRGHuRMc8RKyXJ+BFS/BR4ALR7sur+8XGXmKERUJpck0b7N91qOxABHYAA=="></enclosure>
+      <description><![CDATA[<style>
+body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 13px; line-height: 1.6; color: #222; margin: 0; padding: 12px 14px; }
+h2, h3, h4 { margin: 12px 0 6px; font-weight: 600; line-height: 1.35; }
+h2 { font-size: 14px; }
+h3, h4 { font-size: 13px; }
+ul { margin: 4px 0 10px; padding-left: 18px; }
+li { margin: 3px 0; }
+p { margin: 6px 0; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.06); }
+a { color: #b45309; text-decoration: none; }
+a:hover { text-decoration: underline; }
+@media (prefers-color-scheme: dark) {
+  body { color: #eceae4; background: transparent; }
+  code { background: rgba(255, 255, 255, 0.12); }
+  a { color: #f59e0b; }
+}
+</style>
+<h2>变更内容</h2>
+<h3>✨ 新增功能</h3>
+<ul>
+<li><strong>客户端</strong>：补齐全局骨架屏淡入、Agent 会话切换状态机与面板平滑动效（<a href="https://github.com/CrxusDonts/DontsKb/commit/b0e6c1994e89e8e7d45ffa3e7397e66a393b0091"><code>b0e6c19</code></a>）</li>
+<li><strong>Agent</strong>：升级悬浮概览卡、960px 宽栏对齐与客户端更新日志 Markdown 渲染（<a href="https://github.com/CrxusDonts/DontsKb/commit/521c6c6dff196cab4a2c2a81190f2ad70df3efa8"><code>521c6c6</code></a>）</li>
+<li><strong>rich-blocks</strong>：重构指标卡为跨端统一容器查询与子网格布局（<a href="https://github.com/CrxusDonts/DontsKb/commit/a2cabca5a8684bcc9b3dc505e0b06213cf608edc"><code>a2cabca</code></a>）</li>
+</ul>
+<h2>安装与产物</h2>
+<ul>
+<li><strong>适用环境</strong>：macOS 14.4 及以上，默认连接 <code>https://kb.ddonts.com</code>。</li>
+<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.55-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
+<li><strong>完整性校验</strong>：下载区提供 <code>SHA256SUMS</code>（<code>shasum -a 256 -c SHA256SUMS</code>）。</li>
+</ul>
+<h2>校验与记录</h2>
+<ul>
+<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/d5c62d2acb67252c09b15708a241d681d956587d"><code>d5c62d2a</code></a></li>
+<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.54...flutter-macos-v0.2.55">flutter-macos-v0.2.54...flutter-macos-v0.2.55</a></li>
+<li><strong>其他端下载</strong>：<a href="https://github.com/CrxusDonts/DontsKb/releases">全部 Releases</a></li>
+</ul>]]></description>
+      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.55/DontsKb-Flutter-0.2.55-macos.zip" length="39112684" type="application/octet-stream" sparkle:edSignature="RSGLkfpl19iDINS0p/q8l5IhfI2n23OixaLmHCVc5UeudtY+mXRmbAcp3tpOBDDM0juy6SDbtooIlofj2eg/CQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Ou4LDvY+1odwz5qwJ0hERU2OCuZ2hhEfdfsHoAJbK7PyJdceAJ+DT1CU4D1w0Jh7/KVMhKtplELbEfCJjUmhCQ==
-length: 1159
+edSignature: 12NSDKiS3Th5cZoOmSeBnBmVL4KLlVgNZH0LhO3vmqrM+4fl6+lu4s7UQ8Ozxq/Mewdpk6ZY2QNn2U9YbgyFAQ==
+length: 3795
 -->
