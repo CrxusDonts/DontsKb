@@ -5,10 +5,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>DontsKb macOS 更新</title>
     <link>https://github.com/CrxusDonts/DontsKb/releases</link>
     <item>
-      <title>DontsKb 0.2.55</title>
-      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.55</link>
-      <sparkle:version>57</sparkle:version>
-      <sparkle:shortVersionString>0.2.55</sparkle:shortVersionString>
+      <title>DontsKb 0.2.56</title>
+      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.56</link>
+      <sparkle:version>58</sparkle:version>
+      <sparkle:shortVersionString>0.2.56</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
       <description><![CDATA[<style>
 body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 13px; line-height: 1.6; color: #222; margin: 0; padding: 12px 14px; }
@@ -30,26 +30,25 @@ a:hover { text-decoration: underline; }
 <h2>变更内容</h2>
 <h3>✨ 新增功能</h3>
 <ul>
-<li><strong>客户端</strong>：补齐全局骨架屏淡入、Agent 会话切换状态机与面板平滑动效（<a href="https://github.com/CrxusDonts/DontsKb/commit/b0e6c1994e89e8e7d45ffa3e7397e66a393b0091"><code>b0e6c19</code></a>）</li>
-<li><strong>Agent</strong>：升级悬浮概览卡、960px 宽栏对齐与客户端更新日志 Markdown 渲染（<a href="https://github.com/CrxusDonts/DontsKb/commit/521c6c6dff196cab4a2c2a81190f2ad70df3efa8"><code>521c6c6</code></a>）</li>
-<li><strong>rich-blocks</strong>：重构指标卡为跨端统一容器查询与子网格布局（<a href="https://github.com/CrxusDonts/DontsKb/commit/a2cabca5a8684bcc9b3dc505e0b06213cf608edc"><code>a2cabca</code></a>）</li>
+<li><strong>Agent</strong>：接入全系统领域原语与通用系统操作审批体系（<a href="https://github.com/CrxusDonts/DontsKb/commit/3ccba0ac24759b612cbc046f5b50dc6ab826724a"><code>3ccba0a</code></a>）</li>
+<li><strong>Agent</strong>：支持修改最近一次消息并原地替换重跑（<a href="https://github.com/CrxusDonts/DontsKb/commit/5e996cc31c6c4230c1da540a9172d9ae7011592d"><code>5e996cc</code></a>）</li>
 </ul>
 <h2>安装与产物</h2>
 <ul>
 <li><strong>适用环境</strong>：macOS 14.4 及以上，默认连接 <code>https://kb.ddonts.com</code>。</li>
-<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.55-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
+<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.56-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
 <li><strong>完整性校验</strong>：下载区提供 <code>SHA256SUMS</code>（<code>shasum -a 256 -c SHA256SUMS</code>）。</li>
 </ul>
 <h2>校验与记录</h2>
 <ul>
-<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/d5c62d2acb67252c09b15708a241d681d956587d"><code>d5c62d2a</code></a></li>
-<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.54...flutter-macos-v0.2.55">flutter-macos-v0.2.54...flutter-macos-v0.2.55</a></li>
+<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/b294297e135415c61004a9c9e5db9fb35a70e419"><code>b294297e</code></a></li>
+<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.55...flutter-macos-v0.2.56">flutter-macos-v0.2.55...flutter-macos-v0.2.56</a></li>
 <li><strong>其他端下载</strong>：<a href="https://github.com/CrxusDonts/DontsKb/releases">全部 Releases</a></li>
 </ul>]]></description>
-      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.55/DontsKb-Flutter-0.2.55-macos.zip" length="39112684" type="application/octet-stream" sparkle:edSignature="RSGLkfpl19iDINS0p/q8l5IhfI2n23OixaLmHCVc5UeudtY+mXRmbAcp3tpOBDDM0juy6SDbtooIlofj2eg/CQ=="></enclosure>
+      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.56/DontsKb-Flutter-0.2.56-macos.zip" length="39157273" type="application/octet-stream" sparkle:edSignature="bccwmLOH32f4QIJzh1BLV5eVgCuRv48g4ZoE4k+WBDKZ+T+lEGTOanu72e3JpYq0yZH9jwKnuZNu7qX7LGwmBA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 12NSDKiS3Th5cZoOmSeBnBmVL4KLlVgNZH0LhO3vmqrM+4fl6+lu4s7UQ8Ozxq/Mewdpk6ZY2QNn2U9YbgyFAQ==
-length: 3795
+edSignature: 46QjX6kp6SM6b/q5yxlnRhpbwrp4LFZmejSby+LV3ytMZurwCkfHO1STBEeiVGcbL3zQIEQKhRXvn6ibxky/AA==
+length: 3515
 -->
