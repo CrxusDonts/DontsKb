@@ -132,7 +132,7 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
     ];
   });
 
-  it('auto-docks the 288px right overview rail on >=1280px for non-empty conversations without network fetches and keeps main column at max-w-3xl', async () => {
+  it('auto-docks a compact h-fit floating overview card (272px) on >=1280px without duplicating the top-right trigger and preserves wide max-w-[960px] main column', async () => {
     const workspaceApi = vi.fn();
     const readDetail = vi.fn();
     state.workspaceApi = workspaceApi;
@@ -142,70 +142,65 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
     await screen.findByText('共享对话');
 
     const railAside = screen.getByRole('complementary', { name: '概览' });
-    expect(railAside).toHaveStyle({ width: '288px' });
-    expect(container.querySelector('[data-agent-overview-rail]')).toBeVisible();
+    expect(railAside).toHaveStyle({ width: '272px' });
+    const railCard = container.querySelector('[data-agent-overview-rail]');
+    expect(railCard).toBeVisible();
+    expect(railCard).toHaveClass('h-fit');
     expect(within(railAside).getByText('1 项产物')).toBeVisible();
     expect(workspaceApi).not.toHaveBeenCalled();
     expect(readDetail).not.toHaveBeenCalled();
 
-    // Top-right trigger acts as dock toggle (not a dialog popover trigger)
-    const trigger = screen.getByRole('button', { name: '概览' });
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(trigger).not.toHaveAttribute('aria-haspopup');
-    expect(trigger).toHaveAttribute('title', '收起概览');
+    // No duplicate top-right 概览 trigger while the floating card is visible
+    expect(screen.queryByRole('button', { name: '概览' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '收起概览' })).toBeVisible();
     expect(screen.queryByRole('dialog', { name: '概览' })).not.toBeInTheDocument();
 
-    // Main column stays balanced at max-w-3xl while docked rail is open
+    // Main column stays wide at max-w-[960px] while only the floating card is open
     const mainColumn = container.querySelector('[data-agent-main-column]');
-    expect(mainColumn).toHaveClass('max-w-3xl');
-    expect(mainColumn).not.toHaveClass('max-w-[920px]');
-    expect(conversationProps.current?.wideColumn).toBe(false);
+    expect(mainColumn).toHaveClass('max-w-[960px]');
+    expect(mainColumn).not.toHaveClass('max-w-3xl');
+    expect(conversationProps.current?.wideColumn).toBe(true);
   });
 
-  it('toggles collapse/expand from top-right button and rail header button, persists preference in localStorage, and widens main column to max-w-[920px]', () => {
+  it('collapses from floating card button, restores top-right 概览 toggle, and persists preference in localStorage', () => {
     const { container, unmount } = render(<AgentPage c="conv-wide" />);
 
-    const trigger = screen.getByRole('button', { name: '概览' });
     const mainColumn = container.querySelector('[data-agent-main-column]')!;
-    expect(mainColumn).toHaveClass('max-w-3xl');
+    expect(mainColumn).toHaveClass('max-w-[960px]');
 
-    // Click top-right 概览 button -> collapses docked rail, widens main column, persists in localStorage
-    fireEvent.click(trigger);
+    // Click card header button 收起概览 -> collapses card, reveals top-right toggle, persists in localStorage
+    fireEvent.click(screen.getByRole('button', { name: '收起概览' }));
+    expect(container.querySelector('[data-agent-overview-rail]')).toBeNull();
+    expect(window.localStorage.getItem(OVERVIEW_RAIL_COLLAPSED_KEY)).toBe('true');
+
+    const trigger = screen.getByRole('button', { name: '概览' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveAttribute('title', '展开概览');
     expect(screen.queryByRole('dialog', { name: '概览' })).not.toBeInTheDocument();
-    expect(container.querySelector('[data-agent-overview-rail]')).toBeNull();
-    expect(window.localStorage.getItem(OVERVIEW_RAIL_COLLAPSED_KEY)).toBe('true');
-    expect(mainColumn).toHaveClass('max-w-[920px]');
-    expect(mainColumn).not.toHaveClass('max-w-3xl');
+    expect(mainColumn).toHaveClass('max-w-[960px]');
     expect(conversationProps.current?.wideColumn).toBe(true);
 
     // Remount honors persisted collapsed preference
     unmount();
     const remounted = render(<AgentPage c="conv-wide" />);
     expect(remounted.container.querySelector('[data-agent-overview-rail]')).toBeNull();
-    expect(remounted.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[920px]');
+    expect(remounted.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
 
-    // Expand via top-right 概览 button
+    // Expand via top-right 概览 button -> floating card returns and header toggle hides
     const trigger2 = screen.getByRole('button', { name: '概览' });
     fireEvent.click(trigger2);
     expect(remounted.container.querySelector('[data-agent-overview-rail]')).toBeVisible();
+    expect(screen.queryByRole('button', { name: '概览' })).not.toBeInTheDocument();
     expect(window.localStorage.getItem(OVERVIEW_RAIL_COLLAPSED_KEY)).toBe('false');
-    expect(remounted.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-3xl');
-
-    // Collapse via rail header button 收起概览
-    fireEvent.click(screen.getByRole('button', { name: '收起概览' }));
-    expect(remounted.container.querySelector('[data-agent-overview-rail]')).toBeNull();
-    expect(window.localStorage.getItem(OVERVIEW_RAIL_COLLAPSED_KEY)).toBe('true');
-    expect(remounted.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[920px]');
+    expect(remounted.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
   });
 
-  it('hides docked rail on <1280px viewport, blank home, and empty new conversation, using max-w-[920px] when no panel is open', async () => {
+  it('hides floating overview card on <1280px viewport, blank home, and empty new conversation, using max-w-[960px] when no workspace is open', async () => {
     // 1. Narrow desktop (<1280px)
     setViewport('split');
     const narrowView = render(<AgentPage c="conv-wide" />);
     expect(narrowView.container.querySelector('[data-agent-overview-rail]')).toBeNull();
-    expect(narrowView.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[920px]');
+    expect(narrowView.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
     const narrowTrigger = screen.getByRole('button', { name: '概览' });
     expect(narrowTrigger).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(narrowTrigger);
@@ -220,31 +215,31 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
     state.snapshot.messages = [];
     const homeView = render(<AgentPage />);
     expect(homeView.container.querySelector('[data-agent-overview-rail]')).toBeNull();
-    expect(homeView.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[920px]');
+    expect(homeView.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
     homeView.unmount();
 
     // 3. Wide viewport + empty new conversation
     const emptyNewView = render(<AgentPage view="new" />);
     expect(emptyNewView.container.querySelector('[data-agent-overview-rail]')).toBeNull();
-    expect(emptyNewView.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[920px]');
+    expect(emptyNewView.container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
     const emptyTrigger = screen.getByRole('button', { name: '概览' });
     expect(emptyTrigger).toHaveAttribute('aria-haspopup', 'dialog');
     emptyNewView.unmount();
   });
 
-  it('seamlessly hands off from docked overview rail to WorkspacePane (never two sidebars at once) and restores rail on close', async () => {
+  it('seamlessly hands off from floating overview card to WorkspacePane (never two sidebars at once) and restores card on close', async () => {
     const { container } = render(<AgentPage c="conv-wide" />);
     const rail = screen.getByRole('complementary', { name: '概览' });
     expect(container.querySelector('[data-agent-overview-rail]')).toBeVisible();
     expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
 
-    // Click 产物与文件 inside docked rail -> opens WorkspacePane, immediately unmounts docked rail
+    // Click 产物与文件 inside floating card -> opens WorkspacePane, immediately unmounts floating card
     fireEvent.click(within(rail).getByRole('button', { name: /产物与文件/ }));
     expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
     expect(container.querySelector('[data-agent-overview-rail]')).toBeNull();
     expect(screen.queryByRole('complementary', { name: '概览' })).not.toBeInTheDocument();
 
-    // Main column remains balanced at max-w-3xl while WorkspacePane is open
+    // Main column tightens to max-w-3xl while WorkspacePane is open
     expect(container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-3xl');
     expect(conversationProps.current?.wideColumn).toBe(false);
 
@@ -255,17 +250,18 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
     const popover = await screen.findByRole('dialog', { name: '概览' });
     expect(within(popover).getByRole('button', { name: '收起工作区' })).toBeVisible();
 
-    // Closing WorkspacePane restores docked overview rail cleanly
+    // Closing WorkspacePane restores floating overview card and wide main column cleanly
     fireEvent.click(within(popover).getByRole('button', { name: '收起工作区' }));
     expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
     expect(container.querySelector('[data-agent-overview-rail]')).toBeVisible();
-    expect(screen.getByRole('button', { name: '概览' })).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
+    expect(screen.queryByRole('button', { name: '概览' })).not.toBeInTheDocument();
   });
 
-  it('tightens main column from max-w-[920px] to max-w-3xl when WorkspacePane opens on <1280px split viewport', async () => {
+  it('tightens main column from max-w-[960px] to max-w-3xl when WorkspacePane opens on <1280px split viewport', async () => {
     setViewport('split');
     const { container } = render(<AgentPage c="conv-wide" />);
-    expect(container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[920px]');
+    expect(container.querySelector('[data-agent-main-column]')).toHaveClass('max-w-[960px]');
     expect(conversationProps.current?.wideColumn).toBe(true);
 
     await act(async () => {
@@ -278,7 +274,7 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
 });
 
 describe('AgentConversation adaptive column width vs layout="panel"', () => {
-  it('widens ConversationContent to max-w-[920px] only for layout="page" with wideColumn=true and keeps layout="panel" at max-w-3xl', async () => {
+  it('widens ConversationContent to max-w-[960px] only for layout="page" with wideColumn=true and keeps layout="panel" at max-w-3xl', async () => {
     // Use the real AgentConversation module directly via vi.importActual
     const actual = await vi.importActual<
       typeof import('../../../../../src/features/personal-agent/conversation/agent-conversation')
@@ -308,21 +304,21 @@ describe('AgentConversation adaptive column width vs layout="panel"', () => {
 
     const widePage = render(<RealAgentConversation layout="page" wideColumn={true} agent={mockAgent} />);
     const wideContent = widePage.container.querySelector('[data-slot="conversation-content"]');
-    expect(wideContent).toHaveClass('max-w-[920px]');
+    expect(wideContent).toHaveClass('max-w-[960px]');
     expect(wideContent).not.toHaveClass('max-w-3xl');
     widePage.unmount();
 
     const narrowPage = render(<RealAgentConversation layout="page" wideColumn={false} agent={mockAgent} />);
     const narrowContent = narrowPage.container.querySelector('[data-slot="conversation-content"]');
     expect(narrowContent).toHaveClass('max-w-3xl');
-    expect(narrowContent).not.toHaveClass('max-w-[920px]');
+    expect(narrowContent).not.toHaveClass('max-w-[960px]');
     narrowPage.unmount();
 
     // Companion drawer layout="panel" MUST stay max-w-3xl unchanged
     const panelView = render(<RealAgentConversation layout="panel" wideColumn={true} agent={mockAgent} />);
     const panelContent = panelView.container.querySelector('[data-slot="conversation-content"]');
     expect(panelContent).toHaveClass('max-w-3xl');
-    expect(panelContent).not.toHaveClass('max-w-[920px]');
+    expect(panelContent).not.toHaveClass('max-w-[960px]');
     panelView.unmount();
   });
 });

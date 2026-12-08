@@ -59,7 +59,7 @@ export function TaskMessageDeliveryLinks({
   if (deliveries.length === 0) return null;
 
   return (
-    <section aria-label="已交付对象" className="flex w-full min-w-0 max-w-[580px] flex-wrap gap-1.5">
+    <section aria-label="已交付对象" className="flex w-full min-w-0 flex-wrap gap-1.5">
       {deliveries.map(item => {
         const ref = item.ref!;
         const isDraft = item.status === 'draft';

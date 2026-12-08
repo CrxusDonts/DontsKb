@@ -247,6 +247,7 @@ jobs:
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.DONTSKB_SPARKLE_PRIVATE_KEY }}
           VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_REF: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           test -n "$SPARKLE_PRIVATE_KEY"
@@ -255,9 +256,16 @@ jobs:
           app_info="apps/flutter_client/build/macos/Build/Products/Release/DontsKb Flutter.app/Contents/Info.plist"
           signer="apps/flutter_client/build/macos/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
           test -x "$signer"
+          node scripts/generate-release-notes.mjs \
+            --tag "$RELEASE_REF" \
+            --ref "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --api-origin "$DONTSKB_DESKTOP_API_ORIGIN" \
+            --signed true \
+            --output "$RUNNER_TEMP/flutter-release-notes.md"
           DONTSKB_SPARKLE_ARCHIVE_SIGNATURE="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$signer" --ed-key-file - -p "$archive")"
           export DONTSKB_SPARKLE_ARCHIVE_SIGNATURE
-          node apps/flutter_client/scripts/prepare_macos_appcast.mjs "$app_info" "$archive" "$out_dir/appcast.xml"
+          node apps/flutter_client/scripts/prepare_macos_appcast.mjs "$app_info" "$archive" "$out_dir/appcast.xml" --notes "$RUNNER_TEMP/flutter-release-notes.md"
           printf '%s' "$SPARKLE_PRIVATE_KEY" | "$signer" --ed-key-file - "$out_dir/appcast.xml"
           printf '%s' "$SPARKLE_PRIVATE_KEY" | "$signer" --ed-key-file - --verify "$out_dir/appcast.xml"
       - name: Compute checksums

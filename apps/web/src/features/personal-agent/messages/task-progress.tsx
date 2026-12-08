@@ -256,7 +256,7 @@ export function TaskProgress({
     <div
       role="group"
       aria-label="执行步骤"
-      className="flex w-full min-w-0 max-w-[580px] items-center gap-2 py-0.5 text-sm font-medium text-kb-ink"
+      className="flex w-full min-w-0 items-center gap-2 py-0.5 text-sm font-medium text-kb-ink"
     >
       {header.moving && (
         <span
@@ -283,7 +283,7 @@ export function TaskProgress({
       role="group"
       aria-label="执行步骤"
       data-completed-collapsed="true"
-      className="flex w-full min-w-0 max-w-[580px] items-center gap-2 py-0.5 text-xs text-kb-ink-2 opacity-80"
+      className="flex w-full min-w-0 items-center gap-2 py-0.5 text-xs text-kb-ink-2 opacity-80"
     >
       <span className="min-w-0 truncate">{header.title}</span>
       {executionActions && <div className="ms-auto flex shrink-0 items-center gap-1">{executionActions}</div>}
@@ -294,7 +294,7 @@ export function TaskProgress({
       aria-label="执行步骤"
       data-completed-collapsed={completedCollapsed ? 'true' : undefined}
       className={cn(
-        'w-full min-w-0 max-w-[580px] text-[13px] text-kb-fg-muted transition-opacity duration-(--kb-dur-fast)',
+        'w-full min-w-0 text-[13px] text-kb-fg-muted transition-opacity duration-(--kb-dur-fast)',
         completedCollapsed ? 'opacity-80 hover:opacity-100' : '',
       )}
     >

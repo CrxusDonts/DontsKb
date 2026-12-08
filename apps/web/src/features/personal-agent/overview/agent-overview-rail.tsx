@@ -5,7 +5,7 @@ import { BreathingAmberDot, OverviewHubContent } from './overview-hub-content';
 import type { ConversationOverviewSummary, OverviewOutputsTarget, OverviewReviewTarget } from './overview-summary';
 
 export const OVERVIEW_RAIL_COLLAPSED_KEY = 'dontskb:agent:overview-rail-collapsed';
-export const OVERVIEW_RAIL_WIDTH = 288;
+export const OVERVIEW_RAIL_WIDTH = 272;
 
 export function readOverviewRailCollapsed(): boolean {
   try {
@@ -60,9 +60,9 @@ export function AgentOverviewRail({
     <TooltipProvider>
       <div
         data-agent-overview-rail=""
-        className="cuelark-agent flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden text-kb-ink"
+        className="cuelark-agent kb-glass-panel flex h-fit max-h-full min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-kb-panel text-kb-ink shadow-[0_6px_24px_-10px_rgba(0,0,0,0.08)]"
       >
-        <header className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline px-3.5">
+        <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline px-3.5">
           <div className="flex min-w-0 items-center gap-2">
             <span className="text-[13px] font-semibold text-kb-ink-2">概览</span>
             {summary.pendingTotal > 0 ? (
@@ -92,7 +92,7 @@ export function AgentOverviewRail({
             <TooltipContent>收起概览</TooltipContent>
           </Tooltip>
         </header>
-        <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-2">
+        <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain p-1.5">
           <OverviewHubContent
             hideHeader
             summary={summary}

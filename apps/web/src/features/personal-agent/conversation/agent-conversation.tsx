@@ -389,7 +389,7 @@ function AgentConversationContent({
             ref={contentRef}
             className={cn(
               'mx-auto w-full min-w-0 gap-3 px-4 pb-4 sm:px-6 motion-safe:transition-[max-width] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
-              layout === 'page' && wideColumn ? 'max-w-[920px]' : 'max-w-3xl',
+              layout === 'page' && wideColumn ? 'max-w-[960px]' : 'max-w-3xl',
               !hasTimelineContent && 'flex min-h-full flex-col',
             )}
           >

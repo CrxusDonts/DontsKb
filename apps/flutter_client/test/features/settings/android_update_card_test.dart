@@ -5,6 +5,7 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 
 class _FakeUpdaterBridge implements AndroidUpdaterBridge {
   AndroidUpdateStatus currentStatus = const AndroidUpdateStatus(
@@ -137,7 +138,8 @@ void main() {
 
       expect(find.text('发现新版本 0.2.11'), findsOneWidget);
       expect(find.text('安装包 10.0 MB'), findsOneWidget);
-      expect(find.text('修复折叠屏适配'), findsOneWidget);
+      expect(find.byType(GptMarkdown), findsOneWidget);
+      expect(find.text('修复折叠屏适配', findRichText: true), findsOneWidget);
       expect(find.text('下载更新'), findsOneWidget);
 
       await tester.tap(find.text('下载更新'));
@@ -152,4 +154,47 @@ void main() {
       expect(find.text('已打开系统安装器，请在那里确认安装。取消后可再次安装。'), findsOneWidget);
     },
   );
+
+  testWidgets('renders markdown release notes instead of raw markdown syntax', (
+    tester,
+  ) async {
+    final bridge = _FakeUpdaterBridge()
+      ..currentStatus = const AndroidUpdateStatus(
+        installedVersion: '0.2.53',
+        installedCode: 2053,
+        phase: 'available',
+        received: 0,
+        total: 10485760,
+        available: AndroidAvailableUpdate(
+          version: '0.2.54',
+          notes: '## 更新内容\n\n- **界面**：新增宽屏悬浮概览卡片\n- 修复 `dontskb-metrics` 排版',
+          size: 10485760,
+        ),
+      );
+
+    await tester.pumpWidget(
+      buildWorkspaceShadApp(
+        themeMode: ThemeMode.light,
+        appBuilder: (_) => MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AndroidUpdateCard(bridge: bridge),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('android-update-release-notes')),
+      findsOneWidget,
+    );
+    expect(find.byType(GptMarkdown), findsOneWidget);
+    expect(find.textContaining('## 更新内容', findRichText: true), findsNothing);
+    expect(find.textContaining('更新内容', findRichText: true), findsOneWidget);
+    expect(find.textContaining('新增宽屏悬浮概览卡片', findRichText: true), findsOneWidget);
+    expect(find.textContaining('dontskb-metrics', findRichText: true), findsOneWidget);
+  });
 }

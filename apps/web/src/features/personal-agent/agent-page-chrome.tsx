@@ -118,25 +118,27 @@ export function AgentPageTopBar({
         </div>
         {!home && (
           <div className="flex shrink-0 items-center gap-1.5">
-            <AgentOverviewHub
-              summary={overviewSummary}
-              workspaceOpen={workspaceOpen}
-              compact={!desktopViewport}
-              dockMode={canDockOverview}
-              docked={overviewDocked}
-              onToggleDock={onToggleOverviewDock}
-              activeSubagent={activeDelegatedTask}
-              onOpenReview={onOpenReview}
-              onOpenOutputsOrFiles={onOpenOutputsOrFiles}
-              onOpenTerminal={onOpenTerminal}
-              onOpenTrace={onOpenTrace}
-              onOpenSubagent={onOpenSubagent}
-              onOpenSkills={onOpenSkills}
-              onOpenConnections={onOpenConnections}
-              onOpenSchedules={onOpenSchedules}
-              onOpenSettings={onOpenSettings}
-              onCloseWorkspace={onCloseWorkspace}
-            />
+            {!overviewDocked && (
+              <AgentOverviewHub
+                summary={overviewSummary}
+                workspaceOpen={workspaceOpen}
+                compact={!desktopViewport}
+                dockMode={canDockOverview}
+                docked={overviewDocked}
+                onToggleDock={onToggleOverviewDock}
+                activeSubagent={activeDelegatedTask}
+                onOpenReview={onOpenReview}
+                onOpenOutputsOrFiles={onOpenOutputsOrFiles}
+                onOpenTerminal={onOpenTerminal}
+                onOpenTrace={onOpenTrace}
+                onOpenSubagent={onOpenSubagent}
+                onOpenSkills={onOpenSkills}
+                onOpenConnections={onOpenConnections}
+                onOpenSchedules={onOpenSchedules}
+                onOpenSettings={onOpenSettings}
+                onCloseWorkspace={onCloseWorkspace}
+              />
+            )}
             {!desktopViewport && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

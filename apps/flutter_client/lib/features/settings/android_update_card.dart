@@ -3,8 +3,11 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/workspace_theme.dart';
 import '../../platform/android_updater_bridge.dart';
 import '../../ui/core/ui_core.dart';
 
@@ -182,15 +185,53 @@ class _AndroidUpdateCardState extends State<AndroidUpdateCard> {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  available.notes.isNotEmpty ? available.notes : '此版本未提供更新说明。',
-                  style: kb.uiTextStyle(
-                    fontSize: 12.5,
-                    height: 1.5,
-                    color: kb.fg,
+                const SizedBox(height: 8),
+                if (available.notes.trim().isNotEmpty)
+                  Container(
+                    key: const ValueKey('android-update-release-notes'),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: kb.well.withValues(alpha: 0.45),
+                      borderRadius: kb.borderRadiusTile,
+                      border: Border.all(color: kb.hairline, width: 0.5),
+                    ),
+                    child: SelectionArea(
+                      child: GptMarkdownTheme(
+                        gptThemeData: kbGptMarkdownTheme(kb),
+                        child: GptMarkdown(
+                          available.notes.trim(),
+                          isStreaming: false,
+                          style: kb.uiTextStyle(
+                            fontSize: 12.5,
+                            height: 1.55,
+                            color: kb.fg,
+                          ),
+                          onLinkTap: (url, _) {
+                            final uri = Uri.tryParse(url);
+                            if (uri != null &&
+                                (uri.scheme == 'https' ||
+                                    uri.scheme == 'http')) {
+                              unawaited(
+                                launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    '此版本未提供更新说明。',
+                    style: kb.uiTextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: kb.fgMuted,
+                    ),
                   ),
-                ),
               ],
               if (status?.phase == 'downloading') ...<Widget>[
                 const SizedBox(height: 10),

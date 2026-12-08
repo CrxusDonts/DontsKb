@@ -167,7 +167,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
     tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
   const canDockOverview = wideOverviewViewport && !home && !isEmptyConversation && !ws.workspaceOpen;
   const overviewDocked = canDockOverview && !overviewCollapsed;
-  const hasRightSidePanel = overviewDocked || (splitViewport && ws.workspaceOpen);
+  const splitWithWorkspace = splitViewport && ws.workspaceOpen;
   const openSkillsSettings = useCallback(
     () =>
       void navigate({
@@ -275,14 +275,14 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
           <div
             className={cn(
               '@container flex min-h-0 min-w-0 flex-1 flex-col',
-              hasRightSidePanel && 'min-w-[360px]',
+              (splitWithWorkspace || overviewDocked) && 'min-w-[360px]',
             )}
           >
             <div
               data-agent-main-column=""
               className={cn(
                 'mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col motion-safe:transition-[max-width] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
-                hasRightSidePanel ? 'max-w-3xl' : 'max-w-[920px]',
+                splitWithWorkspace ? 'max-w-3xl' : 'max-w-[960px]',
               )}
             >
               {contextKey && routeContext?.key !== contextKey ? (
@@ -302,7 +302,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                 <Suspense fallback={<AgentRouteLoading draft={!c} />}>
                   <AgentConversation
                     layout="page"
-                    wideColumn={!hasRightSidePanel}
+                    wideColumn={!splitWithWorkspace}
                     draftEntry={!c ? (home ? 'home' : 'new') : undefined}
                     recentConversations={
                       home ? (
@@ -347,12 +347,11 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
             </div>
           </div>
 
-          {canDockOverview && (
-            <InlineSidePanel
-              open={overviewDocked}
-              width={OVERVIEW_RAIL_WIDTH}
-              label="概览"
-              className={cn(overviewDocked ? 'my-2 mr-2 ml-0 rounded-kb-panel' : 'my-2 mr-0 ml-0')}
+          {overviewDocked && (
+            <aside
+              aria-label="概览"
+              style={{ width: OVERVIEW_RAIL_WIDTH }}
+              className="flex shrink-0 flex-col items-stretch justify-start self-stretch overflow-hidden pt-2.5 pr-3 pb-3 pl-0"
             >
               <AgentOverviewRail
                 summary={ws.overviewSummary}
@@ -368,7 +367,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
                 onOpenSchedules={history.onSchedules}
                 onOpenSettings={openAgentSettings}
               />
-            </InlineSidePanel>
+            </aside>
           )}
 
           {splitViewport && (
