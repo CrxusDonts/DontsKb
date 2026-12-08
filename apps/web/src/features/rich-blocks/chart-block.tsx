@@ -136,7 +136,7 @@ export function ChartBlock({ data }: { data: ChartBlockData }) {
           <div
             role="status"
             aria-live="polite"
-            className="flex min-h-8 flex-wrap items-center justify-between gap-2 rounded-full bg-kb-well/80 px-3.5 py-1.5 text-xs"
+            className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl bg-kb-well/80 px-3.5 py-1.5 text-xs"
           >
             {readout ? (
               <>

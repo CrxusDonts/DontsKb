@@ -87,7 +87,7 @@ export function RichBlockView({
   }
 
   return (
-    <div className="rounded-kb-tile bg-kb-reading-surface-solid p-4 text-kb-ink">
+    <div className="min-w-0 max-w-full rounded-kb-tile bg-kb-reading-surface-solid p-4 text-kb-ink">
       {parsed.language === 'dontskb-chart' && <ChartBlock data={parsed.data} />}
       {parsed.language === 'dontskb-metrics' && <MetricsBlock data={parsed.data} />}
       {parsed.language === 'dontskb-timeline' && <TimelineBlock data={parsed.data} />}

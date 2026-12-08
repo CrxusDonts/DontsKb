@@ -27,26 +27,30 @@ export function TabsBlock({ data }: { data: TabsBlockData }) {
           <TabsContent
             key={`${tab.label}-panel-${idx}`}
             value={`tab-${idx}`}
-            className="rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 p-4"
+            className="min-w-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/45 p-4"
           >
-            <div className="grid gap-2.5">
+            <div className="grid min-w-0 gap-2.5">
               {tab.summary && (
-                <p className="m-0 rounded-kb-ribbon bg-kb-reading-surface-solid px-3.5 py-2.5 text-[13px] font-medium leading-relaxed text-kb-ink">
+                <p className="m-0 min-w-0 rounded-kb-ribbon bg-kb-reading-surface-solid px-3.5 py-2.5 text-[13px] font-medium leading-relaxed text-kb-ink break-words">
                   {tab.summary}
                 </p>
               )}
 
-              {tab.body && <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-7 text-kb-fg">{tab.body}</p>}
+              {tab.body && (
+                <p className="m-0 min-w-0 whitespace-pre-wrap text-[13.5px] leading-7 text-kb-fg break-words">
+                  {tab.body}
+                </p>
+              )}
 
               {tab.items && tab.items.length > 0 && (
-                <ul className="m-0 grid list-none gap-1.5 p-0">
+                <ul className="m-0 grid min-w-0 list-none gap-1.5 p-0">
                   {tab.items.map((item, itemIdx) => (
                     <li
                       key={`${item}-${itemIdx}`}
-                      className="flex items-start gap-2 text-[13.5px] leading-6 text-kb-fg"
+                      className="flex min-w-0 items-start gap-2 text-[13.5px] leading-6 text-kb-fg"
                     >
                       <span aria-hidden="true" className="mt-2.5 size-1.5 shrink-0 rounded-full bg-kb-accent" />
-                      <span>{item}</span>
+                      <span className="min-w-0 break-words">{item}</span>
                     </li>
                   ))}
                 </ul>

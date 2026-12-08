@@ -274,26 +274,38 @@ describe('RichBlockView rendering & interactions', () => {
     expect(screen.getByRole('button', { name: '全部: 100 (100%)' })).toBeInTheDocument();
   });
 
-  it('renders metrics grid with tabular-nums and semantic trend badges', () => {
+  it('renders metrics grid with container-query columns, subgrid tracks, and non-squeezing wrapped delta badges', () => {
     const source = JSON.stringify({
       title: '核心指标',
       subtitle: '本周统计',
       columns: 3,
       items: [
+        { label: '架构与参数规模', value: 'DS 552B vs M4 2.74T', delta: '激活参数：8B/16B vs 66B', trend: 'neutral', note: '两者均采用 MoE，支持约 1M 上下文' },
         { label: '总文档', value: 1280, delta: '+14%', trend: 'up', note: '较上周新增 160 篇' },
         { label: '待整理', value: '18 条', delta: '-4', trend: 'down' },
-        { label: '引用密度', value: '3.4', delta: '持平', trend: 'neutral' },
       ],
     });
 
-    render(<RichBlockView language="dontskb-metrics" source={source} />);
+    const { container } = render(<RichBlockView language="dontskb-metrics" source={source} />);
 
     expect(screen.getByRole('heading', { name: '核心指标' })).toBeInTheDocument();
     expect(screen.getByText('1,280')).toHaveClass('tabular-nums');
-    expect(screen.getByText('+14%').closest('[data-trend="up"]')).toHaveClass('text-kb-success');
-    expect(screen.getByText('-4').closest('[data-trend="down"]')).toHaveClass('text-kb-danger');
-    expect(screen.getByText('持平').closest('[data-trend="neutral"]')).toHaveClass('text-kb-fg-muted');
+    const grid = container.querySelector('[data-columns="3"][data-row-tracks="4"]');
+    expect(grid).not.toBeNull();
+    expect(grid?.parentElement).toHaveClass('@container');
+    expect(grid).toHaveClass('@[460px]:grid-cols-2', '@[720px]:grid-cols-3');
+
+    const upBadge = screen.getByText('+14%').closest('[data-trend="up"]');
+    const downBadge = screen.getByText('-4').closest('[data-trend="down"]');
+    const neutralBadge = screen.getByText('激活参数：8B/16B vs 66B').closest('[data-trend="neutral"]');
+    expect(upBadge).toHaveClass('text-kb-success', 'max-w-full');
+    expect(upBadge).not.toHaveClass('shrink-0');
+    expect(downBadge).toHaveClass('text-kb-danger');
+    expect(neutralBadge).toHaveClass('text-kb-fg-muted');
     expect(screen.getByText('较上周新增 160 篇')).toBeInTheDocument();
+
+    const firstCard = screen.getByText('架构与参数规模').closest('article');
+    expect(firstCard).toHaveClass('grid-rows-subgrid', 'row-span-4', '@container/metric-card', 'min-w-0');
   });
 
   it('renders vertical timeline with done, active, and upcoming status markers', () => {

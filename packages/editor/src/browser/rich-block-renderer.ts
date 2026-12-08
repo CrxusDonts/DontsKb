@@ -5,6 +5,7 @@ import {
   type MindMapBlockData,
   type MindMapNode,
   parseRichBlock,
+  resolveMetricsPreferredColumns,
   richBlockKindLabel,
   type TabsBlockData,
   type TimelineBlockData,
@@ -517,24 +518,43 @@ function renderChartBlock(data: ChartBlockData, palette: readonly string[]): HTM
 function renderMetricsBlock(data: MetricsBlockData): HTMLElement {
   const body = el('div', 'rich-block-body rich-metrics-block');
   body.append(buildHeader(richBlockKindLabel('dontskb-metrics'), data.title, data.subtitle));
+
+  const hasDelta = data.items.some(item => Boolean(item.delta));
+  const hasNote = data.items.some(item => Boolean(item.note));
+  const rowTracks = 2 + (hasDelta ? 1 : 0) + (hasNote ? 1 : 0);
+
+  const container = el('div', 'rich-metrics-container');
   const grid = el('div', 'rich-metrics-grid');
-  grid.setAttribute('data-columns', String(data.columns ?? (data.items.length >= 3 ? 3 : 2)));
+  grid.setAttribute('data-columns', String(resolveMetricsPreferredColumns(data)));
+  grid.setAttribute('data-row-tracks', String(rowTracks));
 
   for (const item of data.items) {
-    const card = el('div', 'rich-metric-card');
-    card.append(el('div', 'rich-metric-label', item.label));
-    const valueRow = el('div', 'rich-metric-value-row');
+    const card = el('article', 'rich-metric-card');
+    const label = el('div', 'rich-metric-label', item.label);
+    label.style.gridRow = '1';
+    card.append(label);
+
     const valText = typeof item.value === 'number' ? formatNumber(item.value) : item.value;
-    valueRow.append(el('span', 'rich-metric-value', valText));
+    const value = el('div', 'rich-metric-value', valText);
+    value.style.gridRow = '2';
+    card.append(value);
+
     if (item.delta) {
       const badge = el('span', `rich-metric-delta is-${item.trend ?? 'neutral'}`, item.delta);
-      valueRow.append(badge);
+      badge.style.gridRow = '3';
+      card.append(badge);
     }
-    card.append(valueRow);
-    if (item.note) card.append(el('p', 'rich-metric-note', item.note));
+
+    if (item.note) {
+      const note = el('p', 'rich-metric-note', item.note);
+      note.style.gridRow = String(hasDelta ? 4 : 3);
+      card.append(note);
+    }
+
     grid.append(card);
   }
-  body.append(grid);
+  container.append(grid);
+  body.append(container);
   return body;
 }
 

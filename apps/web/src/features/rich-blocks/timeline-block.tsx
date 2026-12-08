@@ -55,7 +55,7 @@ export function TimelineBlock({ data }: { data: TimelineBlockData }) {
                     )}
                     {item.tag && (
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        className={`inline-flex max-w-full items-center rounded-lg px-2 py-0.5 text-[11px] font-medium break-words ${
                           status === 'active'
                             ? 'bg-kb-accent-soft text-kb-accent-fg'
                             : status === 'done'
@@ -69,10 +69,12 @@ export function TimelineBlock({ data }: { data: TimelineBlockData }) {
                   </div>
                 )}
 
-                <div className="text-sm font-semibold leading-snug text-kb-fg">{item.title}</div>
+                <div className="min-w-0 text-sm font-semibold leading-snug text-kb-fg break-words">{item.title}</div>
 
                 {item.summary && (
-                  <p className="m-0 mt-1 text-[13px] leading-relaxed text-kb-fg-muted">{item.summary}</p>
+                  <p className="m-0 mt-1 min-w-0 text-[13px] leading-relaxed text-kb-fg-muted break-words">
+                    {item.summary}
+                  </p>
                 )}
               </div>
             </li>

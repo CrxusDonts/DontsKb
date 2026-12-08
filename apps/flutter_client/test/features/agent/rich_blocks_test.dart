@@ -357,6 +357,60 @@ void main() {
     });
 
     testWidgets(
+      'RichMetricsBlock adapts columns by container width and aligns row heights cleanly',
+      (tester) async {
+        expect(RichMetricsBlock.resolveColumnCount(420, 3), 1);
+        expect(RichMetricsBlock.resolveColumnCount(670, 3), 2);
+        expect(RichMetricsBlock.resolveColumnCount(760, 3), 3);
+        expect(RichMetricsBlock.resolveColumnCount(980, 4), 4);
+
+        final source = jsonEncode({
+          'columns': 3,
+          'items': [
+            {
+              'label': '架构与参数规模',
+              'value': 'DS 552B vs M4 2.74T',
+              'delta': '激活参数：8B/16B vs 66B',
+              'trend': 'neutral',
+              'note': '两者均采用 MoE，支持约 1M 上下文',
+            },
+            {
+              'label': 'BenchLeader 综合指数',
+              'value': 'M4 69.9 vs DS 66.4',
+              'delta': 'M4 领先 3.5 分（±4.2 误差内）',
+              'trend': 'up',
+              'note': '19 项可比独立基准中 M4 领先 18 项',
+            },
+            {
+              'label': '吞吐与首答耗时（AA 实测）',
+              'value': 'DS 169 vs M4 149 tok/s',
+              'delta': '首答 42.4s vs 60.4s',
+              'trend': 'neutral',
+              'note': '均为各自最高推理档位测试结果',
+            },
+          ],
+        });
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            Center(
+              child: SizedBox(
+                width: 670,
+                child: RichBlockView(
+                  language: 'dontskb-metrics',
+                  source: source,
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('架构与参数规模'), findsOneWidget);
+        expect(find.text('M4 领先 3.5 分（±4.2 误差内）'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'AgentRichCodeBlock handles rich toggle, streaming, prose wrap, and copy',
       (tester) async {
         String? copiedText;

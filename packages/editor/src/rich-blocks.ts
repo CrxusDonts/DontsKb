@@ -86,6 +86,19 @@ export interface MetricsBlockData {
   items: MetricItem[];
 }
 
+export const METRICS_CONTAINER_BREAKPOINTS = {
+  twoColumns: 460,
+  threeColumns: 720,
+  fourColumns: 960,
+} as const;
+
+export function resolveMetricsPreferredColumns(data: Pick<MetricsBlockData, 'columns' | 'items'>): 1 | 2 | 3 | 4 {
+  if (data.columns) return data.columns;
+  if (data.items.length <= 1) return 1;
+  if (data.items.length === 2 || data.items.length === 4) return 2;
+  return 3;
+}
+
 export type TimelineStatus = 'done' | 'active' | 'upcoming';
 
 export interface TimelineItem {

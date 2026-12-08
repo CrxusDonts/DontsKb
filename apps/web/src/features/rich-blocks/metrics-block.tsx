@@ -1,19 +1,23 @@
-import type { MetricsBlockData, MetricTrend } from '@dontskb/editor/rich-blocks';
+import {
+  type MetricsBlockData,
+  type MetricTrend,
+  resolveMetricsPreferredColumns,
+} from '@dontskb/editor/rich-blocks';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useId } from 'react';
 
-const GRID_COLUMNS: Record<2 | 3 | 4, string> = {
-  2: 'grid-cols-1 sm:grid-cols-2',
-  3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
-  4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+const GRID_COLUMNS: Record<1 | 2 | 3 | 4, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-1 @[460px]:grid-cols-2',
+  3: 'grid-cols-1 @[460px]:grid-cols-2 @[720px]:grid-cols-3',
+  4: 'grid-cols-1 @[460px]:grid-cols-2 @[720px]:grid-cols-3 @[960px]:grid-cols-4',
 };
 
-function resolveGridClass(data: MetricsBlockData): string {
-  if (data.columns) return GRID_COLUMNS[data.columns];
-  if (data.items.length === 1) return 'grid-cols-1';
-  if (data.items.length === 2 || data.items.length === 4) return GRID_COLUMNS[2];
-  return GRID_COLUMNS[3];
-}
+const CARD_ROW_SPAN: Record<2 | 3 | 4, string> = {
+  2: 'row-span-2 grid-rows-subgrid',
+  3: 'row-span-3 grid-rows-subgrid',
+  4: 'row-span-4 grid-rows-subgrid',
+};
 
 function TrendBadge({ delta, trend = 'neutral' }: { delta: string; trend?: MetricTrend | undefined }) {
   const toneClass =
@@ -28,22 +32,26 @@ function TrendBadge({ delta, trend = 'neutral' }: { delta: string; trend?: Metri
   return (
     <span
       data-trend={trend}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium tabular-nums ${toneClass}`}
+      className={`inline-flex max-w-full items-start gap-1 rounded-lg px-2 py-0.5 text-[11.5px] font-medium leading-snug tabular-nums ${toneClass}`}
     >
-      <Icon size={12} aria-hidden="true" />
-      <span>{delta}</span>
+      <Icon aria-hidden="true" className="mt-[2.5px] size-3 shrink-0" />
+      <span className="min-w-0 break-words">{delta}</span>
     </span>
   );
 }
 
 export function MetricsBlock({ data }: { data: MetricsBlockData }) {
   const titleId = useId();
-  const gridClass = resolveGridClass(data);
+  const preferredColumns = resolveMetricsPreferredColumns(data);
+  const gridClass = GRID_COLUMNS[preferredColumns];
+  const hasDelta = data.items.some(item => Boolean(item.delta));
+  const hasNote = data.items.some(item => Boolean(item.note));
+  const rowTracks = (2 + (hasDelta ? 1 : 0) + (hasNote ? 1 : 0)) as 2 | 3 | 4;
 
   return (
-    <section aria-labelledby={data.title ? titleId : undefined} className="grid gap-3">
+    <section aria-labelledby={data.title ? titleId : undefined} className="grid min-w-0 gap-3">
       {(data.title || data.subtitle) && (
-        <div>
+        <div className="min-w-0">
           {data.title && (
             <h3 id={titleId} className="m-0 text-[15px] font-semibold leading-snug text-kb-fg">
               {data.title}
@@ -53,24 +61,41 @@ export function MetricsBlock({ data }: { data: MetricsBlockData }) {
         </div>
       )}
 
-      <div className={`grid gap-2.5 ${gridClass}`}>
-        {data.items.map((item, idx) => (
-          <article
-            key={`${item.label}-${idx}`}
-            className="flex flex-col justify-between gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/55 p-4"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-[13px] font-semibold leading-snug text-kb-ink-2">{item.label}</span>
-              {item.delta && <TrendBadge delta={item.delta} trend={item.trend} />}
-            </div>
+      <div className="@container min-w-0">
+        <div
+          data-columns={preferredColumns}
+          data-row-tracks={rowTracks}
+          className={`grid gap-2.5 ${gridClass}`}
+        >
+          {data.items.map((item, idx) => (
+            <article
+              key={`${item.label}-${idx}`}
+              className={`@container/metric-card grid min-w-0 content-start gap-y-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/55 p-4 ${CARD_ROW_SPAN[rowTracks]}`}
+            >
+              <div className="row-start-1 min-w-0 text-[12.5px] font-semibold leading-snug text-kb-ink-2 text-pretty break-words">
+                {item.label}
+              </div>
 
-            <div className="text-[28px] font-medium leading-[1.05] tracking-[-0.025em] text-kb-ink tabular-nums">
-              {typeof item.value === 'number' ? item.value.toLocaleString('zh-CN') : item.value}
-            </div>
+              <div className="row-start-2 min-w-0 text-[clamp(1.125rem,0.75rem+3.2cqi,1.5rem)] font-semibold leading-[1.2] tracking-[-0.02em] text-kb-ink tabular-nums text-balance break-words">
+                {typeof item.value === 'number' ? item.value.toLocaleString('zh-CN') : item.value}
+              </div>
 
-            {item.note && <p className="m-0 text-xs leading-relaxed text-kb-ink-2">{item.note}</p>}
-          </article>
-        ))}
+              {item.delta && (
+                <div className="row-start-3 min-w-0 self-start">
+                  <TrendBadge delta={item.delta} trend={item.trend} />
+                </div>
+              )}
+
+              {item.note && (
+                <p
+                  className={`m-0 min-w-0 text-xs leading-relaxed text-kb-ink-2 text-pretty break-words ${hasDelta ? 'row-start-4' : 'row-start-3'}`}
+                >
+                  {item.note}
+                </p>
+              )}
+            </article>
+          ))}
+        </div>
       </div>
     </section>
   );
