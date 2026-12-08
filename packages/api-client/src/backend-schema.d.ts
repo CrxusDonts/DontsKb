@@ -5535,7 +5535,7 @@ export interface components {
         AgentDeliveryItem: {
             deliveryId: string;
             /** @enum {string} */
-            kind: "answer" | "output" | "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access";
+            kind: "answer" | "output" | "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access" | "system_action";
             label: string;
             required: boolean;
             /** @enum {string} */
@@ -6290,7 +6290,7 @@ export interface components {
         };
         AgentOperationReceipt: {
             /** @enum {string} */
-            action: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access" | "user_input";
+            action: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access" | "user_input" | "system_action";
             targetId: string;
             operationId: string;
             /** Format: int64 */
@@ -6316,7 +6316,7 @@ export interface components {
             id: string;
             taskId: string;
             /** @enum {string} */
-            kind: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access" | "user_input";
+            kind: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access" | "user_input" | "system_action";
             /** @description 新建页面提案为服务端创建操作UUID，实际页面ID见确认回执的targetId；其他类型沿用目标资源标识。 */
             targetId: string;
             /** Format: int64 */
@@ -6351,9 +6351,28 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        AgentSystemActionChange: {
+            label: string;
+            before?: string | null;
+            after?: string | null;
+        };
+        AgentSystemActionDetail: {
+            /** @enum {string} */
+            domain: "capture" | "document" | "blog" | "workspace";
+            action: string;
+            title: string;
+            summary: string;
+            /** @enum {string} */
+            riskLevel: "low" | "medium" | "high";
+            requiresExplicitApproval: boolean;
+            targetRef?: components["schemas"]["AgentWorkRef"] | null;
+            targetLabel?: string | null;
+            changes: components["schemas"]["AgentSystemActionChange"][];
+        };
         AgentProposalDetail: {
             mcpAccess?: components["schemas"]["AgentMcpAccess"] | null;
             mcpAction?: components["schemas"]["AgentMcpActionDetail"] | null;
+            systemAction?: components["schemas"]["AgentSystemActionDetail"] | null;
             proposal: components["schemas"]["AgentProposal"];
             beforeTitle: string;
             beforeMarkdown: string;

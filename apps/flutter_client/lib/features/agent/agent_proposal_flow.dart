@@ -13,6 +13,7 @@ import 'agent_conversation_draft.dart';
 import 'agent_goal_operation.dart';
 import 'agent_proposal_review.dart';
 import 'agent_protocol.dart';
+import 'agent_system_action_card.dart';
 import 'agent_ui_kit.dart';
 import 'agent_user_input_card.dart';
 import 'agent_mcp_access_card.dart';
@@ -33,6 +34,8 @@ class AgentProposalFlow {
     required this._canAdjust,
     required this._onNotice,
     required this._focusComposer,
+    this.onOpenCapture,
+    this.onOpenWorkRef,
   });
 
   final AgentController _controller;
@@ -44,6 +47,8 @@ class AgentProposalFlow {
   final bool Function() _canAdjust;
   final ValueChanged<String> _onNotice;
   final VoidCallback _focusComposer;
+  final ValueChanged<String>? onOpenCapture;
+  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
 
   Future<void> open(
     BuildContext context,
@@ -105,7 +110,9 @@ class AgentProposalFlow {
                 ? const EdgeInsets.all(12)
                 : const EdgeInsets.symmetric(horizontal: 24, vertical: 24);
             if (candidate['kind'] == 'user_input' ||
-                candidate['kind'] == 'mcp_access') {
+                candidate['kind'] == 'mcp_access' ||
+                candidate['kind'] == 'system_action') {
+              final actions = _reviewActions();
               return Dialog(
                 insetPadding: insetPadding,
                 semanticsRole: SemanticsRole.alertDialog,
@@ -132,6 +139,17 @@ class AgentProposalFlow {
                                   controller: _controller,
                                   proposal: candidate,
                                   initialDetail: detail,
+                                )
+                              : candidate['kind'] == 'system_action'
+                              ? AgentSystemActionCard(
+                                  controller: _controller,
+                                  proposal: candidate,
+                                  initialDetail: detail,
+                                  onOpenDocument: actions.onOpenDocument,
+                                  onOpenCapture: onOpenCapture,
+                                  onOpenWorkRef: onOpenWorkRef,
+                                  onApplied: (_) =>
+                                      actions.onBusinessApplied?.call(),
                                 )
                               : AgentUserInputCard(
                                   controller: _controller,

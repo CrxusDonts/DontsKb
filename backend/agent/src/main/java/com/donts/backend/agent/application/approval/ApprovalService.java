@@ -15,6 +15,8 @@ import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalDetail;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
+import com.donts.backend.agent.application.approval.dto.SystemActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.UserInputAnswer;
 import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputProposalContent;
@@ -88,6 +90,8 @@ public class ApprovalService {
       case McpActionProposalContent mcp -> JsonUtils.toCanonicalJson(mcp.action());
       case UserInputProposalContent userInput -> JsonUtils.toJson(userInput.prompt());
       case McpAccessProposalContent access -> JsonUtils.toCanonicalJson(access.access());
+      case SystemActionProposalContent systemAction ->
+          JsonUtils.toCanonicalJson(systemAction.payload());
     };
   }
 
@@ -268,6 +272,12 @@ public class ApprovalService {
               "服务操作：" + mcp.action().connectionName() + " / " + mcp.action().tool();
           case UserInputProposalContent userInput -> "向用户确认：" + userInput.prompt().title();
           case McpAccessProposalContent ignored -> "批准连接访问";
+          case SystemActionProposalContent systemAction ->
+              ProposalDetailProjector.excerpt(
+                  systemAction.payload().detail().title()
+                      + "："
+                      + systemAction.payload().detail().summary(),
+                  200);
         };
     PrepareProposalCommand command =
         PrepareProposalCommand.builder()
@@ -315,6 +325,48 @@ public class ApprovalService {
             .content(new CaptureNoteContent(checked))
             .build();
     return approvals.prepare(command);
+  }
+
+  /**
+   * 准备通用系统级写操作提案（不立即落盘，挂起等待人工确认）。
+   *
+   * @param lease 当前运行租约
+   * @param callId 工具调用标识
+   * @param payload 冻结的系统操作审阅详情与参数载荷
+   * @return 待审批提案摘要
+   */
+  public ProposalSummary prepareSystemAction(
+      RunLease lease, String callId, SystemActionPayload payload) {
+    if (payload == null || payload.detail() == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    String summary =
+        ProposalDetailProjector.excerpt(
+            payload.detail().title() + "：" + payload.detail().summary(), 200);
+    PrepareProposalCommand command =
+        PrepareProposalCommand.builder()
+            .lease(lease)
+            .callId(callId)
+            .targetId(payload.targetId())
+            .baseRevision(0L)
+            .summary(summary)
+            .content(new SystemActionProposalContent(payload))
+            .build();
+    return approvals.prepare(command);
+  }
+
+  /**
+   * Bypass 模式下单事务创建自动批准的通用系统操作提案并立即执行；
+   * 对 {@code requiresExplicitApproval = true} 的高敏动作强制拒绝自动批准。
+   *
+   * @param lease 当前运行租约
+   * @param callId 工具调用标识
+   * @param payload 冻结的系统操作审阅详情与参数载荷
+   * @return 权威执行回执
+   */
+  public OperationReceipt createAutoApprovedSystemAction(
+      RunLease lease, String callId, SystemActionPayload payload) {
+    return decisions.createAutoApprovedSystemAction(lease, callId, payload);
   }
 
   /**

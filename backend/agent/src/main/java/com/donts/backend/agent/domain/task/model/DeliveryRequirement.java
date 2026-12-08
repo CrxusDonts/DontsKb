@@ -14,7 +14,8 @@ import java.util.List;
   @JsonSubTypes.Type(value = EditRequirement.class, name = "document_edit"),
   @JsonSubTypes.Type(value = CreateDocumentRequirement.class, name = "document_create"),
   @JsonSubTypes.Type(value = CaptureRequirement.class, name = "capture_note"),
-  @JsonSubTypes.Type(value = ActionRequirement.class, name = "mcp_action")
+  @JsonSubTypes.Type(value = ActionRequirement.class, name = "mcp_action"),
+  @JsonSubTypes.Type(value = SystemActionRequirement.class, name = "system_action")
 })
 public sealed interface DeliveryRequirement
     permits AnswerRequirement,
@@ -22,7 +23,8 @@ public sealed interface DeliveryRequirement
         EditRequirement,
         CreateDocumentRequirement,
         CaptureRequirement,
-        ActionRequirement {
+        ActionRequirement,
+        SystemActionRequirement {
   /**
    * 返回稳定交付项标识；目标被引导进入新修订后会分配新标识，防止旧回执冒充新目标交付。
    *

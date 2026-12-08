@@ -187,6 +187,9 @@ extension _DontsKbAppRoutes on _DontsKbAppState {
               onOpenDocument: (id) =>
                   _navigate(_appLocation('/documents', {'id': id})),
               beforeDocumentWrite: (_) => _canLeave(),
+              onBusinessApplied: () => _refreshAfterAgentBusiness(
+                documentId: state.uri.queryParameters['document'],
+              ),
               onAttentionChanged: _updateAgentAttention,
               isMobile: _isMobile,
               mobileTopBar: _buildAgentMobileTopBar(),

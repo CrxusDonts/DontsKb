@@ -85,7 +85,10 @@ class UnifiedHarnessTest {
           AgentToolNames.WRITE_DOC,
           AgentToolNames.EDIT_DOC,
           AgentToolNames.RENDER_DIAGRAM,
-          AgentToolNames.CREATE_CAPTURE,
+          AgentToolNames.CAPTURE,
+          AgentToolNames.MANAGE_DOC,
+          AgentToolNames.MANAGE_BLOG,
+          AgentToolNames.WORKSPACE,
           AgentToolNames.MCP_DISCOVER,
           AgentToolNames.MCP_CALL);
   static final Set<String> WRITES = AgentToolNames.WRITES;
@@ -181,13 +184,36 @@ class UnifiedHarnessTest {
     return names;
   }
 
+  @SuppressWarnings("unchecked")
+  static List<com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>
+      systemToolHandlers(ApprovalService approvals) {
+    return List.of(
+        new com.donts.backend.agent.application.systemtools.CaptureToolHandler(
+            mock(com.donts.backend.capture.api.CaptureManageApi.class), approvals),
+        new com.donts.backend.agent.application.systemtools.ManageDocToolHandler(
+            mock(com.donts.backend.knowledge.api.KnowledgeManageApi.class),
+            mock(KnowledgeApi.class),
+            approvals),
+        new com.donts.backend.agent.application.systemtools.ManageBlogToolHandler(
+            mock(com.donts.backend.blog.api.BlogManageApi.class), approvals),
+        new com.donts.backend.agent.application.systemtools.WorkspaceToolHandler(
+            mock(ObjectProvider.class),
+            mock(com.donts.backend.knowledge.api.KnowledgeManageApi.class),
+            mock(com.donts.backend.identity.api.AccountPreferencesApi.class),
+            mock(com.donts.backend.agent.application.skill.AgentSkills.class),
+            mock(com.donts.backend.agent.application.conversation.port.ConversationStore.class),
+            mock(com.donts.backend.agent.application.schedule.port.ScheduleStore.class),
+            approvals));
+  }
+
   CapabilitySnapshot currentSnapshot() {
+    Set<String> names = currentNames();
     return CapabilitySnapshot.builder()
         .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
         .taskId("task")
         .admissionGoalRevision(1)
-        .toolNames(currentNames())
-        .askToolNames(WRITES)
+        .toolNames(names)
+        .askToolNames(AgentToolNames.approvalsFor(names))
         .artifactKinds(
             Set.copyOf(com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))
         .mcpScopes(
@@ -245,9 +271,14 @@ class UnifiedHarnessTest {
                     .dispatchAllowed(true)
                     .build());
     var approvalStore = mock(ApprovalStore.class);
+    var handlers =
+        new ArrayList<com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>();
+    handlers.add(unifiedSearch);
+    handlers.add(unifiedReadRef);
+    handlers.addAll(systemToolHandlers(approvals));
     var dispatcher =
         new ToolDispatcher(
-            List.of(unifiedSearch, unifiedReadRef),
+            handlers,
             budgets,
             history,
             approvalStore,
@@ -305,9 +336,14 @@ class UnifiedHarnessTest {
 
   Toolkit toolkit() {
     Toolkit kit = new Toolkit();
+    var handlers =
+        new ArrayList<com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>();
+    handlers.add(unifiedSearch);
+    handlers.add(unifiedReadRef);
+    handlers.addAll(systemToolHandlers(approvals));
     var dispatcher =
         new ToolDispatcher(
-            List.of(unifiedSearch, unifiedReadRef),
+            handlers,
             budgets,
             history,
             mock(ApprovalStore.class),
@@ -327,7 +363,6 @@ class UnifiedHarnessTest {
         List.of(
             authoringTools.toolkit(lease, () -> true, ApprovalMode.DEFAULT, null, null),
             diagramRenderTool.toolkit(lease, () -> true, null, () -> true),
-            createCapture.toolkit(lease, ApprovalMode.DEFAULT),
             mcpDiscover.toolkit(lease),
             mcpCall.toolkit(lease, ApprovalMode.DEFAULT, null),
             new UserInputTools(
@@ -439,11 +474,7 @@ class UnifiedHarnessTest {
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(frozen)
-            .askToolNames(
-                Set.of(
-                    AgentToolNames.WRITE_DOC,
-                    AgentToolNames.EDIT_DOC,
-                    AgentToolNames.CREATE_CAPTURE))
+            .askToolNames(AgentToolNames.approvalsFor(frozen))
             .artifactKinds(Set.of())
             .mcpScopes(List.of())
             .skills(List.of())
@@ -515,11 +546,7 @@ class UnifiedHarnessTest {
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(Set.copyOf(restricted.getToolNames()))
-            .askToolNames(
-                Set.of(
-                    AgentToolNames.WRITE_DOC,
-                    AgentToolNames.EDIT_DOC,
-                    AgentToolNames.CREATE_CAPTURE))
+            .askToolNames(AgentToolNames.approvalsFor(Set.copyOf(restricted.getToolNames())))
             .artifactKinds(Set.of())
             .mcpScopes(List.of())
             .skills(List.of())

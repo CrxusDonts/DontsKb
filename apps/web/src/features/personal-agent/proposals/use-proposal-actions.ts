@@ -9,6 +9,7 @@ import { type ApprovalDecision, decisionRecord } from '../approval/approval-deci
 import type { useReviewHost } from '../approval/review-host';
 import { publishAgentWrite } from '../approval/write-recovery';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { invalidateSystemActionCaches } from './system-action-refresh';
 
 const approvalDrafts = new DraftStore();
 type Proposal = BackendComponents['schemas']['AgentProposal'];
@@ -127,8 +128,21 @@ export function useProposalActions({
     }
     if (value.status !== 'pending') {
       refresh();
-      if (value.kind === 'document_create' && value.receipt)
+      if (value.kind === 'document_create' && value.receipt) {
         void cache.invalidateQueries({ queryKey: queryKeys.documents.tree });
+      } else if (value.kind === 'capture_note' && value.status === 'applied') {
+        void cache.invalidateQueries({ queryKey: queryKeys.captures.root });
+      } else if (value.kind === 'system_action' && value.status === 'applied') {
+        invalidateSystemActionCaches(cache, {
+          domain: detail?.systemAction?.domain,
+          action: detail?.systemAction?.action,
+          targetId: value.receipt?.targetId ?? value.targetId,
+          targetRef: detail?.systemAction?.targetRef,
+          operationId: value.id,
+          origin,
+          owner,
+        });
+      }
     }
   }
 

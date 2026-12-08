@@ -297,9 +297,31 @@ public final class ToolTracePreview {
       case AgentToolNames.MCP_CALL ->
           firstText(input, FIELD_TOOL_NAME, FIELD_TOOL, "service", FIELD_CONNECTION_ID, "mode");
       case AgentToolNames.MEMORY -> firstText(input, "topic", FIELD_QUERY, FIELD_ACTION);
+      case AgentToolNames.CAPTURE,
+          AgentToolNames.MANAGE_DOC,
+          AgentToolNames.MANAGE_BLOG,
+          AgentToolNames.WORKSPACE ->
+          extractSystemTool(input);
       case AgentToolNames.ASK_USER -> firstText(input, FIELD_TITLE);
       default -> isDocumentTool(name) ? extractDocument(input) : extractFallback(input);
     };
+  }
+
+  private static String extractSystemTool(Map<?, ?> input) {
+    String action = text(input, FIELD_ACTION);
+    String target =
+        firstText(
+            input,
+            FIELD_TITLE,
+            FIELD_NAME,
+            "tagName",
+            FIELD_QUERY,
+            FIELD_DOCUMENT_ID,
+            FIELD_CAPTURE_ID,
+            "slug",
+            "date",
+            "range");
+    return combine(action, target);
   }
 
   private static boolean isDocumentTool(String name) {

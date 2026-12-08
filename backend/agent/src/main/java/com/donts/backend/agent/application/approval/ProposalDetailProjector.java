@@ -11,6 +11,9 @@ import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalDetail;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.SystemActionChange;
+import com.donts.backend.agent.application.approval.dto.SystemActionDetail;
+import com.donts.backend.agent.application.approval.dto.SystemActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.UserInputDetail;
 import com.donts.backend.agent.application.approval.dto.UserInputProposalContent;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
@@ -149,7 +152,44 @@ final class ProposalDetailProjector {
             .artifacts(List.of())
             .build();
       }
+      case SystemActionProposalContent systemAction -> {
+        SystemActionDetail detail = systemAction.payload().detail();
+        yield ProposalDetail.builder()
+            .proposal(proposal)
+            .beforeTitle(detail.targetLabel() != null ? detail.targetLabel() : detail.title())
+            .beforeMarkdown(renderSystemActionBefore(detail))
+            .afterTitle(detail.title())
+            .afterMarkdown(renderSystemActionAfter(detail))
+            .beforeContent(null)
+            .afterContent(null)
+            .changedBlockIds(List.of())
+            .warnings(List.of())
+            .artifacts(List.of())
+            .systemAction(detail)
+            .build();
+      }
     };
+  }
+
+  private static String renderSystemActionBefore(SystemActionDetail detail) {
+    StringBuilder sb = new StringBuilder();
+    sb.append("领域：").append(detail.domain()).append(" · 动作：").append(detail.action());
+    for (SystemActionChange change : detail.changes()) {
+      if (change.before() != null) {
+        sb.append('\n').append(change.label()).append("：").append(change.before());
+      }
+    }
+    return sb.toString();
+  }
+
+  private static String renderSystemActionAfter(SystemActionDetail detail) {
+    StringBuilder sb = new StringBuilder(detail.summary());
+    for (SystemActionChange change : detail.changes()) {
+      if (change.after() != null) {
+        sb.append('\n').append(change.label()).append("：").append(change.after());
+      }
+    }
+    return sb.toString();
   }
 
   /**

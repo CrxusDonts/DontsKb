@@ -14,6 +14,7 @@ import 'agent_execution_details.dart';
 import 'agent_mcp_access_card.dart';
 import 'agent_protocol.dart';
 import 'agent_schedule_receipt.dart';
+import 'agent_system_action_card.dart';
 import 'agent_task_answer_footer.dart';
 import 'agent_task_deliveries.dart';
 import 'agent_task_execution.dart';
@@ -122,6 +123,7 @@ class AgentRunView extends StatelessWidget {
     this.onScheduleRuns,
     this.onOpenWorkRef,
     this.onOpenDocument,
+    this.onOpenCapture,
     this.onBusinessApplied,
     this.onModifyOutput,
     this.onOpenTrace,
@@ -153,6 +155,7 @@ class AgentRunView extends StatelessWidget {
   final ValueChanged<String>? onScheduleRuns;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
   final ValueChanged<String>? onOpenDocument;
+  final ValueChanged<String>? onOpenCapture;
   final VoidCallback? onBusinessApplied;
   final ValueChanged<Map<String, dynamic>>? onModifyOutput;
   final VoidCallback? onOpenTrace;
@@ -449,6 +452,19 @@ class AgentRunView extends StatelessWidget {
                 key: ValueKey(proposal['id']),
                 controller: controller,
                 proposal: proposal,
+              ),
+            )
+          else if (proposal['kind'] == 'system_action')
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: AgentSystemActionCard(
+                key: ValueKey(proposal['id']),
+                controller: controller,
+                proposal: proposal,
+                onOpenWorkRef: onOpenWorkRef,
+                onOpenDocument: onOpenDocument,
+                onOpenCapture: onOpenCapture,
+                onApplied: (_) => onBusinessApplied?.call(),
               ),
             )
           else if (isAutoAppliedCheckpointProposal(proposal))

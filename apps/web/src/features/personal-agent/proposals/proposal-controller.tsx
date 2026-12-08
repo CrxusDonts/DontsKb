@@ -13,6 +13,7 @@ import { McpAccessCard } from './mcp-access-card';
 import { ProposalCard } from './proposal-card';
 import { buildProposalArticleDiff } from './proposal-diff';
 import { ProposalCheckpointGroupRow, ProposalInlineDocumentCard, ProposalReviewPortal } from './proposal-inline-views';
+import { SystemActionCard } from './system-action-card';
 import { useProposalActions } from './use-proposal-actions';
 import { UserInputCard } from './user-input-card';
 
@@ -120,11 +121,13 @@ function ProposalViewerInstance({
         ? '待你确认的问题'
         : proposal.kind === 'mcp_action'
           ? '服务操作提案'
-          : proposal.kind === 'capture_note'
-            ? '收集条目提案'
-            : proposal.kind === 'document_create'
-              ? '新建页面提案'
-              : '文章修改提案';
+          : proposal.kind === 'system_action'
+            ? '系统操作提案'
+            : proposal.kind === 'capture_note'
+              ? '收集条目提案'
+              : proposal.kind === 'document_create'
+                ? '新建页面提案'
+                : '文章修改提案';
 
   const {
     owner,
@@ -320,6 +323,20 @@ function ProposalViewerInstance({
           onRespond={(skipped, answers) => void respond(skipped, answers)}
           onReject={() => void decide('reject')}
           onVerify={() => void reload()}
+        />
+      ) : current.kind === 'system_action' ? (
+        <SystemActionCard
+          proposal={current}
+          detail={detail}
+          status={status}
+          busy={busy}
+          onConfirm={() => void decide('confirm')}
+          onReject={() => void decide('reject')}
+          onVerify={() =>
+            void (pending && proposal.status === 'pending' && current.status === 'pending'
+              ? decide(pending.action)
+              : reload())
+          }
         />
       ) : (
         <ProposalCard

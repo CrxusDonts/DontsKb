@@ -111,12 +111,16 @@ export function PreferencesBoundary({
     const focus = () => {
       void store.refresh();
     };
+    const externalRefresh = () => {
+      void store.refresh();
+    };
     const scheme = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
     const reapply = () => {
       if (store.getSnapshot().preferences.theme === 'system') applyTheme('system');
     };
     window.addEventListener('online', online);
     window.addEventListener('focus', focus);
+    window.addEventListener('dontskb:account-preferences-refresh', externalRefresh);
     scheme?.addEventListener('change', reapply);
     return () => {
       disposed = true;
@@ -124,6 +128,7 @@ export function PreferencesBoundary({
       store.stop();
       window.removeEventListener('online', online);
       window.removeEventListener('focus', focus);
+      window.removeEventListener('dontskb:account-preferences-refresh', externalRefresh);
       scheme?.removeEventListener('change', reapply);
     };
   }, [session, store]);

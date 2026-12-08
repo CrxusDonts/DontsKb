@@ -195,6 +195,12 @@ class _AgentScreenState extends State<AgentScreen> {
 
   void _updateState(VoidCallback fn) => setState(fn);
 
+  void _handleBusinessApplied() {
+    if (!mounted) return;
+    _composer.invalidateSkillCache();
+    widget.onBusinessApplied?.call();
+  }
+
   Future<void> _restoreOverviewRailPreference() async {
     try {
       final prefs = widget.workspacePreferences ?? SharedPreferencesAsync();
@@ -260,7 +266,7 @@ class _AgentScreenState extends State<AgentScreen> {
       goalOwner: widget.authenticatedScope == null
           ? null
           : () => widget.authenticatedScope?.call(),
-      onAutoAppliedBusiness: widget.onBusinessApplied,
+      onAutoAppliedBusiness: _handleBusinessApplied,
     );
     _model = AgentComposerModel(vm)..addListener(_refresh);
     final service = AssetService(widget.api);
@@ -346,8 +352,10 @@ class _AgentScreenState extends State<AgentScreen> {
       reviewActions: () => (
         beforeDocumentWrite: widget.beforeDocumentWrite,
         onOpenDocument: widget.onOpenDocument,
-        onBusinessApplied: widget.onBusinessApplied,
+        onBusinessApplied: _handleBusinessApplied,
       ),
+      onOpenCapture: widget.onOpenCapture,
+      onOpenWorkRef: _openWorkRef,
       canAdjust: () => _workspaceArticle.canUseOutput,
       onNotice: _showNotice,
       focusComposer: () {

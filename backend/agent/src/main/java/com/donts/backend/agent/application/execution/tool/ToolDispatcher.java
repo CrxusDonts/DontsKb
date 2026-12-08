@@ -285,6 +285,7 @@ public class ToolDispatcher {
             .toolName(toolName)
             .inputHash(inputHash)
             .sandboxFiles(snapshot.sandboxEnabled() ? sandboxFiles : null)
+            .approvalMode(snapshot.approvalMode())
             .deadline(control == null ? null : control.deadline())
             .active(() -> control == null || control.keepRunning())
             .build();

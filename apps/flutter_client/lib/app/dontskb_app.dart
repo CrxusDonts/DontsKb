@@ -202,6 +202,18 @@ class _DontsKbAppState extends State<DontsKbApp> {
     }
   }
 
+  void _refreshAfterAgentBusiness({String? documentId}) {
+    WorkspaceHome.clearCacheForApi(widget.session.api);
+    if (documentId != null && documentId.isNotEmpty) {
+      unawaited(_documents.currentState?.refreshAfterAgent(documentId));
+    } else {
+      unawaited(_documents.currentState?.refreshDocumentList());
+    }
+    unawaited(_captures.currentState?.load());
+    unawaited(_blog.currentState?.refreshAfterAgent());
+    unawaited(_preferences.load());
+  }
+
   Future<void> _signOut() async {
     if (await _canLeave(keepLocked: true) && mounted) {
       _agentContext.value = null;

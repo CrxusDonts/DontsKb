@@ -182,7 +182,9 @@ it('shows readable step preview and unified footer only once settled', async () 
 
   view.rerender(
     <TaskProgress
-      task={{ ...task, status: 'completed', activeMillis: 6200, executionUsage: { outputTokensUsed: 1840 } } as PersonalTask}
+      task={
+        { ...task, status: 'completed', activeMillis: 6200, executionUsage: { outputTokensUsed: 1840 } } as PersonalTask
+      }
       hasText
       api={api}
       onOpenWorkspaceTrace={onOpenTrace}
@@ -1256,9 +1258,10 @@ it('batches 3x read_doc and 9x read_ref into 2 ChainOfThoughtStep rows without m
   expect(executionItem).toHaveBeenCalledWith('t', 'ref-4', expect.any(AbortSignal));
 });
 
-it('covers exactly the 21 authoritative Harness v3 tool names plus context_compaction and prioritizes server displayLabel', () => {
+it('covers the 24 authoritative system/Harness tool names plus legacy create_capture and context_compaction, and prioritizes server displayLabel', () => {
   const authoritative = [
     'ask_user',
+    'capture',
     'context_compaction',
     'create_capture',
     'delegate_tasks',
@@ -1266,6 +1269,8 @@ it('covers exactly the 21 authoritative Harness v3 tool names plus context_compa
     'edit_file',
     'execute',
     'load_skill',
+    'manage_blog',
+    'manage_doc',
     'manage_schedule',
     'mcp_call',
     'mcp_discover',
@@ -1278,11 +1283,13 @@ it('covers exactly the 21 authoritative Harness v3 tool names plus context_compa
     'search',
     'web_fetch',
     'web_search',
+    'workspace',
     'write_doc',
     'write_file',
   ];
   expect(Object.keys(TOOL_DISPLAY_LABELS).sort()).toEqual(authoritative);
   expect(toolDisplayLabel('write_doc', '服务端权威标签')).toBe('服务端权威标签');
   expect(toolDisplayLabel('preparing:render_diagram')).toBe('渲染图表');
+  expect(toolDisplayLabel('manage_blog')).toBe('管理博客与分享');
   expect(toolDisplayLabel('prepare_document_create')).toBe('prepare_document_create');
 });

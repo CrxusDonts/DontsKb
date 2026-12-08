@@ -12,6 +12,8 @@ import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
+import com.donts.backend.agent.application.approval.dto.SystemActionProposalContent;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
@@ -56,6 +58,9 @@ final class ProposalWriteApplier {
 
   /** 可信设备会话与撤销状态核验入口。 */
   private final ExecutionIdentity identity;
+
+  /** 通用系统操作领域执行器注册表。 */
+  private final SystemActionExecutorRegistry systemActions;
 
   boolean autoCaptureInsideFence(RunLease lease, String proposalId, boolean bypass) {
     // 1. 核对提案归属当前运行目标修订且确为收集条目类型。
@@ -239,6 +244,40 @@ final class ProposalWriteApplier {
         .resultHash(ContentDigests.sha256(JsonUtils.toJson(saved)))
         .changedBlockIds(List.of())
         .build();
+  }
+
+  OperationReceipt applySystemAction(
+      String ownerId, String proposalId, SystemActionPayload payload) {
+    return systemActions.execute(ownerId, proposalId, payload);
+  }
+
+  OperationReceipt createAutoApprovedSystemActionInsideFence(
+      RunLease lease, String callId, SystemActionPayload payload) {
+    if (payload == null
+        || payload.detail() == null
+        || payload.detail().requiresExplicitApproval()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    requireActiveLeaseSession(lease);
+    PrepareProposalCommand command =
+        PrepareProposalCommand.builder()
+            .lease(lease)
+            .callId(callId)
+            .targetId(payload.targetId())
+            .baseRevision(0L)
+            .summary(
+                ProposalDetailProjector.excerpt(
+                    payload.detail().title() + "：" + payload.detail().summary(), 200))
+            .content(new SystemActionProposalContent(payload))
+            .build();
+    ProposalSummary proposal = approvals.prepare(command);
+    if (ProposalStatus.APPLIED.getCode().equals(proposal.status()) && proposal.receipt() != null) {
+      return proposal.receipt();
+    }
+    OperationReceipt receipt = systemActions.execute(lease.ownerId(), proposal.id(), payload);
+    approvals.markAutoApplied(proposal.id(), receipt);
+    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+    return receipt;
   }
 
   private void requireActiveLeaseSession(RunLease lease) {

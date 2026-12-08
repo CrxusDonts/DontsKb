@@ -13,7 +13,7 @@ import {
 export type TaskWorkspaceApiData = BackendComponents['schemas']['AgentTaskWorkspace'];
 type AgentProposal = BackendComponents['schemas']['AgentProposal'];
 
-const OTHER_PROPOSAL_KINDS = new Set(['user_input', 'mcp_access', 'mcp_action', 'capture_note']);
+const OTHER_PROPOSAL_KINDS = new Set(['user_input', 'mcp_access', 'mcp_action', 'capture_note', 'system_action']);
 
 export type OverviewReviewTarget =
   | { kind: 'open-review'; taskId: string; proposalId: string }

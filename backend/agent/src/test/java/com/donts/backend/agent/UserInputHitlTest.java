@@ -415,22 +415,21 @@ class UserInputHitlTest {
     var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
     @SuppressWarnings("unchecked")
     ObjectProvider<CaptureSearchApi> captureSearch = mock(ObjectProvider.class);
+    var handlers =
+        new java.util.ArrayList<
+            com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>();
+    handlers.add(new UnifiedSearchTool(mock(KnowledgeSearchApi.class), captureSearch, references));
+    handlers.add(
+        new UnifiedReadRefTool(
+            references,
+            materials,
+            materialStore,
+            mock(KnowledgeApi.class),
+            mock(ConversationDocumentReads.class)));
+    handlers.addAll(UnifiedHarnessTest.systemToolHandlers(approvalService));
     var dispatcher =
         new ToolDispatcher(
-            List.of(
-                new UnifiedSearchTool(mock(KnowledgeSearchApi.class), captureSearch, references),
-                new UnifiedReadRefTool(
-                    references,
-                    materials,
-                    materialStore,
-                    mock(KnowledgeApi.class),
-                    mock(ConversationDocumentReads.class))),
-            budgets,
-            history,
-            approvalStore,
-            null,
-            null,
-            java.time.Clock.systemUTC());
+            handlers, budgets, history, approvalStore, null, null, java.time.Clock.systemUTC());
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
     @SuppressWarnings("unchecked")
     ObjectProvider<ApprovalStore> approvalProvider = mock(ObjectProvider.class);

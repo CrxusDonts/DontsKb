@@ -13389,6 +13389,7 @@ components:
             - capture_note
             - mcp_action
             - mcp_access
+            - system_action
         label:
           type: string
         required:
@@ -14933,6 +14934,7 @@ components:
             - mcp_action
             - mcp_access
             - user_input
+            - system_action
         targetId:
           type: string
         operationId:
@@ -14996,6 +14998,7 @@ components:
             - mcp_action
             - mcp_access
             - user_input
+            - system_action
         targetId:
           type: string
           description: 新建页面提案为服务端创建操作UUID，实际页面ID见确认回执的targetId；其他类型沿用目标资源标识。
@@ -15047,6 +15050,53 @@ components:
         tool: {type: string}
         risk: {type: string}
         arguments: {type: object, additionalProperties: true}
+    AgentSystemActionChange:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          type: string
+        before:
+          type: [string, 'null']
+        after:
+          type: [string, 'null']
+    AgentSystemActionDetail:
+      type: object
+      additionalProperties: false
+      required: [domain, action, title, summary, riskLevel, requiresExplicitApproval, changes]
+      properties:
+        domain:
+          type: string
+          enum:
+            - capture
+            - document
+            - blog
+            - workspace
+        action:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        riskLevel:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+        requiresExplicitApproval:
+          type: boolean
+        targetRef:
+          oneOf:
+            - { $ref: '#/components/schemas/AgentWorkRef' }
+            - { type: 'null' }
+        targetLabel:
+          type: [string, 'null']
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSystemActionChange'
     AgentProposalDetail:
       type: object
       additionalProperties: false
@@ -15070,6 +15120,10 @@ components:
         mcpAction:
           oneOf:
             - { $ref: '#/components/schemas/AgentMcpActionDetail' }
+            - { type: 'null' }
+        systemAction:
+          oneOf:
+            - { $ref: '#/components/schemas/AgentSystemActionDetail' }
             - { type: 'null' }
         proposal:
           $ref: '#/components/schemas/AgentProposal'

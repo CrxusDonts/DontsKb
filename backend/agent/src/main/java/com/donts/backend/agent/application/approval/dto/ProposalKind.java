@@ -33,7 +33,11 @@ public enum ProposalKind {
    */
   USER_INPUT("user_input", "向用户确认"),
   /** 用户确认连接和业务资源权限。 */
-  MCP_ACCESS("mcp_access", "批准连接访问");
+  MCP_ACCESS("mcp_access", "批准连接访问"),
+  /**
+   * 通用系统操作。
+   */
+  SYSTEM_ACTION("system_action", "系统操作");
 
   /**
    * 持久化与公开协议沿用的稳定编码。

@@ -229,6 +229,7 @@ class AgentOverviewSummary {
     'mcp_access',
     'mcp_action',
     'capture_note',
+    'system_action',
   };
 
   factory AgentOverviewSummary.fromTasks(

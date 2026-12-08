@@ -248,7 +248,8 @@ extension _AgentScreenRunComposer on _AgentScreenState {
       onShowMaterial: _showMaterial,
       onOpenWorkRef: _openWorkRef,
       onOpenDocument: widget.onOpenDocument,
-      onBusinessApplied: widget.onBusinessApplied,
+      onOpenCapture: widget.onOpenCapture,
+      onBusinessApplied: _handleBusinessApplied,
       onModifyOutput: _workspaceArticle.canUseOutput
           ? (output) => _composer.selectOutputAsTarget(task, output)
           : null,

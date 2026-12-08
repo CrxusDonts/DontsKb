@@ -63,16 +63,17 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | 会话当前 | `PUT /api/v1/agent/conversations/{id}/approval-mode`（广播 `approval_mode_changed` SSE） | 只影响之后新提交或定时触发的任务；建会话时可用 `initialApprovalMode` 覆写，另开分支继承源会话模式 |
 | 任务冻结 | 入队时冻结进任务 `CapabilitySnapshot.approvalMode` | 在途任务、审批恢复与补充引导期间始终沿用该值 |
 
-- **Bypass 如何自动落库并兜底**：当任务冻结为 `bypass` 模式时，已获授权范围内的文章新建/修改（`write_doc`/`edit_doc`，含卡片整理 `organize_capture` 与改图 `replace_article_diagram`）、收集箱文字卡片（`create_capture`，无需再授临时收集权限）以及已授权资源的外部 MCP 写入（`mcp_call(mode="action")`），都会跳过人工确认等待，在单次工具调用内直接生成带 `autoApproved: true` 标记的不可变提案，再按常规归属与修订号校验提交正式事务并返回权威 `applied` 回执。
+- **Bypass 如何自动落库并兜底**：当任务冻结为 `bypass` 模式时，已获授权范围内的文章新建/修改（`write_doc`/`edit_doc`，含卡片整理 `organize_capture` 与改图 `replace_article_diagram`）、系统领域可逆写操作（`capture`/`manage_doc`/`workspace` 及 `manage_blog` 中的 `unpublish`/`update_meta`/`share_revoke`，以及历史 `create_capture`）以及已授权资源的外部 MCP 写入（`mcp_call(mode="action")`），都会跳过人工确认等待，在单次工具调用内直接生成带 `autoApproved: true` 标记的不可变提案，再按常规归属与修订号校验提交正式事务并返回权威 `applied` 回执。
 - **改后一键恢复（Checkpoint）**：Bypass 模式下自动完成的已有文章编辑（`autoApproved && baseRevision >= 1`），在前端会显示为 Checkpoint 卡片。你可以随时点「查看变更」核对差异，或点「恢复改前」（调用 `POST /api/v1/documents/{id}/versions/{baseRevision}/restore` 做修订校验恢复；如果文章之后又被手工改过，服务端会返回 `409` 提示冲突，不会硬覆盖新内容）。
-- **Bypass 也不会跳过的四类停顿**：`ask_user` 结构化澄清提问、`mcp_call(mode="request_access")` 首次接入或扩大外部服务范围、文档修订冲突（`conflicted`），以及已发出但结果不明的外部写入（`unknown`）。这些场景涉及额外授权或数据分歧，必须交由人来决定。
+- **Bypass 也不会跳过的五类停顿**：`ask_user` 结构化澄清提问、`mcp_call(mode="request_access")` 首次接入或扩大外部服务范围、**高敏对外公开系统操作（`manage_blog` 的 `publish` 公开发布博客与 `share_create` 创建对外分享链接，均标记 `requiresExplicitApproval: true`）**、文档修订冲突（`conflicted`），以及已发出但结果不明的外部写入（`unknown`）。这些场景涉及对外公开、额外授权或数据分歧，必须交由人来决定。
 
-### 四类提案与确认语义
+### 五类提案与确认语义
 
 | 提案类型 | 触发场景与界面预览 | 决策接口与关键约束 |
 | --- | --- | --- |
 | 文章新建 / 修改 | `write_doc` / `edit_doc`（无状态直写内核编译并校验后单跳 `ToolSuspendException` 挂起）；卡片先展示最多 12 行增删差异预览，可展开全文或切换原生只读视图，并显示基准修订、转换告警和有效期。修改覆盖文字、列表、表格、内嵌 HTML/Mermaid/draw.io 作品与沙箱图片；审批中的 HTML 默认暂停，由用户手动开启隔离预览 | `POST /proposals/{id}/confirm`（传 `digest` 与 `operationId`）或 `/reject`。确认前客户端检查本机草稿并协调编辑器保存；服务端复用 `KnowledgeEditApi` 在同一事务里校验修订号、写历史和更新投影。若文章期间已有新修订，保留原提案并标出冲突，不自动合并 |
-| 收集箱文字卡片 | `create_capture`（未持有效临时收集授权时单跳挂起）；展示标题和正文前三行，可展开全文 | `POST /proposals/{id}/confirm` 或 `/reject`。也可以在当前会话授予最长 1 小时的临时收集授权，授权绑定账号、会话和设备会话，随时可撤销 |
+| 通用系统操作（`system_action`） | `capture`、`manage_doc`、`manage_blog`、`workspace` 的写操作；通过 `ProposalDetail.systemAction` 展示领域标签、中文标题、风险等级（`low`/`medium`/`high`）、目标对象链接及字段级 `before -> after` 变更清单 | `POST /proposals/{id}/confirm` 或 `/reject`。可逆内部写操作支持 Bypass 自动批准执行并回传 `OperationReceipt`；高敏对外操作（`publish`、`share_create`）带 `requiresExplicitApproval: true`，任何模式下均强制暂停等待人工确认。严禁暴露永久物理删除、认证/会话、密钥/代理或审批模式切换 |
+| 收集箱文字卡片（历史 `capture_note`） | 保留对历史 `create_capture` 提案与轨迹的只读兼容；新任务统一通过 `capture` 工具的 `system_action` 提案完成 | `POST /proposals/{id}/confirm` 或 `/reject`（历史兼容路径保留） |
 | 外部 MCP 写入 / 接入授权 | `mcp_call(mode="action")` 展示连接名、工具名、风险标签与完整 JSON 参数；`mcp_call(mode="request_access")` 写明用途与建议范围（GitHub 精确到仓库，自定义服务明确说明授权整条连接） | 外部写入走 `/confirm` 或 `/reject`；接入授权走 `POST /proposals/{id}/authorize-mcp` 或 `/reject`。若请求已发往外部服务但丢失响应，提案转为 `unknown`，系统停止自动重发，请先到目标服务核对 |
 | 结构化确认提问 | `ask_user` 提出 1 至 4 个单选、多选或补充文本问题（有效期 24 小时），用于在关键分歧处先问清再做 | `POST /proposals/{id}/respond` 提交答案或点「跳过，由助手决定」，也可以用 `/reject` 取消任务；回复会注入原挂起点继续执行 |
 
@@ -89,7 +90,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 ## 不可变前缀、有界输出与上下文压缩
 
-长任务和多轮对话容易撑满模型上下文窗口。DontsKb Harness v3 遵守严格的 **Append-Only 不可变前缀**（已废弃事后滑窗改写，确保长对话稳态前缀缓存高命中），并将工具目录收敛为 21 个高组合原语按能力条件挂载（9 项常驻核心 `read_doc`/`write_doc`/`edit_doc`/`search`/`read_ref`/`create_capture`/`ask_user`/`delegate_tasks`/`manage_schedule`，叠加按配置挂载的 `render_diagram`、5 项沙箱工具 `read_file`/`write_file`/`edit_file`/`execute`/`publish_output`、2 项联网 `web_search`/`web_fetch`、`load_skill`、`memory`、`mcp_discover`/`mcp_call`）：
+长任务和多轮对话容易撑满模型上下文窗口。DontsKb Harness v3 遵守严格的 **Append-Only 不可变前缀**（已废弃事后滑窗改写，确保长对话稳态前缀缓存高命中），并将工具目录收敛为 24 个高组合原语按能力条件挂载（12 项常驻核心 `read_doc`/`write_doc`/`edit_doc`/`search`/`read_ref`/`capture`/`manage_doc`/`manage_blog`/`workspace`/`ask_user`/`delegate_tasks`/`manage_schedule`，叠加按配置挂载的 `render_diagram`、5 项沙箱工具 `read_file`/`write_file`/`edit_file`/`execute`/`publish_output`、2 项联网 `web_search`/`web_fetch`、`load_skill`、`memory`、`mcp_discover`/`mcp_call`；零 `reset_equipped_tools` 动态工具切换）：
 
 1. **真实模型窗口解析**：在「设置 → 模型服务 → 高级设置」中可以选填 `contextWindowTokens`（范围 `8,192..4,000,000`，显式填写时须大于最大输出 token）。留空时服务端先查内嵌模型目录 `context-windows.json`，查不到则按模型族推断或回落默认 `500,000`。主动压缩阈值统一设为有效输入窗口的 80%。
 2. **产出时有界截断（`BoundedToolOutput`）与图片缩放（`ImageDownscaler`）**：消息写入历史后在触发 L2 压缩前字节级永不修改；通用只读工具在返回前按 UTF-8 码点边界执行 `16 KiB` 截断，材料与网页读取（`read_ref` / `web_fetch`）按 `32 KiB` 分页并附带 `nextOffset` 及不可变材料短期缓存，`execute` 命令输出保留头 `4 KiB` + 尾 `12 KiB`；`read_file` 图片与 `render_diagram` 预览图统一缩放到长边 ≤ `1280px`（目标 ≤ `150 KB`）后作为多模态图片返回。

@@ -19,7 +19,7 @@ public interface ExecutionHistoryMapper {
 
   /** 详情和列表共用复合归属关联；列顺序对应 ExecutionItemRow 构造器。 */
   String EXECUTION_FROM =
-      ", (r.lease_until>clock_timestamp() AND r.status='running' AND t.fence=e.fencing AND t.status IN ('running','stopping')) AS live, p.status AS proposal_status, p.receipt::text AS receipt, p.auto_approved AS auto_approved FROM agent_execution_items e JOIN agent_runs r ON r.id=e.run_id JOIN agent_tasks t ON t.id=e.task_id LEFT JOIN agent_proposals p ON p.owner_id=e.owner_id AND p.task_id=e.task_id AND p.goal_revision=e.goal_revision AND p.call_id=e.call_id AND e.summary->>'name' IN ('write_doc','edit_doc','create_capture','mcp_call','ask_user') ";
+      ", (r.lease_until>clock_timestamp() AND r.status='running' AND t.fence=e.fencing AND t.status IN ('running','stopping')) AS live, p.status AS proposal_status, p.receipt::text AS receipt, p.auto_approved AS auto_approved FROM agent_execution_items e JOIN agent_runs r ON r.id=e.run_id JOIN agent_tasks t ON t.id=e.task_id LEFT JOIN agent_proposals p ON p.owner_id=e.owner_id AND p.task_id=e.task_id AND p.goal_revision=e.goal_revision AND p.call_id=e.call_id AND e.summary->>'name' IN ('write_doc','edit_doc','create_capture','capture','manage_doc','manage_blog','workspace','mcp_call','ask_user') ";
 
   /** 列表不读取原始工具正文。 */
   String EXECUTION_LIST = EXECUTION_SELECT + "NULL::text AS payload" + EXECUTION_FROM;

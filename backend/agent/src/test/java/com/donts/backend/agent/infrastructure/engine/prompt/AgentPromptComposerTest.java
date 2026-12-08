@@ -119,7 +119,7 @@ class AgentPromptComposerTest {
   void malformedFrozenCatalogIsRejectedInsteadOfSilentlyAddingCapabilities() {
     CapabilitySnapshot valid = snapshot(Set.of(), false, false, false);
     for (String missing :
-        List.of(AgentToolNames.READ_REF, AgentToolNames.CREATE_CAPTURE, AgentToolNames.WRITE_DOC)) {
+        List.of(AgentToolNames.READ_REF, AgentToolNames.CAPTURE, AgentToolNames.WRITE_DOC)) {
       Set<String> names = new HashSet<>(valid.toolNames());
       names.remove(missing);
       Set<String> asks = new HashSet<>(valid.askToolNames());

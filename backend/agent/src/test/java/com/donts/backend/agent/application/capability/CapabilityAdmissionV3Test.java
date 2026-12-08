@@ -45,7 +45,10 @@ class CapabilityAdmissionV3Test {
           "edit_doc",
           "search",
           "read_ref",
-          "create_capture",
+          "capture",
+          "manage_doc",
+          "manage_blog",
+          "workspace",
           "ask_user",
           "delegate_tasks",
           "manage_schedule");
@@ -63,7 +66,10 @@ class CapabilityAdmissionV3Test {
           "publish_output",
           "search",
           "read_ref",
-          "create_capture",
+          "capture",
+          "manage_doc",
+          "manage_blog",
+          "workspace",
           "web_search",
           "web_fetch",
           "ask_user",
@@ -150,7 +156,8 @@ class CapabilityAdmissionV3Test {
 
     assertThat(snapshot.toolNames()).containsExactlyInAnyOrderElementsOf(CORE_NINE);
     assertThat(snapshot.askToolNames())
-        .containsExactlyInAnyOrder("write_doc", "edit_doc", "create_capture");
+        .containsExactlyInAnyOrder(
+            "write_doc", "edit_doc", "capture", "manage_doc", "manage_blog", "workspace");
     assertThat(TaskToolCatalog.expected(snapshot)).containsExactlyInAnyOrderElementsOf(CORE_NINE);
   }
 
@@ -240,7 +247,14 @@ class CapabilityAdmissionV3Test {
 
     assertThat(snapshot.toolNames()).containsExactlyInAnyOrderElementsOf(ALL_TWENTY_ONE);
     assertThat(snapshot.askToolNames())
-        .containsExactlyInAnyOrder("write_doc", "edit_doc", "create_capture", "mcp_call");
+        .containsExactlyInAnyOrder(
+            "write_doc",
+            "edit_doc",
+            "capture",
+            "manage_doc",
+            "manage_blog",
+            "workspace",
+            "mcp_call");
     assertThat(snapshot.mcpScopes())
         .hasSize(1)
         .extracting(McpScope::toolName)
@@ -268,7 +282,9 @@ class CapabilityAdmissionV3Test {
         ArgumentCaptor.forClass(CapabilitySnapshot.class);
     verify(store, org.mockito.Mockito.times(2)).insert(eq("owner"), schedCaptor.capture());
     CapabilitySnapshot schedSnapshot = schedCaptor.getAllValues().getLast();
-    assertThat(schedSnapshot.toolNames()).doesNotContain(AgentToolNames.MANAGE_SCHEDULE).hasSize(8);
+    assertThat(schedSnapshot.toolNames())
+        .doesNotContain(AgentToolNames.MANAGE_SCHEDULE)
+        .hasSize(11);
   }
 
   @Test

@@ -29,6 +29,10 @@ String agentExecutionCategory(Map<String, dynamic> item) {
     'memory' => 'memory',
     'search' || 'web_search' => 'search',
     'mcp_discover' || 'mcp_call' => 'mcp',
+    'capture' => 'capture',
+    'manage_doc' => 'document',
+    'manage_blog' => 'blog',
+    'workspace' => 'workspace',
     'write_doc' ||
     'edit_doc' ||
     'write_file' ||
@@ -54,8 +58,26 @@ IconData agentExecutionCategoryIcon(String category) => switch (category) {
   'schedule' => LucideIcons.calendarClock,
   'compaction' => LucideIcons.minimize2,
   'mcp' => LucideIcons.plug,
+  'capture' => LucideIcons.inbox,
+  'document' => LucideIcons.folderTree,
+  'blog' => LucideIcons.globe,
+  'workspace' => LucideIcons.slidersHorizontal,
   _ => LucideIcons.wrench,
 };
+
+IconData agentExecutionToolIcon(Map<String, dynamic> item) {
+  final rawName = '${item['name'] ?? ''}';
+  final name = rawName.startsWith('preparing:')
+      ? rawName.substring('preparing:'.length)
+      : rawName;
+  return switch (name) {
+    'capture' || 'create_capture' => LucideIcons.inbox,
+    'manage_doc' => LucideIcons.folderTree,
+    'manage_blog' => LucideIcons.globe,
+    'workspace' => LucideIcons.slidersHorizontal,
+    _ => agentExecutionCategoryIcon(agentExecutionCategory(item)),
+  };
+}
 
 String agentExecutionToolLabel(String toolName) {
   final name = toolName.startsWith('preparing:')
@@ -73,7 +95,11 @@ String agentExecutionToolLabel(String toolName) {
     'publish_output' => '发布产物',
     'search' => '搜索知识库',
     'read_ref' => '读取引用材料',
+    'capture' => '收集箱操作',
     'create_capture' => '整理收集条目',
+    'manage_doc' => '管理文档',
+    'manage_blog' => '管理博客',
+    'workspace' => '工作区操作',
     'web_search' => '网页搜索',
     'web_fetch' => '提取网页',
     'ask_user' => '向你确认',

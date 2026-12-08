@@ -4,12 +4,15 @@ import {
   FileCode2,
   FilePenLine,
   FileText,
+  FolderCog,
   Globe,
   Image as ImageIcon,
+  Inbox,
   type LucideIcon,
   MessageCircleQuestionMark,
   Plug,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
   Wrench,
@@ -28,6 +31,9 @@ export type ToolIconCategory =
   | 'terminal'
   | 'image'
   | 'file-pen'
+  | 'inbox'
+  | 'folder-cog'
+  | 'sliders'
   | 'plug'
   | 'question'
   | 'sparkles'
@@ -49,6 +55,9 @@ const TOOL_ICON_MAP: Record<ToolIconCategory, LucideIcon> = {
   terminal: Terminal,
   image: ImageIcon,
   'file-pen': FilePenLine,
+  inbox: Inbox,
+  'folder-cog': FolderCog,
+  sliders: SlidersHorizontal,
   plug: Plug,
   question: MessageCircleQuestionMark,
   sparkles: Sparkles,
@@ -95,19 +104,33 @@ export function resolveToolIcon(toolName: string, serverCategory?: ServerExecuti
         category =
           normalized === 'read_file'
             ? 'file-code'
-            : normalized === 'web_fetch'
+            : normalized === 'web_fetch' || normalized === 'manage_blog'
               ? 'globe'
-              : normalized === 'render_diagram'
-                ? 'image'
-                : 'file-text';
+              : normalized === 'capture'
+                ? 'inbox'
+                : normalized === 'manage_doc'
+                  ? 'folder-cog'
+                  : normalized === 'workspace'
+                    ? 'sliders'
+                    : normalized === 'render_diagram'
+                      ? 'image'
+                      : 'file-text';
         break;
       case 'write':
         category =
           normalized === 'write_file' || normalized === 'edit_file' || normalized === 'publish_output'
             ? 'file-code'
-            : normalized === 'render_diagram'
-              ? 'image'
-              : 'file-pen';
+            : normalized === 'capture'
+              ? 'inbox'
+              : normalized === 'manage_doc'
+                ? 'folder-cog'
+                : normalized === 'manage_blog'
+                  ? 'globe'
+                  : normalized === 'workspace'
+                    ? 'sliders'
+                    : normalized === 'render_diagram'
+                      ? 'image'
+                      : 'file-pen';
         break;
       case 'memory':
         category = 'database';
@@ -131,8 +154,14 @@ export function resolveToolIcon(toolName: string, serverCategory?: ServerExecuti
 
   if (normalized === 'search') {
     fallbackCategory = 'search';
-  } else if (normalized === 'web_search' || normalized === 'web_fetch') {
+  } else if (normalized === 'web_search' || normalized === 'web_fetch' || normalized === 'manage_blog') {
     fallbackCategory = 'globe';
+  } else if (normalized === 'capture') {
+    fallbackCategory = 'inbox';
+  } else if (normalized === 'manage_doc') {
+    fallbackCategory = 'folder-cog';
+  } else if (normalized === 'workspace') {
+    fallbackCategory = 'sliders';
   } else if (normalized === 'read_doc' || normalized === 'read_ref') {
     fallbackCategory = 'file-text';
   } else if (

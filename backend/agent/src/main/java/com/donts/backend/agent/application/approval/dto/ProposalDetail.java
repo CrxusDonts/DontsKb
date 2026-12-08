@@ -24,6 +24,7 @@ import lombok.Builder;
  * @param userInput       向用户确认的问题及已提交回复（仅user_input）
  * @param mcpAccess       等待用户确认的连接访问请求（仅 mcp_access）
  * @param mcpAction       结构化的外部连接操作详情（仅 mcp_action）
+ * @param systemAction    结构化的通用系统操作详情（仅 system_action）
  */
 @JsonInclude(Include.ALWAYS)
 @Builder(toBuilder = true)
@@ -40,4 +41,5 @@ public record ProposalDetail(
     List<Map<String, Object>> artifacts,
     UserInputDetail userInput,
     McpAccessDetail mcpAccess,
-    McpActionDetail mcpAction) {}
+    McpActionDetail mcpAction,
+    SystemActionDetail systemAction) {}

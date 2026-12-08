@@ -194,6 +194,11 @@ class BlogScreenState extends State<BlogScreen> {
   /// Returns whether the article editor handled the workspace back action.
   Future<bool> closePostEditor() => _closePostEditorImpl();
 
+  Future<void> refreshAfterAgent() async {
+    if (!mounted || _dirty || _hasPending) return;
+    await _load();
+  }
+
   Future<bool> canLeave({bool postOnly = false}) async {
     if (_busy || _aboutEditorOpen) return false;
     if (!(postOnly ? _postDraft.dirty : _dirty) &&

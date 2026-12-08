@@ -14,6 +14,8 @@ import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
+import com.donts.backend.agent.application.approval.dto.SystemActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.UserInputAnswer;
 import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputProposalContent;
@@ -41,16 +43,15 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 提案决断与正式业务写入编排服务：通过穷尽 switch(ProposalContent) 协调知识文档、收集条目、
- * 作品绑定、外部 MCP 派发与用户澄清恢复，保持会话行锁、幂等表、设备会话复核与状态事件的单一事务原子性。
+ * 通用系统操作、作品绑定、外部 MCP 派发与用户澄清恢复，保持会话行锁、幂等表、设备会话复核与状态事件的单一事务原子性。
  */
 @Service
-@RequiredArgsConstructor
 public class ProposalDecisions {
   /** 修订冲突阻断原因编码。 */
   private static final String REASON_REVISION_CONFLICT = "revision_conflict";
@@ -94,6 +95,53 @@ public class ProposalDecisions {
   /** 运行租约围栏端口（用于自动收集应用）。 */
   private final TaskFence fence;
 
+  /** 通用系统操作领域执行器注册表。 */
+  private final SystemActionExecutorRegistry systemActions;
+
+  @Autowired
+  public ProposalDecisions(
+      ApprovalStore approvals,
+      ExternalActionStore external,
+      KnowledgeApi knowledge,
+      KnowledgeEditApi edits,
+      CaptureAgentApi captures,
+      CaptureGrantStore captureGrants,
+      ExecutionIdentity identity,
+      TaskFence fence,
+      SystemActionExecutorRegistry systemActions) {
+    this.approvals = approvals;
+    this.external = external;
+    this.knowledge = knowledge;
+    this.edits = edits;
+    this.captures = captures;
+    this.captureGrants = captureGrants;
+    this.identity = identity;
+    this.fence = fence;
+    this.systemActions =
+        systemActions == null ? new SystemActionExecutorRegistry(List.of()) : systemActions;
+  }
+
+  public ProposalDecisions(
+      ApprovalStore approvals,
+      ExternalActionStore external,
+      KnowledgeApi knowledge,
+      KnowledgeEditApi edits,
+      CaptureAgentApi captures,
+      CaptureGrantStore captureGrants,
+      ExecutionIdentity identity,
+      TaskFence fence) {
+    this(
+        approvals,
+        external,
+        knowledge,
+        edits,
+        captures,
+        captureGrants,
+        identity,
+        fence,
+        new SystemActionExecutorRegistry(List.of()));
+  }
+
   /**
    * 批准一条待确认提案，按强类型 ProposalContent 穷尽分派正式业务写入并在同一事务提交回执与续跑状态。
    *
@@ -128,6 +176,7 @@ public class ProposalDecisions {
     if (status != ProposalStatus.PENDING) {
       EnumSet<ProposalStatus> allowedTerminal =
           ctx.content().kind() == ProposalKind.CAPTURE_NOTE
+                  || ctx.content().kind() == ProposalKind.SYSTEM_ACTION
               ? GENERAL_TERMINAL_STATUSES
               : DOCUMENT_IDEMPOTENT_STATUSES;
       if (allowedTerminal.contains(status)) {
@@ -236,6 +285,28 @@ public class ProposalDecisions {
     return fence.fenced(
         lease,
         () -> writeApplier().createAutoApprovedEditInsideFence(lease, callId, documentId, content));
+  }
+
+  /**
+   * Bypass 模式下单事务创建自动批准的通用系统操作提案并立即执行落盘；
+   * 若提案声明 {@code requiresExplicitApproval = true} 则强制拒绝自动批准。
+   *
+   * @param lease 当前运行租约
+   * @param callId 工具调用标识
+   * @param payload 系统操作冻结载荷
+   * @return 权威执行回执
+   */
+  @Transactional
+  public OperationReceipt createAutoApprovedSystemAction(
+      RunLease lease, String callId, SystemActionPayload payload) {
+    if (payload == null
+        || payload.detail() == null
+        || payload.detail().requiresExplicitApproval()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return fence.fenced(
+        lease,
+        () -> writeApplier().createAutoApprovedSystemActionInsideFence(lease, callId, payload));
   }
 
   /**
@@ -395,6 +466,8 @@ public class ProposalDecisions {
       }
       case CaptureNoteContent captureContent ->
           applier.applyCapture(session.ownerId(), proposal.id(), captureContent.note());
+      case SystemActionProposalContent systemAction ->
+          applier.applySystemAction(session.ownerId(), proposal.id(), systemAction.payload());
       case McpActionProposalContent ignored ->
           throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       case McpAccessProposalContent ignored ->
@@ -405,7 +478,8 @@ public class ProposalDecisions {
   }
 
   private ProposalWriteApplier writeApplier() {
-    return new ProposalWriteApplier(approvals, knowledge, edits, captures, captureGrants, identity);
+    return new ProposalWriteApplier(
+        approvals, knowledge, edits, captures, captureGrants, identity, systemActions);
   }
 
   private void validateActiveDecisionState(

@@ -18,6 +18,8 @@ import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
+import com.donts.backend.agent.application.approval.dto.SystemActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputDetail;
 import com.donts.backend.agent.application.approval.dto.UserInputProposalContent;
@@ -98,6 +100,8 @@ public class MybatisApprovalStore implements ApprovalStore {
       case McpActionProposalContent mcp -> JsonUtils.toCanonicalJson(mcp.action());
       case UserInputProposalContent userInput -> JsonUtils.toJson(userInput.prompt());
       case McpAccessProposalContent access -> JsonUtils.toCanonicalJson(access.access());
+      case SystemActionProposalContent systemAction ->
+          JsonUtils.toCanonicalJson(systemAction.payload());
     };
   }
 
@@ -114,6 +118,8 @@ public class MybatisApprovalStore implements ApprovalStore {
           new McpAccessProposalContent(JsonUtils.fromJson(body, McpAccessDetail.class));
       case USER_INPUT ->
           new UserInputProposalContent(JsonUtils.fromJson(body, UserInputContent.class));
+      case SYSTEM_ACTION ->
+          new SystemActionProposalContent(JsonUtils.fromJson(body, SystemActionPayload.class));
     };
   }
 

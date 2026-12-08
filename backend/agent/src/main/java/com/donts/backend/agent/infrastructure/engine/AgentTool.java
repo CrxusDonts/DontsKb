@@ -8,7 +8,7 @@ import java.util.Optional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-/** 引擎认可的 21 个固定原语工具身份；能力工具负责 Schema 与执行，本枚举统一管理提示词挂载与协议查找。 */
+/** 引擎认可的 24 个固定原语工具身份（保留历史 create_capture 兼容项）；能力工具负责 Schema 与执行，本枚举统一管理提示词挂载与协议查找。 */
 @Getter
 @RequiredArgsConstructor
 public enum AgentTool {
@@ -34,8 +34,16 @@ public enum AgentTool {
   SEARCH(AgentToolNames.SEARCH, "检索知识与引用"),
   /** 按短句柄、收集 ID 或文档 ID 分页读取引用材料。 */
   READ_REF(AgentToolNames.READ_REF, "读取引用材料"),
-  /** 创建纯文字收集条目。 */
+  /** 历史纯文字收集条目工具（仅兼容历史快照）。 */
   CREATE_CAPTURE(AgentToolNames.CREATE_CAPTURE, "创建收集条目"),
+  /** 收集箱统一读写与治理。 */
+  CAPTURE(AgentToolNames.CAPTURE, "管理收集箱"),
+  /** 文档结构、标签、版本与附件管理。 */
+  MANAGE_DOC(AgentToolNames.MANAGE_DOC, "管理文档"),
+  /** 博客文章与公开分享管理。 */
+  MANAGE_BLOG(AgentToolNames.MANAGE_BLOG, "管理博客与分享"),
+  /** 工作区状态、偏好与助手元信息管理。 */
+  WORKSPACE(AgentToolNames.WORKSPACE, "管理工作区"),
   /** 公开互联网搜索。 */
   WEB_SEARCH(AgentToolNames.WEB_SEARCH, "搜索互联网"),
   /** 公开网页正文提取。 */

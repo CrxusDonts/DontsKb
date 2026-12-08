@@ -359,7 +359,7 @@ public class LeaseStream {
     if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
       sources.add(diagramRenderTool.toolkit(lease, active, session, vision));
     }
-    if (createCaptureTool != null) {
+    if (createCaptureTool != null && snapshot.toolNames().contains(AgentToolNames.CREATE_CAPTURE)) {
       sources.add(createCaptureTool.toolkit(lease, snapshot.approvalMode()));
     }
     if (mcpDiscoverTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_DISCOVER)) {

@@ -13,6 +13,7 @@ import { queryKeys, workspaceContentQueryRoots } from '../../../app/query-keys';
 import { publishAgentWrite } from '../approval/write-recovery';
 import { isSupersededTask } from '../conversation/latest-task-edit';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { invalidateSystemActionCaches } from '../proposals/system-action-refresh';
 import {
   applyTaskEvent,
   mergeCompactionReceipt,
@@ -263,6 +264,13 @@ export function useConversationStream({
                     });
                   } else if (proposal.kind === 'capture_note') {
                     void cache.invalidateQueries({ queryKey: queryKeys.captures.root });
+                  } else if (proposal.kind === 'system_action') {
+                    invalidateSystemActionCaches(cache, {
+                      targetId: proposal.receipt.targetId || proposal.targetId,
+                      operationId: proposal.id,
+                      origin,
+                      owner,
+                    });
                   }
                 }
               }

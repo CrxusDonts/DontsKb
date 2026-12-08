@@ -39,7 +39,12 @@ public enum DeliveryKind {
   /**
    * 外部受控连接操作执行。
    */
-  MCP_ACTION("mcp_action", "外部操作");
+  MCP_ACTION("mcp_action", "外部操作"),
+
+  /**
+   * 通用系统级写操作执行。
+   */
+  SYSTEM_ACTION("system_action", "系统操作");
 
   /**
    * 数据库与公开协议沿用的稳定小写编码。

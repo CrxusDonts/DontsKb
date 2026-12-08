@@ -1,0 +1,9 @@
+package com.donts.backend.capture.api.dto;
+
+/**
+ * 收集箱标签使用计数汇总项。
+ *
+ * @param name  标签名称
+ * @param count 关联活跃/未回收卡片数量
+ */
+public record CaptureTagCountItem(String name, long count) {}

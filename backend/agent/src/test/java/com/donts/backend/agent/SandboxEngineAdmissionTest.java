@@ -65,16 +65,21 @@ class SandboxEngineAdmissionTest {
     var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
     ObjectProvider<CaptureSearchApi> captureSearch = mock(ObjectProvider.class);
     var approvals = mock(ApprovalStore.class);
+    var handlers =
+        new java.util.ArrayList<
+            com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>();
+    handlers.add(new UnifiedSearchTool(fixture.search, captureSearch, references));
+    handlers.add(
+        new UnifiedReadRefTool(
+            references,
+            fixture.materials,
+            fixture.materialStore,
+            mock(KnowledgeApi.class),
+            mock(ConversationDocumentReads.class)));
+    handlers.addAll(UnifiedHarnessTest.systemToolHandlers(fixture.approvals));
     var dispatcher =
         new ToolDispatcher(
-            List.of(
-                new UnifiedSearchTool(fixture.search, captureSearch, references),
-                new UnifiedReadRefTool(
-                    references,
-                    fixture.materials,
-                    fixture.materialStore,
-                    mock(KnowledgeApi.class),
-                    mock(ConversationDocumentReads.class))),
+            handlers,
             fixture.budgets,
             fixture.history,
             approvals,
@@ -199,7 +204,7 @@ class SandboxEngineAdmissionTest {
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(frozenNames)
-            .askToolNames(AgentToolNames.WRITES)
+            .askToolNames(AgentToolNames.approvalsFor(frozenNames))
             .artifactKinds(
                 Set.copyOf(
                     com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))
@@ -274,7 +279,7 @@ class SandboxEngineAdmissionTest {
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(frozenNames)
-            .askToolNames(AgentToolNames.WRITES)
+            .askToolNames(AgentToolNames.approvalsFor(frozenNames))
             .artifactKinds(
                 Set.copyOf(
                     com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))

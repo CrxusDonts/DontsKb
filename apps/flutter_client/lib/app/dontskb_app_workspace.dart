@@ -146,9 +146,9 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
               : null,
           beforeDocumentWrite: (id) async =>
               await _documents.currentState?.prepareExternalWrite(id) ?? true,
-          onBusinessApplied: document
-              ? () => _documents.currentState?.refreshAfterAgent(target)
-              : () => _captures.currentState?.load(),
+          onBusinessApplied: () => _refreshAfterAgentBusiness(
+            documentId: document ? target : null,
+          ),
           isMobile: _isMobile,
           onOpenQuickCapture: () => unawaited(_openMobileQuickCapture()),
           onOpenCapture: (id) {

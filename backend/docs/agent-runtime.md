@@ -98,15 +98,20 @@ SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: 
 
 模型流在零输出前遇到 HTTP `524`/`502`/`503`/`429` 或瞬态连接超时时，由 `SelectedTaskModel` 释放旧请求并以全新 `requestId` 与独立 Langfuse `GENERATION` Span 最多重试 2 次；一旦已发射任意有效分片即禁止自动重试（避免重复流输出）。超时或流中断时保留既有进度，且只要沙箱无致命故障仍热保活 `parkIdle`（3 分钟），方便用户点击「继续任务」秒级复用原沙箱。
 
-## 21 原语工具目录、无状态文档直写与单跳审批
+## 24 原语工具目录、无状态文档直写与单跳审批
 
-### 条件挂载的 21 原语工具目录
+### 条件挂载的 24 原语工具目录
 
-任务受理时由 `CapabilityAdmission` 按账号实际配置冻结工具目录、审批角色、作品能力、MCP 范围与可用技能版本，后续恢复沿用同一快照，不隐式扩权。全栈统一收敛为 21 个高组合原语（定义在 `AgentToolNames` / `AgentToolCatalog` / `TaskToolCatalog`）：
+任务受理时由 `CapabilityAdmission` 按账号实际配置冻结工具目录、审批角色、作品能力、MCP 范围与可用技能版本，后续恢复沿用同一快照，不隐式扩权（零 `reset_equipped_tools`，保持 Prompt Cache 前缀稳定）。全栈统一收敛为 24 个高组合原语（定义在 `AgentToolNames` / `AgentToolCatalog` / `TaskToolCatalog`，并保留历史 `create_capture` 轨迹兼容）：
 
-- **常驻核心（9 个，定时触发任务移除 `manage_schedule` 剩 8 个）**：
+- **常驻核心（12 个，定时触发任务移除 `manage_schedule` 剩 11 个）**：
   - 文档读写：`read_doc`（`markdown`/`outline`/`block` 三视图 16 KiB 分页）、`write_doc`（无状态一步建文）、`edit_doc`（6 种局部编辑原语 `replace_text`/`replace_block`/`insert_after`/`insert_before`/`delete_block`/`edit_table`）。
-  - 知识与引用：`search`（统一检索文档/收集/工作集引用，返回 `sourceUrl`）、`read_ref`（按 `handle`/`captureId`/`documentId` 16 KiB 分页读取并透传 `sourceUrl`）、`create_capture`（新建收集箱文字卡片）。
+  - 知识与引用：`search`（统一检索文档/收集/工作集引用，返回 `sourceUrl`）、`read_ref`（按 `handle`/`captureId`/`documentId` 16 KiB 分页读取并透传 `sourceUrl`）。
+  - 领域系统工具（4 个）：
+    - `capture`：收集箱只读查询（`list`/`stats`/`get`/`list_tags`）与 11 项可逆写操作（`create`/`update`/`add_entry`/`update_entry`/`delete_entry`/`add_tag`/`remove_tag`/`trash`/`restore`/`promote`/`refresh_snapshot`），在活跃目录中替代 `create_capture`。
+    - `manage_doc`：文档树/标签/双向链接/版本/回收站/附件只读查询（`tree`/`tags_list`/`doc_tags`/`links`/`versions`/`version_detail`/`attachments_list`/`trash_list`）与 11 项可逆写操作（`move`/`create_tag`/`rename_tag`/`set_tags`/`checkpoint`/`restore_version`/`favorite`/`trash`/`restore`/`attach_asset`/`detach_asset`）。
+    - `manage_blog`：博客与分享只读查询（`list`/`get`/`tags_list`/`share_list`）、3 项可逆内部写操作（`unpublish`/`update_meta`/`share_revoke`）与 2 项高敏对外操作（`publish`/`share_create`，强制人工显式确认）。
+    - `workspace`：工作区只读查询（`activity`/`navigation`/`preferences_get`/`skills_list`/`conversations_list`/`schedules_list`）与 2 项可逆写操作（`preferences_update`/`skill_save`）；`activity` 经由 `WorkspaceActivityPort` 与 `backend-app` 适配器解耦，严禁暴露认证/会话/凭据/审批模式切换。
   - 控制编排：`ask_user`、`delegate_tasks`、`manage_schedule`。
 - **条件挂载（最多 12 个）**：
   - `render_diagram`：仅账号配置 E2B 且 `AssetUploadApi` 可用时挂载；离线渲染 Mermaid / draw.io / HTML 并优先复用任务当前活跃沙箱，返回 `ImageDownscaler` 缩放预览图（长边 ≤ 1280px，≤ 150 KB）与永久私有资产 ID（不再作为写文强制前置闸门）。
@@ -126,7 +131,9 @@ Harness v3 彻底废除 `document_candidates` / `document_artifacts` 多步草�
 | 写入或交互类型 | `default` 模式（单跳 `ToolSuspendException`） | `bypass` 免审批模式 |
 | --- | --- | --- |
 | 文档新建 / 编辑（`write_doc`、`edit_doc`） | 冻结不可变 `document_create` / `document_edit` 提案后抛 `ToolSuspendException` 挂起，等待用户确认 | 单事务调用 `ApprovalService.createAutoApprovedCreate/Edit` 自动落库，标记 `auto_approved=true` 并直接返回 `{status:"applied", documentId, revision, ...}`；仍严格执行 `baseRevision` CAS，冲突零写入 |
-| 收集条目新建（`create_capture`） | 无有效会话收集授权时冻结 `capture_note` 提案并抛 `ToolSuspendException` 挂起 | 跳过会话收集授权单阶段直写并写入权威回执 |
+| 通用系统可逆写操作（`capture`、`manage_doc`、`workspace` 及 `manage_blog` 撤回/元信息/撤销分享） | 冻结 `system_action` 提案并抛 `ToolSuspendException` 挂起，经 `SystemActionExecutorRegistry` 确认后原子落库 | 单事务调用 `ApprovalService.createAutoApprovedSystemAction` 自动执行落库，标记 `auto_approved=true` 并返回权威 `OperationReceipt` |
+| 高敏对外系统操作（`manage_blog` 的 `publish` 与 `share_create`） | 冻结 `system_action` 提案（`riskLevel=high`、`requiresExplicitApproval=true`）并挂起等待确认 | **保持挂起**，`ProposalDecisions.createAutoApprovedSystemAction` 服务端硬校验拒绝自动批准，永不绕过人工确认 |
+| 收集条目新建（历史 `create_capture`） | 保留历史任务与 `capture_note` 提案兼容 | 兼容路径保留 |
 | 受控 MCP 写操作（`mcp_call(mode="action")`） | 冻结 `mcp_action` 提案并挂起，确认后入队后台执行 | 标记 `auto_approved=true` 并挂起交由任务切换事务自动入队 `agent_external_operations`，由 `ExternalActionWorker` 执行 |
 | 向用户提问（`ask_user`）与 MCP 权限申请（`mcp_call(mode="request_access")`） | 抛 `ToolSuspendException` 挂起等待用户回复或授权 | **保持挂起**，永不绕过人工决定 |
 

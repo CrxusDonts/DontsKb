@@ -33,6 +33,7 @@ import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.PublishedOutputEvidence;
 import com.donts.backend.agent.domain.task.model.SavedCaptureEvidence;
 import com.donts.backend.agent.domain.task.model.SavedEditEvidence;
+import com.donts.backend.agent.domain.task.model.SystemActionRequirement;
 import com.donts.backend.agent.domain.task.model.UnknownActionEvidence;
 import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
@@ -308,6 +309,13 @@ final class DeliveryEvidenceCollector {
                   .label(label)
                   .required(true)
                   .build();
+          case SYSTEM_ACTION ->
+              SystemActionRequirement.builder()
+                  .deliveryId(deliveryId)
+                  .goalRevision(lease.goalRevision())
+                  .label(label)
+                  .required(true)
+                  .build();
           case USER_INPUT, MCP_ACCESS -> null;
         };
     if (dynamic != null) {
@@ -355,7 +363,7 @@ final class DeliveryEvidenceCollector {
       }
       return;
     }
-    if (kind == ProposalKind.MCP_ACTION) {
+    if (kind == ProposalKind.MCP_ACTION || kind == ProposalKind.SYSTEM_ACTION) {
       if (applied) {
         ProposalRef ref = new ProposalRef(proposal.id(), proposal.kind(), proposal.targetId());
         evidence.add(new ExecutedActionEvidence(matched.deliveryId(), ref, receipt.operationId()));

@@ -5,7 +5,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/** 引擎与准入共用的 21 原语稳定工具协议名常量；不含框架依赖。 */
+/** 引擎与准入共用的 24 原语稳定工具协议名常量；不含框架依赖。 */
 public final class AgentToolNames {
   /** 读取知识文档正文、大纲或单块工具。 */
   public static final String READ_DOC = "read_doc";
@@ -40,8 +40,20 @@ public final class AgentToolNames {
   /** 按工作集短句柄、收集 ID 或文档 ID 分页读取引用材料并附来源链接。 */
   public static final String READ_REF = "read_ref";
 
-  /** 创建纯文字收集条目工具（Bypass/授权直写，否则挂起审批）。 */
+  /** 历史纯文字收集条目工具名（仅保留历史任务与轨迹兼容，新任务由 {@link #CAPTURE} 替代）。 */
   public static final String CREATE_CAPTURE = "create_capture";
+
+  /** 收集箱统一读写与治理工具（列表、统计、详情、标签、条目、归档/恢复、晋升与快照刷新）。 */
+  public static final String CAPTURE = "capture";
+
+  /** 文档结构、标签、双向链接、版本快照、收藏、回收站与附件管理工具。 */
+  public static final String MANAGE_DOC = "manage_doc";
+
+  /** 博客公开文章、标签与分享链接管理工具（发布与创建公开分享强制人工确认）。 */
+  public static final String MANAGE_BLOG = "manage_blog";
+
+  /** 工作区活动、导航、偏好设置、技能、会话与定时计划管理工具。 */
+  public static final String WORKSPACE = "workspace";
 
   /** 基于 Tavily 的公开互联网搜索工具。 */
   public static final String WEB_SEARCH = "web_search";
@@ -88,13 +100,31 @@ public final class AgentToolNames {
   public static final Set<String> MCP_NAMES = Set.of(MCP_DISCOVER, MCP_CALL);
 
   /** 需产品审批或授权边界确认的正式写入工具集合。 */
-  public static final Set<String> WRITES = Set.of(WRITE_DOC, EDIT_DOC, CREATE_CAPTURE, MCP_CALL);
+  public static final Set<String> WRITES =
+      Set.of(
+          WRITE_DOC,
+          EDIT_DOC,
+          CREATE_CAPTURE,
+          CAPTURE,
+          MANAGE_DOC,
+          MANAGE_BLOG,
+          WORKSPACE,
+          MCP_CALL);
 
-  /** 所有任务必选的 6 个核心知识、引用与收集原语工具（交互、子任务与定时任务按准入策略附加）。 */
+  /** 所有任务必选的 9 个核心知识、引用与系统领域原语工具（交互、子任务与定时任务按准入策略附加）。 */
   public static final Set<String> MANDATORY_CORE_NAMES =
-      Set.of(READ_DOC, WRITE_DOC, EDIT_DOC, SEARCH, READ_REF, CREATE_CAPTURE);
+      Set.of(
+          READ_DOC,
+          WRITE_DOC,
+          EDIT_DOC,
+          SEARCH,
+          READ_REF,
+          CAPTURE,
+          MANAGE_DOC,
+          MANAGE_BLOG,
+          WORKSPACE);
 
-  /** 非定时任务默认常驻的 9 个核心原语工具集合。 */
+  /** 非定时任务默认常驻的 12 个核心原语工具集合。 */
   public static final Set<String> CORE_NAMES =
       union(MANDATORY_CORE_NAMES, Set.of(ASK_USER, DELEGATE_TASKS, MANAGE_SCHEDULE));
 

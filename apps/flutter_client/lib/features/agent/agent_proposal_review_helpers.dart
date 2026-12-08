@@ -177,6 +177,7 @@ String formatProposalReceiptLabel(
 }) {
   if (mcp) return '已收到外部服务回执';
   final action = receipt['action'];
+  if (action == 'system_action') return '已执行系统操作';
   final rev = receipt['revision'];
   final prefix = action == 'document_create' || create ? '已新建文章' : '已写入文章';
   return rev != null ? '$prefix · 第 $rev 版' : prefix;

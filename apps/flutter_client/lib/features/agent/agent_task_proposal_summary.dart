@@ -117,6 +117,7 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
       'document_create' || 'document_edit' => LucideIcons.filePenLine,
       'capture_create' || 'capture_note' => LucideIcons.inbox,
       'mcp_action' => LucideIcons.plug,
+      'system_action' => LucideIcons.slidersHorizontal,
       _ => LucideIcons.shieldCheck,
     };
     final pending = proposal['status'] == 'pending';
@@ -126,6 +127,7 @@ class _AgentTaskProposalSummaryState extends State<AgentTaskProposalSummary> {
       'document_edit' => '修改文章',
       'capture_note' => '写入收集箱',
       'mcp_action' => '外部服务操作',
+      'system_action' => '系统操作',
       _ => '操作提案',
     };
     if (ref != null) {
