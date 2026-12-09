@@ -73,12 +73,24 @@ private class DrawioPlatformView(
 
     init {
         applyLockedWebSettings(webView.settings)
-        val initScript =
-            "window.webkit={messageHandlers:{drawio:{postMessage:function(m){window.$BRIDGE_NAME.postMessage(typeof m==='string'?m:JSON.stringify(m));}}}};"
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        val bridgeSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+        if (!bridgeSupported) {
+            mainHandler.post {
+                if (!disposed) {
+                    events.invokeMethod(
+                        "event",
+                        mapOf(
+                            "viewId" to viewId,
+                            "json" to """{"type":"error","message":"当前系统 WebView 版本过低，无法打开图表编辑器。"}""",
+                        ),
+                    )
+                }
+            }
+        } else {
+            val initScript =
+                "window.webkit={messageHandlers:{drawio:{postMessage:function(m){window.$BRIDGE_NAME.postMessage(typeof m==='string'?m:JSON.stringify(m));}}}};"
             WebViewCompat.addDocumentStartJavaScript(webView, initScript, setOf(EDITOR_ASSET_ORIGIN))
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(
                 webView,
                 BRIDGE_NAME,
@@ -95,66 +107,66 @@ private class DrawioPlatformView(
                     }
                 }
             }
-        }
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest,
-            ): WebResourceResponse? {
-                val url = request.url
-                if (url.scheme == "https" && url.host == "appassets.androidplatform.net") {
-                    if (!isTrustedAssetPath(url, EDITOR_ASSET_PREFIX)) {
-                        return forbiddenWebResourceResponse()
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    val url = request.url
+                    if (url.scheme == "https" && url.host == "appassets.androidplatform.net") {
+                        if (!isTrustedAssetPath(url, EDITOR_ASSET_PREFIX)) {
+                            return forbiddenWebResourceResponse()
+                        }
+                        val cleanUri = Uri.Builder()
+                            .scheme("https")
+                            .authority("appassets.androidplatform.net")
+                            .path(url.path)
+                            .build()
+                        return assetLoader.shouldInterceptRequest(cleanUri) ?: forbiddenWebResourceResponse()
                     }
-                    val cleanUri = Uri.Builder()
-                        .scheme("https")
-                        .authority("appassets.androidplatform.net")
-                        .path(url.path)
-                        .build()
-                    return assetLoader.shouldInterceptRequest(cleanUri) ?: forbiddenWebResourceResponse()
+                    // Only remote subframe requests may hit the network (embed.diagrams.net canvas).
+                    return if (!request.isForMainFrame && url.scheme == "https") null else forbiddenWebResourceResponse()
                 }
-                // Only remote subframe requests may hit the network (embed.diagrams.net canvas).
-                return if (!request.isForMainFrame && url.scheme == "https") null else forbiddenWebResourceResponse()
-            }
 
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest,
-            ): Boolean {
-                val url = request.url ?: return true
-                if (request.isForMainFrame) {
-                    return url.toString() != ENTRY_URL || view.url != null
-                }
-                val allowed = url.scheme == "https" && url.host == "embed.diagrams.net" &&
-                    (url.port == -1 || url.port == 443) && url.userInfo == null
-                return !allowed
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                if (disposed || url != ENTRY_URL) return
-                val arg = if (source == null) "null" else JSONObject.quote(source)
-                webView.evaluateJavascript("window.dontskbDrawioOpen($arg);", null)
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView,
-                detail: RenderProcessGoneDetail,
-            ): Boolean {
-                if (!disposed) {
-                    mainHandler.post {
-                        events.invokeMethod(
-                            "event",
-                            mapOf(
-                                "viewId" to viewId,
-                                "json" to """{"type":"error","message":"图表编辑器进程意外退出。"}""",
-                            ),
-                        )
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    val url = request.url ?: return true
+                    if (request.isForMainFrame) {
+                        return url.toString() != ENTRY_URL || view.url != null
                     }
+                    val allowed = url.scheme == "https" && url.host == "embed.diagrams.net" &&
+                        (url.port == -1 || url.port == 443) && url.userInfo == null
+                    return !allowed
                 }
-                return true
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (disposed || url != ENTRY_URL) return
+                    val arg = if (source == null) "null" else JSONObject.quote(source)
+                    webView.evaluateJavascript("window.dontskbDrawioOpen($arg);", null)
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: RenderProcessGoneDetail,
+                ): Boolean {
+                    if (!disposed) {
+                        mainHandler.post {
+                            events.invokeMethod(
+                                "event",
+                                mapOf(
+                                    "viewId" to viewId,
+                                    "json" to """{"type":"error","message":"图表编辑器进程意外退出。"}""",
+                                ),
+                            )
+                        }
+                    }
+                    return true
+                }
             }
+            webView.loadUrl(ENTRY_URL)
         }
-        webView.loadUrl(ENTRY_URL)
     }
 
     override fun getView(): View = webView
@@ -264,7 +276,16 @@ private class HtmlPreviewPlatformView(
             webView.setBackgroundColor(Color.TRANSPARENT)
             webView.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            mainHandler.post {
+                if (!disposed) {
+                    events.invokeMethod(
+                        "status",
+                        mapOf("viewId" to viewId, "status" to "error", "externalOriginCount" to 0),
+                    )
+                }
+            }
+        } else {
             WebViewCompat.addWebMessageListener(
                 webView,
                 BRIDGE_NAME,
@@ -313,89 +334,89 @@ private class HtmlPreviewPlatformView(
                     }
                 }
             }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    val url = request.url
+                    if (url.scheme == "https" && url.host == "appassets.androidplatform.net") {
+                        if (!isTrustedAssetPath(url, EDITOR_ASSET_PREFIX)) {
+                            return forbiddenWebResourceResponse()
+                        }
+                        val cleanUri = Uri.Builder()
+                            .scheme("https")
+                            .authority("appassets.androidplatform.net")
+                            .path(url.path)
+                            .build()
+                        return assetLoader.shouldInterceptRequest(cleanUri) ?: forbiddenWebResourceResponse()
+                    }
+                    // Let the sandboxed iframe fetch external resources only when explicitly enabled.
+                    if (!request.isForMainFrame && externalResources) {
+                        return null
+                    }
+                    return forbiddenWebResourceResponse()
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    val url = request.url?.toString() ?: return true
+                    if (request.isForMainFrame) {
+                        return initialized || url != ENTRY_URL
+                    }
+                    return url != "about:srcdoc" && url != "about:blank"
+                }
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (disposed || initialized || url != ENTRY_URL) return
+                    initialized = true
+                    val originsJson = JSONArray(excludedOrigins).toString()
+                    val script = buildString {
+                        append(appearanceScript())
+                        if (autoHeight) {
+                            append("document.documentElement.style.overscrollBehavior='contain';")
+                        }
+                        append("Promise.resolve(window.dontskbHtmlPreviewOpen(")
+                        append(JSONObject.quote(html))
+                        append(",")
+                        append(externalResources)
+                        append(",")
+                        append(originsJson)
+                        if (autoHeight) {
+                            append(",{autoHeight:true,onHeight:function(h){window.")
+                            append(BRIDGE_NAME)
+                            append(".postMessage(JSON.stringify({type:'height',height:h}));}}")
+                        }
+                        append(")).then(function(r){")
+                        append("window.$BRIDGE_NAME.postMessage(JSON.stringify(r||{status:'error',externalOriginCount:0}));")
+                        append("}).catch(function(){")
+                        append("window.$BRIDGE_NAME.postMessage(JSON.stringify({status:'error',externalOriginCount:0}));")
+                        append("});")
+                    }
+                    webView.evaluateJavascript(script, null)
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: RenderProcessGoneDetail,
+                ): Boolean {
+                    if (!disposed) {
+                        mainHandler.post {
+                            events.invokeMethod(
+                                "status",
+                                mapOf("viewId" to viewId, "status" to "error", "externalOriginCount" to 0),
+                            )
+                        }
+                    }
+                    return true
+                }
+            }
+
+            webView.loadUrl(ENTRY_URL)
         }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest,
-            ): WebResourceResponse? {
-                val url = request.url
-                if (url.scheme == "https" && url.host == "appassets.androidplatform.net") {
-                    if (!isTrustedAssetPath(url, EDITOR_ASSET_PREFIX)) {
-                        return forbiddenWebResourceResponse()
-                    }
-                    val cleanUri = Uri.Builder()
-                        .scheme("https")
-                        .authority("appassets.androidplatform.net")
-                        .path(url.path)
-                        .build()
-                    return assetLoader.shouldInterceptRequest(cleanUri) ?: forbiddenWebResourceResponse()
-                }
-                // Let the sandboxed iframe fetch external resources only when explicitly enabled.
-                if (!request.isForMainFrame && externalResources) {
-                    return null
-                }
-                return forbiddenWebResourceResponse()
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest,
-            ): Boolean {
-                val url = request.url?.toString() ?: return true
-                if (request.isForMainFrame) {
-                    return initialized || url != ENTRY_URL
-                }
-                return url != "about:srcdoc" && url != "about:blank"
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                if (disposed || initialized || url != ENTRY_URL) return
-                initialized = true
-                val originsJson = JSONArray(excludedOrigins).toString()
-                val script = buildString {
-                    append(appearanceScript())
-                    if (autoHeight) {
-                        append("document.documentElement.style.overscrollBehavior='contain';")
-                    }
-                    append("Promise.resolve(window.dontskbHtmlPreviewOpen(")
-                    append(JSONObject.quote(html))
-                    append(",")
-                    append(externalResources)
-                    append(",")
-                    append(originsJson)
-                    if (autoHeight) {
-                        append(",{autoHeight:true,onHeight:function(h){window.")
-                        append(BRIDGE_NAME)
-                        append(".postMessage(JSON.stringify({type:'height',height:h}));}}")
-                    }
-                    append(")).then(function(r){")
-                    append("window.$BRIDGE_NAME.postMessage(JSON.stringify(r||{status:'error',externalOriginCount:0}));")
-                    append("}).catch(function(){")
-                    append("window.$BRIDGE_NAME.postMessage(JSON.stringify({status:'error',externalOriginCount:0}));")
-                    append("});")
-                }
-                webView.evaluateJavascript(script, null)
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView,
-                detail: RenderProcessGoneDetail,
-            ): Boolean {
-                if (!disposed) {
-                    mainHandler.post {
-                        events.invokeMethod(
-                            "status",
-                            mapOf("viewId" to viewId, "status" to "error", "externalOriginCount" to 0),
-                        )
-                    }
-                }
-                return true
-            }
-        }
-
-        webView.loadUrl(ENTRY_URL)
     }
 
     // Embedded documents inherit the used color scheme of their iframe element.
@@ -510,7 +531,9 @@ private class SvgPreviewPlatformView(
             }
         }
 
-        if (bytes == null || bytes.isEmpty() || bytes.size > 6 * 1024 * 1024) {
+        if (bytes == null || bytes.isEmpty() || bytes.size > 6 * 1024 * 1024 ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+        ) {
             finish(false)
         } else {
             sourceDataUri = "data:image/svg+xml;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
@@ -740,26 +763,28 @@ private class BlogPreviewPlatformView(
 
     init {
         applyLockedWebSettings(webView.settings)
-        val initScript = """
-            (function(){
-              var pending=new Map(), seq=0;
-              window.__dontskbBlogReply=function(id,ok){
-                var r=pending.get(id);
-                if(r){pending.delete(id);r(Boolean(ok));}
-              };
-              window.webkit={messageHandlers:{copyBlogPreviewCode:{postMessage:function(text){
-                return new Promise(function(resolve){
-                  var id=++seq;
-                  pending.set(id,resolve);
-                  window.$BRIDGE_NAME.postMessage(JSON.stringify({type:'copy',id:id,text:String(text==null?'':text)}));
-                });
-              }}}};
-            })();
-        """.trimIndent()
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+        ) {
+            mainHandler.post { fail() }
+        } else {
+            val initScript = """
+                (function(){
+                  var pending=new Map(), seq=0;
+                  window.__dontskbBlogReply=function(id,ok){
+                    var r=pending.get(id);
+                    if(r){pending.delete(id);r(Boolean(ok));}
+                  };
+                  window.webkit={messageHandlers:{copyBlogPreviewCode:{postMessage:function(text){
+                    return new Promise(function(resolve){
+                      var id=++seq;
+                      pending.set(id,resolve);
+                      window.$BRIDGE_NAME.postMessage(JSON.stringify({type:'copy',id:id,text:String(text==null?'':text)}));
+                    });
+                  }}}};
+                })();
+            """.trimIndent()
             WebViewCompat.addDocumentStartJavaScript(webView, initScript, setOf(EDITOR_ASSET_ORIGIN))
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(
                 webView,
                 BRIDGE_NAME,
@@ -805,89 +830,89 @@ private class BlogPreviewPlatformView(
                     }
                 }
             }
-        }
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest,
-            ): WebResourceResponse? {
-                val url = request.url
-                // Let WebView decode embedded bytes after the document's own CSP check.
-                if (!request.isForMainFrame && url.scheme == "data") return null
-                if (url.toString() == ENTRY_URL && request.isForMainFrame) {
-                    return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(documentHtml))
-                }
-                if (url.toString() == RENDERER_URL && !request.isForMainFrame) {
-                    return WebResourceResponse("application/javascript", "utf-8", ByteArrayInputStream(rendererJs))
-                }
-                if (!request.isForMainFrame && url.scheme == "dontskb-blog-artwork") {
-                    val source = artworks[url.toString()] as? String ?: return forbiddenWebResourceResponse()
-                    return WebResourceResponse(
-                        "text/html", "utf-8", 200, "OK",
-                        mapOf("Content-Security-Policy" to ARTWORK_CSP, "Referrer-Policy" to "no-referrer",
-                            "Cache-Control" to "no-store"),
-                        ByteArrayInputStream(source.toByteArray(Charsets.UTF_8)),
-                    )
-                }
-                if (url.scheme == "dontskb-blog-media" && url.host == "preview" &&
-                    url.query == null && url.fragment == null
-                ) {
-                    val key = url.path?.removePrefix("/")?.let {
-                        try {
-                            UUID.fromString(it).toString().lowercase()
-                        } catch (_: Exception) {
-                            null
-                        }
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    val url = request.url
+                    // Let WebView decode embedded bytes after the document's own CSP check.
+                    if (!request.isForMainFrame && url.scheme == "data") return null
+                    if (url.toString() == ENTRY_URL && request.isForMainFrame) {
+                        return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(documentHtml))
                     }
-                    val resource = key?.let { media[it] }
-                    if (resource != null) {
+                    if (url.toString() == RENDERER_URL && !request.isForMainFrame) {
+                        return WebResourceResponse("application/javascript", "utf-8", ByteArrayInputStream(rendererJs))
+                    }
+                    if (!request.isForMainFrame && url.scheme == "dontskb-blog-artwork") {
+                        val source = artworks[url.toString()] as? String ?: return forbiddenWebResourceResponse()
                         return WebResourceResponse(
-                            resource.second,
-                            null,
-                            ByteArrayInputStream(resource.first),
+                            "text/html", "utf-8", 200, "OK",
+                            mapOf("Content-Security-Policy" to ARTWORK_CSP, "Referrer-Policy" to "no-referrer",
+                                "Cache-Control" to "no-store"),
+                            ByteArrayInputStream(source.toByteArray(Charsets.UTF_8)),
                         )
                     }
+                    if (url.scheme == "dontskb-blog-media" && url.host == "preview" &&
+                        url.query == null && url.fragment == null
+                    ) {
+                        val key = url.path?.removePrefix("/")?.let {
+                            try {
+                                UUID.fromString(it).toString().lowercase()
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                        val resource = key?.let { media[it] }
+                        if (resource != null) {
+                            return WebResourceResponse(
+                                resource.second,
+                                null,
+                                ByteArrayInputStream(resource.first),
+                            )
+                        }
+                        mainHandler.post { fail() }
+                    }
+                    return forbiddenWebResourceResponse()
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    if (request.isForMainFrame) return request.url.toString() != ENTRY_URL || view.url != null
+                    return request.url.scheme != "dontskb-blog-artwork" || request.url.toString() !in artworks
+                }
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (disposed || failed || rendered || url != ENTRY_URL) return
+                    rendered = true
+                    val script = buildString {
+                        append("Promise.resolve(globalThis.renderDontsKbBlogPreview(")
+                        append(contentJson)
+                        append(",")
+                        append(JSONObject.quote(html))
+                        append(")).then(function(ok){")
+                        append("window.$BRIDGE_NAME.postMessage(JSON.stringify({type:'rendered',ok:ok===true}));")
+                        append("}).catch(function(){")
+                        append("window.$BRIDGE_NAME.postMessage(JSON.stringify({type:'rendered',ok:false}));")
+                        append("});")
+                    }
+                    webView.evaluateJavascript(script, null)
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: RenderProcessGoneDetail,
+                ): Boolean {
                     mainHandler.post { fail() }
+                    return true
                 }
-                return forbiddenWebResourceResponse()
             }
 
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest,
-            ): Boolean {
-                if (request.isForMainFrame) return request.url.toString() != ENTRY_URL || view.url != null
-                return request.url.scheme != "dontskb-blog-artwork" || request.url.toString() !in artworks
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                if (disposed || failed || rendered || url != ENTRY_URL) return
-                rendered = true
-                val script = buildString {
-                    append("Promise.resolve(globalThis.renderDontsKbBlogPreview(")
-                    append(contentJson)
-                    append(",")
-                    append(JSONObject.quote(html))
-                    append(")).then(function(ok){")
-                    append("window.$BRIDGE_NAME.postMessage(JSON.stringify({type:'rendered',ok:ok===true}));")
-                    append("}).catch(function(){")
-                    append("window.$BRIDGE_NAME.postMessage(JSON.stringify({type:'rendered',ok:false}));")
-                    append("});")
-                }
-                webView.evaluateJavascript(script, null)
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView,
-                detail: RenderProcessGoneDetail,
-            ): Boolean {
-                mainHandler.post { fail() }
-                return true
-            }
+            webView.loadUrl(ENTRY_URL)
         }
-
-        webView.loadUrl(ENTRY_URL)
     }
 
     private fun fail() {

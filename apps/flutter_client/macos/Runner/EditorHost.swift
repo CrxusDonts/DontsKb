@@ -237,6 +237,11 @@ private final class EditorMessageReceiver: NSObject, WKScriptMessageHandler, WKN
     }
   }
 
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    receive(#"{"version":1,"type":"error","reason":"renderer_crashed"}"#)
+    reveal()
+  }
+
   func webView(
     _ webView: WKWebView,
     decidePolicyFor navigationAction: WKNavigationAction,
@@ -329,6 +334,10 @@ private final class DrawioReceiver: NSObject, WKScriptMessageHandler, WKNavigati
         self?.onEvent(#"{"type":"error","message":"无法初始化图表编辑器。"}"#)
       }
     }
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    onEvent(#"{"type":"error","message":"图表编辑器进程意外退出。"}"#)
   }
 
   func webView(
@@ -537,6 +546,10 @@ private final class OfflineHtmlView: WKWebView, WKNavigationDelegate {
       return
     }
     decisionHandler(url.absoluteString == "about:srcdoc" || url.absoluteString == "about:blank" ? .allow : .cancel)
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    onStatus("error", 0)
   }
 }
 

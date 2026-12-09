@@ -121,6 +121,7 @@ extension _EditorViewMessageDispatch on _EditorViewState {
     final id = ++_requestId;
     final completer = Completer<EditorSnapshot?>();
     _requests[id] = completer;
+    final session = _session;
     unawaited(
       _send({
         'type': 'snapshot',
@@ -128,13 +129,21 @@ extension _EditorViewMessageDispatch on _EditorViewState {
         'freeze': freeze,
       }, reportFailure: false),
     );
+    EditorSnapshot? snapshot;
     try {
-      return await completer.future.timeout(
+      snapshot = await completer.future.timeout(
         const Duration(seconds: 2),
         onTimeout: () => null,
       );
+      return snapshot;
     } finally {
       _requests.remove(id);
+      if (freeze && snapshot == null && mounted && session == _session) {
+        _frozen = false;
+        if (_opened) {
+          unawaited(_send({'type': 'resume'}, reportFailure: false));
+        }
+      }
     }
   }
 
@@ -202,6 +211,33 @@ extension _EditorViewMessageDispatch on _EditorViewState {
     _answerRequests.clear();
   }
 
+  void _handleEditorError({String? reason}) {
+    final wasComposing = _composing;
+    _ready = false;
+    _opening = false;
+    _opened = false;
+    _composing = false;
+    _frozen = false;
+    _modalInFlight = false;
+    widget.controller?.isOpen = false;
+    _syncOperationState();
+    _transfers.clear();
+    _cancelReferenceRead();
+    _cancelInlineHtmlReads();
+    _cancelRequests();
+    if (wasComposing) {
+      widget.onComposingChanged?.call(false);
+    }
+    widget.onAvailabilityChanged?.call(false);
+    final message = switch (reason) {
+      'renderer_crashed' => '正文编辑器进程意外退出，请重新加载。',
+      'webview_unsupported' => '当前系统 WebView 版本过低，暂不支持正文编辑器。',
+      'schema_mismatch' => '正文编辑器版本不匹配，请重新加载或更新应用。',
+      _ => '无法加载这篇文章的正文。',
+    };
+    _setViewState(() => _error = message);
+  }
+
   void _onMessage(String json) {
     if (!mounted) return;
     final Object? decoded;
@@ -212,9 +248,20 @@ extension _EditorViewMessageDispatch on _EditorViewState {
     }
     if (decoded is! Map<String, dynamic> || decoded['version'] != 1) return;
     if (decoded['type'] == 'ready') {
+      if (decoded['schema'] != kExpectedEditorSchemaVersion) {
+        _handleEditorError(reason: 'schema_mismatch');
+        return;
+      }
       _ready = true;
       _sendAppearance();
       _open();
+      return;
+    }
+    if (decoded['type'] == 'error') {
+      final session = decoded['session'];
+      if (session != null && session != _session) return;
+      final reason = decoded['reason'];
+      _handleEditorError(reason: reason is String ? reason : null);
       return;
     }
     if (decoded['session'] != _session) return;
@@ -248,10 +295,6 @@ extension _EditorViewMessageDispatch on _EditorViewState {
             }),
           );
         }
-      case 'error':
-        _opening = false;
-        widget.onAvailabilityChanged?.call(false);
-        _setViewState(() => _error = '无法加载这篇文章的正文。');
       case 'composing':
         final active = decoded['active'];
         if (active is bool) {

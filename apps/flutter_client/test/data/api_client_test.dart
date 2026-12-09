@@ -173,6 +173,73 @@ void main() {
     },
   );
 
+  test('applies 40s receive timeout to active proposal decision endpoints, cleans obsolete paths, and supports explicit receiveTimeout', () async {
+    final dio = Dio();
+    final timeouts = <String, Duration?>{};
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          timeouts[options.uri.path] = options.receiveTimeout;
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {'code': 'success', 'data': <String, dynamic>{}},
+            ),
+          );
+        },
+      ),
+    );
+    final api = ApiClient(origin: Uri.parse('https://kb.invalid'), dio: dio);
+
+    for (final action in const [
+      'confirm',
+      'reject',
+      'respond',
+      'authorize-mcp',
+    ]) {
+      final path = '/api/v1/agent/proposals/p1/$action';
+      await api.post(path, data: {'operationId': 'op-$action'});
+      expect(
+        timeouts[path],
+        const Duration(seconds: 40),
+        reason: '$path should use 40s timeout',
+      );
+    }
+
+    // Obsolete drifted paths must no longer match the 40s special-case.
+    for (final obsoletePath in const [
+      '/api/v1/agent/proposals/p1/decision',
+      '/api/v1/agent/mcp/servers',
+      '/api/v1/agent/tool-services/ts1',
+    ]) {
+      await api.post(obsoletePath, data: <String, dynamic>{});
+      expect(
+        timeouts[obsoletePath],
+        const Duration(seconds: 20),
+        reason: '$obsoletePath should fall back to default 20s timeout',
+      );
+    }
+
+    // Per-request explicit receiveTimeout overrides path defaults.
+    await api.request(
+      'POST',
+      '/api/v1/documents',
+      data: <String, dynamic>{},
+      receiveTimeout: const Duration(seconds: 77),
+    );
+    expect(timeouts['/api/v1/documents'], const Duration(seconds: 77));
+
+    // Instance-level optional receiveTimeout overrides defaults when set.
+    final customTimeoutApi = ApiClient(
+      origin: Uri.parse('https://kb.invalid'),
+      dio: dio,
+      receiveTimeout: const Duration(seconds: 33),
+    );
+    await customTimeoutApi.get('/api/v1/documents/d1');
+    expect(timeouts['/api/v1/documents/d1'], const Duration(seconds: 33));
+  });
+
   test(
     'maps 504/524 non-JSON HTML and upstream_timeout envelopes cleanly',
     () async {

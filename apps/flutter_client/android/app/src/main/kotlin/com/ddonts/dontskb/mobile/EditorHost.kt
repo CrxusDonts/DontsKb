@@ -93,7 +93,6 @@ class EditorHost(
             context = context,
             viewId = viewId.toLong(),
             initialDark = isDark,
-            mainHandler = mainHandler,
             onReceive = { id, json ->
                 mainHandler.post {
                     flutterApi.receive(id, json) { }
@@ -165,10 +164,10 @@ private class EditorPlatformView(
     context: Context,
     private val viewId: Long,
     initialDark: Boolean,
-    private val mainHandler: Handler,
     private val onReceive: (Long, String) -> Unit,
     private val onDispose: (Long) -> Unit,
 ) : PlatformView {
+    private val viewHandler = Handler(Looper.getMainLooper())
     private val container = FrameLayout(context)
     private val webView = WebView(context)
     private val assetLoader = WebViewAssetLoader.Builder()
@@ -176,12 +175,19 @@ private class EditorPlatformView(
         .build()
     // Written by the trusted editor UI thread; resource interception runs on WebView workers.
     private val inlineOrigins = ConcurrentHashMap<String, Set<String>>()
+    private val bridgeSupported =
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     private var revealed = false
     private var disposed = false
 
     companion object {
         private const val BRIDGE_NAME = "dontskbEditorBridge"
         private const val MAX_MESSAGE_BYTES = 9 * 1024 * 1024
+        private const val RENDERER_CRASHED_JSON =
+            """{"version":1,"type":"error","reason":"renderer_crashed"}"""
+        private const val WEBVIEW_UNSUPPORTED_JSON =
+            """{"version":1,"type":"error","reason":"webview_unsupported"}"""
 
         fun paperColor(dark: Boolean): Int =
             if (dark) Color.rgb(0x15, 0x15, 0x18) else Color.rgb(0xFB, 0xFB, 0xFA)
@@ -196,16 +202,24 @@ private class EditorPlatformView(
         webView.isFocusableInTouchMode = true
         applyLockedWebSettings(webView.settings)
 
-        val initScript = buildString {
-            append("window.webkit={messageHandlers:{editor:{postMessage:function(m){")
-            append("window.$BRIDGE_NAME.postMessage(typeof m==='string'?m:JSON.stringify(m));")
-            append("}}}};")
-            append("document.documentElement.dataset.theme='${if (initialDark) "dark" else "light"}';")
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        container.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+
+        if (!bridgeSupported) {
+            notifyError(WEBVIEW_UNSUPPORTED_JSON)
+        } else {
+            val initScript = buildString {
+                append("window.webkit={messageHandlers:{editor:{postMessage:function(m){")
+                append("window.$BRIDGE_NAME.postMessage(typeof m==='string'?m:JSON.stringify(m));")
+                append("}}}};")
+                append("document.documentElement.dataset.theme='${if (initialDark) "dark" else "light"}';")
+            }
             WebViewCompat.addDocumentStartJavaScript(webView, initScript, setOf(EDITOR_ASSET_ORIGIN))
-        }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(
                 webView,
                 BRIDGE_NAME,
@@ -237,69 +251,70 @@ private class EditorPlatformView(
                     reveal()
                 }
             }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    val url = request.url
+                    if (!request.isForMainFrame && url.scheme == "https" && url.userInfo == null &&
+                        request.method == "GET" && inlineOrigins.values.any { "https://${url.encodedAuthority}" in it }
+                    ) {
+                        return null
+                    }
+                    if (!isTrustedAssetPath(request.url, EDITOR_ASSET_PREFIX)) {
+                        return forbiddenWebResourceResponse()
+                    }
+                    val cleanUri = Uri.Builder()
+                        .scheme("https")
+                        .authority("appassets.androidplatform.net")
+                        .path(request.url.path)
+                        .build()
+                    return assetLoader.shouldInterceptRequest(cleanUri) ?: forbiddenWebResourceResponse()
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    val target = request.url?.toString()
+                    if (request.isForMainFrame) return !(target == EDITOR_ENTRY_URL && view.url == null)
+                    val host = "${EDITOR_ASSET_ORIGIN}${EDITOR_ASSET_PREFIX}html-runtime-host.html"
+                    return target?.substringBefore('#') != host && target != "about:srcdoc" && target != "about:blank"
+                }
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (!disposed && url == EDITOR_ENTRY_URL) {
+                        viewHandler.postDelayed({ reveal() }, 1500)
+                    }
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: RenderProcessGoneDetail,
+                ): Boolean {
+                    notifyError(RENDERER_CRASHED_JSON)
+                    return true
+                }
+            }
+
+            webView.loadUrl(EDITOR_ENTRY_URL)
         }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest,
-            ): WebResourceResponse? {
-                val url = request.url
-                if (!request.isForMainFrame && url.scheme == "https" && url.userInfo == null &&
-                    request.method == "GET" && inlineOrigins.values.any { "https://${url.encodedAuthority}" in it }
-                ) {
-                    return null
-                }
-                if (!isTrustedAssetPath(request.url, EDITOR_ASSET_PREFIX)) {
-                    return forbiddenWebResourceResponse()
-                }
-                val cleanUri = Uri.Builder()
-                    .scheme("https")
-                    .authority("appassets.androidplatform.net")
-                    .path(request.url.path)
-                    .build()
-                return assetLoader.shouldInterceptRequest(cleanUri) ?: forbiddenWebResourceResponse()
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest,
-            ): Boolean {
-                val target = request.url?.toString()
-                if (request.isForMainFrame) return !(target == EDITOR_ENTRY_URL && view.url == null)
-                val host = "${EDITOR_ASSET_ORIGIN}${EDITOR_ASSET_PREFIX}html-runtime-host.html"
-                return target?.substringBefore('#') != host && target != "about:srcdoc" && target != "about:blank"
-            }
-
-            override fun onPageFinished(view: WebView, url: String?) {
-                if (!disposed && url == EDITOR_ENTRY_URL) {
-                    mainHandler.postDelayed({ reveal() }, 1500)
-                }
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView,
-                detail: RenderProcessGoneDetail,
-            ): Boolean {
-                reveal()
-                return true
-            }
-        }
-
-        container.addView(
-            webView,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            ),
-        )
-        webView.loadUrl(EDITOR_ENTRY_URL)
     }
 
-    private fun isTrustedPage(): Boolean = !disposed && webView.url == EDITOR_ENTRY_URL
+    private fun notifyError(errorJson: String) {
+        viewHandler.post {
+            if (disposed) return@post
+            onReceive(viewId, errorJson)
+            reveal()
+        }
+    }
+
+    private fun isTrustedPage(): Boolean = !disposed && bridgeSupported && webView.url == EDITOR_ENTRY_URL
 
     fun updateTheme(dark: Boolean) {
-        mainHandler.post {
+        viewHandler.post {
             if (disposed) return@post
             val bg = paperColor(dark)
             container.setBackgroundColor(bg)
@@ -308,7 +323,7 @@ private class EditorPlatformView(
     }
 
     private fun reveal() {
-        mainHandler.post {
+        viewHandler.post {
             if (disposed || revealed) return@post
             revealed = true
             webView.alpha = 1f
@@ -316,6 +331,11 @@ private class EditorPlatformView(
     }
 
     fun sendJson(json: String) {
+        if (disposed) return
+        if (!bridgeSupported) {
+            notifyError(WEBVIEW_UNSUPPORTED_JSON)
+            return
+        }
         if (!isTrustedPage()) return
         webView.evaluateJavascript(
             "window.dontskbReceive?.(JSON.parse(${JSONObject.quote(json)}));",
@@ -358,8 +378,8 @@ private class EditorPlatformView(
         disposed = true
         onDispose(viewId)
         inlineOrigins.clear()
-        mainHandler.removeCallbacksAndMessages(null)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+        viewHandler.removeCallbacksAndMessages(null)
+        if (bridgeSupported && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME)
         }
         container.removeAllViews()

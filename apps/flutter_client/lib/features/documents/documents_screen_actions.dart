@@ -152,6 +152,7 @@ extension _DocumentsScreenActions on DocumentsScreenState {
         '/api/v1/documents/${widget.documentId}/trash',
         data: {'baseRevision': s.revision},
       );
+      await s.discardLocalDraft();
       _editor.clear(s);
       await _tree.refresh();
       if (mounted) _updateState(() {});

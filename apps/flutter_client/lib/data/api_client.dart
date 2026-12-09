@@ -24,11 +24,14 @@ class ApiClient {
     String? Function()? bearer,
     void Function(String)? onUnauthorized,
     Dio? dio,
+    Duration? receiveTimeout,
   }) : _origin = _validateOrigin(origin),
        // ignore: prefer_initializing_formals
        _bearer = bearer,
        // ignore: prefer_initializing_formals
        _onUnauthorized = onUnauthorized,
+       // ignore: prefer_initializing_formals
+       _receiveTimeout = receiveTimeout,
        _dio =
            dio ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 12)));
 
@@ -36,6 +39,7 @@ class ApiClient {
   final Dio _dio;
   final String? Function()? _bearer;
   final void Function(String)? _onUnauthorized;
+  final Duration? _receiveTimeout;
 
   String get origin => _origin.origin;
 
@@ -130,12 +134,29 @@ class ApiClient {
   }) =>
       _json('DELETE', path, data: data, query: query, cancelToken: cancelToken);
 
+  Future<Object?> request(
+    String method,
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+    Duration? receiveTimeout,
+  }) => _json(
+    method,
+    path,
+    data: data,
+    query: query,
+    cancelToken: cancelToken,
+    receiveTimeout: receiveTimeout,
+  );
+
   Future<Object?> _json(
     String method,
     String path, {
     Object? data,
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
+    Duration? receiveTimeout,
   }) async {
     final token = path == '/api/v1/auth/login' ? null : _bearer?.call();
     final response = await _request<Object?>(
@@ -145,6 +166,7 @@ class ApiClient {
       data: data,
       query: query,
       cancelToken: cancelToken,
+      receiveTimeout: receiveTimeout,
     );
     final envelope = response.data;
     if (!_successful(response.statusCode) ||
@@ -283,6 +305,7 @@ class ApiClient {
     bool streamed = false,
     bool binary = false,
     String? accept,
+    Duration? receiveTimeout,
   }) async {
     final uri = _uri(path);
     try {
@@ -295,9 +318,13 @@ class ApiClient {
           method: method,
           followRedirects: false,
           validateStatus: (_) => true,
-          // Metadata suggestions (45s) and conversation compactions (90s)
-          // invoke server-side models.
-          receiveTimeout: _receiveTimeoutFor(path, streamed: streamed),
+          // Metadata suggestions (55s), conversation compactions (105s), and
+          // proposal decision endpoints (40s) invoke longer server-side work.
+          receiveTimeout: _receiveTimeoutFor(
+            path,
+            streamed: streamed,
+            receiveTimeout: receiveTimeout ?? _receiveTimeout,
+          ),
           responseType: streamed
               ? ResponseType.stream
               : binary
@@ -351,7 +378,19 @@ class ApiClient {
   static bool _successful(int? status) =>
       status != null && status >= 200 && status < 300;
 
-  static Duration _receiveTimeoutFor(String path, {required bool streamed}) {
+  static const _proposalDecisionActions = <String>{
+    'confirm',
+    'reject',
+    'respond',
+    'authorize-mcp',
+  };
+
+  static Duration _receiveTimeoutFor(
+    String path, {
+    required bool streamed,
+    Duration? receiveTimeout,
+  }) {
+    if (receiveTimeout != null) return receiveTimeout;
     if (streamed) return const Duration(seconds: 45);
     if (path == '/api/v1/publishing/metadata-suggestions') {
       return const Duration(seconds: 55);
@@ -360,10 +399,14 @@ class ApiClient {
         path.endsWith('/compactions')) {
       return const Duration(seconds: 105);
     }
-    if ((path.startsWith('/api/v1/agent/proposals/') &&
-            path.endsWith('/decision')) ||
-        path.startsWith('/api/v1/agent/mcp/') ||
-        path.startsWith('/api/v1/agent/tool-services/')) {
+    final segments = Uri.parse(path).pathSegments;
+    if (segments.length == 6 &&
+        segments[0] == 'api' &&
+        segments[1] == 'v1' &&
+        segments[2] == 'agent' &&
+        segments[3] == 'proposals' &&
+        segments[4].isNotEmpty &&
+        _proposalDecisionActions.contains(segments[5])) {
       return const Duration(seconds: 40);
     }
     return const Duration(seconds: 20);

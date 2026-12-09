@@ -10,6 +10,7 @@ import '../../app/responsive_layout.dart';
 import '../../app/workspace_navigation.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
+import '../../data/document_draft_store.dart';
 import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
 import '../agent/agent_excerpt.dart';
@@ -72,6 +73,7 @@ class DocumentsScreen extends StatefulWidget {
     this.mobileTopBar,
     this.onBack,
     this.isMobile,
+    this.draftStore,
   });
   final ApiClient api;
   final String? documentId;
@@ -82,22 +84,22 @@ class DocumentsScreen extends StatefulWidget {
   final void Function(String) onOpenAgent;
   final void Function(String, AgentExcerpt)? onAskAgentSelection;
   final ValueChanged<ReplaceArticleDiagram>? onAskAgentDiagram;
-  final Widget? sidebarHeader;
-  final Widget? sidebarFooter;
-  final ValueChanged<String>? onOpenBlog;
-  final VoidCallback? onQuickCapture;
-  final VoidCallback? onOpenCaptures;
+  final Widget? sidebarHeader, sidebarFooter;
   final bool showAllDocuments;
-  final VoidCallback? onShowAllDocuments;
-  final ValueChanged<String>? onOpenCapture;
+  final VoidCallback? onQuickCapture,
+      onOpenCaptures,
+      onShowAllDocuments,
+      onSearchWorkspace,
+      onBack;
+  final ValueChanged<String>? onOpenBlog,
+      onOpenCapture,
+      onOpenAgentConversation;
   final ValueChanged<int>? onCaptureCountChanged;
   final Object? Function()? authenticatedScope;
   final String? workspaceUsername;
-  final VoidCallback? onSearchWorkspace;
-  final ValueChanged<String>? onOpenAgentConversation;
   final Widget? mobileTopBar;
-  final VoidCallback? onBack;
   final bool? isMobile;
+  final DocumentDraftStore? draftStore;
   @override
   DocumentsScreenState createState() => DocumentsScreenState();
 }
@@ -209,6 +211,8 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         widget.onOpenDocument(id);
         unawaited(_tree.refresh());
       },
+      draftStore: widget.draftStore,
+      enableLocalDrafts: widget.authenticatedScope != null,
     )..addListener(_treeChanged);
     _tree.refresh();
     _open();

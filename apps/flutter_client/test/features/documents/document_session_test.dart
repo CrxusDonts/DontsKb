@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
+import 'package:dontskb_client/data/document_draft_store.dart';
 import 'package:dontskb_client/features/documents/document_session.dart';
 import 'package:dontskb_client/platform/editor_view.dart';
 
@@ -647,6 +648,231 @@ void main() {
     expect(s.status, SaveStatus.saved);
     expect(s.revision, 2);
     expect(api.writes, hasLength(1));
+  });
+
+  group('local document draft persistence', () {
+    test('persists local draft before PUT and clears only matching confirmed revision', () async {
+      final events = <String>[];
+      final store = InMemoryDocumentDraftStore(
+        onWrite: (key, draft) {
+          events.add('draft:${draft.title}:r${draft.draftRevision}');
+        },
+      );
+      final api = FakeApi();
+      api.write = (body) async {
+        events.add('put:${body['title']}');
+        return doc(2, body['title'] as String);
+      };
+      final s = DocumentSession(
+        api,
+        'doc-1',
+        doc(1, '初始'),
+        draftStore: store,
+        accountId: 'acc-1',
+      );
+      addTearDown(s.dispose);
+
+      s.change(title: '草稿一');
+      await s.save();
+
+      final firstPutIndex = events.indexOf('put:草稿一');
+      final lastDraftIndexBeforePut = events.lastIndexWhere(
+        (e) => e.startsWith('draft:草稿一:'),
+      );
+      expect(firstPutIndex, greaterThan(0));
+      expect(lastDraftIndexBeforePut, lessThan(firstPutIndex));
+      expect(s.status, SaveStatus.saved);
+      expect(await store.read(s.draftKey!), isNull);
+    });
+
+    test('preserves future local draft when newer edit arrives during in-flight PUT', () async {
+      final store = InMemoryDocumentDraftStore();
+      final api = FakeApi();
+      final firstPut = Completer<Object?>();
+      final secondPut = Completer<Object?>();
+      api.write = (body) =>
+          api.writes.length == 1 ? firstPut.future : secondPut.future;
+
+      final s = DocumentSession(
+        api,
+        'doc-1',
+        doc(1, 'a'),
+        draftStore: store,
+        accountId: 'acc-1',
+      );
+      addTearDown(s.dispose);
+
+      s.change(title: 'b');
+      final saveFuture = s.save();
+      await Future<void>.delayed(Duration.zero);
+      expect(api.writes, hasLength(1));
+
+      // Edit arrives while PUT(b) is still in flight.
+      s.change(title: 'c');
+      await s.flushPendingDraft();
+      final futureDraft = await store.read(s.draftKey!);
+      expect(futureDraft, isNotNull);
+      expect(futureDraft!.title, 'c');
+
+      // Server confirms PUT(b); future draft 'c' must remain intact on disk.
+      firstPut.complete(doc(2, 'b'));
+      await Future<void>.delayed(Duration.zero);
+      await s.flushPendingDraft();
+      final retained = await store.read(s.draftKey!);
+      expect(retained, isNotNull);
+      expect(retained!.title, 'c');
+
+      // Once PUT(c) is also confirmed, the matching draft is cleaned up.
+      secondPut.complete(doc(3, 'c'));
+      await saveFuture;
+      expect(s.status, SaveStatus.saved);
+      expect(await store.read(s.draftKey!), isNull);
+    });
+
+    test(
+      'reconcile preserves future draft and cleans matching confirmed draft',
+      () async {
+        final store = InMemoryDocumentDraftStore();
+        final api = FakeApi();
+        final readCompleter = Completer<Object?>();
+        final secondPut = Completer<Object?>();
+        api.write = (body) async {
+          if (api.writes.length == 1) {
+            throw const ApiException(message: 'lost response');
+          }
+          return secondPut.future;
+        };
+        api.read = () => readCompleter.future;
+
+        final s = DocumentSession(
+          api,
+          'doc-1',
+          doc(1, 'a'),
+          draftStore: store,
+          accountId: 'acc-1',
+        );
+        addTearDown(s.dispose);
+
+        s.change(title: 'b');
+        final saveFuture = s.save();
+        await Future<void>.delayed(Duration.zero);
+
+        // Edit arrives before reconcile completes.
+        s.change(title: 'c');
+        await s.flushPendingDraft();
+        readCompleter.complete(doc(2, 'b'));
+        await Future<void>.delayed(Duration.zero);
+        await s.flushPendingDraft();
+
+        // Reconcile confirmed 'b', but future draft 'c' must stay persisted.
+        expect((await store.read(s.draftKey!))?.title, 'c');
+
+        secondPut.complete(doc(3, 'c'));
+        await saveFuture;
+        expect(await store.read(s.draftKey!), isNull);
+      },
+    );
+
+    test('reopening after crash offers recovery or explicit discard, isolated by origin/account', () async {
+      final store = InMemoryDocumentDraftStore();
+      final apiA = FakeApi();
+      apiA.write = (_) async => throw const ApiException(message: 'offline');
+      apiA.read = () async => throw const ApiException(message: 'offline');
+
+      final first = DocumentSession(
+        apiA,
+        'doc-1',
+        doc(1, '服务器标题'),
+        draftStore: store,
+        accountId: 'acc-1',
+      );
+      first.change(title: '未确认草稿标题');
+      await first.flushPendingDraft();
+      first.dispose();
+
+      // Different account on same origin cannot see acc-1's draft.
+      final otherAccountDraft = await store.read((
+        origin: apiA.origin,
+        accountId: 'acc-2',
+        documentId: 'doc-1',
+      ));
+      expect(otherAccountDraft, isNull);
+
+      // Different origin with same accountId cannot see example.test's draft.
+      final otherOriginDraft = await store.read((
+        origin: 'https://other.test',
+        accountId: 'acc-1',
+        documentId: 'doc-1',
+      ));
+      expect(otherOriginDraft, isNull);
+
+      // Reopen same document after crash under same (origin, accountId).
+      final pending = await store.read((
+        origin: apiA.origin,
+        accountId: 'acc-1',
+        documentId: 'doc-1',
+      ));
+      expect(pending, isNotNull);
+
+      final reopened = DocumentSession(
+        apiA,
+        'doc-1',
+        doc(1, '服务器标题'),
+        draftStore: store,
+        accountId: 'acc-1',
+        pendingLocalDraft: pending,
+      );
+      addTearDown(reopened.dispose);
+
+      expect(reopened.hasPendingLocalDraft, isTrue);
+      expect(reopened.current.title, '服务器标题');
+
+      final initialReloadVersion = reopened.editorReloadVersion;
+      reopened.restorePendingLocalDraft();
+      expect(reopened.hasPendingLocalDraft, isFalse);
+      expect(reopened.current.title, '未确认草稿标题');
+      expect(reopened.status, SaveStatus.dirty);
+      expect(reopened.dirty, isTrue);
+      expect(reopened.editorReloadVersion, initialReloadVersion + 1);
+      // Local draft stays stored until server confirms it.
+      expect(await store.read(reopened.draftKey!), isNotNull);
+
+      apiA.write = (body) async => doc(2, body['title'] as String);
+      await reopened.save();
+      expect(reopened.status, SaveStatus.saved);
+      expect(await store.read(reopened.draftKey!), isNull);
+
+      // Explicit discard removes the persisted draft cleanly.
+      final second = DocumentSession(
+        apiA,
+        'doc-2',
+        doc(1, '原文'),
+        draftStore: store,
+        accountId: 'acc-1',
+      );
+      second.change(title: '临时草稿');
+      await second.flushPendingDraft();
+      second.dispose();
+
+      final pendingSecond = await store.read((
+        origin: apiA.origin,
+        accountId: 'acc-1',
+        documentId: 'doc-2',
+      ));
+      final reopenedSecond = DocumentSession(
+        apiA,
+        'doc-2',
+        doc(1, '原文'),
+        draftStore: store,
+        accountId: 'acc-1',
+        pendingLocalDraft: pendingSecond,
+      );
+      addTearDown(reopenedSecond.dispose);
+      await reopenedSecond.discardPendingLocalDraft();
+      expect(reopenedSecond.hasPendingLocalDraft, isFalse);
+      expect(reopenedSecond.current.title, '原文');
+      expect(await store.read(reopenedSecond.draftKey!), isNull);
+    });
   });
 }
 

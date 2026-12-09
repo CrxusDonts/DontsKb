@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -7,6 +8,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api_client.dart';
+import '../../data/document_draft_store.dart';
 import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
 import '../agent/agent_excerpt.dart';
@@ -14,6 +16,45 @@ import 'document_favorite.dart';
 import 'document_session.dart';
 import 'document_top_bar.dart';
 import 'documents_screen_views.dart';
+
+class DocumentDraftRecoveryBanner extends StatelessWidget {
+  const DocumentDraftRecoveryBanner({
+    super.key,
+    required this.draft,
+    required this.serverRevision,
+    required this.onRestore,
+    required this.onDiscard,
+  });
+
+  final DocumentDraft draft;
+  final int serverRevision;
+  final VoidCallback onRestore;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = kbFormatTimeHm(draft.updatedAt.toLocal());
+    final revisionDetail = draft.baseRevision == serverRevision
+        ? '保存于 $time'
+        : '基于修订 ${draft.baseRevision}，当前服务器为修订 $serverRevision，保存于 $time';
+    return DocumentInlineAlert(
+      message: '发现本机未确认草稿（$revisionDetail）。恢复后可继续编辑并保存，或直接放弃。',
+      destructive: false,
+      actions: [
+        ShadButton.outline(
+          size: ShadButtonSize.sm,
+          onPressed: onDiscard,
+          child: const Text('放弃草稿'),
+        ),
+        ShadButton(
+          size: ShadButtonSize.sm,
+          onPressed: onRestore,
+          child: const Text('恢复草稿'),
+        ),
+      ],
+    );
+  }
+}
 
 class DocumentSaveAlertBanner extends StatelessWidget {
   const DocumentSaveAlertBanner({
@@ -188,6 +229,13 @@ class DocumentEditorPane extends StatelessWidget {
           treePaneOpen: treePaneOpen,
           onToggleTreePane: onToggleTreePane,
         ),
+        if (session.pendingLocalDraft case final draft?)
+          DocumentDraftRecoveryBanner(
+            draft: draft,
+            serverRevision: session.revision,
+            onRestore: session.restorePendingLocalDraft,
+            onDiscard: () => unawaited(session.discardPendingLocalDraft()),
+          ),
         if (session.status == SaveStatus.conflict ||
             session.status == SaveStatus.unknown ||
             session.status == SaveStatus.error)
@@ -222,7 +270,7 @@ class DocumentEditorPane extends StatelessWidget {
                   ? context.kb.radiusTile
                   : context.kb.radiusHeroPanel,
               child: EditorView(
-                key: ObjectKey(session),
+                key: ValueKey((session, session.editorReloadVersion)),
                 documentId: documentId,
                 title: session.current.title,
                 showTitle: true,

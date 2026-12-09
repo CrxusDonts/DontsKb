@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
+import '../../data/document_draft_store.dart';
 import '../../platform/editor_view.dart';
 import 'document_content.dart';
 
@@ -57,19 +58,53 @@ enum SaveStatus { saved, dirty, saving, conflict, unknown, error }
 
 /// One in-flight whole-document write; an uncertain write is reconciled before retry.
 class DocumentSession extends ChangeNotifier {
-  DocumentSession(this.api, this.id, Map<String, dynamic> document)
-    : revision = document['revision'] as int,
-      current = DocumentSnapshot(
-        title: document['title'] as String,
-        content: Map<String, dynamic>.from(document['content'] as Map),
-      ) {
+  DocumentSession(
+    this.api,
+    this.id,
+    Map<String, dynamic> document, {
+    DocumentDraftStore? draftStore,
+    String? accountId,
+    DocumentDraft? pendingLocalDraft,
+    DateTime Function()? clock,
+  }) : revision = document['revision'] as int,
+       current = DocumentSnapshot(
+         title: document['title'] as String,
+         content: Map<String, dynamic>.from(document['content'] as Map),
+       ),
+       _draftStore = draftStore,
+       _accountId = accountId != null && accountId.isNotEmpty
+           ? accountId
+           : null,
+       draftKey =
+           draftStore != null && accountId != null && accountId.isNotEmpty
+           ? (origin: api.origin, accountId: accountId, documentId: id)
+           : null,
+       _clock = clock ?? DateTime.now {
     confirmed = current;
     if (!isSupportedDocumentContent(current.content)) {
       throw const FormatException('不支持的正文版本');
     }
+    if (pendingLocalDraft != null) {
+      final candidate = DocumentSnapshot(
+        title: pendingLocalDraft.title,
+        content: pendingLocalDraft.content,
+      );
+      if (candidate.same(confirmed)) {
+        unawaited(
+          _clearDraftMatching(pendingLocalDraft.draftRevision, force: true),
+        );
+      } else {
+        _pendingLocalDraft = pendingLocalDraft;
+        _draftRevision = pendingLocalDraft.draftRevision;
+      }
+    }
   }
   final ApiClient api;
   final String id;
+  final DocumentDraftStore? _draftStore;
+  final String? _accountId;
+  final DocumentDraftKey? draftKey;
+  final DateTime Function() _clock;
   int revision;
   DocumentSnapshot current;
   late DocumentSnapshot confirmed;
@@ -80,6 +115,11 @@ class DocumentSession extends ChangeNotifier {
   bool _creatingConflictCopy = false;
   DocumentSnapshot? _uncertain;
   int? _uncertainBase;
+  int? _uncertainDraftRevision;
+  DocumentDraft? _pendingLocalDraft;
+  int _draftRevision = 0;
+  int _editorReloadVersion = 0;
+  Future<void> _pendingDraftWrite = Future.value();
   Timer? _timer;
   Future<void>? _saving;
   Future<EditorSnapshot?> Function()? requestDocumentSnapshot;
@@ -94,8 +134,117 @@ class DocumentSession extends ChangeNotifier {
       status == SaveStatus.conflict ||
       status == SaveStatus.saving;
   bool get hasPendingConflictCopy => _conflictCopy != null;
+  DocumentDraft? get pendingLocalDraft => _pendingLocalDraft;
+  bool get hasPendingLocalDraft => _pendingLocalDraft != null;
+  int get editorReloadVersion => _editorReloadVersion;
   void _notify() {
     if (!_disposed) notifyListeners();
+  }
+
+  /// Waits for all queued local draft storage operations to settle.
+  Future<void> flushPendingDraft() => _pendingDraftWrite.catchError((_) {});
+
+  /// Restores the detected unconfirmed local draft into the editor and marks it dirty.
+  void restorePendingLocalDraft() {
+    final draft = _pendingLocalDraft;
+    if (_disposed || draft == null) return;
+    _pendingLocalDraft = null;
+    _openedBaseline = null;
+    _timer?.cancel();
+    current = DocumentSnapshot(title: draft.title, content: draft.content);
+    if (_draftRevision < draft.draftRevision) {
+      _draftRevision = draft.draftRevision;
+    }
+    _editorReloadVersion++;
+    status = _isConfirmed(current) ? SaveStatus.saved : SaveStatus.dirty;
+    _notify();
+  }
+
+  /// Explicitly discards the unconfirmed local draft discovered when opening.
+  Future<void> discardPendingLocalDraft() async {
+    final draft = _pendingLocalDraft;
+    if (_disposed || draft == null) return;
+    _pendingLocalDraft = null;
+    _notify();
+    await _clearDraftMatching(draft.draftRevision, force: true);
+  }
+
+  /// Discards any persisted local draft for this document (e.g. explicit discard or trash).
+  Future<void> discardLocalDraft() async {
+    _pendingLocalDraft = null;
+    await _deleteDraft();
+  }
+
+  Future<void> _persistDraft(
+    DocumentSnapshot snapshot,
+    int draftRevision, {
+    required int baseRevision,
+    bool force = false,
+  }) {
+    final store = _draftStore;
+    final key = draftKey;
+    if (store == null || key == null) return Future.value();
+    final previous = _pendingDraftWrite;
+    final next = previous.catchError((_) {}).then((_) async {
+      if (!force && draftRevision < _draftRevision) return;
+      try {
+        await store.write(
+          key,
+          DocumentDraft(
+            baseRevision: baseRevision,
+            title: snapshot.title,
+            content: snapshot.content,
+            updatedAt: _clock(),
+            draftRevision: draftRevision,
+          ),
+        );
+      } catch (_) {
+        // Local draft I/O failures must not block server saves or editing.
+      }
+    });
+    _pendingDraftWrite = next;
+    return next;
+  }
+
+  Future<void> _clearDraftMatching(
+    int expectedDraftRevision, {
+    bool force = false,
+  }) {
+    final store = _draftStore;
+    final key = draftKey;
+    if (store == null || key == null || expectedDraftRevision < 1) {
+      return Future.value();
+    }
+    final previous = _pendingDraftWrite;
+    final next = previous.catchError((_) {}).then((_) async {
+      if (!force &&
+          (_draftRevision != expectedDraftRevision || !_isConfirmed(current))) {
+        return;
+      }
+      try {
+        await store.deleteIfMatching(key, draftRevision: expectedDraftRevision);
+      } catch (_) {
+        // Ignore transient local draft cleanup errors.
+      }
+    });
+    _pendingDraftWrite = next;
+    return next;
+  }
+
+  Future<void> _deleteDraft() {
+    final store = _draftStore;
+    final key = draftKey;
+    if (store == null || key == null) return Future.value();
+    final previous = _pendingDraftWrite;
+    final next = previous.catchError((_) {}).then((_) async {
+      try {
+        await store.delete(key);
+      } catch (_) {
+        // Ignore transient local draft deletion errors.
+      }
+    });
+    _pendingDraftWrite = next;
+    return next;
   }
 
   /// Anchors the editor's initial serialized form while the document is still clean.
@@ -117,6 +266,18 @@ class DocumentSession extends ChangeNotifier {
     final next = current.updated(title: title, editor: editor);
     if ((next.same(current) || _isConfirmed(next)) && !dirty) return;
     current = next;
+    _pendingLocalDraft = null;
+    if (!_isConfirmed(next)) {
+      final draftRev = ++_draftRevision;
+      unawaited(_persistDraft(next, draftRev, baseRevision: revision));
+    } else if (_uncertain == null &&
+        status != SaveStatus.saving &&
+        status != SaveStatus.conflict) {
+      final currentDraftRev = _draftRevision;
+      if (currentDraftRev > 0) {
+        unawaited(_clearDraftMatching(currentDraftRev));
+      }
+    }
     if (status != SaveStatus.conflict &&
         status != SaveStatus.unknown &&
         status != SaveStatus.saving) {
@@ -189,12 +350,20 @@ class DocumentSession extends ChangeNotifier {
         _notify();
         return;
       }
-      current = current.updated(
+      final snapped = current.updated(
         title: snapshot.title,
         editor: snapshot.content,
       );
+      if (!snapped.same(current)) {
+        current = snapped;
+        _pendingLocalDraft = null;
+        _draftRevision++;
+      }
     }
     if (_uncertain == null && _isConfirmed(current)) {
+      if (_draftRevision > 0) {
+        await _clearDraftMatching(_draftRevision);
+      }
       if (status != SaveStatus.conflict && status != SaveStatus.unknown) {
         status = SaveStatus.saved;
         _notify();
@@ -209,8 +378,19 @@ class DocumentSession extends ChangeNotifier {
     while (!_isConfirmed(current) && !composing) {
       final sent = current;
       final base = revision;
+      if (_draftRevision < 1) {
+        _draftRevision = 1;
+      }
+      final sentDraftRevision = _draftRevision;
       status = SaveStatus.saving;
       _notify();
+      // Always persist the local draft before transmitting PUT.
+      await _persistDraft(
+        sent,
+        sentDraftRevision,
+        baseRevision: base,
+        force: true,
+      );
       try {
         final response = Map<String, dynamic>.from(
           await api.put(
@@ -225,6 +405,9 @@ class DocumentSession extends ChangeNotifier {
         revision = response['revision'] as int;
         confirmed = sent;
         _openedBaseline = null;
+        if (_draftRevision == sentDraftRevision && _isConfirmed(current)) {
+          await _clearDraftMatching(sentDraftRevision);
+        }
       } on ApiException catch (e) {
         if (e.statusCode == 409) {
           status = SaveStatus.conflict;
@@ -243,12 +426,14 @@ class DocumentSession extends ChangeNotifier {
         }
         _uncertain = sent;
         _uncertainBase = base;
+        _uncertainDraftRevision = sentDraftRevision;
         if (!await _reconcile()) return;
         // A confirmed unchanged base is safe to retry only on explicit user action.
         if (_uncertain != null) return;
       } catch (_) {
         _uncertain = sent;
         _uncertainBase = base;
+        _uncertainDraftRevision = sentDraftRevision;
         if (!await _reconcile()) return;
         if (_uncertain != null) return;
       }
@@ -260,6 +445,7 @@ class DocumentSession extends ChangeNotifier {
   Future<bool> _reconcile() async {
     final sent = _uncertain!;
     final base = _uncertainBase!;
+    final uncertainDraftRev = _uncertainDraftRevision;
     try {
       final doc = Map<String, dynamic>.from(
         await api.get('/api/v1/documents/$id') as Map,
@@ -275,11 +461,18 @@ class DocumentSession extends ChangeNotifier {
         _openedBaseline = null;
         _uncertain = null;
         _uncertainBase = null;
+        _uncertainDraftRevision = null;
+        if (uncertainDraftRev != null &&
+            _draftRevision == uncertainDraftRev &&
+            _isConfirmed(current)) {
+          await _clearDraftMatching(uncertainDraftRev);
+        }
         return true;
       }
       if (rev == base) {
         _uncertain = null;
         _uncertainBase = null;
+        _uncertainDraftRevision = null;
         status = SaveStatus.error;
         _notify();
         return false;
@@ -311,7 +504,14 @@ class DocumentSession extends ChangeNotifier {
 
   Future<DocumentSession> readLatest() async {
     final raw = await api.get('/api/v1/documents/$id');
-    return DocumentSession(api, id, Map<String, dynamic>.from(raw as Map));
+    return DocumentSession(
+      api,
+      id,
+      Map<String, dynamic>.from(raw as Map),
+      draftStore: _draftStore,
+      accountId: _accountId,
+      clock: _clock,
+    );
   }
 
   Future<({String id, bool includesCurrent})> createConflictCopy() async {

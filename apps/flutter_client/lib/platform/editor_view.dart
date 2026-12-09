@@ -40,6 +40,9 @@ export 'editor_types.dart'
 part 'editor_view_handlers.dart';
 part 'editor_view_messages.dart';
 
+/// Matches `CURRENT_CONTENT_SCHEMA_VERSION` emitted by `apps/editor-host` in `ready`.
+const int kExpectedEditorSchemaVersion = 10;
+
 final _editorUuidPattern = RegExp(r'^[a-fA-F0-9-]{36}$');
 
 class EditorController {
@@ -208,6 +211,7 @@ class _EditorViewState extends State<EditorView> {
     onChanged: _syncOperationState,
   );
   bool _frozen = false;
+  int _reloadAttempt = 0;
   String? _error;
 
   bool get _hasPendingOperation => _modalInFlight || _transfers.pending;
@@ -364,11 +368,64 @@ class _EditorViewState extends State<EditorView> {
   Map<String, Object?> _clipboardScope() =>
       editorClipboardScope(context.read<SessionController?>());
 
+  void _reloadEditor() {
+    if (_viewId case final id?) {
+      _messages.clients.remove(id);
+      _viewId = null;
+    }
+    _modalInFlight = false;
+    _transfers.clear();
+    _cancelReferenceRead();
+    _cancelInlineHtmlReads();
+    _cancelRequests();
+    _session = const Uuid().v4();
+    _referenceOwner = _transferScope();
+    _sequence = 0;
+    _ready = false;
+    _opening = false;
+    _opened = false;
+    _composing = false;
+    _frozen = false;
+    _linkedBlock = null;
+    _lastKnownTitle = widget.title ?? '';
+    widget.controller?.isOpen = false;
+    _syncOperationState();
+    _setViewState(() {
+      _error = null;
+      _reloadAttempt++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_error case final error?) return Center(child: Text(error));
+    if (_error case final error?) {
+      final kb = context.kb;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                error,
+                textAlign: TextAlign.center,
+                style: kb.uiTextStyle(fontSize: 14, color: kb.fgMuted),
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton(
+                onPressed: _reloadEditor,
+                child: const Text('重新加载'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (EditorView.testPlatformViewBuilder case final builder?) {
-      return builder(context, widget, _onPlatformViewCreated);
+      return KeyedSubtree(
+        key: ValueKey(_reloadAttempt),
+        child: builder(context, widget, _onPlatformViewCreated),
+      );
     }
     if (!supportsEmbeddedWebViews) {
       return const Center(child: Text('此平台暂不支持正文编辑器。'));
@@ -382,6 +439,7 @@ class _EditorViewState extends State<EditorView> {
         ColoredBox(
           color: kb.readingSurfaceSolid,
           child: buildEmbeddedWebView(
+            key: ValueKey(_reloadAttempt),
             viewType: 'dontskb/editor',
             creationParams: <String, Object>{
               'theme': isDark ? 'dark' : 'light',

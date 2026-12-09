@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/api_client.dart';
+import '../../data/document_draft_store.dart';
 import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
 import '../agent/agent_excerpt.dart';
@@ -22,7 +23,11 @@ class DocumentEditorSession extends ChangeNotifier {
     required this._onInstalled,
     required this._onSavedTitle,
     required this._onOpenConflictCopy,
-  });
+    DocumentDraftStore? draftStore,
+    bool enableLocalDrafts = false,
+  }) : _draftStore =
+           draftStore ??
+           (enableLocalDrafts ? const LocalDocumentDraftStore() : null);
 
   final BuildContext Function() _context;
   final ({ApiClient api, String? documentId}) Function() _source;
@@ -32,6 +37,7 @@ class DocumentEditorSession extends ChangeNotifier {
   final ValueChanged<DocumentSession> _onInstalled;
   final void Function(String documentId, String title) _onSavedTitle;
   final ValueChanged<String> _onOpenConflictCopy;
+  final DocumentDraftStore? _draftStore;
 
   final editorController = EditorController();
   DocumentSession? _session;
@@ -42,10 +48,16 @@ class DocumentEditorSession extends ChangeNotifier {
   bool get loading => _loading;
   bool get editingLocked => _editingLocked;
 
+  String? _accountId() {
+    final scope = _authenticatedScope();
+    return scope is String && scope.isNotEmpty ? scope : null;
+  }
+
   Future<void> open() async {
     if (_disposed) return;
     final token = ++_generation;
     final (:api, :documentId) = _source();
+    final accountId = _accountId();
     _session?.dispose();
     _session = null;
     _editingLocked = false;
@@ -58,7 +70,29 @@ class DocumentEditorSession extends ChangeNotifier {
         await api.get('/api/v1/documents/$documentId') as Map,
       );
       if (_disposed || token != _generation) return;
-      _install(DocumentSession(api, documentId, document));
+      DocumentDraft? pendingDraft;
+      if (_draftStore != null && accountId != null) {
+        try {
+          pendingDraft = await _draftStore.read((
+            origin: api.origin,
+            accountId: accountId,
+            documentId: documentId,
+          ));
+        } catch (_) {
+          pendingDraft = null;
+        }
+      }
+      if (_disposed || token != _generation) return;
+      _install(
+        DocumentSession(
+          api,
+          documentId,
+          document,
+          draftStore: _draftStore,
+          accountId: accountId,
+          pendingLocalDraft: pendingDraft,
+        ),
+      );
     } catch (failure) {
       if (_disposed || token != _generation) return;
       _loading = false;
@@ -156,6 +190,11 @@ class DocumentEditorSession extends ChangeNotifier {
         return;
       }
       if (server != null) {
+        await current.discardLocalDraft();
+        if (!isCurrent()) {
+          server.dispose();
+          return;
+        }
         _install(server);
       } else if (resolution?.copy case final id?) {
         _onOpenConflictCopy(id);
@@ -285,6 +324,7 @@ class DocumentEditorSession extends ChangeNotifier {
       final choice = await _confirmDeparture();
       if (!current()) return false;
       if (choice == 'discard') {
+        await s.discardLocalDraft();
         leave = true;
         return true;
       }

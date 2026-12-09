@@ -10,6 +10,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
+import 'package:dontskb_client/data/document_draft_store.dart';
 import 'package:dontskb_client/features/documents/document_session.dart';
 import 'package:dontskb_client/features/documents/document_title_formatter.dart';
 import 'package:dontskb_client/features/documents/documents_screen.dart';
@@ -37,7 +38,11 @@ class _FakeEditorHostApi extends EditorPlatformApi {
     sent.add(msg);
     switch (msg['type']) {
       case 'probe':
-        EditorView.dispatchTestMessage(viewId, {'version': 1, 'type': 'ready'});
+        EditorView.dispatchTestMessage(viewId, {
+          'version': 1,
+          'type': 'ready',
+          'schema': kExpectedEditorSchemaVersion,
+        });
       case 'open':
         currentSession = msg['session'] as String;
         title = (msg['title'] as String?) ?? '';
@@ -734,6 +739,78 @@ void main() {
       await tester.tap(find.text('放弃修改'));
       await tester.pumpAndSettle();
       expect(await leaveFuture, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'reopening a document with an unconfirmed local draft offers restore and discard',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final api = DocumentTitleApi();
+      final drafts = InMemoryDocumentDraftStore();
+      const draftKey = (
+        origin: 'https://example.test',
+        accountId: 'acc-1',
+        documentId: 'page',
+      );
+      await drafts.write(
+        draftKey,
+        DocumentDraft(
+          baseRevision: 1,
+          title: '恢复后的草稿标题',
+          content: {
+            'schemaVersion': 4,
+            'editor': {
+              'type': 'doc',
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'p'},
+                  'content': [
+                    {'type': 'text', 'text': '崩溃前写下的正文'},
+                  ],
+                },
+              ],
+            },
+          },
+          updatedAt: DateTime.utc(2026, 12, 9, 9, 45),
+          draftRevision: 3,
+        ),
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          DocumentsScreen(
+            api: api,
+            documentId: 'page',
+            authenticatedScope: () => 'acc-1',
+            draftStore: drafts,
+            onOpenDocument: (_) {},
+            onOpenAgent: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('发现本机未确认草稿'), findsOneWidget);
+      expect(find.text('恢复草稿'), findsOneWidget);
+      expect(find.text('放弃草稿'), findsOneWidget);
+
+      await tester.tap(find.text('恢复草稿'));
+      await tester.pumpAndSettle();
+
+      final screen = tester.state<DocumentsScreenState>(
+        find.byType(DocumentsScreen),
+      );
+      expect(screen.session!.current.title, '恢复后的草稿标题');
+      expect(screen.session!.status, SaveStatus.dirty);
+      expect(find.text('恢复草稿'), findsNothing);
+      final latestOpen = host.sent.lastWhere((m) => m['type'] == 'open');
+      expect(latestOpen['title'], '恢复后的草稿标题');
 
       await tester.pumpWidget(const SizedBox.shrink());
     },
