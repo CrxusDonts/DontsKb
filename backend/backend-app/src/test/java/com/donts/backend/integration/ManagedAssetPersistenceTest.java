@@ -87,7 +87,9 @@ class ManagedAssetPersistenceTest {
       var storage = new S3ObjectStorage(client, bucket);
       var requests = new MybatisAssetUploadRequests(session.getMapper(AssetUploadMapper.class));
       var ledger = new MybatisEphemeralObjects(session.getMapper(EphemeralMapper.class));
-      var permanent = new MybatisAssets(session.getMapper(AssetMapper.class));
+      var permanent =
+          new MybatisAssets(
+              session.getMapper(AssetMapper.class), (ignoredOwner, ignoredId) -> false);
       Instant created = Instant.now();
       var published =
           new IdempotentAssetUploads(
@@ -200,7 +202,9 @@ class ManagedAssetPersistenceTest {
         client.createBucket(CreateBucketRequest.builder().bucket(bucket).build());
         var storage = new S3ObjectStorage(client, bucket);
         var requests = new MybatisAssetUploadRequests(session.getMapper(AssetUploadMapper.class));
-        var assets = new MybatisAssets(session.getMapper(AssetMapper.class));
+        var assets =
+            new MybatisAssets(
+                session.getMapper(AssetMapper.class), (ignoredOwner, ignoredId) -> false);
         var uploads = new IdempotentAssetUploads(assets, storage, requests, Clock.systemUTC());
         String artifact = UUID.randomUUID().toString();
         String path = "folder/" + "p".repeat(210) + ".py";

@@ -548,7 +548,9 @@ class ArchitectureTest {
     if (table.startsWith("capture_") || table.equals("captures")) {
       return "capture";
     }
-    if (table.startsWith("publishing_") || table.startsWith("blog_")) {
+    if (table.startsWith("publishing_")
+        || table.startsWith("blog_")
+        || table.equals("document_shares")) {
       return "blog";
     }
     if (table.startsWith("agent_")) {

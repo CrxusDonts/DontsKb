@@ -3,12 +3,11 @@ package com.donts.backend.agent.infrastructure.execution.task;
 import com.donts.backend.agent.application.execution.TaskRunner;
 import com.donts.backend.agent.application.execution.port.RunControl;
 import com.donts.backend.agent.application.task.dto.RunLease;
-import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
-import com.donts.backend.identity.api.ExecutionIdentity;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,20 +37,17 @@ public class AgentWorker implements SmartLifecycle {
   /** 单进程允许的最大并发任务槽位数。 */
   private static final int MAX_CONCURRENCY = 2;
 
+  /** 优雅停机时等待在途任务与收尾事务退出的默认上限，位于 Spring 默认 30s 停机窗口内。 */
+  private static final Duration DEFAULT_STOP_TIMEOUT = Duration.ofSeconds(20);
+
   /** 任务队列领取、过期恢复与心跳续租端口。 */
   private final TaskStore tasks;
-
-  /** 剩余预算检查端口。 */
-  private final TaskBudgetStore budgets;
 
   /** 流式增量持久化端口。 */
   private final TaskStreamStore streams;
 
   /** 应用层唯一任务执行与交付编排入口。 */
   private final TaskRunner taskRunner;
-
-  /** 可信设备会话身份与撤销状态查询入口。 */
-  private final ExecutionIdentity identity;
 
   /** 本调度器已启动的任务线程集合，用于并发限制和优雅停止。 */
   private final Set<Thread> executions = ConcurrentHashMap.newKeySet();
@@ -230,7 +226,72 @@ public class AgentWorker implements SmartLifecycle {
   }
 
   @Override
+  public void stop(Runnable callback) {
+    stop(callback, DEFAULT_STOP_TIMEOUT);
+  }
+
+  void stop(Runnable callback, Duration timeout) {
+    stop();
+    Duration effectiveTimeout = timeout == null || timeout.isNegative() ? Duration.ZERO : timeout;
+    Thread.ofVirtual()
+        .name("dontskb-agent-shutdown")
+        .start(
+            () -> {
+              try {
+                awaitExecutionsExit(effectiveTimeout);
+              } finally {
+                if (callback != null) {
+                  callback.run();
+                }
+              }
+            });
+  }
+
+  private void awaitExecutionsExit(Duration timeout) {
+    long deadline = System.nanoTime() + timeout.toNanos();
+    boolean interrupted = false;
+    while (!executions.isEmpty()) {
+      long remainingNanos = deadline - System.nanoTime();
+      if (remainingNanos <= 0L) {
+        log.warn("AgentWorker 优雅停机等待超时，仍有 {} 个执行线程未退出", executions.size());
+        break;
+      }
+      List<Thread> snapshot = List.copyOf(executions);
+      if (snapshot.isEmpty()) {
+        break;
+      }
+      for (Thread thread : snapshot) {
+        remainingNanos = deadline - System.nanoTime();
+        if (remainingNanos <= 0L) {
+          break;
+        }
+        try {
+          thread.join(Duration.ofNanos(remainingNanos));
+        } catch (InterruptedException error) {
+          interrupted = true;
+          break;
+        }
+      }
+      if (interrupted) {
+        break;
+      }
+    }
+    if (interrupted) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  @Override
   public boolean isRunning() {
     return running;
+  }
+
+  /**
+   * 位于最高阶段（{@link SmartLifecycle#DEFAULT_PHASE}），停机时早于数据源与连接池销毁，
+   * 确保在途 {@code finishing} 收尾事务可完整提交后再释放外部依赖。
+   */
+  @Override
+  public int getPhase() {
+    return SmartLifecycle.DEFAULT_PHASE;
   }
 }

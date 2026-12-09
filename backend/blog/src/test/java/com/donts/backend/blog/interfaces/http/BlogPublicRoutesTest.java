@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.blog.application.BlogPublicOrigin;
 import com.donts.backend.blog.application.PublicBlogService;
 import com.donts.backend.blog.application.dto.PublicBlogPostSummary;
 import com.donts.backend.blog.application.render.BlogSyndication;
@@ -31,7 +32,7 @@ class BlogPublicRoutesTest {
             syndication,
             new BlogAssets(),
             "https://app.example",
-            "https://public.example");
+            new BlogPublicOrigin("https://public.example"));
     var response = new MockHttpServletResponse();
     controller.preview(new ExtendedModelMap(), response);
     var site =
@@ -56,7 +57,7 @@ class BlogPublicRoutesTest {
                     syndication,
                     new BlogAssets(),
                     "https://app.example; frame-ancestors *",
-                    "https://public.example"))
+                    new BlogPublicOrigin("https://public.example")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     assertThat(response.getHeader("Content-Security-Policy"))

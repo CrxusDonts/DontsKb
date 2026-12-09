@@ -22,7 +22,8 @@ class MigrationBaselineContractTest {
             "V1__initial_schema.sql",
             "V2__document_shares.sql",
             "V3__drop_db_business_logic_and_constraints.sql",
-            "V4__agent_task_superseded_by.sql");
+            "V4__agent_task_superseded_by.sql",
+            "V5__add_asset_reference_indexes.sql");
 
     var v1 =
         java.util.Arrays.stream(resources)
@@ -68,6 +69,30 @@ class MigrationBaselineContractTest {
         .contains("idx_agent_tasks_superseded_by_task_id")
         .contains("idx_agent_tasks_conversation_active_lineage")
         .contains("ADD COLUMN auto_titled_task_id")
+        .doesNotContainIgnoringCase("FOREIGN KEY")
+        .doesNotContainIgnoringCase("REFERENCES ")
+        .doesNotContainIgnoringCase("CHECK (")
+        .doesNotContainIgnoringCase("TRIGGER")
+        .doesNotContainIgnoringCase("FUNCTION")
+        .doesNotContainIgnoringCase("CREATE VIEW");
+
+    var v5 =
+        java.util.Arrays.stream(resources)
+            .filter(r -> "V5__add_asset_reference_indexes.sql".equals(r.getFilename()))
+            .findFirst()
+            .orElseThrow();
+    String v5Sql = v5.getContentAsString(StandardCharsets.UTF_8);
+    assertThat(v5Sql)
+        .contains("CREATE INDEX IF NOT EXISTS idx_agent_proposals_asset_id")
+        .contains("CREATE INDEX IF NOT EXISTS idx_agent_task_materials_asset_id")
+        .contains("CREATE INDEX IF NOT EXISTS idx_agent_workspace_outputs_asset_owner")
+        .contains("CREATE INDEX IF NOT EXISTS idx_capture_assets_asset_owner")
+        .contains("CREATE INDEX IF NOT EXISTS idx_capture_snapshots_cover_asset_owner")
+        .contains("CREATE INDEX IF NOT EXISTS idx_knowledge_document_attachments_asset_owner")
+        .contains("CREATE INDEX IF NOT EXISTS idx_knowledge_document_content_assets_asset_owner")
+        .contains("CREATE INDEX IF NOT EXISTS idx_knowledge_document_version_assets_asset_owner")
+        .contains("CREATE INDEX IF NOT EXISTS idx_publishing_preview_assets_asset_owner")
+        .contains("CREATE INDEX IF NOT EXISTS idx_publishing_version_assets_asset_owner")
         .doesNotContainIgnoringCase("FOREIGN KEY")
         .doesNotContainIgnoringCase("REFERENCES ")
         .doesNotContainIgnoringCase("CHECK (")

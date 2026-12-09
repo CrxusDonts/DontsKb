@@ -184,7 +184,7 @@ public class LeaseStream {
           input.policy() == null
               ? ModelExecutionOptions.defaults()
               : input.policy().initialOptions();
-      BooleanSupplier delegateVision = visionSupported == null ? () -> false : visionSupported;
+      BooleanSupplier delegateVision = resolvedVisionSupported();
       toolkit.registerAgentTool(
           MeasuredAgentTools.wrap(
               delegateTasks.tool(
@@ -350,18 +350,12 @@ public class LeaseStream {
   private List<Toolkit> collectToolSources(
       RunLease lease, BooleanSupplier active, CapabilitySnapshot snapshot, DemandSandbox session) {
     List<Toolkit> sources = new java.util.ArrayList<>();
-    BooleanSupplier readDocVision = visionSupported == null ? () -> false : visionSupported;
+    BooleanSupplier vision = resolvedVisionSupported();
     if (documentAuthoringTools != null) {
       sources.add(
           documentAuthoringTools.toolkit(
-              lease,
-              active,
-              snapshot.approvalMode(),
-              snapshot.documentDraft(),
-              session,
-              readDocVision));
+              lease, active, snapshot.approvalMode(), snapshot.documentDraft(), session, vision));
     }
-    BooleanSupplier vision = visionSupported == null ? () -> true : visionSupported;
     if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
       sources.add(diagramRenderTool.toolkit(lease, active, session, vision));
     }
@@ -380,26 +374,8 @@ public class LeaseStream {
     return sources;
   }
 
-  @SuppressWarnings("unused")
-  private void consume(
-      AgentEvent event,
-      RunInput runInput,
-      RunControl control,
-      StreamSink stream,
-      AtomicReference<String> result,
-      AtomicReference<EngineRunResult> paused,
-      AtomicBoolean external,
-      AtomicBoolean modelCalled) {
-    consume(
-        event,
-        runInput,
-        control,
-        stream,
-        result,
-        new StringBuilder(),
-        paused,
-        external,
-        modelCalled);
+  private BooleanSupplier resolvedVisionSupported() {
+    return visionSupported == null ? () -> false : visionSupported;
   }
 
   private void consume(

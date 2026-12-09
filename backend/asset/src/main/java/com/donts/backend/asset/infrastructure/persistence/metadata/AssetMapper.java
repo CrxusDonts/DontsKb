@@ -47,6 +47,15 @@ public interface AssetMapper {
 
   @Select(
       """
+      SELECT id, owner_id, object_key, file_name, content_type, size_bytes AS size,
+        sha256, state, created_at
+      FROM assets WHERE owner_id = #{ownerId} AND id = #{id} AND state = 'stored'
+      FOR KEY SHARE
+      """)
+  AssetRow findOwnedForKeyShare(@Param("ownerId") String ownerId, @Param("id") String id);
+
+  @Select(
+      """
       <script>
       SELECT id, owner_id, object_key, file_name, content_type, size_bytes AS size,
         sha256, state, created_at
@@ -58,6 +67,31 @@ public interface AssetMapper {
       </script>
       """)
   List<AssetRow> listOwned(@Param("ownerId") String ownerId, @Param("ids") List<String> ids);
+
+  @Select(
+      """
+      <script>
+      SELECT id, owner_id, object_key, file_name, content_type, size_bytes AS size,
+        sha256, state, created_at
+      FROM assets WHERE owner_id = #{ownerId} AND state = 'stored' AND id IN
+      <foreach collection="ids" item="id" open="(" separator="," close=")">
+        #{id}
+      </foreach>
+      ORDER BY id
+      FOR KEY SHARE
+      </script>
+      """)
+  List<AssetRow> listOwnedForKeyShare(
+      @Param("ownerId") String ownerId, @Param("ids") List<String> ids);
+
+  @Select(
+      """
+      SELECT id
+      FROM public.assets
+      WHERE owner_id = #{ownerId} AND id = #{id} AND state = 'stored'
+      FOR UPDATE
+      """)
+  String lockOwnedForUpdate(@Param("ownerId") String ownerId, @Param("id") String id);
 
   @Delete(
       """

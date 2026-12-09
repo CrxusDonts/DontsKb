@@ -3,6 +3,7 @@ package com.donts.backend.blog.interfaces.http;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.blog.application.BlogPublicOrigin;
 import com.donts.backend.blog.application.PublicBlogService;
 import com.donts.backend.blog.application.dto.PublicBlogPost;
 import com.donts.backend.blog.application.dto.PublicBlogPostSummary;
@@ -44,7 +45,7 @@ class BlogHtmlControllerTest {
             mock(BlogSyndication.class),
             new BlogAssets(),
             "http://localhost:5173",
-            "https://public.example");
+            new BlogPublicOrigin("https://public.example"));
     var model = new ExtendedModelMap();
     var response = new MockHttpServletResponse();
     assertThat(controller.article("site", "post", model, new MockHttpServletRequest(), response))

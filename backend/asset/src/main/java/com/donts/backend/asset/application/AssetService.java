@@ -18,6 +18,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @Slf4j
@@ -78,10 +79,11 @@ public class AssetService implements AssetApi {
 
   @Override
   public AssetView get(String ownerId, String assetId) {
-    Asset owned =
-        assets
-            .findOwned(ownerId, assetId)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    Optional<Asset> found =
+        isReadWriteTransactionActive()
+            ? assets.findOwnedForKeyShare(ownerId, assetId)
+            : assets.findOwned(ownerId, assetId);
+    Asset owned = found.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     return AssetViews.from(owned);
   }
 
@@ -136,7 +138,11 @@ public class AssetService implements AssetApi {
       return Map.of();
     }
     Map<String, Asset> owned = new LinkedHashMap<>();
-    for (Asset asset : assets.listOwned(ownerId, distinct)) {
+    List<Asset> found =
+        isReadWriteTransactionActive()
+            ? assets.listOwnedForKeyShare(ownerId, distinct)
+            : assets.listOwned(ownerId, distinct);
+    for (Asset asset : found) {
       owned.put(asset.id(), asset);
     }
     Map<String, AssetView> ordered = new LinkedHashMap<>();
@@ -168,5 +174,10 @@ public class AssetService implements AssetApi {
         log.warn("孤儿附件对象补偿删除未完成，附件标识={}，异常={}", assetId, cleanupFailed.getClass().getSimpleName());
       }
     }
+  }
+
+  private static boolean isReadWriteTransactionActive() {
+    return TransactionSynchronizationManager.isActualTransactionActive()
+        && !TransactionSynchronizationManager.isCurrentTransactionReadOnly();
   }
 }

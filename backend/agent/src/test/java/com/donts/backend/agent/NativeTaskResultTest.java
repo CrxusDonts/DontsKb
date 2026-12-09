@@ -37,6 +37,7 @@ class NativeTaskResultTest {
                     mock(RunControl.class),
                     mock(StreamSink.class),
                     output,
+                    new StringBuilder(),
                     new AtomicReference<EngineRunResult>(),
                     new AtomicBoolean(),
                     new AtomicBoolean()))
@@ -63,6 +64,7 @@ class NativeTaskResultTest {
         mock(RunControl.class),
         mock(StreamSink.class),
         output,
+        new StringBuilder(),
         new AtomicReference<EngineRunResult>(),
         new AtomicBoolean(),
         new AtomicBoolean());

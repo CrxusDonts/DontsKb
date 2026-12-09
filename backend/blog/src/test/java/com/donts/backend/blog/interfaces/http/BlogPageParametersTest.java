@@ -4,6 +4,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.donts.backend.blog.application.BlogPublicOrigin;
 import com.donts.backend.blog.application.PublicBlogService;
 import com.donts.backend.blog.application.dto.PublicBlogSite;
 import com.donts.backend.blog.application.render.BlogSyndication;
@@ -40,7 +41,7 @@ class BlogPageParametersTest {
             mock(BlogSyndication.class),
             new BlogAssets(),
             "https://app.example",
-            "https://blog.example");
+            new BlogPublicOrigin("https://blog.example"));
     var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     for (String page : List.of("abc", "0", "-1", "1.5")) {
       mvc.perform(get("/blog/site/-/posts").param("page", page))

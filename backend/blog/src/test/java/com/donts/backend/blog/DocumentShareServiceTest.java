@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
+import com.donts.backend.blog.application.BlogPublicOrigin;
 import com.donts.backend.blog.application.PublicationMedia;
 import com.donts.backend.blog.application.PublishingAccess;
 import com.donts.backend.blog.application.dto.PublicMedia;
@@ -75,7 +76,12 @@ class DocumentShareServiceTest {
     PublicationMedia media = new PublicationMedia(publishingRepo, assetProvider, access);
     service =
         new DocumentShareService(
-            repository, knowledge, media, new BlogRenderer(), clock, "https://kb.ddonts.com");
+            repository,
+            knowledge,
+            media,
+            new BlogRenderer(),
+            clock,
+            new BlogPublicOrigin("https://kb.ddonts.com"));
   }
 
   @Test

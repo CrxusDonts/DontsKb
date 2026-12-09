@@ -1,5 +1,6 @@
 package com.donts.backend.blog.interfaces.http;
 
+import com.donts.backend.blog.application.BlogPublicOrigin;
 import com.donts.backend.blog.application.PublicBlogService;
 import com.donts.backend.blog.application.PublicationMedia;
 import com.donts.backend.blog.application.dto.PublicBlogPost;
@@ -13,7 +14,6 @@ import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.dto.PageResult;
 import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +38,9 @@ public class PublicBlogController {
   /** 安全DOM生成的feed和sitemap，不解析外部XML。 */
   private final BlogSyndication syndication;
 
+  /** 严格校验后的公开博客来源配置，禁止从不可信请求头拼接链接。 */
+  private final BlogPublicOrigin publicOrigin;
+
   static void writeMedia(PublicMedia media, HttpServletResponse response) throws IOException {
     byte[] bytes = media.bytes();
     boolean inline =
@@ -61,14 +64,6 @@ public class PublicBlogController {
     response.setContentType(type);
     response.setCharacterEncoding(StandardCharsets.UTF_8.name());
     response.getWriter().write(xml);
-  }
-
-  private static String origin(HttpServletRequest request) {
-    String authority = request.getServerName();
-    if (request.getServerPort() != 80 && request.getServerPort() != 443) {
-      authority += ":" + request.getServerPort();
-    }
-    return request.getScheme() + "://" + authority;
   }
 
   @ModelAttribute
@@ -137,29 +132,24 @@ public class PublicBlogController {
   }
 
   @GetMapping("/feed.xml")
-  public void feedXml(
-      @PathVariable String siteKey, HttpServletRequest request, HttpServletResponse response)
+  public void feedXml(@PathVariable String siteKey, HttpServletResponse response)
       throws IOException {
-    String feed = syndication.feed(siteKey, origin(request));
+    String feed = syndication.feed(siteKey, publicOrigin.publicOrigin());
     xml(feed, RSS_MEDIA_TYPE, response);
   }
 
   @GetMapping("/sitemap.xml")
-  public void sitemap(
-      @PathVariable String siteKey, HttpServletRequest request, HttpServletResponse response)
+  public void sitemap(@PathVariable String siteKey, HttpServletResponse response)
       throws IOException {
-    String sitemap = syndication.sitemapIndex(siteKey, origin(request));
+    String sitemap = syndication.sitemapIndex(siteKey, publicOrigin.publicOrigin());
     xml(sitemap, MediaType.APPLICATION_XML_VALUE, response);
   }
 
   @GetMapping("/sitemap/{page}.xml")
   public void sitemapPage(
-      @PathVariable String siteKey,
-      @PathVariable int page,
-      HttpServletRequest request,
-      HttpServletResponse response)
+      @PathVariable String siteKey, @PathVariable int page, HttpServletResponse response)
       throws IOException {
-    String sitemap = syndication.sitemapPage(siteKey, origin(request), page);
+    String sitemap = syndication.sitemapPage(siteKey, publicOrigin.publicOrigin(), page);
     xml(sitemap, MediaType.APPLICATION_XML_VALUE, response);
   }
 

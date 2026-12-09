@@ -351,14 +351,7 @@ class AgentSchedulingTest {
     when(engine.execute(argThat(in -> in != null && lease.equals(in.lease())), any(), any(), any()))
         .thenThrow(new IllegalStateException("model failure"));
     AgentWorker worker =
-        new AgentWorker(
-            tasks,
-            budgets,
-            streams,
-            runner(tasks, engine, identity),
-            identity,
-            null,
-            providerOf(keeper));
+        new AgentWorker(tasks, streams, runner(tasks, engine, identity), null, providerOf(keeper));
     worker.start();
     try {
       verify(tasks, timeout(2000)).finish(lease, null, "model_execution_failed");
@@ -402,13 +395,7 @@ class AgentSchedulingTest {
     try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       AgentWorker worker =
           new AgentWorker(
-              tasks,
-              budgets,
-              streams,
-              runner(tasks, engine, identity),
-              identity,
-              null,
-              providerOf(keeper));
+              tasks, streams, runner(tasks, engine, identity), null, providerOf(keeper));
       worker.start();
       try {
         assertThat(firstTwo.await(4, TimeUnit.SECONDS)).isTrue();
@@ -459,13 +446,7 @@ class AgentSchedulingTest {
     try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       AgentWorker worker =
           new AgentWorker(
-              tasks,
-              budgets,
-              streams,
-              runner(tasks, engine, identity),
-              identity,
-              null,
-              providerOf(keeper));
+              tasks, streams, runner(tasks, engine, identity), null, providerOf(keeper));
       worker.start();
       try {
         assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
@@ -562,13 +543,7 @@ class AgentSchedulingTest {
     try (AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       AgentWorker worker =
           new AgentWorker(
-              tasks,
-              budgets,
-              streams,
-              runner(tasks, engine, identity),
-              identity,
-              null,
-              providerOf(keeper));
+              tasks, streams, runner(tasks, engine, identity), null, providerOf(keeper));
       worker.start();
       try {
         assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
@@ -619,8 +594,7 @@ class AgentSchedulingTest {
               return null;
             });
     AgentWorker worker =
-        new AgentWorker(
-            tasks, budgets, streams, runner(tasks, engine, identity), identity, null, null);
+        new AgentWorker(tasks, streams, runner(tasks, engine, identity), null, null);
     worker.start();
     try {
       assertThat(claiming.await(2, TimeUnit.SECONDS)).isTrue();
@@ -653,14 +627,7 @@ class AgentSchedulingTest {
     when(keeper.start(any(), any()))
         .thenThrow(new java.util.concurrent.RejectedExecutionException());
     AgentWorker worker =
-        new AgentWorker(
-            tasks,
-            budgets,
-            streams,
-            runner(tasks, engine, identity),
-            identity,
-            null,
-            providerOf(keeper));
+        new AgentWorker(tasks, streams, runner(tasks, engine, identity), null, providerOf(keeper));
     worker.start();
     try {
       verify(tasks, timeout(4000).atLeast(3)).claim();

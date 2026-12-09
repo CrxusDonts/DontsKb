@@ -202,23 +202,8 @@
             <configuration>
               <failIfNoTests>true</failIfNoTests>
               <includes>
-                <include>**/AgentPersistenceAcceptanceIT.java</include>
-                <include>**/AgentEpisodeMemoryAcceptanceIT.java</include>
-                <include>**/AgentHybridMemoryAcceptanceIT.java</include>
-                <include>**/AgentMemoryReviewQueueAcceptanceIT.java</include>
-                <include>**/AgentReferenceAcceptanceIT.java</include>
-                <include>**/AgentExecutionPolicyAcceptanceIT.java</include>
-                <include>**/AgentModelSwitchingAcceptanceIT.java</include>
-                <include>**/AgentModelHttpAcceptanceIT.java</include>
-                <include>**/AgentAsyncConversationAcceptanceIT.java</include>
-                <include>**/AgentAsyncNativeModelAcceptanceIT.java</include>
-                <include>**/AgentExecutionResultsAcceptanceIT.java</include>
+                <include>**/Agent*AcceptanceIT.java</include>
                 <include>**/AgentQueueSignalIT.java</include>
-                <include>**/AgentScheduleAcceptanceIT.java</include>
-                <include>**/AgentMcpAcceptanceIT.java</include>
-                <include>**/AgentMcpBusinessAccessAcceptanceIT.java</include>
-                <include>**/AgentExternalActionAcceptanceIT.java</include>
-                <include>**/AgentMaterialStorageAcceptanceIT.java</include>
               </includes>
             </configuration>
           </plugin>

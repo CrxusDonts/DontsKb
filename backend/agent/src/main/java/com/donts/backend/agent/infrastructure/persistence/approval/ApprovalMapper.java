@@ -11,15 +11,26 @@ import org.apache.ibatis.annotations.Update;
  */
 @Mapper
 public interface ApprovalMapper {
+  /** {@code agent_proposals} 完整业务字段显式投影，禁止 {@code SELECT *}。 */
+  String PROPOSAL_COLUMNS =
+      "id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body,asset_id,receipt,response,expires_at,delivery_id,auto_approved,updated_at";
+
+  /** 带表别名 {@code p} 的 {@code agent_proposals} 完整业务字段显式投影。 */
+  String ALIASED_PROPOSAL_COLUMNS =
+      "p.id,p.task_id,p.owner_id,p.run_id,p.goal_revision,p.call_id,p.kind,p.target_id,p.base_revision,p.summary,p.digest,p.status,p.body,p.asset_id,p.receipt,p.response,p.expires_at,p.delivery_id,p.auto_approved,p.updated_at";
+
   @Select(
       "SELECT DISTINCT p.task_id FROM agent_proposals p JOIN agent_tasks t ON t.id=p.task_id WHERE p.status='pending' AND p.expires_at<=clock_timestamp() AND t.status='waiting_confirmation' LIMIT 50")
   List<String> expiredTasks();
 
-  @Select("SELECT * FROM agent_proposals WHERE owner_id=#{owner} AND id=#{id}")
+  @Select(
+      "SELECT " + PROPOSAL_COLUMNS + " FROM agent_proposals WHERE owner_id=#{owner} AND id=#{id}")
   ProposalRow get(String owner, String id);
 
   @Select(
-      "SELECT * FROM agent_proposals WHERE task_id=#{task} AND goal_revision=#{revision} AND call_id=#{call}")
+      "SELECT "
+          + PROPOSAL_COLUMNS
+          + " FROM agent_proposals WHERE task_id=#{task} AND goal_revision=#{revision} AND call_id=#{call}")
   ProposalRow byCall(String task, long revision, String call);
 
   @Insert(
@@ -50,7 +61,9 @@ public interface ApprovalMapper {
   void markAutoApproved(String id);
 
   @Select(
-      "SELECT * FROM agent_proposals WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{revision} AND kind='mcp_action' AND status='pending' AND auto_approved=true ORDER BY created_at,id")
+      "SELECT "
+          + PROPOSAL_COLUMNS
+          + " FROM agent_proposals WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{revision} AND kind='mcp_action' AND status='pending' AND auto_approved=true ORDER BY created_at,id LIMIT 100")
   List<ProposalRow> listAutoApprovedPendingMcpActions(String owner, String task, long revision);
 
   @Update(
@@ -65,7 +78,7 @@ public interface ApprovalMapper {
       """
       SELECT id,task_id,kind,target_id,base_revision,goal_revision,summary,digest,status,expires_at,
              receipt,delivery_id,auto_approved,updated_at,call_id,response
-        FROM agent_proposals WHERE task_id=#{task} ORDER BY created_at,id
+        FROM agent_proposals WHERE task_id=#{task} ORDER BY created_at,id LIMIT 200
       """)
   List<ProposalRow> list(String task);
 
@@ -102,7 +115,9 @@ public interface ApprovalMapper {
   boolean pending(String task, long revision);
 
   @Select(
-      "SELECT p.* FROM agent_idempotency_operations o JOIN agent_proposals p ON p.id=o.receipt->>'proposalId' AND p.owner_id=o.owner_id WHERE o.owner_id=#{owner} AND o.scope='approval_action' AND o.scope_key='' AND o.operation_id=#{operation}")
+      "SELECT "
+          + ALIASED_PROPOSAL_COLUMNS
+          + " FROM agent_idempotency_operations o JOIN agent_proposals p ON p.id=o.receipt->>'proposalId' AND p.owner_id=o.owner_id WHERE o.owner_id=#{owner} AND o.scope='approval_action' AND o.scope_key='' AND o.operation_id=#{operation}")
   ProposalRow operation(String owner, String operation);
 
   @Select(

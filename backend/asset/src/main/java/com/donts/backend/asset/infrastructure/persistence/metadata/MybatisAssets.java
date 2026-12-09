@@ -9,13 +9,12 @@ import com.donts.backend.common.json.JsonUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@RequiredArgsConstructor
 public class MybatisAssets implements AssetRepository {
   /**
    * 放置位置 JSON 字段：目录角色。
@@ -33,31 +32,9 @@ public class MybatisAssets implements AssetRepository {
   private final AssetMapper mapper;
 
   /**
-   * 可选跨模块附件引用检查器，确保无外键场景下仍不会误删被引用附件。
+   * 强制注入跨模块附件引用检查器，避免无外键环境下缺失 Bean 时静默跳过引用保护。
    */
-  private final ObjectProvider<AssetReferenceChecker> referenceCheckers;
-
-  /**
-   * 供 Spring 装配的完整构造器。
-   *
-   * @param mapper 附件元数据 Mapper
-   * @param referenceCheckers 可选跨模块附件引用检查器提供者
-   */
-  @Autowired
-  public MybatisAssets(
-      AssetMapper mapper, ObjectProvider<AssetReferenceChecker> referenceCheckers) {
-    this.mapper = mapper;
-    this.referenceCheckers = referenceCheckers;
-  }
-
-  /**
-   * 仅依赖附件表自身的兼容构造器（供不装配跨模块检查器的测试使用）。
-   *
-   * @param mapper 附件元数据 Mapper
-   */
-  public MybatisAssets(AssetMapper mapper) {
-    this(mapper, null);
-  }
+  private final AssetReferenceChecker referenceChecker;
 
   @Override
   public void insert(Asset asset) {
@@ -123,6 +100,15 @@ public class MybatisAssets implements AssetRepository {
   }
 
   @Override
+  public Optional<Asset> findOwnedForKeyShare(String ownerId, String assetId) {
+    AssetRow row = mapper.findOwnedForKeyShare(ownerId, assetId);
+    if (row == null) {
+      return Optional.empty();
+    }
+    return Optional.of(toAsset(row));
+  }
+
+  @Override
   public List<Asset> listOwned(String ownerId, List<String> assetIds) {
     if (assetIds.isEmpty()) {
       return List.of();
@@ -132,20 +118,26 @@ public class MybatisAssets implements AssetRepository {
   }
 
   @Override
+  public List<Asset> listOwnedForKeyShare(String ownerId, List<String> assetIds) {
+    if (assetIds.isEmpty()) {
+      return List.of();
+    }
+    List<AssetRow> rows = mapper.listOwnedForKeyShare(ownerId, assetIds);
+    return rows.stream().map(this::toAsset).toList();
+  }
+
+  @Override
   @Transactional
   public boolean deleteOwnedIfUnreferenced(String ownerId, String assetId) {
-    if (referenceCheckers != null) {
-      for (AssetReferenceChecker checker : referenceCheckers) {
-        if (checker.isReferenced(ownerId, assetId)) {
-          return false;
-        }
-      }
-    }
-    try {
-      return mapper.deleteOwnedIfUnreferenced(ownerId, assetId) == 1;
-    } catch (DataIntegrityViolationException stillReferenced) {
+    // 1. 先持目标 assets 行 FOR UPDATE 锁，与业务侧 FOR KEY SHARE 互斥，消除无外键下的 TOCTOU 竞态。
+    if (mapper.lockOwnedForUpdate(ownerId, assetId) == null) {
       return false;
     }
+    // 2. 在排他行锁保护下检查跨模块引用，确保已提交的并发引用必然可见。
+    if (referenceChecker.isReferenced(ownerId, assetId)) {
+      return false;
+    }
+    return mapper.deleteOwnedIfUnreferenced(ownerId, assetId) == 1;
   }
 
   private Asset toAsset(AssetRow row) {

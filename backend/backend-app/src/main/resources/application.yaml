@@ -34,6 +34,9 @@ spring:
 
 server:
   address: 127.0.0.1
+  # 使用 Tomcat 原生 RemoteIpValve 按 internal-proxies 白名单从右向左解析 X-Forwarded-For，
+  # 仅信任回环及私有反代网段，避免登录与设备授权限流折叠为 127.0.0.1 且阻止公网直伪或左端注入。
+  forward-headers-strategy: native
   compression:
     enabled: true
     min-response-size: 1KB
@@ -49,6 +52,10 @@ server:
   tomcat:
     max-connections: 200
     accept-count: 100
+    remoteip:
+      internal-proxies: 127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
   port: 8080
   shutdown: graceful
   error:

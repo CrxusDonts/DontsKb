@@ -1,5 +1,6 @@
 package com.donts.backend.blog.interfaces.http;
 
+import com.donts.backend.blog.application.BlogPublicOrigin;
 import com.donts.backend.blog.application.PublicBlogService;
 import com.donts.backend.blog.application.dto.PublicBlogPostSummary;
 import com.donts.backend.blog.application.dto.PublicBlogSite;
@@ -12,13 +13,10 @@ import com.donts.backend.common.http.SecurityHttpHeaders;
 import com.donts.backend.common.json.JsonUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.URI;
 import java.time.Year;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,7 +37,7 @@ public class BlogHtmlController {
   private final BlogSyndication syndication;
   private final String origins;
   private final BlogAssets assets;
-  private final String publicOrigin;
+  private final BlogPublicOrigin publicOrigin;
 
   public BlogHtmlController(
       PublicBlogService service,
@@ -47,42 +45,12 @@ public class BlogHtmlController {
       BlogAssets assets,
       @Value("${BACKEND_BLOG_APP_ORIGINS:${backend.identity.app-origin:http://localhost:5173}}")
           String origins,
-      @Value("${BACKEND_BLOG_PUBLIC_ORIGIN:${backend.identity.app-origin:http://localhost:5173}}")
-          String publicOrigin) {
+      BlogPublicOrigin publicOrigin) {
     this.service = service;
     this.syndication = syndication;
     this.assets = assets;
-    validateOrigin(publicOrigin);
-    if (!(publicOrigin.startsWith("https://") || publicOrigin.startsWith("http://")))
-      throw new IllegalArgumentException("Invalid public origin");
     this.publicOrigin = publicOrigin;
-    this.origins =
-        JsonUtils.toJson(
-            Arrays.stream(origins.split("[\\s,]+"))
-                .filter(s -> !s.isBlank())
-                .peek(BlogHtmlController::validateOrigin)
-                .distinct()
-                .toList());
-    if (this.origins.equals("[]")) throw new IllegalArgumentException("APP_ORIGINS is empty");
-  }
-
-  private static void validateOrigin(String value) {
-    if (List.of("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
-        .contains(value)) return;
-    URI uri = URI.create(value);
-    if (!("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
-        || uri.getHost() == null
-        || uri.getUserInfo() != null
-        || uri.getHost().contains("*")
-        || uri.getPort() > 65535
-        || !uri.getHost().equals(uri.getHost().toLowerCase(Locale.ROOT))
-        || (uri.getPort() == 80 && "http".equals(uri.getScheme()))
-        || (uri.getPort() == 443 && "https".equals(uri.getScheme()))
-        || uri.getRawQuery() != null
-        || uri.getRawFragment() != null
-        || (uri.getRawPath() != null && !uri.getRawPath().isEmpty())
-        || !value.equals(uri.getScheme() + "://" + uri.getRawAuthority()))
-      throw new IllegalArgumentException("Invalid preview origin");
+    this.origins = JsonUtils.toJson(BlogPublicOrigin.parsePreviewOrigins(origins));
   }
 
   private String base(
@@ -99,7 +67,7 @@ public class BlogHtmlController {
     model.addAttribute("siteKey", key);
     model.addAttribute("sitePath", "/blog/" + key);
     model.addAttribute("kind", kind);
-    model.addAttribute("origin", publicOrigin);
+    model.addAttribute("origin", publicOrigin.publicOrigin());
     model.addAttribute("year", Year.now().getValue());
     return "blog/page";
   }
@@ -224,7 +192,7 @@ public class BlogHtmlController {
   public String rss(
       @PathVariable String siteKey, HttpServletRequest request, HttpServletResponse response) {
     response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
-    return syndication.feed(siteKey, publicOrigin);
+    return syndication.feed(siteKey, publicOrigin.publicOrigin());
   }
 
   @GetMapping(value = "/blog/{siteKey}/-/sitemap.xml", produces = "application/xml")
@@ -235,10 +203,11 @@ public class BlogHtmlController {
       HttpServletRequest request,
       HttpServletResponse response) {
     response.setHeader(HttpHeaders.CACHE_CONTROL, SecurityHttpHeaders.CACHE_CONTROL_NO_STORE);
-    if (page == null) return syndication.publicSitemapIndex(siteKey, publicOrigin);
+    String origin = publicOrigin.publicOrigin();
+    if (page == null) return syndication.publicSitemapIndex(siteKey, origin);
     if (!page.matches("[1-9][0-9]*")) throw new BusinessException(ErrorCode.NOT_FOUND);
     try {
-      return syndication.sitemapPage(siteKey, publicOrigin, Integer.parseInt(page));
+      return syndication.sitemapPage(siteKey, origin, Integer.parseInt(page));
     } catch (NumberFormatException ex) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }

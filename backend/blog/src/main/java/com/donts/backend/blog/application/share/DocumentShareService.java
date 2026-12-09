@@ -1,5 +1,6 @@
 package com.donts.backend.blog.application.share;
 
+import com.donts.backend.blog.application.BlogPublicOrigin;
 import com.donts.backend.blog.application.PublicationMedia;
 import com.donts.backend.blog.application.dto.PublicMedia;
 import com.donts.backend.blog.application.render.BlogHtmlEmbed;
@@ -29,13 +30,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 单篇文章私密链接分享管理与实时只读渲染服务。 */
 @Service
+@RequiredArgsConstructor
 public class DocumentShareService {
   /** 单次查询归属文档的最大批量，遵循 KnowledgeApi 约束。 */
   private static final int DOCUMENT_BATCH_SIZE = 100;
@@ -54,26 +56,10 @@ public class DocumentShareService {
   private final PublicationMedia media;
   private final BlogRenderer renderer;
   private final Clock clock;
-  private final String publicOrigin;
+  private final BlogPublicOrigin publicOrigin;
 
   private final Object cacheLock = new Object();
   private final Map<String, CachedPage> renderCache = new LinkedHashMap<>(16, 0.75f, true);
-
-  public DocumentShareService(
-      DocumentShareRepository repository,
-      KnowledgeApi knowledge,
-      PublicationMedia media,
-      BlogRenderer renderer,
-      Clock clock,
-      @Value("${BACKEND_BLOG_PUBLIC_ORIGIN:${backend.identity.app-origin:http://localhost:5173}}")
-          String publicOrigin) {
-    this.repository = repository;
-    this.knowledge = knowledge;
-    this.media = media;
-    this.renderer = renderer;
-    this.clock = clock;
-    this.publicOrigin = StringUtils.removeEnd(publicOrigin.trim(), "/");
-  }
 
   /** 列出当前账号下全部文章分享记录，并补充对应源文档的标题与活动状态。 */
   public List<DocumentShareItem> list(String ownerId) {
@@ -365,7 +351,7 @@ public class DocumentShareService {
   }
 
   private String shareUrl(String token) {
-    return publicOrigin + DocumentShareRules.SHARE_PATH_PREFIX + token;
+    return publicOrigin.publicOrigin() + DocumentShareRules.SHARE_PATH_PREFIX + token;
   }
 
   private RenderedSharedDocument getCached(String key, Instant now) {

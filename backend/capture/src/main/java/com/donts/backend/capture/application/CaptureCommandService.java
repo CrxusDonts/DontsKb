@@ -152,6 +152,10 @@ public class CaptureCommandService {
             return new CaptureCreateResult(detail.id(), detail.revision(), detail);
           }
 
+          if (!resolvedAssets.isEmpty()) {
+            // 在写事务内对目标 assets 行加 FOR KEY SHARE 行锁，避免与并发删除交错。
+            requireAssetApi().requireOwned(ownerId, input.assetIds());
+          }
           Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
           Capture created = Capture.create(ownerId, input, resolvedAssets, now);
           captures.insert(created);
@@ -309,10 +313,7 @@ public class CaptureCommandService {
     if (assetIds.isEmpty()) {
       return List.of();
     }
-    AssetApi api = assets.getIfAvailable();
-    if (api == null) {
-      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
+    AssetApi api = requireAssetApi();
     Map<String, AssetView> byId = api.requireOwned(ownerId, assetIds);
     List<CaptureAsset> resolved = new ArrayList<>(assetIds.size());
     for (int position = 0; position < assetIds.size(); position++) {
@@ -331,6 +332,14 @@ public class CaptureCommandService {
       resolved.add(new CaptureAsset(assetId, position, width, height));
     }
     return List.copyOf(resolved);
+  }
+
+  private AssetApi requireAssetApi() {
+    AssetApi api = assets.getIfAvailable();
+    if (api == null) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+    return api;
   }
 
   private boolean scheduleInitialSnapshot(

@@ -194,8 +194,7 @@ class AgentWorkerReactorCancellationTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<AgentLeaseKeeper> keeperProvider = mock(ObjectProvider.class);
         when(keeperProvider.getIfAvailable()).thenReturn(keeper);
-        AgentWorker worker =
-            new AgentWorker(tasks, budgets, streams, runner, identity, null, keeperProvider);
+        AgentWorker worker = new AgentWorker(tasks, streams, runner, null, keeperProvider);
         worker.start();
         try {
           assertThat(sqlEntered.await(5, TimeUnit.SECONDS)).isTrue();
