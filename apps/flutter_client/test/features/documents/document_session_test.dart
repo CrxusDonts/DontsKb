@@ -873,6 +873,110 @@ void main() {
       expect(reopenedSecond.current.title, '原文');
       expect(await store.read(reopenedSecond.draftKey!), isNull);
     });
+
+    test('restoring a stale-baseRevision draft enters conflict state instead of silently overwriting newer server revision', () async {
+      final store = InMemoryDocumentDraftStore();
+      final api = FakeApi();
+      api.write = (body) async => doc(7, body['title'] as String);
+      api.create = () async => {'id': 'copy-from-draft'};
+
+      final staleDraft = DocumentDraft(
+        baseRevision: 5,
+        title: '基于 rev5 的本地草稿',
+        content: {
+          'schemaVersion': 4,
+          'editor': {
+            'type': 'doc',
+            'content': [
+              {
+                'type': 'paragraph',
+                'attrs': {'blockId': 'p1'},
+                'content': [
+                  {'type': 'text', 'text': '旧基线本地内容'},
+                ],
+              },
+            ],
+          },
+        },
+        updatedAt: DateTime.utc(2026, 12, 9, 10, 0),
+        draftRevision: 4,
+      );
+      const key = (
+        origin: 'https://example.test',
+        accountId: 'acc-1',
+        documentId: 'doc-stale',
+      );
+      await store.write(key, staleDraft);
+
+      final session = DocumentSession(
+        api,
+        'doc-stale',
+        doc(6, '服务器 rev6 标题'),
+        draftStore: store,
+        accountId: 'acc-1',
+        pendingLocalDraft: staleDraft,
+      );
+      addTearDown(session.dispose);
+
+      session.restorePendingLocalDraft();
+
+      expect(session.status, SaveStatus.conflict);
+      expect(session.revision, 5);
+      expect(session.current.title, '基于 rev5 的本地草稿');
+      expect(session.serverVersion?.title, '服务器 rev6 标题');
+
+      // Attempting to save must NOT send PUT with baseRevision 6 or silently overwrite server rev6.
+      await session.save();
+      expect(api.writes, isEmpty);
+      expect(session.status, SaveStatus.conflict);
+
+      // User can resolve via conflict copy flow cleanly.
+      final copy = await session.createConflictCopy();
+      expect(copy.id, 'copy-from-draft');
+      expect(copy.includesCurrent, isTrue);
+      expect(api.writes, isEmpty);
+    });
+
+    test('preserves future-version draft on disk when old client edits, saves, or discards', () async {
+      final store = InMemoryDocumentDraftStore();
+      const key = (
+        origin: 'https://example.test',
+        accountId: 'acc-1',
+        documentId: 'doc-future',
+      );
+      final futureRaw = <String, dynamic>{
+        'version': 2,
+        'baseRevision': 1,
+        'title': '新版客户端草稿',
+        'content': {
+          'schemaVersion': 5,
+          'editor': {'type': 'doc', 'content': <Object>[]},
+        },
+        'updatedAt': '2026-12-09T12:00:00Z',
+        'draftRevision': 3,
+      };
+      store.seedRawDraft(key, futureRaw);
+
+      final api = FakeApi();
+      api.write = (body) async => doc(2, body['title'] as String);
+      final session = DocumentSession(
+        api,
+        'doc-future',
+        doc(1, '服务器原文'),
+        draftStore: store,
+        accountId: 'acc-1',
+        futureLocalDraftPreserved: true,
+      );
+      addTearDown(session.dispose);
+
+      expect(session.hasFutureLocalDraft, isTrue);
+      session.change(title: '旧版编辑');
+      await session.flushPendingDraft();
+      await session.save();
+      await session.discardLocalDraft();
+
+      expect(store.rawEntries[key], futureRaw);
+    });
   });
 }
 

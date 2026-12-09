@@ -815,4 +815,117 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'restoring a stale-revision draft shows conflict banner and future-version drafts stay preserved',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final api = DocumentTitleApi();
+      api.docs['page'] = {
+        ...api.docs['page']!,
+        'revision': 2,
+        'title': '服务器修订二',
+      };
+      final drafts = InMemoryDocumentDraftStore();
+      const pageKey = (
+        origin: 'https://example.test',
+        accountId: 'acc-1',
+        documentId: 'page',
+      );
+      await drafts.write(
+        pageKey,
+        DocumentDraft(
+          baseRevision: 1,
+          title: '旧基线草稿',
+          content: {
+            'schemaVersion': 4,
+            'editor': {
+              'type': 'doc',
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'p'},
+                },
+              ],
+            },
+          },
+          updatedAt: DateTime.utc(2026, 12, 9, 10, 0),
+          draftRevision: 2,
+        ),
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          DocumentsScreen(
+            api: api,
+            documentId: 'page',
+            authenticatedScope: () => 'acc-1',
+            draftStore: drafts,
+            onOpenDocument: (_) {},
+            onOpenAgent: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('基于修订 1，当前服务器为修订 2'), findsOneWidget);
+      await tester.tap(find.text('恢复草稿'));
+      await tester.pumpAndSettle();
+
+      final screen = tester.state<DocumentsScreenState>(
+        find.byType(DocumentsScreen),
+      );
+      expect(screen.session!.status, SaveStatus.conflict);
+      expect(screen.session!.revision, 1);
+      expect(find.text('查看并解决冲突'), findsOneWidget);
+      expect(api.writes, isEmpty);
+
+      // Future-version draft shows non-destructive notice and remains untouched.
+      api.docs['future'] = {
+        ...api.docs['page']!,
+        'id': 'future',
+        'revision': 1,
+        'title': '未来草稿文档',
+      };
+      const futureKey = (
+        origin: 'https://example.test',
+        accountId: 'acc-1',
+        documentId: 'future',
+      );
+      final futureRaw = <String, dynamic>{
+        'version': 1,
+        'baseRevision': 1,
+        'title': '未来草稿',
+        'content': {
+          'schemaVersion': 5,
+          'editor': {'type': 'doc', 'content': <Object>[]},
+        },
+        'updatedAt': '2026-12-09T12:00:00Z',
+        'draftRevision': 1,
+      };
+      drafts.seedRawDraft(futureKey, futureRaw);
+
+      await tester.pumpWidget(
+        _wrap(
+          DocumentsScreen(
+            api: api,
+            documentId: 'future',
+            authenticatedScope: () => 'acc-1',
+            draftStore: drafts,
+            onOpenDocument: (_) {},
+            onOpenAgent: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('已原样保留'), findsOneWidget);
+      expect(find.text('放弃草稿'), findsNothing);
+      expect(drafts.rawEntries[futureKey], futureRaw);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

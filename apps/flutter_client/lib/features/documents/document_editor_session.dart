@@ -71,6 +71,7 @@ class DocumentEditorSession extends ChangeNotifier {
       );
       if (_disposed || token != _generation) return;
       DocumentDraft? pendingDraft;
+      var futureDraftPreserved = false;
       if (_draftStore != null && accountId != null) {
         try {
           pendingDraft = await _draftStore.read((
@@ -78,6 +79,8 @@ class DocumentEditorSession extends ChangeNotifier {
             accountId: accountId,
             documentId: documentId,
           ));
+        } on UnsupportedDocumentDraftVersionException {
+          futureDraftPreserved = true;
         } catch (_) {
           pendingDraft = null;
         }
@@ -91,6 +94,7 @@ class DocumentEditorSession extends ChangeNotifier {
           draftStore: _draftStore,
           accountId: accountId,
           pendingLocalDraft: pendingDraft,
+          futureLocalDraftPreserved: futureDraftPreserved,
         ),
       );
     } catch (failure) {

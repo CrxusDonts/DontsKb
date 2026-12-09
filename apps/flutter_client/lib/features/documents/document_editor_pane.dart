@@ -229,6 +229,12 @@ class DocumentEditorPane extends StatelessWidget {
           treePaneOpen: treePaneOpen,
           onToggleTreePane: onToggleTreePane,
         ),
+        if (session.hasFutureLocalDraft)
+          const DocumentInlineAlert(
+            message: '检测到更新版本客户端保存的本机草稿，已原样保留。请使用新版客户端继续处理。',
+            destructive: false,
+            actions: [],
+          ),
         if (session.pendingLocalDraft case final draft?)
           DocumentDraftRecoveryBanner(
             draft: draft,

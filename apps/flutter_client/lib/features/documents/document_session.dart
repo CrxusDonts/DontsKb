@@ -65,6 +65,7 @@ class DocumentSession extends ChangeNotifier {
     DocumentDraftStore? draftStore,
     String? accountId,
     DocumentDraft? pendingLocalDraft,
+    bool futureLocalDraftPreserved = false,
     DateTime Function()? clock,
   }) : revision = document['revision'] as int,
        current = DocumentSnapshot(
@@ -79,6 +80,8 @@ class DocumentSession extends ChangeNotifier {
            draftStore != null && accountId != null && accountId.isNotEmpty
            ? (origin: api.origin, accountId: accountId, documentId: id)
            : null,
+       // ignore: prefer_initializing_formals
+       _futureLocalDraftPreserved = futureLocalDraftPreserved,
        _clock = clock ?? DateTime.now {
     confirmed = current;
     if (!isSupportedDocumentContent(current.content)) {
@@ -117,6 +120,7 @@ class DocumentSession extends ChangeNotifier {
   int? _uncertainBase;
   int? _uncertainDraftRevision;
   DocumentDraft? _pendingLocalDraft;
+  bool _futureLocalDraftPreserved;
   int _draftRevision = 0;
   int _editorReloadVersion = 0;
   Future<void> _pendingDraftWrite = Future.value();
@@ -136,6 +140,7 @@ class DocumentSession extends ChangeNotifier {
   bool get hasPendingConflictCopy => _conflictCopy != null;
   DocumentDraft? get pendingLocalDraft => _pendingLocalDraft;
   bool get hasPendingLocalDraft => _pendingLocalDraft != null;
+  bool get hasFutureLocalDraft => _futureLocalDraftPreserved;
   int get editorReloadVersion => _editorReloadVersion;
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -144,19 +149,28 @@ class DocumentSession extends ChangeNotifier {
   /// Waits for all queued local draft storage operations to settle.
   Future<void> flushPendingDraft() => _pendingDraftWrite.catchError((_) {});
 
-  /// Restores the detected unconfirmed local draft into the editor and marks it dirty.
+  /// Restores the detected unconfirmed local draft into the editor.
+  /// When the server advanced beyond [DocumentDraft.baseRevision], enters conflict
+  /// state so the newer server revision is never silently overwritten.
   void restorePendingLocalDraft() {
     final draft = _pendingLocalDraft;
     if (_disposed || draft == null) return;
     _pendingLocalDraft = null;
     _openedBaseline = null;
     _timer?.cancel();
+    final server = confirmed;
     current = DocumentSnapshot(title: draft.title, content: draft.content);
     if (_draftRevision < draft.draftRevision) {
       _draftRevision = draft.draftRevision;
     }
     _editorReloadVersion++;
-    status = _isConfirmed(current) ? SaveStatus.saved : SaveStatus.dirty;
+    if (draft.baseRevision != revision) {
+      revision = draft.baseRevision;
+      serverVersion = server;
+      status = SaveStatus.conflict;
+    } else {
+      status = _isConfirmed(current) ? SaveStatus.saved : SaveStatus.dirty;
+    }
     _notify();
   }
 
@@ -198,6 +212,11 @@ class DocumentSession extends ChangeNotifier {
             draftRevision: draftRevision,
           ),
         );
+      } on UnsupportedDocumentDraftVersionException {
+        if (!_futureLocalDraftPreserved) {
+          _futureLocalDraftPreserved = true;
+          _notify();
+        }
       } catch (_) {
         // Local draft I/O failures must not block server saves or editing.
       }

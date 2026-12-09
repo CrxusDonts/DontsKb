@@ -186,45 +186,153 @@ void main() {
         expect(await store.read(key), isNull);
       },
     );
-  });
 
-  group('InMemoryDocumentDraftStore', () {
-    test(
-      'enforces monotonic draftRevision and matching delete semantics',
-      () async {
-        final store = InMemoryDocumentDraftStore();
-        const key = (
+    test('preserves future-version drafts intact across read, write, deleteIfMatching and delete', () async {
+      final cases = <({String docId, String payload})>[
+        (
+          docId: 'doc-future-envelope',
+          payload: '{"version":2,"baseRevision":4,"title":"未来信封","content":{"schemaVersion":4,"editor":{"type":"doc","content":[]}},"updatedAt":"2026-12-09T12:00:00Z","draftRevision":9}',
+        ),
+        (
+          docId: 'doc-future-schema',
+          payload: '{"version":1,"baseRevision":4,"title":"未来正文","content":{"schemaVersion":5,"editor":{"type":"doc","content":[]}},"updatedAt":"2026-12-09T12:00:00Z","draftRevision":9}',
+        ),
+      ];
+
+      for (final item in cases) {
+        final key = (
           origin: 'https://kb.test',
           accountId: 'acc-1',
-          documentId: 'doc-1',
-        );
-        final now = DateTime.utc(2026, 12, 9);
-
-        await store.write(
-          key,
-          DocumentDraft(
-            baseRevision: 2,
-            title: 'rev-2',
-            content: _content('two'),
-            updatedAt: now,
-            draftRevision: 2,
-          ),
+          documentId: item.docId,
         );
         await store.write(
           key,
           DocumentDraft(
-            baseRevision: 2,
-            title: 'rev-1',
-            content: _content('one'),
-            updatedAt: now,
+            baseRevision: 1,
+            title: 'seed',
+            content: _content('seed'),
+            updatedAt: DateTime.utc(2026, 12, 9),
             draftRevision: 1,
           ),
         );
-        expect((await store.read(key))?.title, 'rev-2');
-        expect(await store.deleteIfMatching(key, draftRevision: 1), isFalse);
-        expect(await store.deleteIfMatching(key, draftRevision: 2), isTrue);
-        expect(await store.read(key), isNull);
-      },
-    );
+        final draftDir = Directory('${tempDir.path}/document-drafts-v1');
+        final targetFile = draftDir.listSync().whereType<File>().firstWhere((
+          file,
+        ) {
+          if (!file.path.endsWith('.json')) return false;
+          return file.readAsStringSync().contains('"title":"seed"');
+        });
+        await targetFile.writeAsString(item.payload, flush: true);
+        final originalBytes = await targetFile.readAsBytes();
+
+        await expectLater(
+          store.read(key),
+          throwsA(isA<UnsupportedDocumentDraftVersionException>()),
+        );
+        await expectLater(
+          store.write(
+            key,
+            DocumentDraft(
+              baseRevision: 4,
+              title: '旧版尝试覆盖',
+              content: _content('overwrite'),
+              updatedAt: DateTime.utc(2026, 12, 10),
+              draftRevision: 10,
+            ),
+          ),
+          throwsA(isA<UnsupportedDocumentDraftVersionException>()),
+        );
+        expect(await store.deleteIfMatching(key, draftRevision: 9), isFalse);
+        await expectLater(
+          store.delete(key),
+          throwsA(isA<UnsupportedDocumentDraftVersionException>()),
+        );
+
+        expect(await targetFile.exists(), isTrue);
+        expect(await targetFile.readAsBytes(), originalBytes);
+      }
+    });
+  });
+
+  group('InMemoryDocumentDraftStore', () {
+    test('enforces monotonic draftRevision, matching delete, and future-version retention', () async {
+      final store = InMemoryDocumentDraftStore();
+      const key = (
+        origin: 'https://kb.test',
+        accountId: 'acc-1',
+        documentId: 'doc-1',
+      );
+      final now = DateTime.utc(2026, 12, 9);
+
+      await store.write(
+        key,
+        DocumentDraft(
+          baseRevision: 2,
+          title: 'rev-2',
+          content: _content('two'),
+          updatedAt: now,
+          draftRevision: 2,
+        ),
+      );
+      await store.write(
+        key,
+        DocumentDraft(
+          baseRevision: 2,
+          title: 'rev-1',
+          content: _content('one'),
+          updatedAt: now,
+          draftRevision: 1,
+        ),
+      );
+      expect((await store.read(key))?.title, 'rev-2');
+      expect(await store.deleteIfMatching(key, draftRevision: 1), isFalse);
+      expect(await store.deleteIfMatching(key, draftRevision: 2), isTrue);
+      expect(await store.read(key), isNull);
+
+      const futureKey = (
+        origin: 'https://kb.test',
+        accountId: 'acc-1',
+        documentId: 'doc-future',
+      );
+      final futureRaw = <String, dynamic>{
+        'version': 1,
+        'baseRevision': 3,
+        'title': 'v5草稿',
+        'content': {
+          'schemaVersion': 5,
+          'editor': {'type': 'doc', 'content': <Object>[]},
+        },
+        'updatedAt': '2026-12-09T12:00:00Z',
+        'draftRevision': 5,
+      };
+      store.seedRawDraft(futureKey, futureRaw);
+
+      await expectLater(
+        store.read(futureKey),
+        throwsA(isA<UnsupportedDocumentDraftVersionException>()),
+      );
+      await expectLater(
+        store.write(
+          futureKey,
+          DocumentDraft(
+            baseRevision: 3,
+            title: 'attempt',
+            content: _content('attempt'),
+            updatedAt: now,
+            draftRevision: 6,
+          ),
+        ),
+        throwsA(isA<UnsupportedDocumentDraftVersionException>()),
+      );
+      expect(
+        await store.deleteIfMatching(futureKey, draftRevision: 5),
+        isFalse,
+      );
+      await expectLater(
+        store.delete(futureKey),
+        throwsA(isA<UnsupportedDocumentDraftVersionException>()),
+      );
+      expect(store.rawEntries[futureKey], futureRaw);
+    });
   });
 }

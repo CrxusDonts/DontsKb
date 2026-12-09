@@ -3,15 +3,63 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
-import '../features/documents/document_content.dart';
+import 'document_content_schema.dart';
+
+/// Current envelope version for local document draft files.
+const int kDocumentDraftEnvelopeVersion = 1;
 
 typedef DocumentDraftKey = ({
   String origin,
   String accountId,
   String documentId,
 });
+
+/// Thrown when a local draft was written by a newer client/content schema version.
+/// Callers and storage operations must leave future-version drafts intact on disk.
+class UnsupportedDocumentDraftVersionException implements Exception {
+  const UnsupportedDocumentDraftVersionException({
+    required this.documentId,
+    this.envelopeVersion,
+    this.contentSchemaVersion,
+  });
+
+  final String documentId;
+  final int? envelopeVersion;
+  final int? contentSchemaVersion;
+
+  @override
+  String toString() {
+    if (envelopeVersion != null) {
+      return '本地草稿格式版本（$envelopeVersion）高于当前客户端支持版本（$kDocumentDraftEnvelopeVersion），已原样保留。';
+    }
+    return '本地草稿正文版本（$contentSchemaVersion）高于当前客户端支持版本（$kDocumentSchemaVersion），已原样保留。';
+  }
+}
+
+void _assertNotFutureDraftVersion(String documentId, Object? raw) {
+  if (raw is! Map) return;
+  final envelopeVersion = raw['version'];
+  if (envelopeVersion is int &&
+      envelopeVersion > kDocumentDraftEnvelopeVersion) {
+    throw UnsupportedDocumentDraftVersionException(
+      documentId: documentId,
+      envelopeVersion: envelopeVersion,
+    );
+  }
+  final content = raw['content'];
+  if (content is Map) {
+    final schemaVersion = content['schemaVersion'];
+    if (schemaVersion is int && schemaVersion > kDocumentSchemaVersion) {
+      throw UnsupportedDocumentDraftVersionException(
+        documentId: documentId,
+        contentSchemaVersion: schemaVersion,
+      );
+    }
+  }
+}
 
 Map<String, dynamic> _freezeDraftMap(Map<dynamic, dynamic> value) =>
     Map<String, dynamic>.unmodifiable({
@@ -43,9 +91,15 @@ class DocumentDraft {
     }
   }
 
-  factory DocumentDraft.fromJson(Object? raw) {
+  factory DocumentDraft.fromJson(Object? raw, {String documentId = ''}) {
+    _assertNotFutureDraftVersion(documentId, raw);
     if (raw is! Map) {
       throw const FormatException('本地文档草稿格式无效');
+    }
+    final envelopeVersion = raw['version'];
+    if (envelopeVersion != null &&
+        envelopeVersion != kDocumentDraftEnvelopeVersion) {
+      throw const FormatException('本地文档草稿信封版本无效');
     }
     final baseRevision = raw['baseRevision'];
     final title = raw['title'];
@@ -84,7 +138,7 @@ class DocumentDraft {
   final int draftRevision;
 
   Map<String, dynamic> toJson() => {
-    'version': 1,
+    'version': kDocumentDraftEnvelopeVersion,
     'baseRevision': baseRevision,
     'title': title,
     'content': content,
@@ -98,12 +152,13 @@ abstract interface class DocumentDraftStore {
   Future<void> write(DocumentDraftKey key, DocumentDraft draft);
 
   /// Deletes the stored draft only if its [DocumentDraft.draftRevision] matches.
-  /// Returns `true` when the matching draft was removed.
+  /// Returns `true` when the matching draft was removed. Never deletes a future-version draft.
   Future<bool> deleteIfMatching(
     DocumentDraftKey key, {
     required int draftRevision,
   });
 
+  /// Deletes a current-version draft. Never deletes a future-version draft.
   Future<void> delete(DocumentDraftKey key);
 }
 
@@ -148,10 +203,17 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
   File _fileFor(Directory root, DocumentDraftKey key) =>
       File('${root.path}/${_scope(key)}.json');
 
-  Future<DocumentDraft?> _readFile(File file) async {
+  Future<DocumentDraft?> _readFile(File file, String documentId) async {
     if (!await file.exists()) return null;
+    final Object? decoded;
     try {
-      return DocumentDraft.fromJson(jsonDecode(await file.readAsString()));
+      decoded = jsonDecode(await file.readAsString());
+    } on FormatException {
+      return null;
+    }
+    _assertNotFutureDraftVersion(documentId, decoded);
+    try {
+      return DocumentDraft.fromJson(decoded, documentId: documentId);
     } on FormatException {
       return null;
     } on TypeError {
@@ -167,18 +229,21 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
 
   @override
   Future<DocumentDraft?> read(DocumentDraftKey key) =>
-      _access((root) => _readFile(_fileFor(root, key)));
+      _access((root) => _readFile(_fileFor(root, key), key.documentId));
 
   @override
-  Future<void> write(DocumentDraftKey key, DocumentDraft draft) =>
-      _access((root) async {
-        final file = _fileFor(root, key);
-        final existing = await _readFile(file);
-        if (existing != null && existing.draftRevision > draft.draftRevision) {
-          return;
-        }
-        await _replace(file, draft.toJson());
-      });
+  Future<void> write(DocumentDraftKey key, DocumentDraft draft) => _access((
+    root,
+  ) async {
+    final file = _fileFor(root, key);
+    // Throws UnsupportedDocumentDraftVersionException without touching the file
+    // if a newer-version draft already exists on disk.
+    final existing = await _readFile(file, key.documentId);
+    if (existing != null && existing.draftRevision > draft.draftRevision) {
+      return;
+    }
+    await _replace(file, draft.toJson());
+  });
 
   @override
   Future<bool> deleteIfMatching(
@@ -186,7 +251,13 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
     required int draftRevision,
   }) => _access((root) async {
     final file = _fileFor(root, key);
-    final existing = await _readFile(file);
+    final DocumentDraft? existing;
+    try {
+      existing = await _readFile(file, key.documentId);
+    } on UnsupportedDocumentDraftVersionException {
+      // Never delete a future-version draft.
+      return false;
+    }
     if (existing == null || existing.draftRevision != draftRevision) {
       return false;
     }
@@ -199,9 +270,10 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
   @override
   Future<void> delete(DocumentDraftKey key) => _access((root) async {
     final file = _fileFor(root, key);
-    if (await file.exists()) {
-      await file.delete();
-    }
+    if (!await file.exists()) return;
+    // Refuse to delete a future-version draft; leave its bytes untouched.
+    await _readFile(file, key.documentId);
+    await file.delete();
   });
 }
 
@@ -211,27 +283,47 @@ class InMemoryDocumentDraftStore implements DocumentDraftStore {
 
   final FutureOr<void> Function(DocumentDraftKey key, DocumentDraft draft)?
   onWrite;
-  final Map<DocumentDraftKey, DocumentDraft> _drafts = {};
+  final Map<DocumentDraftKey, Map<String, dynamic>> _rawDrafts = {};
 
-  Map<DocumentDraftKey, DocumentDraft> get entries => Map.unmodifiable(_drafts);
+  Map<DocumentDraftKey, Map<String, dynamic>> get rawEntries =>
+      Map.unmodifiable(_rawDrafts);
+
+  @visibleForTesting
+  void seedRawDraft(DocumentDraftKey key, Map<String, dynamic> raw) {
+    _rawDrafts[key] = Map<String, dynamic>.from(raw);
+  }
+
+  DocumentDraft? _parseExisting(DocumentDraftKey key) {
+    final raw = _rawDrafts[key];
+    if (raw == null) return null;
+    _assertNotFutureDraftVersion(key.documentId, raw);
+    try {
+      return DocumentDraft.fromJson(raw, documentId: key.documentId);
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
 
   @override
-  Future<DocumentDraft?> read(DocumentDraftKey key) async => _drafts[key];
+  Future<DocumentDraft?> read(DocumentDraftKey key) async =>
+      _parseExisting(key);
 
   @override
   Future<void> write(DocumentDraftKey key, DocumentDraft draft) async {
-    final existing = _drafts[key];
+    final existing = _parseExisting(key);
     if (existing != null && existing.draftRevision > draft.draftRevision) {
       return;
     }
     if (onWrite != null) {
       await onWrite!(key, draft);
     }
-    final latest = _drafts[key];
+    final latest = _parseExisting(key);
     if (latest != null && latest.draftRevision > draft.draftRevision) {
       return;
     }
-    _drafts[key] = draft;
+    _rawDrafts[key] = draft.toJson();
   }
 
   @override
@@ -239,16 +331,23 @@ class InMemoryDocumentDraftStore implements DocumentDraftStore {
     DocumentDraftKey key, {
     required int draftRevision,
   }) async {
-    final existing = _drafts[key];
+    final DocumentDraft? existing;
+    try {
+      existing = _parseExisting(key);
+    } on UnsupportedDocumentDraftVersionException {
+      return false;
+    }
     if (existing == null || existing.draftRevision != draftRevision) {
       return false;
     }
-    _drafts.remove(key);
+    _rawDrafts.remove(key);
     return true;
   }
 
   @override
   Future<void> delete(DocumentDraftKey key) async {
-    _drafts.remove(key);
+    if (!_rawDrafts.containsKey(key)) return;
+    _parseExisting(key);
+    _rawDrafts.remove(key);
   }
 }

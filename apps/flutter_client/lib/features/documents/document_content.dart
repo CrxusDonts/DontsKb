@@ -1,13 +1,9 @@
 import 'package:uuid/uuid.dart';
 
-/// Current Tiptap document content schema version shared with the backend.
-const int kDocumentSchemaVersion = 4;
+import '../../data/document_content_schema.dart';
 
-/// Returns whether [content] is a supported v4 document content envelope.
-bool isSupportedDocumentContent(Object? content) =>
-    content is Map &&
-    content['schemaVersion'] == kDocumentSchemaVersion &&
-    content['editor'] is Map;
+export '../../data/document_content_schema.dart'
+    show kDocumentSchemaVersion, isSupportedDocumentContent;
 
 /// Extracts the `editor` map from a valid v4 document [content] envelope.
 Map<String, dynamic>? extractEditorMap(Object? content) {
