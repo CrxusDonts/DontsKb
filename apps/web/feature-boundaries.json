@@ -36,7 +36,6 @@
     "features/captures/capture-api.ts",
     "features/captures/capture-workbench.tsx",
     "features/captures/composing/capture-composer.tsx",
-    "features/captures/composing/mobile-share-inbox.tsx",
     "features/captures/listing/capture-copy.ts",
     "features/captures/listing/capture-filter-model.ts",
     "features/captures/listing/capture-sidebar.tsx"
@@ -48,6 +47,9 @@
     "features/personal-agent/composer/effort-options.ts",
     "features/personal-agent/conversation/agent-selection.ts",
     "features/personal-agent/conversation/conversation-location.ts",
+    "features/personal-agent/cuelark/chain-of-thought.tsx",
+    "features/personal-agent/cuelark/reasoning.tsx",
+    "features/personal-agent/embedding-status.ts",
     "features/personal-agent/personal-agent-api.ts",
     "features/personal-agent/settings/agent-settings-page.tsx",
     "features/personal-agent/settings/capture-permissions.tsx",

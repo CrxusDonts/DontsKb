@@ -7,7 +7,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Download as FileArrowDownIcon, Search as MagnifyingGlassIcon } from 'lucide-react';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { getPlatform } from '../../platform/runtime';
 import { EmptyState } from '../../ui/empty-state';
 import { getErrorMessage } from '../../ui/error-message';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
@@ -234,17 +233,6 @@ export function ExportDialog({
       preparedArchive.current = { ...result, selectionKey, count: exportedCount, delivered: false };
       controller.signal.throwIfAborted();
       if (!mounted.current) return;
-      if (getPlatform().kind !== 'web') {
-        const { saveNativeFile } = await import('../../platform/save-file');
-        const saved = await saveNativeFile(result.blob, result.filename);
-        if (saved && !controller.signal.aborted && mounted.current) {
-          preparedArchive.current.delivered = true;
-          notify({ topic: 'workspace-export', tone: 'success', message: `已保存 ${exportedCount} 个页面的 ZIP。` });
-          onExportedRef.current?.(exportedCount);
-          onCloseRef.current();
-        }
-        return;
-      }
       const url = URL.createObjectURL(result.blob);
       objectUrls.current.add(url);
       const anchor = document.createElement('a');

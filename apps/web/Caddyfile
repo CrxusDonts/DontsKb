@@ -207,7 +207,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.15px;
   }
   handle {
     header Cache-Control "no-cache"
-    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' blob: ipc: http://ipc.localhost https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'self' https://embed.diagrams.net; form-action 'self'"
+    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'self' https://embed.diagrams.net; form-action 'self'"
     try_files {path} /index.html
     file_server
   }

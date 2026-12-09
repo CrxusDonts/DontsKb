@@ -1,4 +1,7 @@
 import { BackendApiError } from '@dontskb/api-client';
+import { definitelyRejected } from '../../../ui/error-message';
+
+export { definitelyRejected };
 
 export type ActionOutcome = 'acknowledged' | 'rejected' | 'unknown';
 
@@ -29,15 +32,6 @@ export type SendMessageResult =
       code?: string | undefined;
       actionHint?: SendFailureActionHint | undefined;
     };
-
-export function definitelyRejected(error: unknown) {
-  return (
-    error instanceof BackendApiError &&
-    error.code !== 'invalid_response' &&
-    ([400, 404, 409, 413].includes(error.status) ||
-      ['agent_model_unavailable', 'agent_sandbox_unavailable'].includes(error.code))
-  );
-}
 
 function conciseDesc(desc: string, fallback: string): string {
   const trimmed = desc.trim();

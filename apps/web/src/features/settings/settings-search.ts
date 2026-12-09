@@ -1,4 +1,5 @@
 import { type SettingsSection, type SettingsSlug, settingsCategories } from './settings-categories';
+export type { SettingsSlug };
 export type AgentSettingsTab = 'memory' | 'skills' | 'connections' | 'permissions';
 export type SettingsSearch = {
   section?: SettingsSlug;

@@ -27,7 +27,7 @@ test('platform, UI kit and packages respect application dependency direction', a
     for (const [, specifier] of imports) {
       const target = specifier.startsWith('.') ? relative(root, resolve(root, dirname(path), specifier)) : specifier;
       if (
-        (path.startsWith('apps/web/src/platform/') && /^apps\/web\/src\/(app|features)(\/|$)/.test(target)) ||
+        (path.startsWith('apps/web/src/platform/') && /^apps\/web\/src\/(app|features|ui)(\/|$)/.test(target)) ||
         (path.startsWith('packages/ui/src/kit/') && /(^|\/)features(\/|$)/.test(target)) ||
         (path.startsWith('packages/') &&
           (/^apps\//.test(target) || /^@dontskb\/(web|blog|desktop|mobile|cli|browser-extension)(\/|$)/.test(target)))

@@ -11,7 +11,7 @@ export interface WorkerEnv {
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 const MAIN_SPA_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' blob: ipc: http://ipc.localhost https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'self' https://embed.diagrams.net; form-action 'self'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' blob: https:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'self' https://embed.diagrams.net; form-action 'self'";
 
 const BLOG_SITE_PREFIX = /^\/blog\/([a-z0-9]+(?:-[a-z0-9]+)*)/;
 const FILE_EXTENSION_SEGMENT = /\/[^/]+\.[^/]+$/;

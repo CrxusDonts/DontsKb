@@ -27,7 +27,6 @@ import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice'
 import { agentSearch } from '../features/personal-agent/conversation/conversation-location';
 import { parseSettingsSearch } from '../features/settings/settings-search';
 import { parseToolSearch } from '../features/tool-plugin/protocol';
-import { getPlatform } from '../platform/runtime';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { PreferencesBoundary } from './preferences-boundary';
 import { loadAllDocsRoute, loadDocumentRoute, loadWorkspaceRoute } from './route-preload';
@@ -43,9 +42,6 @@ import {
   WorkspaceRoutePending,
 } from './route-shell-skeleton';
 
-const LazyMobileShareInbox = lazy(() =>
-  import('../features/captures/composing/mobile-share-inbox').then(m => ({ default: m.MobileShareInbox })),
-);
 const LazyToolBridge = lazy(() => import('../features/tool-plugin/tool-bridge').then(m => ({ default: m.ToolBridge })));
 
 type SessionAuth = Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
@@ -74,7 +70,6 @@ function SessionRoot() {
     [sessionAuth],
   );
   const location = useLocation();
-  const isMobilePlatform = getPlatform().kind === 'mobile';
   const tool =
     location.pathname === '/tool' ||
     (location.pathname === '/login' && new URLSearchParams(location.searchStr).get('redirect')?.startsWith('/tool'));
@@ -93,11 +88,6 @@ function SessionRoot() {
       <PreferencesBoundary session={sessionAuth}>
         <Outlet />
         <NotificationViewport />
-        {isMobilePlatform && (
-          <Suspense fallback={null}>
-            <LazyMobileShareInbox />
-          </Suspense>
-        )}
         <FavoriteUndoNotice />
       </PreferencesBoundary>
     </SessionBoundary>

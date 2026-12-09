@@ -6,7 +6,6 @@ import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Download, FileArchive, FileText } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { getPlatform } from '../../platform/runtime';
 import { formatAssetSize } from '../../ui/format-bytes';
 import { useEditorEditable } from '../editor/editability-context';
 import { ZoomableImage } from '../media/image-viewer';
@@ -238,19 +237,6 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
       const resource = await client.load(asset.assetId, controller.signal);
       if (controller.signal.aborted) {
         resource.release();
-        return;
-      }
-      if (getPlatform().kind !== 'web') {
-        try {
-          const { saveNativeFile } = await import('../../platform/save-file');
-          const blob = await globalThis
-            .fetch(resource.url, { signal: controller.signal })
-            .then(response => response.blob());
-          controller.signal.throwIfAborted();
-          await saveNativeFile(blob, asset.filename);
-        } finally {
-          resource.release();
-        }
         return;
       }
       const anchor = document.createElement('a');

@@ -2,7 +2,11 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DraftStore } from '../../../../src/features/documents/editing/draft-store';
+import {
+  type DocumentDraft,
+  type DraftRepository,
+  DraftStore,
+} from '../../../../src/features/documents/editing/draft-store';
 import type { ConfirmedExternalWrite } from '../../../../src/features/documents/editing/use-document-editing-session';
 import { useDocumentEditingSession } from '../../../../src/features/documents/editing/use-document-editing-session';
 import type { DocumentApi, DocumentSnapshot } from '../../../../src/features/documents/use-document';
@@ -144,4 +148,103 @@ it('blocks revision-changing actions while the confirmed operation remains unres
   await expect(view.result.current.restoreHistory('version')).rejects.toThrow('尚待核实');
   await expect(view.result.current.beforeTrash()).rejects.toThrow('尚待核实');
   await expect(view.result.current.trashDocument()).rejects.toThrow('尚待核实');
+});
+
+it('ignores stale draft list results that resolve after a newer draft check starts', async () => {
+  const content = createEmptyDocument('block');
+  const staleDraft: DocumentDraft = {
+    sessionId: 's-old',
+    documentId: 'doc',
+    baseRevision: 1,
+    draftRevision: 'rev-stale',
+    content,
+    contentSchemaVersion: 10,
+    title: 'Stale draft',
+    updatedAt: 1,
+  };
+  const freshDraft: DocumentDraft = {
+    sessionId: 's-new',
+    documentId: 'doc',
+    baseRevision: 1,
+    draftRevision: 'rev-fresh',
+    content,
+    contentSchemaVersion: 10,
+    title: 'Fresh draft',
+    updatedAt: 2,
+  };
+  let resolveStale!: (drafts: DocumentDraft[]) => void;
+  let resolveFresh!: (drafts: DocumentDraft[]) => void;
+  const list = vi
+    .fn<(documentId: string) => Promise<DocumentDraft[]>>()
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveStale = resolve;
+        }),
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveFresh = resolve;
+        }),
+    );
+  const drafts: DraftRepository = {
+    list,
+    get: vi.fn(async () => undefined),
+    put: vi.fn(async () => undefined),
+    delete: vi.fn(async () => true),
+    rebase: vi.fn(async () => true),
+  };
+  const document: DocumentSnapshot = {
+    id: 'doc',
+    ownerId: 'workspace',
+    title: 'Before',
+    revision: 1,
+    contentSchemaVersion: 10,
+    content,
+    updatedAt: '',
+  };
+  const client = new QueryClient();
+  const view = renderHook(
+    () =>
+      useDocumentEditingSession({
+        document,
+        api: {
+          getDocument: vi.fn(),
+          createDocument: vi.fn(),
+          updateDocument: vi.fn(async () => ({ revision: 2 })),
+          listDocumentTree: vi.fn(),
+          moveDocument: vi.fn(),
+          listBacklinks: vi.fn(),
+        },
+        drafts,
+        saveDelayMs: 60_000,
+        reload: vi.fn(async () => document),
+        versionApi: { list: vi.fn(), get: vi.fn(), checkpoint: vi.fn(), restore: vi.fn() },
+        trashApi: { list: vi.fn(), trash: vi.fn(), restore: vi.fn() },
+        externalWrite: null,
+      }),
+    {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    },
+  );
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+
+  // Trigger a second draft check before the first resolves.
+  act(() => view.result.current.retryDraftRead());
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+
+  // Newer check resolves first.
+  await act(async () => {
+    resolveFresh([freshDraft]);
+  });
+  await waitFor(() => expect(view.result.current.recoveryDraft?.draftRevision).toBe('rev-fresh'));
+  expect(view.result.current.recoveryDrafts).toEqual([freshDraft]);
+
+  // Stale check resolves afterwards and must NOT overwrite recoveryDrafts or recoveryDraft.
+  await act(async () => {
+    resolveStale([staleDraft]);
+  });
+  expect(view.result.current.recoveryDraft?.draftRevision).toBe('rev-fresh');
+  expect(view.result.current.recoveryDrafts).toEqual([freshDraft]);
 });

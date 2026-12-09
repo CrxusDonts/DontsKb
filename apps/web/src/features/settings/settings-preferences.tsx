@@ -7,9 +7,7 @@ import { Check, Monitor, Moon, Sun, Type } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { useAccountPreferences } from '../../app/preference-context';
 import { type ThemePreference, useThemePreference } from '../../app/theme';
-import { getPlatform } from '../../platform/runtime';
 import { useReadingFontPreference, useReadingWidthPreference } from '../workspace/reading-preference';
-import { MobileUpdate } from './mobile-update';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
 const THEME_OPTIONS: ReadonlyArray<{
@@ -292,7 +290,6 @@ export function SettingsPreferences() {
           已保存
         </div>
       )}
-      {getPlatform().kind === 'mobile' && <MobileUpdate />}
     </div>
   );
 }

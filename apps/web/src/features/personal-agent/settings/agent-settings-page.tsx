@@ -6,7 +6,7 @@ import { getPlatform } from '../../../platform/runtime';
 import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
-import type { SettingsSlug } from '../../settings/settings-categories';
+import type { SettingsSlug } from '../../settings/settings-search';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { AgentSkillsSettings } from '../skills/agent-skills-settings';
@@ -48,11 +48,7 @@ export function PersonalAgentSettings({
   }
 
   return (
-    <Tabs
-      value={activeTab}
-      onValueChange={value => setActiveTab(value as PersonalAgentSettingsTab)}
-      className="gap-4"
-    >
+    <Tabs value={activeTab} onValueChange={value => setActiveTab(value as PersonalAgentSettingsTab)} className="gap-4">
       <TabsList
         variant="underline"
         aria-label="Agent 设置分区"

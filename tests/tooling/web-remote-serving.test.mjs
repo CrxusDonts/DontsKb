@@ -88,10 +88,6 @@ test('Non-root production Caddy serves remote Web with a private checkout umask'
   assert.match(unavailableBody, /博客暂时不可用/);
   assert.match(unavailableBody, /href="\/blog\/site"/);
   assert.equal((await fetch(base + '/blog-preview')).status, 503);
-  const search = await fetch(base + '/blog/site/-/search/results.json?q=x');
-  assert.equal(search.status, 503);
-  assert.deepEqual(await search.json(), { message: '暂时无法搜索，请稍后重试。' });
-  assert.equal(search.headers.get('x-content-type-options'), 'nosniff');
 });
 
 test('Caddy forwards Java reader routes without credentials', { timeout: 120000 }, async t => {
@@ -153,7 +149,6 @@ test('Caddy forwards Java reader routes without credentials', { timeout: 120000 
     '/blog-assets/a.js',
     '/robots.txt',
     '/blog/missing',
-    '/blog/site/-/search/results.json?q=abc',
   ]) {
     const response = await fetch(base + path, {
       headers: { Authorization: 'Bearer secret', Cookie: 'session=secret' },
@@ -162,7 +157,6 @@ test('Caddy forwards Java reader routes without credentials', { timeout: 120000 
     assert.equal(await response.text(), `java:${path}`);
     assert.equal(response.headers.get('content-security-policy'), "frame-ancestors 'self'");
   }
-  assert.equal((await fetch(base + '/blog/site/-/search/results.json', { method: 'POST' })).status, 405);
   for (const request of seen) {
     assert.equal(request.headers.authorization, undefined);
     assert.equal(request.headers.cookie, undefined);

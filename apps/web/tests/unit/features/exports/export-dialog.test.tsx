@@ -1,17 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceExportApi } from '../../../../src/features/exports/export-api';
 import { ExportDialog } from '../../../../src/features/exports/export-dialog';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
-import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
-import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
+import { clearNotifications } from '../../../../src/ui/notifications';
 import { deferred } from '../../../support/deferred';
-
-const nativeSave = vi.hoisted(() => vi.fn());
-vi.mock('../../../../src/platform/desktop', () => ({ saveDesktopFile: nativeSave }));
-const browserPlatform = getPlatform();
 
 const tree: DocumentTreeItem[] = [
   { id: 'parent', title: '项目', parentId: null, sortOrder: 'a', revision: 1 },
@@ -41,8 +36,6 @@ beforeEach(() => {
 
 afterEach(() => {
   clearNotifications();
-  configurePlatform(browserPlatform);
-  nativeSave.mockReset();
   cleanup();
   blobUrls.clear();
   vi.restoreAllMocks();
@@ -104,31 +97,6 @@ describe('ExportDialog', () => {
     dialog.unmount();
     expect(opener).toHaveFocus();
     opener.remove();
-  });
-
-  it('keeps desktop export open after native cancellation and succeeds on retry', async () => {
-    configurePlatform({ ...browserPlatform, kind: 'desktop' });
-    nativeSave.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    const user = userEvent.setup();
-    const onClose = vi.fn();
-    const onExported = vi.fn();
-    const blob = new Blob(['archive']);
-    renderDialog({
-      exportApi: { download: vi.fn().mockResolvedValue({ blob, filename: 'export.zip' }) },
-      onClose,
-      onExported,
-    });
-    await user.click(await screen.findByRole('checkbox', { name: '项目' }));
-    await user.click(screen.getByRole('button', { name: '下载 ZIP' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '下载 ZIP' })).toBeEnabled());
-    expect(nativeSave).toHaveBeenCalledWith(blob, 'export.zip');
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onExported).not.toHaveBeenCalled();
-    expect(screen.getByRole('checkbox', { name: '项目' })).toBeChecked();
-    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: '下载 ZIP' }));
-    await waitFor(() => expect(onExported).toHaveBeenCalledWith(1));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('starts empty and keeps hidden selections while filtering titles and paths', async () => {
@@ -299,23 +267,4 @@ describe('ExportDialog', () => {
     await act(async () => gate.resolve({ filename: 'late.zip', blob: new Blob(['late']) }));
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
-});
-
-it('keeps export errors persistent and retries the native save from the confirmed archive', async () => {
-  configurePlatform({ ...browserPlatform, kind: 'desktop' });
-  const blob = new Blob(['confirmed archive']);
-  const download = vi.fn(async () => ({ blob, filename: 'export.zip' }));
-  nativeSave.mockRejectedValueOnce(new Error('Native save failed')).mockResolvedValueOnce(true);
-  const { onClose } = renderDialog({ exportApi: { download } });
-  render(<NotificationViewport />);
-  await userEvent.click(await screen.findByRole('checkbox', { name: '项目' }));
-  await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));
-  const dialog = within(screen.getByRole('dialog', { name: '导出 Markdown 与附件' }));
-  await dialog.findByRole('button', { name: '重试保存' });
-  expect(screen.getByRole('checkbox', { name: '项目' })).toBeChecked();
-  await userEvent.click(dialog.getByRole('button', { name: '重试保存' }));
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(download).toHaveBeenCalledTimes(1);
-  expect(nativeSave).toHaveBeenCalledTimes(2);
-  expect(screen.getByText('已保存 1 个页面的 ZIP。')).toBeVisible();
 });

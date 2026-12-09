@@ -395,6 +395,8 @@ describe('Cloudflare edge proxy worker', () => {
     expect(calls[1]?.headers.get('if-none-match')).toBeNull();
     expect(res.headers.get('cache-control')).toBe('no-cache');
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(res.headers.get('content-security-policy')).not.toContain('ipc:');
+    expect(res.headers.get('content-security-policy')).not.toContain('ipc.localhost');
 
     // Extensionless /assets/* and /assets/*.js must both return 404.
     expect((await handleRequest(new Request('https://kb.ddonts.com/assets'), env)).status).toBe(404);

@@ -223,9 +223,9 @@ export function useDocumentEditingSession({
       drafts.list?.(document.id) ?? drafts.get(document.id).then(draft => (draft === undefined ? [] : [draft]))
     ).then(
       candidates => {
-        const draft = candidates[0];
-        setRecoveryDrafts(candidates);
         if (active) {
+          const draft = candidates[0];
+          setRecoveryDrafts(candidates);
           setRecovery(draft === undefined ? { kind: 'ready' } : { kind: 'pending', draft });
         }
       },

@@ -84,6 +84,7 @@ export function useConversationStream({
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stateGeneration, setStateGeneration] = useState(scopeGeneration);
+  const stateGenerationRef = useRef(scopeGeneration);
 
   const generation = useRef(0);
   const receiptOverlays = useRef(new Map<string, Map<string, MessageReceipt>>());
@@ -94,6 +95,45 @@ export function useConversationStream({
   });
   const onResetModelStateRef = useRef(onResetModelState);
   onResetModelStateRef.current = onResetModelState;
+  const conversationsQueryKeyRef = useRef(conversationsQueryKey);
+  conversationsQueryKeyRef.current = conversationsQueryKey;
+
+  const reconcileAutoAppliedProposals = useCallback(
+    (target: TaskSnapshot) => {
+      for (const task of target.tasks) {
+        if (isSupersededTask(task)) continue;
+        for (const proposal of task.proposals ?? []) {
+          if (
+            proposal.status === 'applied' &&
+            proposal.autoApproved &&
+            proposal.receipt &&
+            !seenAutoApplied.current.ids.has(proposal.id)
+          ) {
+            seenAutoApplied.current.ids.add(proposal.id);
+            if (owner && (proposal.kind === 'document_edit' || proposal.kind === 'document_create')) {
+              publishAgentWrite(origin, owner, proposal.receipt.targetId, {
+                operationId: proposal.id,
+                status: 'applied',
+              });
+              void cache.invalidateQueries({
+                predicate: query => workspaceContentQueryRoots.has(String(query.queryKey[0])),
+              });
+            } else if (proposal.kind === 'capture_note') {
+              void cache.invalidateQueries({ queryKey: queryKeys.captures.root });
+            } else if (proposal.kind === 'system_action') {
+              invalidateSystemActionCaches(cache, {
+                targetId: proposal.receipt.targetId || proposal.targetId,
+                operationId: proposal.id,
+                origin,
+                owner,
+              });
+            }
+          }
+        }
+      }
+    },
+    [cache, origin, owner],
+  );
 
   const applyReceiptOverlays = useCallback((scope: string, fresh: TaskSnapshot): TaskSnapshot => {
     let merged = fresh;
@@ -141,12 +181,14 @@ export function useConversationStream({
   }, []);
 
   useEffect(() => {
+    const generationChanged = stateGenerationRef.current !== scopeGeneration;
+    stateGenerationRef.current = scopeGeneration;
     setStateGeneration(scopeGeneration);
     setSnapshot(previous => (previous?.conversation.id === conversationId ? previous : null));
     setConnected(false);
     const preserveInFlight = !!conversationId && inFlightTarget.current === conversationId;
     const preserveError = !!conversationId && scopedErrorOwner.current === conversationId;
-    if (stateGeneration !== scopeGeneration) {
+    if (generationChanged) {
       onResetModelStateRef.current();
       if (!preserveInFlight) setBusy(false);
     }
@@ -179,6 +221,8 @@ export function useConversationStream({
                 }
               }
               seenAutoApplied.current = { conversationId, ids: seeded };
+            } else {
+              reconcileAutoAppliedProposals(fresh);
             }
             receivedSnapshot = true;
             observed = fresh;
@@ -198,7 +242,8 @@ export function useConversationStream({
             if (event.kind === 'schedule_changed') void refreshSchedules();
             if (event.kind === 'approval_mode_changed') {
               const nextMode = event.payload.approvalMode;
-              cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+              const queryKey = conversationsQueryKeyRef.current;
+              cache.setQueryData?.<AgentConversation[]>(queryKey, previous =>
                 previous?.map(item =>
                   item.id === conversationId
                     ? {
@@ -209,11 +254,12 @@ export function useConversationStream({
                     : item,
                 ),
               );
-              void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+              void cache.invalidateQueries({ queryKey });
             }
             if (event.kind === 'reasoning_effort_changed') {
               const nextEffort = event.payload.reasoningEffort ?? null;
-              cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+              const queryKey = conversationsQueryKeyRef.current;
+              cache.setQueryData?.<AgentConversation[]>(queryKey, previous =>
                 previous?.map(item =>
                   item.id === conversationId
                     ? {
@@ -225,12 +271,13 @@ export function useConversationStream({
                     : item,
                 ),
               );
-              void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+              void cache.invalidateQueries({ queryKey });
             }
             if (event.kind === 'title_changed') {
               const nextTitle = typeof event.payload.title === 'string' ? event.payload.title.trim() : '';
               if (nextTitle) {
-                cache.setQueryData?.<AgentConversation[]>(conversationsQueryKey, previous =>
+                const queryKey = conversationsQueryKeyRef.current;
+                cache.setQueryData?.<AgentConversation[]>(queryKey, previous =>
                   previous?.map(item =>
                     item.id === conversationId
                       ? {
@@ -244,37 +291,7 @@ export function useConversationStream({
                 );
               }
             }
-            for (const task of observed.tasks) {
-              if (isSupersededTask(task)) continue;
-              for (const proposal of task.proposals ?? []) {
-                if (
-                  proposal.status === 'applied' &&
-                  proposal.autoApproved &&
-                  proposal.receipt &&
-                  !seenAutoApplied.current.ids.has(proposal.id)
-                ) {
-                  seenAutoApplied.current.ids.add(proposal.id);
-                  if (owner && (proposal.kind === 'document_edit' || proposal.kind === 'document_create')) {
-                    publishAgentWrite(origin, owner, proposal.receipt.targetId, {
-                      operationId: proposal.id,
-                      status: 'applied',
-                    });
-                    void cache.invalidateQueries({
-                      predicate: query => workspaceContentQueryRoots.has(String(query.queryKey[0])),
-                    });
-                  } else if (proposal.kind === 'capture_note') {
-                    void cache.invalidateQueries({ queryKey: queryKeys.captures.root });
-                  } else if (proposal.kind === 'system_action') {
-                    invalidateSystemActionCaches(cache, {
-                      targetId: proposal.receipt.targetId || proposal.targetId,
-                      operationId: proposal.id,
-                      origin,
-                      owner,
-                    });
-                  }
-                }
-              }
-            }
+            reconcileAutoAppliedProposals(observed);
             const next = observed;
             setSnapshot(previous =>
               previous && previous.conversation.id === conversationId && previous.sequence > next.sequence
@@ -313,6 +330,7 @@ export function useConversationStream({
     scopeGeneration,
     refreshSchedules,
     applyReceiptOverlays,
+    reconcileAutoAppliedProposals,
     inFlightTarget,
     scopedErrorOwner,
     setBusy,

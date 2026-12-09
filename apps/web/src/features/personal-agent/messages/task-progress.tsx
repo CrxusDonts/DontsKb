@@ -12,11 +12,7 @@ import { TextShimmer } from '../cuelark/text-shimmer';
 import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, ExecutionBatchView, ExecutionItemView, isExecutionFailure } from './execution-item';
 import { MessageHistory } from './message-history';
-import {
-  deriveTaskProgressHeader,
-  findCompletedAutoCompactions,
-  TOOL_DISPLAY_LABELS,
-} from './task-progress-meta';
+import { deriveTaskProgressHeader, findCompletedAutoCompactions, TOOL_DISPLAY_LABELS } from './task-progress-meta';
 import { useTaskExecutionHistory } from './use-task-execution-history';
 
 export { BATCHABLE_READ_TOOLS, type ExecutionTimelineEntry, groupExecutionItems } from './execution-item';
@@ -270,9 +266,7 @@ export function TaskProgress({
     if (completedCompactions.length === 0) return null;
     const latest = completedCompactions.at(-1)!;
     const base =
-      completedCompactions.length > 1
-        ? `已自动压缩上下文（${completedCompactions.length} 次）`
-        : '已自动压缩上下文';
+      completedCompactions.length > 1 ? `已自动压缩上下文（${completedCompactions.length} 次）` : '已自动压缩上下文';
     return latest.preview ? `${base} · ${latest.preview}` : base;
   }, [completedCompactions]);
 
@@ -282,7 +276,7 @@ export function TaskProgress({
       data-slot="auto-compaction-live"
       className={cn(
         'mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full border-[0.5px] border-kb-amber/30 bg-kb-amber/8 px-2.5 py-0.5 text-[11.5px] font-normal text-kb-ink-2',
-        !reducedMotion && 'motion-safe:animate-[kb-fade-in_240ms_var(--kb-ease-out)_both]',
+        !reducedMotion && 'motion-safe:animate-[cue-fade-in_240ms_var(--kb-ease-out)_both]',
         'motion-reduce:animate-none',
       )}
     >
@@ -316,7 +310,7 @@ export function TaskProgress({
             title="查看交接摘要与执行过程"
             className={cn(
               'inline-flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-full border-[0.5px] border-kb-hairline bg-kb-well/55 px-2.5 text-[11.5px] font-normal text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-none',
-              !reducedMotion && 'motion-safe:animate-[kb-fade-in_240ms_var(--kb-ease-out)_both]',
+              !reducedMotion && 'motion-safe:animate-[cue-fade-in_240ms_var(--kb-ease-out)_both]',
               'motion-reduce:animate-none',
             )}
           >
@@ -328,7 +322,7 @@ export function TaskProgress({
             data-slot="auto-compaction-pill"
             className={cn(
               'inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border-[0.5px] border-kb-hairline bg-kb-well/55 px-2.5 text-[11.5px] font-normal text-kb-ink-2',
-              !reducedMotion && 'motion-safe:animate-[kb-fade-in_240ms_var(--kb-ease-out)_both]',
+              !reducedMotion && 'motion-safe:animate-[cue-fade-in_240ms_var(--kb-ease-out)_both]',
               'motion-reduce:animate-none',
             )}
           >

@@ -15,7 +15,6 @@ import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Code, Download, Ellipsis, Maximize2, Pause, Pencil, Play, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { getPlatform } from '../../platform/runtime';
 import { formatAssetSize } from '../../ui/format-bytes';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
@@ -193,15 +192,8 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   const download = async () => {
     if (!current.bytes || !ready) return;
     setActionError('');
-    const downloadedGeneration = generation.current;
     const blob = new Blob([current.bytes], { type: 'text/html' });
     try {
-      if (getPlatform().kind !== 'web') {
-        const { saveNativeFile } = await import('../../platform/save-file');
-        if (downloadedGeneration !== generation.current) return;
-        await saveNativeFile(blob, attrs.filename);
-        return;
-      }
       const url = URL.createObjectURL(blob);
       if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
       downloadUrl.current = url;

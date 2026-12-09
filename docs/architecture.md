@@ -51,7 +51,7 @@ flowchart LR
 | `personal-agent` | `conversation`、`runtime`、`settings`、`approval`、`composer`、`messages`、`proposals`、`code`、`cuelark`、`workspace` |
 | `workspace` | `tree`、`panels`、`navigation`（页面入口与常驻外壳放在根部） |
 
-跨 feature 引用必须登记在 `apps/web/feature-boundaries.json` 中，由 `corepack pnpm test:tooling` 守卫，防止功能间随意互相渗透。`platform/` 只提供网络传输、安全存储、原生生命周期和动作通道，不反向导入 `app/` 或业务 feature；原生壳回调经 `platform/app-actions.ts` 派发，等 React 挂载后再由 `app/native-actions.ts` 接手，保证路由跳转继续走离开保护。
+跨 feature 引用必须登记在 `apps/web/feature-boundaries.json` 中，由 `corepack pnpm test:tooling` 守卫，防止功能间随意互相渗透。`platform/` 只提供网络传输、存储作用域、认证锁与离开生命周期钩子，不反向导入 `app/`、`features/` 或 `ui/`。
 
 `apps/web` 与 `apps/editor-host` 共享 `@dontskb/editor` 的编辑命令与校验逻辑；浏览器专用代码按需从 `@dontskb/editor/browser/*` 导入。只读正文与 Agent Markdown 代码块复用同一套 `MermaidPreview` 与受控富块渲染。
 
@@ -68,6 +68,6 @@ Web 和 Flutter 首页共用后端两个只读接口：区间概览 `GET /api/v1
 
 正式正文、稳定 `blockId`、修订号乐观锁、不可变历史以及搜索/链接/资源投影，全部在 Java 后端的同一个数据库事务里提交，避免出现「正文保存了但历史或搜索没更新」的半成品状态。
 
-- **Web 本机草稿**：每次编辑先落盘到 Dexie 当前版本的 `sessions` 表再提交服务端。服务器确认后只删掉匹配的那份草稿，绝不覆盖更新的本机编辑或另一编辑会话的数据；如果检测到低于 Dexie v3 的旧库会直接拒绝打开，不做破坏性的旧表合并。
+- **Web 本机草稿**：每次编辑先落盘到 Dexie v2 的 `sessions` 表（主索引 `[documentId+sessionId], documentId`，保留 v1 `drafts` 表定义以兼容旧库且不做破坏性合并）再提交服务端。服务器确认后只删掉匹配的那份草稿，绝不覆盖更新的本机编辑或另一编辑会话的数据；读取与写入仅处理当前 `contentSchemaVersion` 的记录，忽略旧结构草稿，并对更高未支持版本抛出 `UnsupportedDraftContentVersionError` 以原样保留未来版本草稿。
 - **Flutter 本机草稿与队列**：打开文档时先冻结正文快照，离开或切页前统一走保存检查；Agent 已点发送、尚待服务端回执的请求保存在应用私有目录，按服务器 origin、账号与会话隔离，收到回执才清除；收集录入与 Android 系统分享共用创建回执核对，确认卡片 ID 和修订吻合后才清理本地暂存。
 - **Agent 写入边界**：模型把话说完不代表正式落库。文章修改、新建收集和外部 MCP 写入统一经不可变提案与权威回执完成（包括 Bypass 模式下的自动落库与 Checkpoint 改前恢复），详见[Agent 运行协议](agent-runtime.md)。
