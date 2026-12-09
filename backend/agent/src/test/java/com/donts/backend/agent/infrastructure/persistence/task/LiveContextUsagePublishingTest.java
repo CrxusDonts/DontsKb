@@ -194,7 +194,7 @@ class LiveContextUsagePublishingTest {
     assertThat(usage.usedTokens()).isEqualTo(12_000);
     assertThat(usage.meterMaxTokens()).isEqualTo(1_048_576);
     assertThat(usage.hardWindowTokens()).isEqualTo(1_048_576);
-    assertThat(usage.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
+    assertThat(usage.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 65_536) * 0.80));
     assertThat(usage.breakdown().currentTask())
         .isEqualTo(12_000 - ConversationContextUsageCalculator.SYSTEM_AND_TOOLS_TOKENS);
     assertThat(usage.canCompact()).isFalse();
@@ -289,6 +289,6 @@ class LiveContextUsagePublishingTest {
     assertThat(usage.breakdown().currentTask()).isZero();
     assertThat(usage.meterMaxTokens()).isEqualTo(1_048_576);
     assertThat(usage.hardWindowTokens()).isEqualTo(1_048_576);
-    assertThat(usage.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
+    assertThat(usage.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 65_536) * 0.80));
   }
 }

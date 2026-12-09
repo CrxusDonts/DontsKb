@@ -29,7 +29,6 @@ class AgentContextMeterPanel extends StatelessWidget {
           final snapshot = live.snapshot;
           final usage = snapshot?.contextUsage;
           final pct = computeAgentContextPct(usage);
-          final barColor = agentContextMeterColor(kb, pct);
           final usedTokens = readAgentContextInt(usage, 'usedTokens');
           final meterMaxTokens = readAgentContextInt(usage, 'meterMaxTokens');
           final hardWindowTokens = readAgentContextInt(
@@ -53,6 +52,7 @@ class AgentContextMeterPanel extends StatelessWidget {
           final eligibility = resolveAgentCompactionEligibility(
             snapshot,
             compacting: live.compacting,
+            autoCompacting: live.autoCompacting,
             switching: live.switching,
             hasPendingSubmission: live.hasPendingSubmission,
             hasHandler: live.onPrefillCompact != null,
@@ -169,24 +169,35 @@ class AgentContextMeterPanel extends StatelessWidget {
                     fit: StackFit.expand,
                     children: <Widget>[
                       ColoredBox(color: kb.well),
-                      if (pct > 0)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: pct.clamp(0.0, 1.0),
-                            child: AnimatedContainer(
-                              duration: KbMotion.fastOf(context),
-                              decoration: BoxDecoration(
-                                color: barColor,
-                                borderRadius: pct >= 0.02
-                                    ? const BorderRadius.horizontal(
-                                        right: Radius.circular(999),
-                                      )
-                                    : BorderRadius.zero,
+                      TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: pct.clamp(0.0, 1.0)),
+                        duration: KbMotion.panelOf(context),
+                        curve: KbMotion.easeOut,
+                        builder: (context, animatedPct, _) {
+                          if (animatedPct <= 0) {
+                            return const SizedBox.shrink();
+                          }
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: animatedPct,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: agentContextMeterColor(
+                                    kb,
+                                    animatedPct,
+                                  ),
+                                  borderRadius: animatedPct >= 0.02
+                                      ? const BorderRadius.horizontal(
+                                          right: Radius.circular(999),
+                                        )
+                                      : BorderRadius.zero,
+                                ),
                               ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -313,15 +324,18 @@ class AgentContextMeterPanel extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Divider(height: 0.5, thickness: 0.5, color: kb.hairline),
               ),
-              if (live.compacting)
+              if (live.autoCompacting || live.compacting)
                 Row(
                   key: const ValueKey('agent-context-meter-compacting-status'),
                   children: <Widget>[
-                    KbSpinner(color: kb.ink2, label: '正在压缩较早上下文'),
+                    KbSpinner(
+                      color: live.autoCompacting ? kb.amber : kb.ink2,
+                      label: live.autoCompacting ? '正在自动压缩上下文' : '正在压缩较早上下文',
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        '正在压缩较早上下文…',
+                        live.autoCompacting ? '正在自动压缩上下文…' : '正在压缩较早上下文…',
                         textAlign: TextAlign.start,
                         style: kb.uiTextStyle(fontSize: 11.5, color: kb.ink2),
                       ),

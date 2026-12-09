@@ -179,6 +179,36 @@ describe('ContextMeter', () => {
     expect(dangerBtn).toHaveAttribute('data-tone', 'danger');
     expect(dangerBtn.querySelector('[data-part="ring-progress"]')).toHaveAttribute('stroke', 'var(--destructive)');
   });
+
+  it('adds smooth reduced-motion-safe ring transitions and renders active autoCompacting / manual compacting states', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ContextMeter used={84_000} max={100_000} autoCompacting />);
+
+    const autoBtn = screen.getByRole('button', { name: /正在自动压缩上下文…/ });
+    expect(autoBtn).toHaveAttribute('data-compacting', 'auto');
+    expect(autoBtn).toHaveAttribute('title', '正在自动压缩上下文…');
+
+    const svg = autoBtn.querySelector('svg');
+    expect(svg).toHaveAttribute('data-compacting', 'true');
+    expect(svg?.getAttribute('class')).toContain('motion-safe:animate-spin');
+    expect(svg?.getAttribute('class')).toContain('motion-reduce:animate-none');
+
+    const ring = autoBtn.querySelector('[data-part="ring-progress"]');
+    expect(ring?.getAttribute('class')).toContain('transition-[stroke-dashoffset,stroke]');
+    expect(ring?.getAttribute('class')).toContain('duration-500');
+    expect(ring?.getAttribute('class')).toContain('ease-out');
+    expect(ring?.getAttribute('class')).toContain('motion-reduce:transition-none');
+    expect(ring).toHaveAttribute('stroke', 'var(--signal, var(--kb-amber))');
+
+    await user.click(autoBtn);
+    expect(screen.getByText('正在自动压缩上下文…')).toBeVisible();
+
+    rerender(<ContextMeter used={42_000} max={100_000} compacting />);
+    const manualBtn = screen.getByRole('button', { name: /正在压缩上下文…/ });
+    expect(manualBtn).toHaveAttribute('data-compacting', 'manual');
+    expect(manualBtn).toHaveAttribute('title', '正在压缩上下文…');
+    expect(screen.getByText('正在压缩上下文…')).toBeVisible();
+  });
 });
 
 describe('ConversationCompactionPopover', () => {
@@ -453,6 +483,29 @@ describe('ConversationCompactionPopover', () => {
       />,
     );
     expect(screen.getByText('正在压缩较早上下文…')).toBeVisible();
+  });
+
+  it('links active task autoCompacting to ContextMeter and popover footer without breaking manual /compact disabling', async () => {
+    const user = userEvent.setup();
+    render(
+      <ConversationCompactionPopover
+        tasks={[makeTask({ status: 'running', currentAction: 'context_compaction' })]}
+        messages={[]}
+        hasSnapshot
+        compacting={false}
+        contextUsage={makeContextUsage({ usedTokens: 82_000, meterMaxTokens: 100_000, canCompact: false })}
+        onCompact={vi.fn()}
+        onPrefillCompact={vi.fn()}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /正在自动压缩上下文…/ });
+    expect(trigger).toHaveAttribute('data-compacting', 'auto');
+    expect(trigger).toHaveAttribute('title', '正在自动压缩上下文…');
+
+    await user.click(trigger);
+    expect(screen.getByText('正在自动压缩上下文…')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /输入 \/compact/ })).not.toBeInTheDocument();
   });
 });
 

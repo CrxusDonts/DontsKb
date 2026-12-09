@@ -16,6 +16,7 @@ class AgentMobileComposerConfig {
     required this.contextPct,
     required this.hasContextSnapshot,
     required this.inActiveConversation,
+    this.autoCompacting = false,
     required this.onOpenModelSheet,
     required this.onOpenApprovalSheet,
     required this.onOpenContextSheet,
@@ -29,6 +30,7 @@ class AgentMobileComposerConfig {
   final double contextPct;
   final bool hasContextSnapshot;
   final bool inActiveConversation;
+  final bool autoCompacting;
   final VoidCallback onOpenModelSheet;
   final VoidCallback onOpenApprovalSheet;
   final VoidCallback onOpenContextSheet;

@@ -6,6 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/responsive_layout.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_compaction_status.dart';
 import 'agent_context_meter_metrics.dart';
 import 'agent_context_meter_panel.dart';
 import 'agent_mobile_layout.dart';
@@ -28,14 +29,18 @@ Future<void> showAgentContextMeterSheet(
   BuildContext context, {
   required AgentSnapshot? snapshot,
   bool compacting = false,
+  bool autoCompacting = false,
   bool switching = false,
   bool hasPendingSubmission = false,
   VoidCallback? onPrefillCompact,
 }) async {
+  final effectiveAutoCompacting =
+      autoCompacting || isAgentSnapshotAutoCompacting(snapshot);
   final state = ValueNotifier<AgentContextMeterLiveState>(
     AgentContextMeterLiveState(
       snapshot: snapshot,
       compacting: compacting,
+      autoCompacting: effectiveAutoCompacting,
       switching: switching,
       hasPendingSubmission: hasPendingSubmission,
       onPrefillCompact: onPrefillCompact,
@@ -68,6 +73,7 @@ class AgentContextMeter extends StatefulWidget {
     super.key,
     required this.snapshot,
     this.compacting = false,
+    this.autoCompacting = false,
     this.switching = false,
     this.hasPendingSubmission = false,
     this.onPrefillCompact,
@@ -77,6 +83,7 @@ class AgentContextMeter extends StatefulWidget {
 
   final AgentSnapshot? snapshot;
   final bool compacting;
+  final bool autoCompacting;
   final bool switching;
   final bool hasPendingSubmission;
   final VoidCallback? onPrefillCompact;
@@ -93,9 +100,13 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
       ValueNotifier(_currentState());
   bool _hovered = false;
 
+  bool get _effectiveAutoCompacting =>
+      widget.autoCompacting || isAgentSnapshotAutoCompacting(widget.snapshot);
+
   AgentContextMeterLiveState _currentState() => AgentContextMeterLiveState(
     snapshot: widget.snapshot,
     compacting: widget.compacting,
+    autoCompacting: _effectiveAutoCompacting,
     switching: widget.switching,
     hasPendingSubmission: widget.hasPendingSubmission,
     onPrefillCompact: widget.onPrefillCompact,
@@ -146,22 +157,32 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
     final pct = computeAgentContextPct(usage);
     final pctInt = (pct * 100).round();
     final pctLabel = '$pctInt%';
-    final ringColor = agentContextMeterColor(kb, pct);
     final labelColor = pct > 0.9
         ? kb.danger
         : pct > 0.7
         ? kb.warning
         : kb.fgMuted;
-    final busy = widget.compacting;
+    final autoCompacting = _effectiveAutoCompacting;
+    final busy = widget.compacting || autoCompacting;
+    final semanticsLabel = autoCompacting
+        ? '正在自动压缩上下文…'
+        : widget.compacting
+        ? '正在压缩上下文…'
+        : '上下文窗口 $pctLabel';
+    final tooltipMessage = autoCompacting
+        ? '正在自动压缩上下文…'
+        : widget.compacting
+        ? '正在压缩上下文…'
+        : '上下文窗口 · $pctLabel';
 
     final trigger = ListenableBuilder(
       listenable: _popover,
       builder: (context, _) {
         return Semantics(
           button: true,
-          label: '上下文窗口 $pctLabel',
+          label: semanticsLabel,
           child: Tooltip(
-            message: _popover.isOpen ? '' : '上下文窗口 · $pctLabel',
+            message: _popover.isOpen ? '' : tooltipMessage,
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               onEnter: (_) => setState(() => _hovered = true),
@@ -196,21 +217,49 @@ class _AgentContextMeterState extends State<AgentContextMeter> {
                       children: <Widget>[
                         SizedBox.square(
                           dimension: 18,
-                          child: busy
-                              ? Center(child: KbSpinner(color: kb.fgMuted))
-                              : CustomPaint(
-                                  key: const ValueKey(
-                                    'agent-context-meter-ring',
-                                  ),
-                                  size: const Size.square(18),
-                                  painter: AgentContextMeterRingPainter(
-                                    pct: pct,
-                                    trackColor: kb.fgMuted.withValues(
-                                      alpha: 0.2,
+                          child: AnimatedSwitcher(
+                            duration: KbMotion.fastOf(context),
+                            child: busy
+                                ? Center(
+                                    key: const ValueKey(
+                                      'agent-context-meter-spinner',
                                     ),
-                                    progressColor: ringColor,
+                                    child: KbSpinner(
+                                      color: autoCompacting
+                                          ? kb.amber
+                                          : kb.fgMuted,
+                                      label: autoCompacting
+                                          ? '正在自动压缩上下文…'
+                                          : '正在压缩上下文…',
+                                    ),
+                                  )
+                                : TweenAnimationBuilder<double>(
+                                    key: const ValueKey(
+                                      'agent-context-meter-ring-tween',
+                                    ),
+                                    tween: Tween<double>(end: pct),
+                                    duration: KbMotion.panelOf(context),
+                                    curve: KbMotion.easeOut,
+                                    builder: (context, animatedPct, _) =>
+                                        CustomPaint(
+                                          key: const ValueKey(
+                                            'agent-context-meter-ring',
+                                          ),
+                                          size: const Size.square(18),
+                                          painter: AgentContextMeterRingPainter(
+                                            pct: animatedPct,
+                                            trackColor: kb.fgMuted.withValues(
+                                              alpha: 0.2,
+                                            ),
+                                            progressColor:
+                                                agentContextMeterColor(
+                                                  kb,
+                                                  animatedPct,
+                                                ),
+                                          ),
+                                        ),
                                   ),
-                                ),
+                          ),
                         ),
                         if (widget.showPercent) ...<Widget>[
                           const SizedBox(width: 4),

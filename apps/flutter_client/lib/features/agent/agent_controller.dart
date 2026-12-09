@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import 'agent_checkpoint.dart';
+import 'agent_compaction_status.dart';
 import 'agent_conversation_model_selection.dart';
 import 'agent_conversation_observer.dart';
 import 'agent_conversation_operations.dart';
@@ -438,6 +439,7 @@ class AgentController extends ChangeNotifier {
       taskRequests.loadHistory(task);
 
   bool get compacting => taskRequests.compacting;
+  bool get autoCompacting => isAgentSnapshotAutoCompacting(snapshot);
 
   Future<Map<String, dynamic>?> compactConversation({
     String? instruction,

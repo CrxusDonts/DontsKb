@@ -5,6 +5,7 @@ import {
   executionStatusLabels,
   isExecutionFailure,
 } from './execution-item';
+import { cleanPreview } from './execution-tool-meta';
 import { deliveryStatusLabels } from './task-banner';
 
 export const TOOL_DISPLAY_LABELS: Record<string, string> = {
@@ -50,9 +51,53 @@ export function formatTaskActionLabel(action: string): string {
   return TOOL_DISPLAY_LABELS[action] ?? '工具操作';
 }
 
+export interface CompletedAutoCompaction {
+  id: string;
+  preview: string;
+}
+
+export function isCompactionExecutionItem(item: Pick<ExecutionItem, 'kind' | 'name'>): boolean {
+  return item.kind === 'compaction' || item.name === 'context_compaction';
+}
+
+function resolveLatestLiveExecutionItems(task: PersonalTask): ExecutionItem[] {
+  const merged = new Map<string, ExecutionItem>();
+  for (const event of task.activityEvents ?? []) {
+    const item = event.payload.executionItem;
+    if (!item) continue;
+    const previous = merged.get(item.id);
+    if (!previous || item.revision >= previous.revision) {
+      merged.set(item.id, item);
+    }
+  }
+  return [...merged.values()];
+}
+
+export function isTaskAutoCompacting(
+  task: PersonalTask | null | undefined,
+  executionItems?: readonly ExecutionItem[],
+): boolean {
+  if (!task || task.status !== 'running') return false;
+  if (task.currentAction === 'context_compaction') return true;
+  const items = executionItems ?? resolveLatestLiveExecutionItems(task);
+  return items.some(item => isCompactionExecutionItem(item) && item.status === 'running');
+}
+
+export function findCompletedAutoCompactions(
+  executionItems: readonly ExecutionItem[],
+): CompletedAutoCompaction[] {
+  return executionItems
+    .filter(item => isCompactionExecutionItem(item) && item.status === 'completed')
+    .map(item => ({
+      id: item.id,
+      preview: cleanPreview(item.preview),
+    }));
+}
+
 export interface TaskProgressHeaderState {
   active: boolean;
   moving: boolean;
+  autoCompacting: boolean;
   seconds: number;
   formattedDuration: string;
   title: string;
@@ -85,8 +130,10 @@ export function deriveTaskProgressHeader({
   hasOpenWorkspaceTrace: boolean;
 }): TaskProgressHeaderState {
   const active = task.status === 'running' || task.status === 'stopping';
+  const autoCompacting = isTaskAutoCompacting(task, visibleItems);
   const moving = Boolean(
-    active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model')),
+    autoCompacting ||
+      (active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model'))),
   );
   const seconds = Math.floor(task.activeMillis / 1000);
   const formattedDuration = seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
@@ -146,19 +193,21 @@ export function deriveTaskProgressHeader({
   const title =
     task.status === 'stopping'
       ? '正在停止'
-      : moving
-        ? task.workflow
-          ? {
-              read_source: '正在读取材料',
-              draft: task.workflow.type === 'organize_capture' ? '正在起草内容' : '正在生成新图',
-              render: '正在渲染图表',
-              visual_review: '正在检查图表',
-              prepare_review: '正在准备审阅',
-            }[task.workflow.step]
-          : (currentToolLabel ?? '思考中')
-        : active
-          ? '正在回复'
-          : settledTitle();
+      : autoCompacting
+        ? '正在自动压缩上下文'
+        : moving
+          ? task.workflow
+            ? {
+                read_source: '正在读取材料',
+                draft: task.workflow.type === 'organize_capture' ? '正在起草内容' : '正在生成新图',
+                render: '正在渲染图表',
+                visual_review: '正在检查图表',
+                prepare_review: '正在准备审阅',
+              }[task.workflow.step]
+            : (currentToolLabel ?? '思考中')
+          : active
+            ? '正在回复'
+            : settledTitle();
 
   const thinking = (task.activityEvents ?? [])
     .filter(event => event.kind === 'thinking_delta')
@@ -231,6 +280,7 @@ export function deriveTaskProgressHeader({
   return {
     active,
     moving,
+    autoCompacting,
     seconds,
     formattedDuration,
     title,

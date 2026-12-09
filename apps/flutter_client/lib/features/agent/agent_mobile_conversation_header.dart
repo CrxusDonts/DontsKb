@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/workspace_shell.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_compaction_status.dart';
 import 'agent_context_meter.dart';
 import 'agent_overview_summary.dart';
 import 'agent_protocol.dart';
@@ -29,6 +30,7 @@ class AgentMobileConversationHeader extends StatelessWidget {
     this.onRenameConversation,
     this.onCompactConversation,
     this.compacting = false,
+    this.autoCompacting = false,
     this.switching = false,
     this.hasPendingSubmission = false,
   });
@@ -43,6 +45,7 @@ class AgentMobileConversationHeader extends StatelessWidget {
   final Future<Map<String, dynamic>?> Function({String? instruction})?
   onCompactConversation;
   final bool compacting;
+  final bool autoCompacting;
   final bool switching;
   final bool hasPendingSubmission;
 
@@ -62,6 +65,7 @@ class AgentMobileConversationHeader extends StatelessWidget {
     final eligibility = resolveAgentCompactionEligibility(
       snapshot,
       compacting: compacting,
+      autoCompacting: autoCompacting || isAgentSnapshotAutoCompacting(snapshot),
       switching: switching,
       hasPendingSubmission: hasPendingSubmission,
       hasHandler: onCompactConversation != null,

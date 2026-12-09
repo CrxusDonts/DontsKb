@@ -42,6 +42,7 @@ extension _AgentScreenRunComposer on _AgentScreenState {
       contextPct: contextPct,
       hasContextSnapshot: snapshot != null,
       inActiveConversation: vm.hasCurrentConversation,
+      autoCompacting: vm.autoCompacting,
       onOpenModelSheet: () => unawaited(
         showAgentModelPickerSheet(context, _model),
       ),
@@ -53,6 +54,7 @@ extension _AgentScreenRunComposer on _AgentScreenState {
           context,
           snapshot: snapshot,
           compacting: vm.compacting,
+          autoCompacting: vm.autoCompacting,
           switching: _navigation.switching,
           hasPendingSubmission:
               vm.hasUnresolvedSubmission || _submission.preparing,
@@ -89,6 +91,7 @@ extension _AgentScreenRunComposer on _AgentScreenState {
           : AgentContextMeter(
               snapshot: snapshot,
               compacting: vm.compacting,
+              autoCompacting: vm.autoCompacting,
               switching: _navigation.switching,
               hasPendingSubmission:
                   vm.hasUnresolvedSubmission || _submission.preparing,

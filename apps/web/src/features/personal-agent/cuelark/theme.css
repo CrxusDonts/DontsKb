@@ -79,6 +79,16 @@
     background-position: -100% 0;
   }
 }
+@keyframes kb-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 @utility cue-kbd {
   display: inline-flex;
   align-items: center;

@@ -5,6 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../app/responsive_layout.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
+import 'agent_compaction_status.dart';
 import 'agent_execution_rail.dart';
 import 'agent_execution_tool_meta.dart';
 import 'agent_timeline_read.dart';
@@ -55,7 +56,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     final compact = isCompactViewport(context);
     final item = widget.item;
     final tool = item['kind'] == 'tool';
-    final compaction = item['kind'] == 'compaction';
+    final compaction = isAgentCompactionExecutionItem(item);
     final status = item['status'];
     final path = tool ? agentExecutionFilePath(item) : null;
     final preview = item['preview'] as String? ?? '';
@@ -75,18 +76,20 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
     ));
 
     if (compaction) {
+      final isRunning = status == 'running';
       final metric = preview.trim();
+      final titleText = isRunning ? '正在自动压缩上下文…' : '已自动压缩较早上下文';
       final body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Semantics(
-            button: true,
-            expanded: _open,
-            label: metric.isEmpty ? '已自动压缩较早上下文' : '已自动压缩较早上下文 · $metric',
+            button: !isRunning,
+            expanded: !isRunning && _open,
+            label: metric.isEmpty ? titleText : '$titleText · $metric',
             child: InkWell(
               key: ValueKey('agent-compaction-trigger-${item['id']}'),
               borderRadius: BorderRadius.circular(6),
-              onTap: toggle,
+              onTap: isRunning ? null : toggle,
               child: Container(
                 constraints: BoxConstraints(minHeight: compact ? 44 : 0),
                 padding: EdgeInsets.symmetric(
@@ -103,7 +106,7 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                         runSpacing: 2,
                         children: <Widget>[
                           Text(
-                            '已自动压缩较早上下文',
+                            titleText,
                             style: kb.uiTextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w500,
@@ -121,57 +124,75 @@ class _AgentExecutionStepState extends State<AgentExecutionStep> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    AnimatedRotation(
-                      turns: _open ? .5 : 0,
-                      duration: KbMotion.viewOf(context),
-                      curve: KbMotion.easeOut,
-                      child: Icon(
-                        LucideIcons.chevronDown,
-                        size: 13.5,
-                        color: kb.fgFaint,
+                    if (!isRunning) ...<Widget>[
+                      const SizedBox(width: 6),
+                      AnimatedRotation(
+                        turns: _open ? .5 : 0,
+                        duration: KbMotion.viewOf(context),
+                        curve: KbMotion.easeOut,
+                        child: Icon(
+                          LucideIcons.chevronDown,
+                          size: 13.5,
+                          color: kb.fgFaint,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
             ),
           ),
-          KbAnimatedDisclosure(
-            expanded: _open,
-            child: _open
-                ? Container(
-                    margin: const EdgeInsets.only(top: 4, bottom: 6),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: kb.readingSurfaceSolid,
-                      borderRadius: kb.borderRadiusTile,
-                      border: Border.all(color: kb.rimFlat, width: 0.5),
-                      boxShadow: kb.shadowGlass,
-                    ),
-                    child: AgentExecutionDetailLoader(
-                      key: detailKey,
-                      api: widget.api,
-                      taskId: widget.taskId,
-                      item: item,
-                      onOpenFile: widget.onOpenFile,
-                    ),
-                  )
-                : null,
-          ),
+          if (!isRunning)
+            KbAnimatedDisclosure(
+              expanded: _open,
+              child: _open
+                  ? Container(
+                      margin: const EdgeInsets.only(top: 4, bottom: 6),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: kb.readingSurfaceSolid,
+                        borderRadius: kb.borderRadiusTile,
+                        border: Border.all(color: kb.rimFlat, width: 0.5),
+                        boxShadow: kb.shadowGlass,
+                      ),
+                      child: AgentExecutionDetailLoader(
+                        key: detailKey,
+                        api: widget.api,
+                        taskId: widget.taskId,
+                        item: item,
+                        onOpenFile: widget.onOpenFile,
+                      ),
+                    )
+                  : null,
+            ),
         ],
       );
       return AgentExecutionRailFrame(
-        marker: Container(
-          width: 14,
-          height: 14,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: kb.subtle,
-            border: Border.all(color: kb.line),
-          ),
-          child: Icon(LucideIcons.minimize2, size: 8.5, color: kb.fgMuted),
-        ),
+        marker: isRunning
+            ? SizedBox.square(
+                dimension: 14,
+                child: Center(
+                  child: KbSpinner(
+                    size: 11,
+                    color: kb.amber,
+                    label: '正在自动压缩上下文',
+                  ),
+                ),
+              )
+            : Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: kb.subtle,
+                  border: Border.all(color: kb.line),
+                ),
+                child: Icon(
+                  LucideIcons.minimize2,
+                  size: 8.5,
+                  color: kb.fgMuted,
+                ),
+              ),
         isFirst: widget.isFirst,
         isLast: widget.isLast,
         child: body,

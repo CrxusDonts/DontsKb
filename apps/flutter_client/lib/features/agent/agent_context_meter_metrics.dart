@@ -27,10 +27,14 @@ Color agentContextMeterColor(KbTokens kb, double pct) {
 ({bool canCompact, String? reason}) resolveAgentCompactionEligibility(
   AgentSnapshot? snapshot, {
   bool compacting = false,
+  bool autoCompacting = false,
   bool switching = false,
   bool hasPendingSubmission = false,
   bool hasHandler = true,
 }) {
+  if (autoCompacting) {
+    return (canCompact: false, reason: '正在自动压缩上下文…');
+  }
   if (compacting) {
     return (canCompact: false, reason: '正在压缩上下文…');
   }
@@ -133,6 +137,7 @@ class AgentContextMeterLiveState {
   const AgentContextMeterLiveState({
     required this.snapshot,
     required this.compacting,
+    this.autoCompacting = false,
     required this.switching,
     required this.hasPendingSubmission,
     required this.onPrefillCompact,
@@ -140,6 +145,7 @@ class AgentContextMeterLiveState {
 
   final AgentSnapshot? snapshot;
   final bool compacting;
+  final bool autoCompacting;
   final bool switching;
   final bool hasPendingSubmission;
   final VoidCallback? onPrefillCompact;

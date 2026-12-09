@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
@@ -49,11 +51,15 @@ import io.agentscope.core.state.AgentState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
 import reactor.core.scheduler.Schedulers;
 
 class ContextCompactionMiddlewareTest {
@@ -199,16 +205,37 @@ class ContextCompactionMiddlewareTest {
 
     ArgumentCaptor<ExecutionItemDetail> detailCaptor =
         ArgumentCaptor.forClass(ExecutionItemDetail.class);
-    verify(history).toolExecution(eq(lease), detailCaptor.capture());
-    ExecutionItemDetail recorded = detailCaptor.getValue();
-    assertThat(recorded.item().kind()).isEqualTo(ExecutionItemKind.COMPACTION.getCode());
-    assertThat(recorded.item().name()).isEqualTo(ContextCompactionMiddleware.ITEM_NAME);
-    assertThat(recorded.item().status()).isEqualTo("completed");
-    assertThat(recorded.item().displayLabel()).isEqualTo("自动压缩上下文");
-    assertThat(recorded.item().category()).isEqualTo("compaction");
-    assertThat(recorded.item().batchable()).isFalse();
-    assertThat(recorded.item().preview()).contains("阈值触发");
-    assertThat(recorded.output()).contains("保留 materialId=m1");
+    InOrder order = inOrder(history);
+    order.verify(history).progress(lease, ContextCompactionMiddleware.ITEM_NAME);
+    order.verify(history, times(2)).toolExecution(eq(lease), detailCaptor.capture());
+    order.verify(history).progress(lease, null);
+
+    ExecutionItemDetail started = detailCaptor.getAllValues().get(0);
+    ExecutionItemDetail completed = detailCaptor.getAllValues().get(1);
+    assertThat(started.item().kind()).isEqualTo(ExecutionItemKind.COMPACTION.getCode());
+    assertThat(started.item().name()).isEqualTo(ContextCompactionMiddleware.ITEM_NAME);
+    assertThat(started.item().status()).isEqualTo(ExecutionItemStatus.RUNNING.getCode());
+    assertThat(started.item().revision()).isEqualTo(1);
+    assertThat(started.item().preview()).isEqualTo("正在整理较早上下文…（阈值触发）");
+    assertThat(started.item().outputPreview()).isEmpty();
+    assertThat(started.item().finishedAt()).isNull();
+    assertThat(started.item().displayLabel()).isEqualTo("自动压缩上下文");
+    assertThat(started.item().category()).isEqualTo("compaction");
+    assertThat(started.item().batchable()).isFalse();
+
+    assertThat(completed.item().id()).isEqualTo(started.item().id());
+    assertThat(completed.item().callId()).isEqualTo(started.item().callId());
+    assertThat(completed.item().startedAt()).isEqualTo(started.item().startedAt());
+    assertThat(completed.item().finishedAt()).isNotNull();
+    assertThat(completed.item().kind()).isEqualTo(ExecutionItemKind.COMPACTION.getCode());
+    assertThat(completed.item().name()).isEqualTo(ContextCompactionMiddleware.ITEM_NAME);
+    assertThat(completed.item().status()).isEqualTo(ExecutionItemStatus.COMPLETED.getCode());
+    assertThat(completed.item().revision()).isEqualTo(2);
+    assertThat(completed.item().displayLabel()).isEqualTo("自动压缩上下文");
+    assertThat(completed.item().category()).isEqualTo("compaction");
+    assertThat(completed.item().batchable()).isFalse();
+    assertThat(completed.item().preview()).contains("阈值触发");
+    assertThat(completed.output()).contains("保留 materialId=m1");
     ArgumentCaptor<GenerateOptions> optionsCaptor = ArgumentCaptor.forClass(GenerateOptions.class);
     verify(summaryModel).stream(anyList(), anyList(), optionsCaptor.capture());
     assertThat(optionsCaptor.getValue().getMaxTokens()).isEqualTo(4_096);
@@ -320,8 +347,21 @@ class ContextCompactionMiddlewareTest {
     verify(summaryModel, times(1)).stream(anyList(), anyList(), any());
     ArgumentCaptor<ExecutionItemDetail> detailCaptor =
         ArgumentCaptor.forClass(ExecutionItemDetail.class);
-    verify(history).toolExecution(eq(lease), detailCaptor.capture());
-    assertThat(detailCaptor.getValue().item().preview()).contains("超窗兜底");
+    InOrder order = inOrder(history);
+    order.verify(history).progress(lease, ContextCompactionMiddleware.ITEM_NAME);
+    order.verify(history, times(2)).toolExecution(eq(lease), detailCaptor.capture());
+    order.verify(history).progress(lease, null);
+
+    ExecutionItemDetail started = detailCaptor.getAllValues().get(0);
+    ExecutionItemDetail completed = detailCaptor.getAllValues().get(1);
+    assertThat(started.item().status()).isEqualTo(ExecutionItemStatus.RUNNING.getCode());
+    assertThat(started.item().revision()).isEqualTo(1);
+    assertThat(started.item().preview()).isEqualTo("正在整理较早上下文…（超窗兜底）");
+    assertThat(completed.item().id()).isEqualTo(started.item().id());
+    assertThat(completed.item().callId()).isEqualTo(started.item().callId());
+    assertThat(completed.item().status()).isEqualTo(ExecutionItemStatus.COMPLETED.getCode());
+    assertThat(completed.item().revision()).isEqualTo(2);
+    assertThat(completed.item().preview()).contains("超窗兜底");
   }
 
   @Test
@@ -533,8 +573,17 @@ class ContextCompactionMiddlewareTest {
   }
 
   @Test
-  void imageBudgetKeepsFourOrFewerUntouchedAndReplacesOlderExcessImagesWithPlaceholder() {
+  void imageBudgetPreservesUpToSixteenOutsideCompactionBatchPrunesAboveCeilingAndKeepsFourOnL2() {
     Model summaryModel = mock(Model.class);
+    when(summaryModel.stream(anyList(), anyList(), any()))
+        .thenReturn(
+            Flux.just(
+                new ChatResponse(
+                    "sum-img",
+                    List.of(TextBlock.builder().text("## 交接摘要\n已归档较早多图轮次。").build()),
+                    null,
+                    null,
+                    "completed")));
     ModelWindowSpec hugeWindow =
         new ModelWindowSpec(
             "gemini-2.5-pro", new ModelExecutionOptions(null, 8_192, 180, "explicit", 1_000_000));
@@ -548,56 +597,57 @@ class ContextCompactionMiddlewareTest {
             Schedulers.immediate(),
             AgentTracer.noop());
 
-    // 1. 不超过 4 张图片时不改写历史前缀，保护 Prompt Prefix Cache。
-    List<Msg> fourImages = new ArrayList<>();
-    for (int i = 0; i < 4; i++) {
-      fourImages.add(userImageMsg("img-" + i));
+    // 1. 非 L2 压缩路径下，不超过 16 张图片（含恰好 16 张）时完全不改写历史前缀，保护 Prompt Prefix Cache。
+    List<Msg> sixteenImages = new ArrayList<>();
+    for (int i = 0; i < ContextCompactionMiddleware.HARD_MAX_INLINE_IMAGES; i++) {
+      sixteenImages.add(userImageMsg("img-" + i));
     }
-    ReasoningInput fourInput = new ReasoningInput(fourImages, List.of(), null);
-    AtomicReference<ReasoningInput> fourForwarded = new AtomicReference<>();
+    ReasoningInput sixteenInput = new ReasoningInput(sixteenImages, List.of(), null);
+    AtomicReference<ReasoningInput> sixteenForwarded = new AtomicReference<>();
     middleware
         .onReasoning(
             null,
             RuntimeContext.empty(),
-            fourInput,
+            sixteenInput,
             next -> {
-              fourForwarded.set(next);
+              sixteenForwarded.set(next);
               return Flux.empty();
             })
         .blockLast();
-    assertThat(fourForwarded.get()).isSameAs(fourInput);
-    assertThat(ContextCompactionMiddleware.countInlineImages(fourForwarded.get().messages()))
-        .isEqualTo(4);
+    assertThat(sixteenForwarded.get()).isSameAs(sixteenInput);
+    assertThat(ContextCompactionMiddleware.countInlineImages(sixteenForwarded.get().messages()))
+        .isEqualTo(16);
 
-    // 2. 超出 4 张（共 6 张，含用户消息与工具回执）时，将最早的 2 张替换为文字占位，保留最新 4 张。
-    List<Msg> sixImages = new ArrayList<>();
-    sixImages.add(userImageMsg("img-0"));
-    sixImages.add(
+    // 2. 超过 16 张（共 17 张，含用户消息与工具回执）时，一次性批量裁剪回 4 张，留足 12 轮增量缓存跑道。
+    List<Msg> seventeenImages = new ArrayList<>();
+    seventeenImages.add(userImageMsg("img-0"));
+    seventeenImages.add(
         Msg.builder()
             .role(MsgRole.ASSISTANT)
             .content(ToolUseBlock.builder().id("c1").name("read_file").input(Map.of()).build())
             .build());
-    sixImages.add(toolImageMsg("c1", "img-1"));
-    for (int i = 2; i < 6; i++) {
-      sixImages.add(userImageMsg("img-" + i));
+    seventeenImages.add(toolImageMsg("c1", "img-1"));
+    for (int i = 2; i < 17; i++) {
+      seventeenImages.add(userImageMsg("img-" + i));
     }
     AgentState state = AgentState.builder().sessionId("run-img").userId("owner").build();
-    state.contextMutable().addAll(sixImages);
+    state.contextMutable().addAll(seventeenImages);
     RuntimeContext ctx = RuntimeContext.builder().agentState(state).build();
-    AtomicReference<ReasoningInput> sixForwarded = new AtomicReference<>();
+    AtomicReference<ReasoningInput> seventeenForwarded = new AtomicReference<>();
     middleware
         .onReasoning(
             null,
             ctx,
-            new ReasoningInput(sixImages, List.of(), null),
+            new ReasoningInput(seventeenImages, List.of(), null),
             next -> {
-              sixForwarded.set(next);
+              seventeenForwarded.set(next);
               return Flux.empty();
             })
         .blockLast();
 
-    List<Msg> result = sixForwarded.get().messages();
-    assertThat(ContextCompactionMiddleware.countInlineImages(result)).isEqualTo(4);
+    List<Msg> result = seventeenForwarded.get().messages();
+    assertThat(ContextCompactionMiddleware.countInlineImages(result))
+        .isEqualTo(ContextCompactionMiddleware.MAX_INLINE_IMAGES);
     assertThat(result.get(0).getTextContent())
         .contains(ContextCompactionMiddleware.COMPACTED_IMAGE_PLACEHOLDER);
     assertThat(result.get(0).getContentBlocks(ImageBlock.class)).isEmpty();
@@ -610,18 +660,237 @@ class ContextCompactionMiddlewareTest {
                     && ContextCompactionMiddleware.COMPACTED_IMAGE_PLACEHOLDER.equals(
                         tb.getText()));
     assertThat(prunedToolResult.getOutput()).noneMatch(b -> b instanceof ImageBlock);
-    for (int i = 3; i < 7; i++) {
+    for (int i = result.size() - 4; i < result.size(); i++) {
       assertThat(result.get(i).getContentBlocks(ImageBlock.class)).hasSize(1);
     }
     assertThat(ContextCompactionMiddleware.countInlineImages(state.getContext())).isEqualTo(4);
     verify(summaryModel, never()).stream(anyList(), anyList(), any());
+
+    // 3. 触发 L2 压缩时，尾部仍按 MAX_INLINE_IMAGES（4 张）裁剪历史图片。
+    ModelWindowSpec smallWindow =
+        new ModelWindowSpec(
+            "custom", new ModelExecutionOptions(null, 4_096, 180, "explicit", 8_192));
+    ContextCompactionMiddleware compactingMiddleware =
+        new ContextCompactionMiddleware(
+            summaryModel,
+            null,
+            RunLease.builder().ownerId("owner").taskId("task-img-l2").runId("run-img-l2").build(),
+            () -> smallWindow,
+            () -> true,
+            Schedulers.immediate(),
+            AgentTracer.noop());
+    List<Msg> l2Messages = new ArrayList<>();
+    for (int i = 0; i < 3; i++) {
+      l2Messages.add(
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent("较早长轮次 " + i + " " + "上下文文本内容".repeat(600))
+              .build());
+    }
+    // 尾部保留的 2 个原子单元内共携带 6 张图片（≤ 16，但 L2 压缩边界应裁剪至 4 张）。
+    l2Messages.add(
+        Msg.builder()
+            .role(MsgRole.USER)
+            .content(
+                TextBlock.builder().text("尾部多图 1").build(),
+                sampleImageBlock(),
+                sampleImageBlock(),
+                sampleImageBlock())
+            .build());
+    l2Messages.add(
+        Msg.builder()
+            .role(MsgRole.USER)
+            .content(
+                TextBlock.builder().text("尾部多图 2").build(),
+                sampleImageBlock(),
+                sampleImageBlock(),
+                sampleImageBlock())
+            .build());
+    AgentState l2State = AgentState.builder().sessionId("run-img-l2").userId("owner").build();
+    l2State.contextMutable().addAll(l2Messages);
+    RuntimeContext l2Ctx = RuntimeContext.builder().agentState(l2State).build();
+    AtomicReference<ReasoningInput> l2Forwarded = new AtomicReference<>();
+    compactingMiddleware
+        .onReasoning(
+            null,
+            l2Ctx,
+            new ReasoningInput(l2Messages, List.of(), null),
+            next -> {
+              l2Forwarded.set(next);
+              return Flux.empty();
+            })
+        .blockLast();
+
+    assertThat(l2Forwarded.get()).isNotNull();
+    assertThat(ContextCompactionMiddleware.countInlineImages(l2Forwarded.get().messages()))
+        .isEqualTo(4);
+    assertThat(ContextCompactionMiddleware.countInlineImages(l2State.getContext())).isEqualTo(4);
+    verify(summaryModel, times(1)).stream(anyList(), anyList(), any());
+  }
+
+  @Test
+  void proactiveCompactionFailureMarksRunningItemFailedAndClearsProgress() {
+    Model summaryModel = mock(Model.class);
+    when(summaryModel.stream(anyList(), anyList(), any()))
+        .thenReturn(Flux.error(new IllegalStateException("summary_provider_error")));
+    ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
+    RunLease lease =
+        RunLease.builder().ownerId("owner").taskId("task-fail").runId("run-fail").build();
+    ModelWindowSpec smallWindow =
+        new ModelWindowSpec(
+            "custom", new ModelExecutionOptions(null, 4_096, 180, "explicit", 8_192));
+    ContextCompactionMiddleware middleware =
+        new ContextCompactionMiddleware(
+            summaryModel,
+            history,
+            lease,
+            () -> smallWindow,
+            () -> true,
+            Schedulers.immediate(),
+            AgentTracer.noop());
+
+    List<Msg> turns = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      turns.add(
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent("轮次 " + i + " " + "长文本内容".repeat(600))
+              .build());
+    }
+    ReasoningInput input = new ReasoningInput(turns, List.of(), null);
+    AtomicReference<ReasoningInput> forwarded = new AtomicReference<>();
+    middleware
+        .onReasoning(
+            null,
+            RuntimeContext.empty(),
+            input,
+            nextInput -> {
+              forwarded.set(nextInput);
+              return Flux.empty();
+            })
+        .blockLast();
+
+    assertThat(forwarded.get()).isSameAs(input);
+    ArgumentCaptor<ExecutionItemDetail> detailCaptor =
+        ArgumentCaptor.forClass(ExecutionItemDetail.class);
+    InOrder order = inOrder(history);
+    order.verify(history).progress(lease, ContextCompactionMiddleware.ITEM_NAME);
+    order.verify(history, times(2)).toolExecution(eq(lease), detailCaptor.capture());
+    order.verify(history).progress(lease, null);
+
+    ExecutionItemDetail started = detailCaptor.getAllValues().get(0);
+    ExecutionItemDetail failed = detailCaptor.getAllValues().get(1);
+    assertThat(started.item().status()).isEqualTo(ExecutionItemStatus.RUNNING.getCode());
+    assertThat(started.item().revision()).isEqualTo(1);
+    assertThat(failed.item().id()).isEqualTo(started.item().id());
+    assertThat(failed.item().callId()).isEqualTo(started.item().callId());
+    assertThat(failed.item().status()).isEqualTo(ExecutionItemStatus.FAILED.getCode());
+    assertThat(failed.item().revision()).isEqualTo(2);
+    assertThat(failed.item().finishedAt()).isNotNull();
+    assertThat(failed.item().preview()).contains("上下文压缩失败");
+  }
+
+  @Test
+  void compactionCancellationMarksRunningItemInterruptedAndClearsProgress() {
+    Sinks.Many<ChatResponse> hanging = Sinks.many().unicast().onBackpressureBuffer();
+    Model summaryModel = mock(Model.class);
+    when(summaryModel.stream(anyList(), anyList(), any())).thenReturn(hanging.asFlux());
+    ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
+    RunLease lease =
+        RunLease.builder().ownerId("owner").taskId("task-cancel").runId("run-cancel").build();
+    ModelWindowSpec smallWindow =
+        new ModelWindowSpec(
+            "custom", new ModelExecutionOptions(null, 4_096, 180, "explicit", 8_192));
+    ContextCompactionMiddleware middleware =
+        new ContextCompactionMiddleware(
+            summaryModel,
+            history,
+            lease,
+            () -> smallWindow,
+            () -> true,
+            Schedulers.immediate(),
+            Schedulers.immediate(),
+            AgentTracer.noop());
+
+    List<Msg> turns = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      turns.add(
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent("取消测试轮次 " + i + " " + "长文本内容".repeat(600))
+              .build());
+    }
+    reactor.core.Disposable subscription =
+        middleware
+            .onReasoning(
+                null,
+                RuntimeContext.empty(),
+                new ReasoningInput(turns, List.of(), null),
+                nextInput -> Flux.empty())
+            .subscribe();
+    subscription.dispose();
+
+    ArgumentCaptor<ExecutionItemDetail> detailCaptor =
+        ArgumentCaptor.forClass(ExecutionItemDetail.class);
+    InOrder order = inOrder(history);
+    order.verify(history).progress(lease, ContextCompactionMiddleware.ITEM_NAME);
+    order.verify(history, times(2)).toolExecution(eq(lease), detailCaptor.capture());
+    order.verify(history).progress(lease, null);
+
+    ExecutionItemDetail started = detailCaptor.getAllValues().get(0);
+    ExecutionItemDetail cancelled = detailCaptor.getAllValues().get(1);
+    assertThat(started.item().status()).isEqualTo(ExecutionItemStatus.RUNNING.getCode());
+    assertThat(started.item().revision()).isEqualTo(1);
+    assertThat(cancelled.item().id()).isEqualTo(started.item().id());
+    assertThat(cancelled.item().callId()).isEqualTo(started.item().callId());
+    assertThat(cancelled.item().status()).isEqualTo(ExecutionItemStatus.INTERRUPTED.getCode());
+    assertThat(cancelled.item().revision()).isEqualTo(2);
+    assertThat(cancelled.item().finishedAt()).isNotNull();
+    assertThat(cancelled.item().preview()).contains("上下文压缩已取消");
+
+    // 同时验证活动检查转为 false 触发 CancellationException 时也清理为 interrupted 且向外传播取消异常。
+    ExecutionHistoryStore errorCancelHistory = mock(ExecutionHistoryStore.class);
+    AtomicBoolean active = new AtomicBoolean(true);
+    Model activeCheckModel = mock(Model.class);
+    when(activeCheckModel.stream(anyList(), anyList(), any()))
+        .thenReturn(Flux.error(new CancellationException("stopped")));
+    ContextCompactionMiddleware cancellingMiddleware =
+        new ContextCompactionMiddleware(
+            activeCheckModel,
+            errorCancelHistory,
+            lease,
+            () -> smallWindow,
+            active::get,
+            Schedulers.immediate(),
+            Schedulers.immediate(),
+            AgentTracer.noop());
+    assertThatThrownBy(
+            () ->
+                cancellingMiddleware
+                    .onReasoning(
+                        null,
+                        RuntimeContext.empty(),
+                        new ReasoningInput(turns, List.of(), null),
+                        nextInput -> Flux.empty())
+                    .blockLast())
+        .isInstanceOf(CancellationException.class);
+    ArgumentCaptor<ExecutionItemDetail> errorCancelCaptor =
+        ArgumentCaptor.forClass(ExecutionItemDetail.class);
+    verify(errorCancelHistory, times(2)).toolExecution(eq(lease), errorCancelCaptor.capture());
+    assertThat(errorCancelCaptor.getAllValues().get(1).item().status())
+        .isEqualTo(ExecutionItemStatus.INTERRUPTED.getCode());
+    verify(errorCancelHistory).progress(lease, ContextCompactionMiddleware.ITEM_NAME);
+    verify(errorCancelHistory).progress(lease, null);
+  }
+
+  private static ImageBlock sampleImageBlock() {
+    return ImageBlock.builder()
+        .source(Base64Source.builder().mediaType("image/png").data("iVBORw0KGgo=").build())
+        .build();
   }
 
   private static Msg userImageMsg(String label) {
-    ImageBlock image =
-        ImageBlock.builder()
-            .source(Base64Source.builder().mediaType("image/png").data("iVBORw0KGgo=").build())
-            .build();
+    ImageBlock image = sampleImageBlock();
     return Msg.builder()
         .role(MsgRole.USER)
         .content(TextBlock.builder().text(label).build(), image)
@@ -629,10 +898,7 @@ class ContextCompactionMiddlewareTest {
   }
 
   private static Msg toolImageMsg(String callId, String label) {
-    ImageBlock image =
-        ImageBlock.builder()
-            .source(Base64Source.builder().mediaType("image/png").data("iVBORw0KGgo=").build())
-            .build();
+    ImageBlock image = sampleImageBlock();
     ToolResultBlock block =
         ToolResultBlock.builder()
             .id(callId)

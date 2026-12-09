@@ -48,6 +48,7 @@ class AgentConversationHeader extends StatefulWidget {
     this.onToggleOverviewRail,
     this.onRenameConversation,
     this.compacting = false,
+    this.autoCompacting = false,
     this.switching = false,
     this.loadingConversationId,
     this.hasPendingSubmission = false,
@@ -60,14 +61,8 @@ class AgentConversationHeader extends StatefulWidget {
 
   final AgentSnapshot? snapshot;
   final List<Map<String, dynamic>> conversations;
-  final bool hideSidebar,
-      sidebarVisible,
-      unifiedSidebar,
-      heroEmpty,
-      workspaceOpen,
-      compacting,
-      switching,
-      hasPendingSubmission;
+  final bool hideSidebar, sidebarVisible, unifiedSidebar, heroEmpty,
+      workspaceOpen, compacting, autoCompacting, switching, hasPendingSubmission;
   final VoidCallback onToggleSidebar, onCreateConversation, onSettings;
   final ValueChanged<String> onSelectConversation;
   final AgentOverviewSummary? overviewSummary;
@@ -402,6 +397,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
         onRenameConversation: widget.onRenameConversation,
         onCompactConversation: widget.onCompactConversation,
         compacting: widget.compacting,
+        autoCompacting: widget.autoCompacting,
         switching: widget.switching,
         hasPendingSubmission: widget.hasPendingSubmission,
       );

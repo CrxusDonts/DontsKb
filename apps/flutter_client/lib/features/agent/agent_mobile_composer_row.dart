@@ -22,6 +22,7 @@ class AgentMobileComposerStatusStrip extends StatelessWidget {
 
   bool get _visible =>
       config.bypassApproval ||
+      config.autoCompacting ||
       (config.hasContextSnapshot && config.contextPct >= 0.60) ||
       supplementButton != null;
 
@@ -30,7 +31,6 @@ class AgentMobileComposerStatusStrip extends StatelessWidget {
     if (!_visible) return const SizedBox.shrink();
     final kb = context.kb;
     final pctInt = (config.contextPct * 100).round();
-    final ringColor = agentContextMeterColor(kb, config.contextPct);
 
     return Padding(
       key: const ValueKey('agent-mobile-composer-status-strip'),
@@ -74,7 +74,8 @@ class AgentMobileComposerStatusStrip extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (config.hasContextSnapshot && config.contextPct >= 0.60)
+                if (config.autoCompacting ||
+                    (config.hasContextSnapshot && config.contextPct >= 0.60))
                   InkWell(
                     key: const ValueKey('agent-mobile-status-context'),
                     borderRadius: kb.borderRadiusFull,
@@ -93,21 +94,44 @@ class AgentMobileComposerStatusStrip extends StatelessWidget {
                         children: <Widget>[
                           SizedBox.square(
                             dimension: 14,
-                            child: CustomPaint(
-                              painter: AgentContextMeterRingPainter(
-                                pct: config.contextPct,
-                                trackColor: kb.fgMuted.withValues(alpha: 0.2),
-                                progressColor: ringColor,
-                              ),
-                            ),
+                            child: config.autoCompacting
+                                ? Center(
+                                    child: KbSpinner(
+                                      size: 12,
+                                      color: kb.amber,
+                                      label: '正在自动压缩上下文',
+                                    ),
+                                  )
+                                : TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(end: config.contextPct),
+                                    duration: KbMotion.panelOf(context),
+                                    curve: KbMotion.easeOut,
+                                    builder: (context, animatedPct, _) =>
+                                        CustomPaint(
+                                          painter: AgentContextMeterRingPainter(
+                                            pct: animatedPct,
+                                            trackColor: kb.fgMuted.withValues(
+                                              alpha: 0.2,
+                                            ),
+                                            progressColor:
+                                                agentContextMeterColor(
+                                                  kb,
+                                                  animatedPct,
+                                                ),
+                                          ),
+                                        ),
+                                  ),
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            '上下文 $pctInt%',
+                            config.autoCompacting
+                                ? '正在自动压缩上下文…'
+                                : '上下文 $pctInt%',
                             style: kb.tabularTextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w500,
-                              color: config.contextPct >= 0.9
+                              color: !config.autoCompacting &&
+                                      config.contextPct >= 0.9
                                   ? kb.danger
                                   : kb.ink2,
                             ),

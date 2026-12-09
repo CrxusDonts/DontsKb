@@ -13,6 +13,7 @@ import { Conversation, ConversationContent } from '../cuelark/conversation';
 import { TooltipProvider } from '../cuelark/tooltip';
 import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { MaterialViewer } from '../messages/material-viewer';
+import { isTaskAutoCompacting } from '../messages/task-progress-meta';
 import { useAgentNavigate } from '../navigation';
 import type { PersonalTask, WorkRef } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
@@ -545,6 +546,7 @@ function AgentConversationContent({
                     messages: agent.snapshot?.messages ?? [],
                     hasSnapshot: Boolean(agent.snapshot),
                     compacting: Boolean(agent.compacting),
+                    autoCompacting: isTaskAutoCompacting(currentTask),
                     contextUsage: agent.snapshot?.contextUsage,
                     onCompact: agent.compactConversation,
                   }

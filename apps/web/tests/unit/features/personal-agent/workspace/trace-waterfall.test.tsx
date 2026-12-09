@@ -210,9 +210,21 @@ describe('TraceWaterfall primitive', () => {
     );
 
     const root = container.querySelector('[data-slot="trace-waterfall"]')!;
-    expect(root).toHaveClass('kb-reading-sheet', 'rounded-[14px]', 'min-w-0', 'max-w-full', 'overflow-hidden');
+    expect(root).toHaveClass(
+      'kb-reading-sheet',
+      'rounded-[14px]',
+      'min-w-0',
+      'max-w-full',
+      'shrink-0',
+      'flex',
+      'flex-col',
+      'overflow-hidden',
+    );
     expect(root).not.toHaveClass('rounded-xl');
     expect(root.textContent).not.toContain('$');
+
+    const rowsScroll = container.querySelector('[data-slot="trace-rows-scroll"]');
+    expect(rowsScroll).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto');
 
     // Gridlines live inside col-start-2 for exact alignment
     const gridlines = container.querySelector('[data-slot="trace-gridlines"]');

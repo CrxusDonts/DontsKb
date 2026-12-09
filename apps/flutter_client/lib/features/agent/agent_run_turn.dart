@@ -8,6 +8,7 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_checkpoint.dart';
 import 'agent_checkpoint_group.dart';
+import 'agent_compaction_status.dart';
 import 'agent_controller.dart';
 import 'agent_delegated_tasks.dart';
 import 'agent_execution_details.dart';
@@ -181,6 +182,7 @@ class AgentRunView extends StatelessWidget {
     final hasEarlierMessages =
         agentMap(task['messageHistory'])['nextCursor'] is String;
     final rawAction = task['currentAction'];
+    final autoCompacting = isAgentTaskAutoCompacting(task);
     final currentAction =
         workflowProgress ??
         (rawAction is String &&
@@ -188,6 +190,8 @@ class AgentRunView extends StatelessWidget {
                 rawAction != 'model'
             ? rawAction.startsWith('preparing:')
                   ? '正在准备：${agentExecutionToolLabel(rawAction)}'
+                  : rawAction == 'context_compaction'
+                  ? '正在自动压缩上下文'
                   : agentExecutionToolLabel(rawAction)
             : null);
 
@@ -201,7 +205,9 @@ class AgentRunView extends StatelessWidget {
     final deliveries = AgentTaskDeliveries.fromTask(task);
     final canResume = deliveries.canResume;
     final showRunningControlBar =
-        (isRunning || isStopping) && (!_hasTrace || workflowProgress != null);
+        (isRunning || isStopping) &&
+        (!_hasTrace || workflowProgress != null) &&
+        !(autoCompacting && workflowProgress == null);
     final showInlineControlBar =
         isQueued ||
         showRunningControlBar ||
@@ -400,6 +406,13 @@ class AgentRunView extends StatelessWidget {
             onOpenTrace: onOpenTrace,
           ),
         ),
+      AgentTaskCompactionStatus(
+        task: task,
+        taskStream: task['id'] is String
+            ? controller.taskStreamListenable(task['id'] as String)
+            : null,
+        onOpenTrace: onOpenTrace,
+      ),
       if (delegatedTasks.isNotEmpty)
         AgentDelegatedTasks(
           taskId: task['id'] as String?,

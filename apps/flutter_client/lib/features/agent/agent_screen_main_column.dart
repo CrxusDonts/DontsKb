@@ -371,6 +371,7 @@ class AgentScreenMainColumn extends StatelessWidget {
               onSelectConversation: onSelectConversation,
               onRenameConversation: onRenameConversation,
               compacting: vm.compacting,
+              autoCompacting: vm.autoCompacting,
               switching: switching,
               loadingConversationId: loadingConversationId,
               hasPendingSubmission: hasPendingSubmission,

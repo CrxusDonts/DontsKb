@@ -58,7 +58,7 @@ export function TraceExecutionItemCard({
   return (
     <section
       aria-label="步骤详情"
-      className="kb-reading-sheet grid min-w-0 max-w-full grid-cols-1 gap-2 rounded-[14px] p-3.5 text-xs"
+      className="kb-reading-sheet grid min-w-0 max-w-full shrink-0 grid-cols-1 gap-2 rounded-[14px] p-3.5 text-xs"
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -171,7 +171,7 @@ export function TaskInspectorMetadata({
   return (
     <section
       aria-label="任务信息与材料"
-      className="kb-reading-sheet grid min-w-0 max-w-full grid-cols-1 gap-3 rounded-[14px] p-3.5 text-xs"
+      className="kb-reading-sheet grid min-w-0 max-w-full shrink-0 grid-cols-1 gap-3 rounded-[14px] p-3.5 text-xs"
     >
       {materials.length > 0 && (
         <div className="grid min-w-0 grid-cols-1 gap-1.5">

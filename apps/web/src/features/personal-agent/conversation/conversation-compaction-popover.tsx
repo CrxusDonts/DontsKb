@@ -1,9 +1,10 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ContextMeter, type ContextMeterSlice, formatTokenCount } from '../cuelark/context-meter';
+import { isTaskAutoCompacting } from '../messages/task-progress-meta';
 import type { ConversationMessage, PersonalTask } from '../runtime/task-stream';
 import { isSupersededTask } from './latest-task-edit';
 
@@ -228,6 +229,7 @@ export function resolveCompactionAvailability(
         messages: readonly ConversationMessage[];
         hasSnapshot: boolean;
         compacting: boolean;
+        autoCompacting?: boolean | undefined;
         contextUsage?: ConversationContextUsage | null | undefined;
         onCompact?: unknown;
       }
@@ -238,6 +240,9 @@ export function resolveCompactionAvailability(
   }
   if (control.compacting) {
     return { canCompact: false, compacting: true, disabledReason: '正在压缩上下文…' };
+  }
+  if (control.autoCompacting) {
+    return { canCompact: false, compacting: false, disabledReason: '正在自动压缩上下文…' };
   }
   if (!control.onCompact) {
     return { canCompact: false, compacting: false, disabledReason: '当前暂不支持压缩上下文' };
@@ -272,6 +277,7 @@ export interface ConversationCompactionPopoverProps {
   messages: readonly ConversationMessage[];
   hasSnapshot: boolean;
   compacting: boolean;
+  autoCompacting?: boolean | undefined;
   contextUsage?: ConversationContextUsage | null | undefined;
   sessionUsage?: ConversationSessionUsage | undefined;
   onCompact?:
@@ -288,6 +294,7 @@ export function ConversationCompactionPopover({
   messages,
   hasSnapshot,
   compacting,
+  autoCompacting,
   contextUsage,
   sessionUsage: providedSessionUsage,
   onCompact,
@@ -299,11 +306,16 @@ export function ConversationCompactionPopover({
   const [open, setOpen] = useState(false);
   const prefillingCompactRef = useRef(false);
 
+  const resolvedAutoCompacting =
+    autoCompacting ??
+    tasks.some(task => !task.queueDisposition && !isSupersededTask(task) && isTaskAutoCompacting(task));
+
   const availability = resolveCompactionAvailability({
     tasks,
     messages,
     hasSnapshot,
     compacting,
+    autoCompacting: resolvedAutoCompacting,
     contextUsage,
     onCompact,
   });
@@ -363,6 +375,15 @@ export function ConversationCompactionPopover({
             <Spinner className="size-3 shrink-0" />
             <span>正在压缩较早上下文…</span>
           </div>
+        ) : resolvedAutoCompacting ? (
+          <div
+            role="status"
+            data-slot="context-meter-auto-compacting"
+            className="flex items-center gap-1.5 px-1 py-1 text-left text-[11.5px] text-kb-amber"
+          >
+            <Sparkles aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-pulse motion-reduce:animate-none" />
+            <span>正在自动压缩上下文…</span>
+          </div>
         ) : availability.canCompact && onPrefillCompact ? (
           <button
             type="button"
@@ -393,6 +414,8 @@ export function ConversationCompactionPopover({
       used={usedTokens}
       max={meterMaxTokens}
       breakdown={breakdown}
+      compacting={compacting}
+      autoCompacting={resolvedAutoCompacting}
       compact={buttonSize === 'icon-sm'}
       hidePercentOnNarrow={hidePercentOnNarrow}
       open={open}

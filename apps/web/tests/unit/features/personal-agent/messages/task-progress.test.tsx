@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import {
+  deriveTaskProgressHeader,
+  findCompletedAutoCompactions,
+  isTaskAutoCompacting,
   TaskProgress,
   TOOL_DISPLAY_LABELS,
   toolDisplayLabel,
@@ -1177,7 +1180,7 @@ it('maps context_compaction and renders kind=compaction items as quiet collapsib
       api={{ executionItems: async () => ({ items: [compactionItem] }), executionItem }}
     />,
   );
-  expect(getTrigger('自动压缩上下文')).toBeVisible();
+  expect(getTrigger('正在自动压缩上下文')).toBeVisible();
   const row = recordRow('comp-step-1')!;
   expect(row).toHaveAttribute('data-execution-kind', 'compaction');
   expect(row).toHaveAttribute('data-slot', 'chain-of-thought-step');
@@ -1292,4 +1295,177 @@ it('covers the 24 authoritative system/Harness tool names plus legacy create_cap
   expect(toolDisplayLabel('preparing:render_diagram')).toBe('渲染图表');
   expect(toolDisplayLabel('manage_blog')).toBe('管理博客与分享');
   expect(toolDisplayLabel('prepare_document_create')).toBe('prepare_document_create');
+});
+
+it('derives autoCompacting header state for currentAction or running compaction item and deduplicates live revisions', () => {
+  const runningCompactionItem = {
+    id: 'comp-live-1',
+    taskId: 't',
+    callId: 'c-comp-1',
+    kind: 'compaction' as const,
+    name: 'context_compaction',
+    status: 'running' as const,
+    preview: '',
+    outputPreview: '',
+    startedAt: '2026-12-09T10:00:00Z',
+    durationMillis: 0,
+    revision: 1,
+  };
+  const completedCompactionItem = {
+    ...runningCompactionItem,
+    status: 'completed' as const,
+    preview: '释放约 28k tokens · 压缩 4 轮',
+    durationMillis: 620,
+    revision: 2,
+  };
+
+  // Case 1: currentAction === 'context_compaction' sets title & moving=true even when hasText=true
+  const byAction = deriveTaskProgressHeader({
+    task: { ...task, status: 'running', currentAction: 'context_compaction' } as PersonalTask,
+    hasText: true,
+    createdSchedules: 0,
+    visibleItems: [],
+    timelineEntries: [],
+    expanded: true,
+    hasOpenWorkspaceTrace: true,
+  });
+  expect(byAction.autoCompacting).toBe(true);
+  expect(byAction.moving).toBe(true);
+  expect(byAction.title).toBe('正在自动压缩上下文');
+
+  // Case 2: running compaction execution item sets title & moving=true even if currentAction is still 'model'
+  const byRunningItem = deriveTaskProgressHeader({
+    task: { ...task, status: 'running', currentAction: 'model' } as PersonalTask,
+    hasText: true,
+    createdSchedules: 0,
+    visibleItems: [runningCompactionItem],
+    timelineEntries: [{ kind: 'single', id: runningCompactionItem.id, item: runningCompactionItem }],
+    expanded: true,
+    hasOpenWorkspaceTrace: true,
+  });
+  expect(byRunningItem.autoCompacting).toBe(true);
+  expect(byRunningItem.moving).toBe(true);
+  expect(byRunningItem.title).toBe('正在自动压缩上下文');
+
+  // Case 3: live task activityEvents deduplicate by item.id revision (rev 2 completed supersedes rev 1 running)
+  const settledActivityTask = {
+    ...task,
+    status: 'running',
+    currentAction: 'read_doc',
+    activityEvents: [
+      { eventId: 'e1', kind: 'activity', payload: { executionItem: runningCompactionItem } },
+      { eventId: 'e2', kind: 'activity', payload: { executionItem: completedCompactionItem } },
+    ],
+  } as unknown as PersonalTask;
+  expect(isTaskAutoCompacting(settledActivityTask)).toBe(false);
+  expect(findCompletedAutoCompactions([runningCompactionItem, completedCompactionItem])).toEqual([
+    { id: 'comp-live-1', preview: '释放约 28k tokens · 压缩 4 轮' },
+  ]);
+});
+
+it('renders live auto-compaction indicator while running and clickable quiet completion pill once finished', () => {
+  const onOpenTrace = vi.fn();
+  const runningCompactionItem = {
+    id: 'comp-run-1',
+    taskId: 't',
+    callId: 'c-comp',
+    kind: 'compaction' as const,
+    name: 'context_compaction',
+    status: 'running' as const,
+    preview: '',
+    outputPreview: '',
+    startedAt: '2026-12-09T10:00:00Z',
+    durationMillis: 0,
+    revision: 1,
+  };
+  const completedCompactionItem = {
+    ...runningCompactionItem,
+    status: 'completed' as const,
+    preview: '释放约 36k tokens · 压缩 5 轮',
+    durationMillis: 780,
+    revision: 2,
+  };
+
+  // Active idle state (currentAction === 'context_compaction' before execution item arrives)
+  const view = render(
+    <TaskProgress
+      task={{ ...task, status: 'running', currentAction: 'context_compaction', activityEvents: [] } as PersonalTask}
+      hasText={false}
+      onOpenWorkspaceTrace={onOpenTrace}
+    />,
+  );
+  const idleLive = document.querySelector('[data-slot="auto-compaction-live"]');
+  expect(idleLive).toBeVisible();
+  expect(idleLive).toHaveTextContent('正在自动压缩上下文…');
+  expect(document.querySelector('[data-slot="auto-compaction-pill"]')).toBeNull();
+
+  // Active state with running compaction execution item in timeline
+  view.rerender(
+    <TaskProgress
+      task={
+        {
+          ...task,
+          status: 'running',
+          currentAction: 'model',
+          activityEvents: [{ eventId: 'c1', kind: 'activity', payload: { executionItem: runningCompactionItem } }],
+        } as unknown as PersonalTask
+      }
+      hasText={false}
+      onOpenWorkspaceTrace={onOpenTrace}
+    />,
+  );
+  expect(getTrigger('正在自动压缩上下文')).toBeVisible();
+  const liveBadge = document.querySelector('[data-slot="auto-compaction-live"]');
+  expect(liveBadge).toBeVisible();
+  expect(liveBadge).toHaveTextContent('正在自动压缩上下文…');
+  expect(liveBadge?.querySelector('svg')?.getAttribute('class')).toContain('text-kb-amber');
+  expect(liveBadge?.querySelector('svg')?.getAttribute('class')).toContain('motion-reduce:animate-none');
+
+  // Completed compaction -> quiet clickable pill opens Trace view
+  view.rerender(
+    <TaskProgress
+      task={
+        {
+          ...task,
+          status: 'completed',
+          currentAction: 'model',
+          activityEvents: [{ eventId: 'c2', kind: 'activity', payload: { executionItem: completedCompactionItem } }],
+        } as unknown as PersonalTask
+      }
+      hasText
+      onOpenWorkspaceTrace={onOpenTrace}
+    />,
+  );
+  expect(document.querySelector('[data-slot="auto-compaction-live"]')).toBeNull();
+  const pill = screen.getByRole('button', { name: /已自动压缩上下文 · 释放约 36k tokens · 压缩 5 轮/ });
+  expect(pill).toHaveAttribute('data-slot', 'auto-compaction-pill');
+  expect(pill.className).toContain('rounded-full');
+  expect(pill.className).toContain('motion-reduce:animate-none');
+  fireEvent.click(pill);
+  expect(onOpenTrace).toHaveBeenCalledOnce();
+
+  // Preview absent falls back cleanly to '已自动压缩上下文'
+  view.rerender(
+    <TaskProgress
+      task={
+        {
+          ...task,
+          status: 'completed',
+          currentAction: 'model',
+          activityEvents: [
+            {
+              eventId: 'c3',
+              kind: 'activity',
+              payload: { executionItem: { ...completedCompactionItem, id: 'comp-empty', preview: '' } },
+            },
+          ],
+        } as unknown as PersonalTask
+      }
+      hasText
+      onOpenWorkspaceTrace={onOpenTrace}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '查看上下文压缩详情：已自动压缩上下文' })).toHaveTextContent(
+    '已自动压缩上下文',
+  );
 });

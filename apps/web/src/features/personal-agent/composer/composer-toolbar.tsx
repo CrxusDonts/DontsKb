@@ -179,6 +179,7 @@ export function ComposerToolbar({
             messages={compactionControl.messages}
             hasSnapshot={compactionControl.hasSnapshot}
             compacting={compactionControl.compacting || compactingLocal}
+            autoCompacting={compactionControl.autoCompacting}
             contextUsage={compactionControl.contextUsage}
             sessionUsage={compactionControl.sessionUsage}
             onCompact={compactionControl.onCompact}

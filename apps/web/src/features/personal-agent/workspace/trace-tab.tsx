@@ -264,7 +264,7 @@ export function TraceTab({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-4 py-3.5">
         {/* Top Metrics Strip */}
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="kb-tabular flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-kb-ink-2">
             {summaryStats.map((stat, idx) => (
               <span key={stat} className={cn(idx === 0 && 'font-semibold text-kb-ink')}>
@@ -316,6 +316,7 @@ export function TraceTab({
           onSelectSpan={handleSelectSpan}
           onExpandSpan={handleExpandSpan}
           summaryFooter=""
+          className="max-h-[min(64vh,640px)]"
         />
 
         {/* Selected Execution Item Inspector Card */}

@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.context;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.model.ModelReasoningEffortPolicy;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionHistoryRecorder.ActiveCompaction;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionPlanner.AppliedCompaction;
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionPlanner.SplitMessages;
 import com.donts.backend.agent.infrastructure.engine.model.ContextOverflowDetector;
@@ -88,9 +89,14 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
   public static final Duration COMPACTION_CALL_TIMEOUT = Duration.ofSeconds(90);
 
   /**
-   * 单任务内联保留的最大图片数量，超出后仅在 L2 压缩边界替换较早图片。
+   * L2 压缩边界或批量安全裁剪后保留的最近内联图片数量。
    */
   public static final int MAX_INLINE_IMAGES = 4;
+
+  /**
+   * 非 L2 压缩路径的内联图片迟滞安全上限（16 张 × ~150 KB ≈ 2.4 MB），超出后批量裁剪回 {@link #MAX_INLINE_IMAGES} 以保护前缀缓存。
+   */
+  public static final int HARD_MAX_INLINE_IMAGES = 16;
 
   /**
    * L2 压缩边界替换历史旧图片时使用的文字说明。
@@ -238,7 +244,7 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
       return Mono.just(input);
     }
     if (compactionModel == null) {
-      return ContextCompactionPlanner.countInlineImages(rawMessages) > MAX_INLINE_IMAGES
+      return ContextCompactionPlanner.countInlineImages(rawMessages) > HARD_MAX_INLINE_IMAGES
           ? Mono.just(
               ContextCompactionPlanner.applyInlineImageBound(
                   state, input, ContextCompactionPlanner.splitMessages(rawMessages)))
@@ -250,7 +256,7 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
         ModelContextWindows.proactiveTrigger(spec.modelName(), spec.options(), schemaTokens);
     int beforeTokens = ContextCompactionPlanner.estimateTokens(rawMessages, schemaTokens);
     if (beforeTokens <= trigger) {
-      if (ContextCompactionPlanner.countInlineImages(rawMessages) <= MAX_INLINE_IMAGES) {
+      if (ContextCompactionPlanner.countInlineImages(rawMessages) <= HARD_MAX_INLINE_IMAGES) {
         return Mono.just(input);
       }
       return Mono.just(
@@ -268,7 +274,7 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
             ContextCompactionPlanner.PROACTIVE_MIN_PREFIX_UNITS,
             tailBudget);
     if (splitIndex < ContextCompactionPlanner.PROACTIVE_MIN_PREFIX_UNITS) {
-      return ContextCompactionPlanner.countInlineImages(rawMessages) > MAX_INLINE_IMAGES
+      return ContextCompactionPlanner.countInlineImages(rawMessages) > HARD_MAX_INLINE_IMAGES
           ? Mono.just(ContextCompactionPlanner.applyInlineImageBound(state, input, split))
           : Mono.just(input);
     }
@@ -402,7 +408,10 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
     if (StringUtils.isBlank(transcript)) {
       return Mono.just(input);
     }
-    // 2. 在独立虚拟线程调度器上非阻塞调用受控摘要模型生成结构化交接摘要，绝不占用主阻塞池或写宿主磁盘。
+    // 2. 摘要调用前先落盘 running 态执行项并更新任务阶段，确保前端实时呈现压缩进度。
+    ActiveCompaction activeCompaction = historyRecorder.start(startedAt, reason);
+    AtomicBoolean settled = new AtomicBoolean(false);
+    // 3. 在独立虚拟线程调度器上非阻塞调用受控摘要模型生成结构化交接摘要，绝不占用主阻塞池或写宿主磁盘。
     return summarizer
         .summarizeAsync(transcript)
         .map(
@@ -410,15 +419,43 @@ public class ContextCompactionMiddleware implements MiddlewareBase {
               if (StringUtils.isBlank(summaryText)) {
                 throw new IllegalStateException("Compaction summary is empty");
               }
-              // 3. 拼装压缩后的上下文消息，在 L2 边界将尾部超出 4 张的历史图片替换为文字说明并原地写回 AgentState。
+              // 4. 拼装压缩后的上下文消息，在 L2 边界将尾部超出 4 张的历史图片替换为文字说明并原地写回 AgentState。
               AppliedCompaction applied =
                   ContextCompactionPlanner.applyCompactedSummary(
                       state, input, split, units, splitIndex, schemaTokens, summaryText);
-              // 4. 将压缩事件与完整交接摘要记入结构化执行轨迹，供前端按需展开查看。
-              historyRecorder.record(
-                  startedAt, beforeTokens, applied.afterTokens(), splitIndex, reason, summaryText);
+              // 5. 将压缩终态与完整交接摘要记入结构化执行轨迹，供前端按需展开查看。
+              if (settled.compareAndSet(false, true)) {
+                historyRecorder.complete(
+                    activeCompaction, beforeTokens, applied.afterTokens(), splitIndex, summaryText);
+              }
               return applied.rebuiltInput();
+            })
+        .doOnError(
+            error -> {
+              if (settled.compareAndSet(false, true)) {
+                if (error instanceof CancellationException) {
+                  historyRecorder.cancel(activeCompaction, cancellationPreview(reason));
+                } else {
+                  historyRecorder.fail(activeCompaction, failurePreview(reason));
+                }
+              }
+            })
+        .doOnCancel(
+            () -> {
+              if (settled.compareAndSet(false, true)) {
+                historyRecorder.cancel(activeCompaction, cancellationPreview(reason));
+              }
             });
+  }
+
+  private static String failurePreview(String reason) {
+    String label = REASON_OVERFLOW_RECOVERY.equals(reason) ? "超窗兜底" : "阈值触发";
+    return "上下文压缩失败（" + label + "）";
+  }
+
+  private static String cancellationPreview(String reason) {
+    String label = REASON_OVERFLOW_RECOVERY.equals(reason) ? "超窗兜底" : "阈值触发";
+    return "上下文压缩已取消（" + label + "）";
   }
 
   static String compactionReasoningEffort(String configured) {

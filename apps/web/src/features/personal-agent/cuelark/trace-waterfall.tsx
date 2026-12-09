@@ -226,14 +226,17 @@ function TraceWaterfall<TMeta = unknown>({
       <div
         data-slot="trace-waterfall"
         className={cn(
-          'kb-reading-sheet min-w-0 max-w-full overflow-hidden rounded-[14px] text-sm text-kb-ink',
+          'kb-reading-sheet flex min-w-0 max-w-full shrink-0 flex-col overflow-hidden rounded-[14px] text-sm text-kb-ink',
           className,
         )}
         {...props}
       >
       {/* Header Ruler */}
       <div
-        className={cn(ROW_GRID_CLASS, 'border-b-[0.5px] border-kb-hairline bg-kb-well/45 text-[11px] text-kb-ink-2')}
+        className={cn(
+          ROW_GRID_CLASS,
+          'shrink-0 border-b-[0.5px] border-kb-hairline bg-kb-well/45 text-[11px] text-kb-ink-2',
+        )}
       >
         <div className="px-3 py-2 font-semibold">执行步骤</div>
         <div className="relative col-start-2 min-w-0 overflow-hidden">
@@ -255,6 +258,7 @@ function TraceWaterfall<TMeta = unknown>({
       </div>
 
       {/* Tree Rows + Grid-Aligned Vertical Tick Lines */}
+      <div data-slot="trace-rows-scroll" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
       <div role="tree" aria-label="执行轨迹" className="relative min-w-0 max-w-full overflow-hidden">
         <div aria-hidden="true" className={cn(ROW_GRID_CLASS, 'pointer-events-none absolute inset-0')}>
           <div data-slot="trace-gridlines" className="relative col-start-2 h-full min-w-0 overflow-hidden">
@@ -418,9 +422,10 @@ function TraceWaterfall<TMeta = unknown>({
           );
         })}
       </div>
+      </div>
 
       {/* Native Footer Legend (ZERO fabricated $cost) */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t-[0.5px] border-kb-hairline bg-kb-well/35 px-3 py-2 text-[11px] text-kb-ink-2">
+      <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t-[0.5px] border-kb-hairline bg-kb-well/35 px-3 py-2 text-[11px] text-kb-ink-2">
         {(['agent', 'llm', 'tool'] as const).map(kind => (
           <span key={kind} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={cn('h-2 w-3 rounded-[2px]', BAR[kind])} />
