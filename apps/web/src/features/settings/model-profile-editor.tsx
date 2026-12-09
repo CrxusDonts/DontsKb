@@ -84,6 +84,8 @@ export function ModelProfileEditor({
   const [maxTokens, setMaxTokens] = useState(
     savedBody ? String(savedBody.maxOutputTokens ?? '') : editableOutputCap(profile),
   );
+  const effectiveDefaultMaxOutputTokens =
+    profile?.options.outputCapSource === 'model_default' ? profile.options.maxOutputTokens : null;
   const [contextWindow, setContextWindow] = useState(
     savedBody ? String(savedBody.contextWindowTokens ?? '') : editableContextWindow(profile),
   );
@@ -449,6 +451,7 @@ export function ModelProfileEditor({
             setVision(value);
           }}
           maxTokens={maxTokens}
+          effectiveDefaultMaxOutputTokens={effectiveDefaultMaxOutputTokens}
           onMaxTokensChange={value => {
             edit();
             setMaxTokens(value);

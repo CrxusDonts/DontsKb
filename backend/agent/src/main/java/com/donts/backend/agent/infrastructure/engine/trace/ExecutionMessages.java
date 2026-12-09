@@ -14,6 +14,9 @@ public final class ExecutionMessages {
   /** 模型响应条目使用的显示名称。 */
   private static final String ASSISTANT_NAME = "assistant";
 
+  /** 单次输出触及 MAX_TOKENS 时写入执行轨迹的稳定调用标识前缀。 */
+  private static final String MAX_TOKENS_CALL_PREFIX = "max_tokens:g";
+
   /** 在租约下写入任务执行记录。 */
   private final ExecutionHistoryStore tasks;
 
@@ -67,6 +70,47 @@ public final class ExecutionMessages {
     } else {
       persist();
     }
+  }
+
+  /**
+   * 构造绑定目标修订号的 {@code MAX_TOKENS} 截断轨迹调用标识前缀，用于断点续跑时按修订精准识别。
+   *
+   * @param goalRevision 当前任务目标修订号
+   * @return 稳定调用标识前缀
+   */
+  public static String maxTokensCallPrefix(long goalRevision) {
+    return MAX_TOKENS_CALL_PREFIX + goalRevision + ":";
+  }
+
+  /**
+   * 将模型因触及 {@code MAX_TOKENS} 而中断的精简摘要记入执行轨迹，供时间线展示与后续断点续跑感知。
+   *
+   * @param tasks 执行轨迹存储端口
+   * @param lease 当前运行租约
+   * @param summary 截断摘要与改道说明
+   */
+  public static void recordTruncation(ExecutionHistoryStore tasks, RunLease lease, String summary) {
+    if (tasks == null || lease == null || summary == null || summary.isBlank()) {
+      return;
+    }
+    String safe = TraceText.scrub(summary);
+    Instant now = Instant.now();
+    ExecutionItem item =
+        ExecutionItem.builder()
+            .id(UUID.randomUUID().toString())
+            .taskId(lease.taskId())
+            .callId(maxTokensCallPrefix(lease.goalRevision()) + UUID.randomUUID())
+            .kind(ExecutionItemKind.MESSAGE.getCode())
+            .name(ASSISTANT_NAME)
+            .status(ExecutionItemStatus.INTERRUPTED.getCode())
+            .preview(TraceText.limit(safe, 500))
+            .outputPreview("")
+            .startedAt(now)
+            .finishedAt(now)
+            .revision(1)
+            .build();
+    ExecutionItemDetail detail = new ExecutionItemDetail(item, "", safe, false, false);
+    tasks.toolExecution(lease, detail);
   }
 
   private void persist() {

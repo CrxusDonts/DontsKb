@@ -70,32 +70,36 @@ class ConversationContextUsageTest {
     assertThat(explicit.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 16_384) * 0.80));
     assertThat(explicit.modelName()).isEqualTo("gemini-2.5-pro");
 
-    // 2. 自动推断 Gemini（gemini-4-hydrogen 1,048,576 -> 触发线为有效输入窗口 80%）。
+    // 2. 自动推断 Gemini（gemini-4-hydrogen 1,048,576，model_default 预留输出 65,536 -> 触发线为有效输入窗口 80%）。
     ModelProfileView geminiProfile = profile("gemini-4-hydrogen", ModelExecutionOptions.defaults());
     ConversationContextUsage gemini =
         ConversationContextUsageCalculator.calculate(empty, null, geminiProfile);
     assertThat(gemini.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
     assertThat(gemini.hardWindowTokens()).isEqualTo(1_048_576);
-    assertThat(gemini.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
+    assertThat(gemini.reservedOutputTokens()).isEqualTo(65_536);
+    assertThat(gemini.triggerTokens()).isEqualTo((int) Math.floor((1_048_576 - 65_536) * 0.80));
     assertThat(gemini.meterMaxTokens()).isEqualTo(1_048_576);
 
-    // 3. 自动推断 GPT-5 400k 窗口 -> meterMaxTokens = 400k，triggerTokens 为 80%。
+    // 3. 自动推断 GPT-5 400k 窗口（model_default 预留输出 65,536）-> meterMaxTokens = 400k，triggerTokens 为 80%。
     ModelProfileView gpt5Profile = profile("gpt-5", ModelExecutionOptions.defaults());
     ConversationContextUsage gpt5 =
         ConversationContextUsageCalculator.calculate(empty, null, gpt5Profile);
     assertThat(gpt5.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
     assertThat(gpt5.hardWindowTokens()).isEqualTo(400_000);
+    assertThat(gpt5.reservedOutputTokens()).isEqualTo(65_536);
     assertThat(gpt5.meterMaxTokens()).isEqualTo(400_000);
-    assertThat(gpt5.triggerTokens()).isEqualTo((int) Math.floor((400_000 - 16_384) * 0.80));
+    assertThat(gpt5.triggerTokens()).isEqualTo((int) Math.floor((400_000 - 65_536) * 0.80));
 
-    // 4. 自动推断 Claude 4（200k）：meterMaxTokens = hardWindow = 200k，triggerTokens 为 80%。
+    // 4. 自动推断 Claude 4（200k，model_default 预留输出 64,000）：meterMaxTokens = hardWindow =
+    // 200k，triggerTokens 为 80%。
     ModelProfileView claudeProfile = profile("claude-sonnet-4", ModelExecutionOptions.defaults());
     ConversationContextUsage claude =
         ConversationContextUsageCalculator.calculate(empty, null, claudeProfile);
     assertThat(claude.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
     assertThat(claude.hardWindowTokens()).isEqualTo(200_000);
+    assertThat(claude.reservedOutputTokens()).isEqualTo(64_000);
     assertThat(claude.meterMaxTokens()).isEqualTo(200_000);
-    assertThat(claude.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 16_384) * 0.80));
+    assertThat(claude.triggerTokens()).isEqualTo((int) Math.floor((200_000 - 64_000) * 0.80));
 
     // 5. 未选择模型回退默认 500k 窗口，meterMaxTokens = hardWindow = 500k，windowSource = default，modelName =
     // null。
@@ -380,8 +384,9 @@ class ConversationContextUsageTest {
     assertThat(enriched.contextUsage()).isNotNull();
     assertThat(enriched.contextUsage().modelName()).isEqualTo("gemini-2.5-pro");
     assertThat(enriched.contextUsage().meterMaxTokens()).isEqualTo(1_048_576);
+    assertThat(enriched.contextUsage().reservedOutputTokens()).isEqualTo(65_536);
     assertThat(enriched.contextUsage().triggerTokens())
-        .isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
+        .isEqualTo((int) Math.floor((1_048_576 - 65_536) * 0.80));
     assertThat(enriched.contextUsage().canCompact()).isTrue();
     assertThat(enriched.contextUsage().compactableTurns()).isEqualTo(1);
     assertThat(enriched.contextUsage().promptCache()).isEqualTo(expectedCache);

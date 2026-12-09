@@ -12,12 +12,15 @@
 (() => {
   const instanceId = location.hash.slice(1);
   const stage = document.getElementById('stage') || document.body;
+  const BURST_WINDOW_MS = 250;
+  const MAX_RAPID_GROWTH_STEPS = 12;
   let frame;
   let autoHeight = false;
   let lastMetrics = null;
   let lastHostW = 0;
   let lastEmittedH = 0;
   let growthCount = 0;
+  let lastGrowthAttemptAt = 0;
   const sent = new Set();
   const send = status => {
     if (sent.has(status) || sent.size >= 3) return;
@@ -25,12 +28,17 @@
     parent.postMessage({ type: 'dontskb-html-status', instanceId, status }, '*');
   };
   const validDim = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
-  const applyFit = forward => {
+  const applyFit = (forward, interactive) => {
     if (!frame || !lastMetrics) return;
     const hostW = Math.max(1, document.documentElement.clientWidth || stage.clientWidth || window.innerWidth || 1);
     if (Math.abs(hostW - lastHostW) > 1) {
+      const hadHostW = lastHostW > 0;
       lastHostW = hostW;
       growthCount = 0;
+      lastGrowthAttemptAt = 0;
+      if (hadHostW && frame.contentWindow) {
+        frame.contentWindow.postMessage({ type: 'dontskb-html-host-resize', instanceId }, '*');
+      }
     }
     const natW = Math.max(1, Math.min(2400, Math.ceil(lastMetrics.width)));
     const natH = Math.max(48, Math.min(4000, Math.ceil(lastMetrics.height)));
@@ -45,19 +53,24 @@
     frame.style.height = frameH + 'px';
     frame.style.transform = needsScale ? 'scale(' + scale + ')' : '';
     if (forward && autoHeight) {
-      if (lastEmittedH > 0 && scaledH > lastEmittedH && scaledH - lastEmittedH <= 64) {
-        growthCount += 1;
-        if (growthCount > 6) return;
+      if (Math.abs(scaledH - lastEmittedH) <= 1) return;
+      const now = Date.now();
+      if (!interactive && lastEmittedH > 0 && scaledH > lastEmittedH && scaledH - lastEmittedH <= 64) {
+        const rapid = lastGrowthAttemptAt > 0 && now - lastGrowthAttemptAt < BURST_WINDOW_MS;
+        lastGrowthAttemptAt = now;
+        growthCount = rapid ? growthCount + 1 : 1;
+        if (growthCount > MAX_RAPID_GROWTH_STEPS) return;
       } else {
         growthCount = 0;
+        lastGrowthAttemptAt = 0;
       }
-      if (Math.abs(scaledH - lastEmittedH) > 1) {
-        lastEmittedH = scaledH;
-        parent.postMessage({ type: 'dontskb-html-metrics', instanceId, width: natW, height: natH, scaledHeight: scaledH }, '*');
-      }
+      lastEmittedH = scaledH;
+      const payload = { type: 'dontskb-html-metrics', instanceId, width: natW, height: natH, scaledHeight: scaledH };
+      if (interactive) payload.interactive = true;
+      parent.postMessage(payload, '*');
     }
   };
-  addEventListener('resize', () => applyFit(true));
+  addEventListener('resize', () => applyFit(true, false));
   addEventListener('securitypolicyviolation', event => {
     if (frame && event.effectiveDirective === 'frame-src') send('blocked');
   });
@@ -75,7 +88,7 @@
         send(event.data.status);
       } else if (event.data.type === 'dontskb-html-metrics' && validDim(event.data.width, 1, 2400) && validDim(event.data.height, 48, 4000)) {
         lastMetrics = { width: event.data.width, height: event.data.height };
-        applyFit(true);
+        applyFit(true, event.data.interactive === true);
       }
     }
   });

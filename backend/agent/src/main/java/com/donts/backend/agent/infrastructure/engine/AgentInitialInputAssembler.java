@@ -3,6 +3,11 @@ package com.donts.backend.agent.infrastructure.engine;
 import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
+import com.donts.backend.agent.application.execution.dto.ExecutionItem;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
+import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
@@ -22,6 +27,7 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentState
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
+import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.Msg;
@@ -45,6 +51,16 @@ class AgentInitialInputAssembler {
 
   /** 任务冻结材料清单读取端口。 */
   private final TaskMaterialStore materialStore;
+
+  /** 任务执行轨迹读取端口（用于断点续跑时感知上次输出截断状态），可为空。 */
+  private final ExecutionHistoryStore history;
+
+  AgentInitialInputAssembler(
+      AgentStateStore agentStateStore,
+      OutputInputMessages outputInputs,
+      TaskMaterialStore materialStore) {
+    this(agentStateStore, outputInputs, materialStore, null);
+  }
 
   ArrayList<Msg> assemble(RunInput runInput, DemandSandbox session) {
     RunLease lease = runInput.lease();
@@ -96,9 +112,39 @@ class AgentInitialInputAssembler {
     }
     addRequestedFiles(input, runInput.deliveryRequirements());
     addRequestedDraft(input, snapshot.documentDraft());
+    addTruncationContext(input, lease);
     Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
     input.add(goal);
     return input;
+  }
+
+  private void addTruncationContext(List<Msg> input, RunLease lease) {
+    if (history == null || lease == null) {
+      return;
+    }
+    ExecutionItemPage page = history.executionItems(lease.ownerId(), lease.taskId(), null);
+    if (page == null || page.items() == null || page.items().isEmpty()) {
+      return;
+    }
+    String prefix = ExecutionMessages.maxTokensCallPrefix(lease.goalRevision());
+    for (ExecutionItem item : page.items()) {
+      if (item == null) {
+        continue;
+      }
+      if (ExecutionItemKind.MESSAGE.getCode().equals(item.kind())
+          && ExecutionItemStatus.FINAL_CANDIDATE.getCode().equals(item.status())) {
+        return;
+      }
+      if (ExecutionItemKind.MESSAGE.getCode().equals(item.kind())
+          && ExecutionItemStatus.INTERRUPTED.getCode().equals(item.status())
+          && item.callId() != null
+          && item.callId().startsWith(prefix)
+          && StringUtils.isNotBlank(item.preview())) {
+        Msg note = Msg.builder().role(MsgRole.USER).textContent(item.preview()).build();
+        input.add(note);
+        return;
+      }
+    }
   }
 
   private static void addInitialContext(List<Msg> input, RunInput runInput) {

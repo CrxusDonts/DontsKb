@@ -368,17 +368,31 @@ describe('RichBlockView rendering & interactions', () => {
     expect(tabA).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('handles streaming incomplete JSON calmly and falls back to readable source when invalid', () => {
+  it('handles streaming incomplete JSON calmly and distinguishes truncated vs invalid JSON when settled', () => {
     const partial = '{"type":"bar","data":[{"label":"Q1"';
-    const { rerender } = render(<RichBlockView language="dontskb-chart" source={partial} streaming />);
+    const { container, rerender } = render(<RichBlockView language="dontskb-chart" source={partial} streaming />);
 
     expect(screen.getByRole('status')).toHaveTextContent('正在生成图表内容');
     expect(screen.queryByText(/格式暂无法渲染/)).not.toBeInTheDocument();
 
     rerender(<RichBlockView language="dontskb-chart" source={partial} streaming={false} />);
-    expect(screen.getByText(/图表格式暂无法渲染/)).toBeInTheDocument();
+    expect(screen.getByText(/图表格式暂无法渲染：内容未完整输出（可能被截断）/)).toBeInTheDocument();
+    expect(screen.getByText(/结构化块在生成末尾中断/)).toBeInTheDocument();
     expect(screen.getByText(/需要 JSON 对象/)).toBeInTheDocument();
+    expect(container.querySelector('[data-rich-block-error="truncated"]')).toBeInTheDocument();
     expect(document.querySelector('pre')).toHaveTextContent(partial);
+
+    // Truncated mid-string timeline JSON (e.g. model_output_limit cutoff)
+    const truncatedTimeline = '{"title":"规划","items":[{"time": "20';
+    rerender(<RichBlockView language="dontskb-timeline" source={truncatedTimeline} streaming={false} />);
+    expect(screen.getByText(/时间线格式暂无法渲染：内容未完整输出（可能被截断）/)).toBeInTheDocument();
+    expect(container.querySelector('[data-rich-block-error="truncated"]')).toBeInTheDocument();
+
+    // Balanced but syntactically invalid JSON keeps normal invalid error messaging
+    const badSyntax = '{"items": [1, 2,]}';
+    rerender(<RichBlockView language="dontskb-timeline" source={badSyntax} streaming={false} />);
+    expect(screen.getByText(/时间线格式暂无法渲染：JSON 语法无效，无法解析/)).toBeInTheDocument();
+    expect(container.querySelector('[data-rich-block-error="invalid"]')).toBeInTheDocument();
   });
 
   it('escapes HTML-like strings safely as text without dangerouslySetInnerHTML', () => {

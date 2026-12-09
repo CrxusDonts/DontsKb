@@ -78,6 +78,88 @@ class RefreshModelContextWindowsTest(unittest.TestCase):
         self.assertEqual(models["glm-5.4"], 1_000_000)
         self.assertEqual(models["z-ai/glm-5.4"], 1_048_576)
 
+    def test_extracts_max_output_tokens_with_official_precedence_and_suspicious_filter(self) -> None:
+        models_dev = {
+            "google": {
+                "models": {
+                    "gemini-4-carbon": {"limit": {"context": 1_048_576, "output": 32_768}},
+                    "gemini-4-hydrogen": {"limit": {"context": 1_048_576, "output": 65_536}},
+                }
+            },
+            "deepseek": {
+                "models": {
+                    "deepseek-v4-pro": {"limit": {"context": 1_048_576, "output": 393_216}},
+                }
+            },
+            "alibaba-cn": {
+                "models": {
+                    "qwen4-max": {"limit": {"context": 1_000_000, "output": 262_144}},
+                    # 转售条目不应覆盖原厂输出上限
+                    "deepseek-v4-pro": {"limit": {"context": 1_000_000, "output": 65_536}},
+                }
+            },
+            "tencent-tokenhub": {
+                "models": {
+                    "hy4": {"limit": {"context": 1_048_576, "output": 65_536}},
+                }
+            },
+        }
+        openrouter = {
+            "data": [
+                # OpenRouter 90% 伪兜底（943718 / 1048576 >= 0.85）应被过滤，不污染 scoped 键或裸名
+                {
+                    "id": "google/gemini-4-carbon",
+                    "context_length": 1_048_576,
+                    "top_provider": {"max_completion_tokens": 943_718},
+                },
+                {
+                    "id": "tencent/hy4",
+                    "context_length": 1_048_576,
+                    "top_provider": {"max_completion_tokens": 943_718},
+                },
+                {
+                    "id": "vendor/bogus-or-only",
+                    "context_length": 1_000_000,
+                    "top_provider": {"max_completion_tokens": 900_000},
+                },
+                # OpenRouter 独有但合理的值会被保留
+                {
+                    "id": "anthropic/claude-mythos-5",
+                    "context_length": 1_000_000,
+                    "top_provider": {"max_completion_tokens": 128_000},
+                },
+                # 越界值被过滤
+                {
+                    "id": "vendor/tiny-out",
+                    "context_length": 16_384,
+                    "top_provider": {"max_completion_tokens": 512},
+                },
+                {
+                    "id": "vendor/huge-out",
+                    "context_length": 2_000_000,
+                    "top_provider": {"max_completion_tokens": 2_000_000},
+                },
+            ]
+        }
+
+        snapshot = build_snapshot(models_dev, openrouter, updated_at="2026-12-09")
+        outputs = snapshot["maxOutputTokens"]
+
+        self.assertEqual(outputs["gemini-4-carbon"], 32_768)
+        self.assertEqual(outputs["gemini-4-hydrogen"], 65_536)
+        self.assertEqual(outputs["deepseek-v4-pro"], 393_216)
+        self.assertEqual(outputs["qwen4-max"], 262_144)
+        self.assertEqual(outputs["hy4"], 65_536)
+        self.assertEqual(outputs["claude-mythos-5"], 128_000)
+
+        self.assertNotIn("google/gemini-4-carbon", outputs)
+        self.assertNotIn("tencent/hy4", outputs)
+        self.assertNotIn("bogus-or-only", outputs)
+        self.assertNotIn("vendor/bogus-or-only", outputs)
+        self.assertNotIn("alibaba-cn/deepseek-v4-pro", outputs)
+        self.assertNotIn("tiny-out", outputs)
+        self.assertNotIn("huge-out", outputs)
+
 
 if __name__ == "__main__":
     unittest.main()

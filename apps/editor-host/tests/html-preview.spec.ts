@@ -7,6 +7,7 @@ type HtmlPreviewWindow = {
     source: string,
     externalResources: boolean,
     excludedOrigins: string[],
+    options?: { autoHeight?: boolean; onHeight?: (height: number) => void },
   ) => Promise<{ status: string; externalOriginCount: number }>;
 };
 
@@ -215,4 +216,44 @@ test('keeps responsive HTML unscaled without horizontal clipping when viewport n
   const transform = await page.locator('iframe').evaluate(el => getComputedStyle(el).transform);
   expect(transform).toBe('none');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('autoHeight reports natural height via onHeight and updates on interactive DOM changes', async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 320 });
+  await page.goto(entry);
+  await page.evaluate(async () => {
+    const win = window as unknown as HtmlPreviewWindow & { __heights?: number[] };
+    win.__heights = [];
+    await win.dontskbHtmlPreviewOpen(
+      `<!doctype html><html><head><style>
+        body { margin: 0; padding: 12px; }
+        #box { height: 150px; }
+        #extra { display: none; height: 220px; }
+        #extra.open { display: block; }
+      </style></head><body>
+        <div id="box"><button id="toggle" onclick="document.getElementById('extra').classList.toggle('open')">Toggle</button></div>
+        <div id="extra">Expanded panel</div>
+      </body></html>`,
+      false,
+      [],
+      {
+        autoHeight: true,
+        onHeight: h => win.__heights?.push(h),
+      },
+    );
+  });
+
+  await expect
+    .poll(async () => page.evaluate(() => (window as unknown as { __heights?: number[] }).__heights?.at(-1) ?? 0))
+    .toBeGreaterThanOrEqual(160);
+  const initialHeight = await page.evaluate(
+    () => (window as unknown as { __heights?: number[] }).__heights?.at(-1) ?? 0,
+  );
+  // Must shrink below the 320px initial viewport height rather than clamping to viewH.
+  expect(initialHeight).toBeLessThan(240);
+
+  await page.frameLocator('iframe').locator('#toggle').click();
+  await expect
+    .poll(async () => page.evaluate(() => (window as unknown as { __heights?: number[] }).__heights?.at(-1) ?? 0))
+    .toBeGreaterThanOrEqual(380);
 });

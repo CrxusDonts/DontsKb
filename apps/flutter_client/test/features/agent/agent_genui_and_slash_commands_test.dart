@@ -179,10 +179,15 @@ void main() {
     );
 
     testWidgets(
-      'completed state mounts HtmlRuntimePreview with externalResources disabled and exposes fullscreen button',
+      'completed state mounts HtmlRuntimePreview with autoHeight and responsive maxHeight and exposes fullscreen button',
       (tester) async {
         KbMotion.disableContinuousAnimations = true;
         addTearDown(() => KbMotion.disableContinuousAnimations = false);
+
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(1280, 800);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
 
         await tester.pumpWidget(
           _wrapWithTheme(
@@ -199,16 +204,170 @@ void main() {
         expect(previewFinder, findsOneWidget);
         final preview = tester.widget<HtmlRuntimePreview>(previewFinder);
         expect(preview.externalResources, isFalse);
-        expect(preview.height, 380);
+        expect(preview.autoHeight, isTrue);
+        expect(preview.height, 320);
+        expect(preview.minHeight, 140);
+        expect(preview.maxHeight, 760);
         expect(preview.html, contains('data-theme="dark"'));
         expect(preview.html, contains('<button>Run</button>'));
         expect(find.text('全屏'), findsOneWidget);
+
+        // Mobile viewport (< 640px) tightens responsive ceiling to 450px.
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pump();
+        final mobilePreview = tester.widget<HtmlRuntimePreview>(previewFinder);
+        expect(mobilePreview.maxHeight, 450);
 
         // Switching to source unmounts WebView and displays raw HTML.
         await tester.tap(find.text('源码'));
         await tester.pump();
         expect(find.byType(HtmlRuntimePreview), findsNothing);
         expect(find.text('<button>Run</button>'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('HtmlRuntimePreview autoHeight', () {
+    testWidgets(
+      'passes autoHeight param, updates and clamps measured height, ignores jitter, and resets on HTML change',
+      (tester) async {
+        KbMotion.disableContinuousAnimations = true;
+        addTearDown(() => KbMotion.disableContinuousAnimations = false);
+
+        final createdParams = <Map<dynamic, dynamic>>[];
+        final createdIds = <int>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+          call,
+        ) async {
+          if (call.method == 'create') {
+            final args = call.arguments as Map;
+            expect(args['viewType'], 'dontskb/html-preview');
+            final id = args['id'] as int;
+            final params =
+                const StandardMessageCodec().decodeMessage(
+                      ByteData.sublistView(args['params'] as Uint8List),
+                    )
+                    as Map;
+            createdIds.add(id);
+            createdParams.add(params);
+          }
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(
+            SystemChannels.platform_views,
+            null,
+          ),
+        );
+
+        Future<void> emitChannelEvent(
+          String method,
+          Map<String, Object?> args,
+        ) async {
+          await messenger.handlePlatformMessage(
+            'dontskb/html-preview-events',
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall(method, args),
+            ),
+            (_) {},
+          );
+        }
+
+        double currentPreviewHeight() {
+          final box = tester.widget<SizedBox>(
+            find
+                .descendant(
+                  of: find.byType(HtmlRuntimePreview),
+                  matching: find.byType(SizedBox),
+                )
+                .first,
+          );
+          return box.height!;
+        }
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            const HtmlRuntimePreview(
+              html: '<p>Widget 1</p>',
+              autoHeight: true,
+              height: 320,
+              minHeight: 140,
+              maxHeight: 450,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(createdParams, hasLength(1));
+        expect(createdParams.single['autoHeight'], isTrue);
+        expect(currentPreviewHeight(), 320);
+
+        final firstId = createdIds.single;
+        await emitChannelEvent('status', {
+          'viewId': firstId,
+          'status': 'ready',
+          'externalOriginCount': 0,
+        });
+        await emitChannelEvent('height', {'viewId': firstId, 'height': 260});
+        await tester.pump();
+        expect(currentPreviewHeight(), 260);
+
+        // Tiny <= 2px jitter is ignored.
+        await emitChannelEvent('height', {'viewId': firstId, 'height': 262});
+        await tester.pump();
+        expect(currentPreviewHeight(), 260);
+
+        // Values below minHeight clamp to minHeight.
+        await emitChannelEvent('height', {'viewId': firstId, 'height': 80});
+        await tester.pump();
+        expect(currentPreviewHeight(), 140);
+
+        // Values above maxHeight clamp to maxHeight.
+        await emitChannelEvent('height', {'viewId': firstId, 'height': 980});
+        await tester.pump();
+        expect(currentPreviewHeight(), 450);
+
+        // Changing HTML resets measured height back to initial height.
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            const HtmlRuntimePreview(
+              html: '<p>Widget 2</p>',
+              autoHeight: true,
+              height: 320,
+              minHeight: 140,
+              maxHeight: 450,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(createdIds, hasLength(2));
+        expect(currentPreviewHeight(), 320);
+
+        // Stale height event from the previous viewId is ignored.
+        await emitChannelEvent('height', {'viewId': firstId, 'height': 400});
+        await tester.pump();
+        expect(currentPreviewHeight(), 320);
+
+        // Default autoHeight=false does not pass autoHeight and ignores height events.
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            const HtmlRuntimePreview(html: '<p>Fixed</p>', height: 300),
+          ),
+        );
+        await tester.pump();
+        expect(createdParams.last.containsKey('autoHeight'), isFalse);
+        await emitChannelEvent('height', {
+          'viewId': createdIds.last,
+          'height': 500,
+        });
+        await tester.pump();
+        expect(currentPreviewHeight(), 300);
+
+        // Flush any remaining loading timeout timer cleanly.
+        await tester.pumpWidget(const SizedBox.shrink());
         expect(tester.takeException(), isNull);
       },
     );

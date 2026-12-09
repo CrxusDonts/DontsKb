@@ -3,6 +3,7 @@ package com.ddonts.dontskb.mobile
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +30,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.ceil
 
 private class SimpleView(private val view: View) : PlatformView {
     override fun getView(): View = view
@@ -220,6 +223,7 @@ class HtmlPreviewHost(messenger: BinaryMessenger) : PlatformViewFactory(Standard
             viewId = viewId,
             html = html,
             dark = payload["dark"] == true,
+            autoHeight = payload["autoHeight"] == true,
             onDisposed = { views.remove(viewId) },
             externalResources = externalResources,
             excludedOrigins = if (validOrigins) rawOrigins else emptyList(),
@@ -234,6 +238,7 @@ private class HtmlPreviewPlatformView(
     private val viewId: Int,
     private val html: String,
     private var dark: Boolean,
+    private val autoHeight: Boolean,
     private val onDisposed: () -> Unit,
     private val externalResources: Boolean,
     private val excludedOrigins: List<String>,
@@ -246,6 +251,7 @@ private class HtmlPreviewPlatformView(
         .build()
     private var initialized = false
     private var disposed = false
+    private var lastReportedHeight: Int? = null
 
     companion object {
         private const val ENTRY_URL = "${EDITOR_ASSET_ORIGIN}${EDITOR_ASSET_PREFIX}html-preview.html"
@@ -254,6 +260,10 @@ private class HtmlPreviewPlatformView(
 
     init {
         applyLockedWebSettings(webView.settings)
+        if (autoHeight) {
+            webView.setBackgroundColor(Color.TRANSPARENT)
+            webView.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(
                 webView,
@@ -268,6 +278,24 @@ private class HtmlPreviewPlatformView(
                     JSONObject(raw)
                 } catch (_: Exception) {
                     null
+                }
+                if (report?.optString("type") == "height") {
+                    if (!autoHeight) return@addWebMessageListener
+                    val rawHeight = report.optDouble("height", Double.NaN)
+                    if (!rawHeight.isFinite() || rawHeight <= 0.0) return@addWebMessageListener
+                    val clamped = ceil(rawHeight).toInt().coerceIn(80, 2400)
+                    val prev = lastReportedHeight
+                    if (prev != null && abs(clamped - prev) <= 2) return@addWebMessageListener
+                    lastReportedHeight = clamped
+                    mainHandler.post {
+                        if (!disposed) {
+                            events.invokeMethod(
+                                "height",
+                                mapOf("viewId" to viewId, "height" to clamped),
+                            )
+                        }
+                    }
+                    return@addWebMessageListener
                 }
                 val status = report?.optString("status") ?: "error"
                 val count = report?.optInt("externalOriginCount", 0) ?: 0
@@ -328,12 +356,20 @@ private class HtmlPreviewPlatformView(
                 val originsJson = JSONArray(excludedOrigins).toString()
                 val script = buildString {
                     append(appearanceScript())
+                    if (autoHeight) {
+                        append("document.documentElement.style.overscrollBehavior='contain';")
+                    }
                     append("Promise.resolve(window.dontskbHtmlPreviewOpen(")
                     append(JSONObject.quote(html))
                     append(",")
                     append(externalResources)
                     append(",")
                     append(originsJson)
+                    if (autoHeight) {
+                        append(",{autoHeight:true,onHeight:function(h){window.")
+                        append(BRIDGE_NAME)
+                        append(".postMessage(JSON.stringify({type:'height',height:h}));}}")
+                    }
                     append(")).then(function(r){")
                     append("window.$BRIDGE_NAME.postMessage(JSON.stringify(r||{status:'error',externalOriginCount:0}));")
                     append("}).catch(function(){")

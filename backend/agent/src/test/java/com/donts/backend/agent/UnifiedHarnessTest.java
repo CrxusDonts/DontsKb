@@ -1223,4 +1223,130 @@ class UnifiedHarnessTest {
     assertThat(((EngineRunResult.Completed) result).candidateAnswer()).isEqualTo("统一回答");
     assertThat(thinking).containsExactly("先看材料");
   }
+
+  @Test
+  void maxTokensInsideUnclosedRichFenceDiscardsPartialAndRetriesOnceWithRecoveryGuidance() {
+    var factory = mock(AgentModelFactory.class);
+    Model provider =
+        mock(io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
+    when(factory.createBound(any(), any())).thenReturn(provider);
+    var attempts = new AtomicInteger();
+    when(provider.stream(anyList(), anyList(), any()))
+        .thenAnswer(
+            invocation -> {
+              if (attempts.incrementAndGet() == 1) {
+                return Flux.just(
+                    new ChatResponse(
+                        null,
+                        List.of(
+                            TextBlock.builder()
+                                .text("时间线：\n```dontskb-timeline\n{\"items\":[{\"title\":\"条目一\"")
+                                .build()),
+                        null,
+                        null,
+                        null),
+                    new ChatResponse(
+                        null,
+                        List.of(),
+                        null,
+                        Map.of("openai.response.incomplete_reason", "max_output_tokens"),
+                        "incomplete"));
+              }
+              @SuppressWarnings("unchecked")
+              List<Msg> sent = invocation.getArgument(0, List.class);
+              assertThat(
+                      sent.stream()
+                          .filter(m -> m.getRole() == MsgRole.USER)
+                          .map(Msg::getTextContent))
+                  .anySatisfy(
+                      text -> assertThat(text).contains("`dontskb-timeline` 代码块", "残缺回复已丢弃", "严禁"));
+              return Flux.just(
+                  new ChatResponse(
+                      null,
+                      List.of(TextBlock.builder().text("精炼摘要答复").build()),
+                      null,
+                      null,
+                      "completed"));
+            });
+    var engine =
+        engine(
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            mock(PersonalMemoryStore.class));
+
+    EngineRunResult outcome =
+        engine.execute(
+            runInput(currentSnapshot()),
+            textOnlySink(ignored -> {}),
+            () -> true,
+            CurrentEngineFixtures.completeDelivery());
+
+    assertThat(attempts).hasValue(2);
+    verify(streams, times(1)).discardAnswer(lease);
+    verify(streams, never()).retryAnswer(lease);
+    assertThat(outcome).isInstanceOf(EngineRunResult.Completed.class);
+    assertThat(((EngineRunResult.Completed) outcome).candidateAnswer()).isEqualTo("精炼摘要答复");
+  }
+
+  @Test
+  void maxTokensInCleanProsePreservesPrefixRetriesAndJoinsContinuation() {
+    var factory = mock(AgentModelFactory.class);
+    Model provider =
+        mock(io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
+    when(factory.createBound(any(), any())).thenReturn(provider);
+    String prefix =
+        "第一部分详细梳理了知识库与代理运行时的核心边界，包括版本化正文树、事务内投影、私有资源归属校验、隔离沙箱检查点以及租约围栏隔离机制，确保所有写入具备幂等与可审计边界。"
+            + "第二部分进一步讨论了模型流式输出的终态校验策略：所有提供方必须返回显式终态标记，拒绝静默断流触发未完成工具调用，并在预算预留与结算阶段严守单调性约束。"
+            + "第三部分重点说明长回复截断后的体验保障，当纯文本正文在半途触及单次输出上限时，系统应保留前半段已输出内容并引导模型";
+    String suffix = "从截断末尾无缝续写并精炼收尾。";
+    var attempts = new AtomicInteger();
+    when(provider.stream(anyList(), anyList(), any()))
+        .thenAnswer(
+            invocation -> {
+              if (attempts.incrementAndGet() == 1) {
+                return Flux.just(
+                    new ChatResponse(
+                        null, List.of(TextBlock.builder().text(prefix).build()), null, null, null),
+                    new ChatResponse(
+                        null,
+                        List.of(),
+                        null,
+                        Map.of("openai.response.incomplete_reason", "max_output_tokens"),
+                        "incomplete"));
+              }
+              @SuppressWarnings("unchecked")
+              List<Msg> sent = invocation.getArgument(0, List.class);
+              assertThat(
+                      sent.stream()
+                          .filter(m -> m.getRole() == MsgRole.USER)
+                          .map(Msg::getTextContent))
+                  .anySatisfy(
+                      text -> assertThat(text).contains("前半部分已保留", "无缝续写", "系统应保留前半段已输出内容并引导模型"));
+              return Flux.just(
+                  new ChatResponse(
+                      null,
+                      List.of(TextBlock.builder().text(suffix).build()),
+                      null,
+                      null,
+                      "completed"));
+            });
+    var engine =
+        engine(
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            mock(PersonalMemoryStore.class));
+
+    EngineRunResult outcome =
+        engine.execute(
+            runInput(currentSnapshot()),
+            textOnlySink(ignored -> {}),
+            () -> true,
+            CurrentEngineFixtures.completeDelivery());
+
+    assertThat(attempts).hasValue(2);
+    verify(streams, times(1)).retryAnswer(lease);
+    verify(streams, never()).discardAnswer(lease);
+    assertThat(outcome).isInstanceOf(EngineRunResult.Completed.class);
+    assertThat(((EngineRunResult.Completed) outcome).candidateAnswer()).isEqualTo(prefix + suffix);
+  }
 }

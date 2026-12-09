@@ -373,6 +373,8 @@ public class AgentScopeEngine implements AgentEngine {
     try (HarnessAgent harness = execution.harness(selected)) {
       int externalPhases = 0;
       boolean deliveryRetried = false;
+      boolean maxTokensRetried = false;
+      String preservedPrefix = "";
       while (true) {
         ExecutionMessages.Pending candidateTrace = new ExecutionMessages.Pending();
         context.put(ExecutionMessages.Pending.class, candidateTrace);
@@ -384,6 +386,27 @@ public class AgentScopeEngine implements AgentEngine {
               stoppedAfterFailure(incomplete != null, deliveryCheck, phase.stopped());
           if (stopped != null) {
             return stopped;
+          }
+          MaxTokensRecovery.RecoveryPlan recovery =
+              MaxTokensRecovery.recoverOrRecord(
+                  incomplete,
+                  runInput,
+                  phase.partialText(),
+                  maxTokensRetried,
+                  stream,
+                  streams,
+                  budgets,
+                  history,
+                  control);
+          if (recovery != null) {
+            maxTokensRetried = true;
+            externalPhases = 0;
+            preservedPrefix =
+                recovery.discardPartial()
+                    ? ""
+                    : MaxTokensRecovery.joinContinuation(preservedPrefix, phase.partialText());
+            messages = buildReminderMessages(recovery.recoveryInstruction());
+            continue;
           }
           throw phase.failure();
         }
@@ -397,16 +420,14 @@ public class AgentScopeEngine implements AgentEngine {
           continue;
         }
 
-        DeliveryProgress progress =
-            phase.answer() != null && deliveryCheck != null
-                ? deliveryCheck.apply(phase.answer())
-                : null;
-        candidateTrace.settle(
-            phase.answer() != null && (progress == null || !progress.discardCandidate()));
+        String fullAnswer = MaxTokensRecovery.joinContinuation(preservedPrefix, phase.answer());
+        DeliveryProgress progress = assessDelivery(deliveryCheck, fullAnswer);
+        candidateTrace.settle(shouldSettleCandidate(phase.answer(), progress));
         if (progress != null) {
           if (progress.discardCandidate()) {
             stream.boundary();
             streams.discardAnswer(lease);
+            preservedPrefix = "";
           }
           EngineRunResult committed = stoppedForDeliveryOutcome(progress);
           if (committed != null) {
@@ -418,20 +439,30 @@ public class AgentScopeEngine implements AgentEngine {
             if (!progress.discardCandidate()) {
               streams.retryAnswer(lease);
             }
-            String instruction = progress.retryInstruction();
-            if (StringUtils.isNotBlank(instruction)) {
-              Msg reminder =
-                  Msg.builder().role(MsgRole.USER).textContent(instruction.strip()).build();
-              messages = List.of(reminder);
-            } else {
-              messages = List.of();
-            }
+            messages = buildReminderMessages(progress.retryInstruction());
             continue;
           }
         }
-        return new EngineRunResult.Completed(phase.answer(), List.of());
+        return new EngineRunResult.Completed(fullAnswer, List.of());
       }
     }
+  }
+
+  private static DeliveryProgress assessDelivery(
+      Function<String, DeliveryProgress> deliveryCheck, String answer) {
+    return answer != null && deliveryCheck != null ? deliveryCheck.apply(answer) : null;
+  }
+
+  private static boolean shouldSettleCandidate(String answer, DeliveryProgress progress) {
+    return answer != null && (progress == null || !progress.discardCandidate());
+  }
+
+  private static List<Msg> buildReminderMessages(String instruction) {
+    if (StringUtils.isBlank(instruction)) {
+      return List.of();
+    }
+    Msg reminder = Msg.builder().role(MsgRole.USER).textContent(instruction.strip()).build();
+    return List.of(reminder);
   }
 
   private AgentApprovalEventHandler approvalHandler() {
@@ -440,7 +471,7 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   private ArrayList<Msg> initialInput(RunInput runInput, DemandSandbox session) {
-    return new AgentInitialInputAssembler(agentStateStore, outputInputs, materialStore)
+    return new AgentInitialInputAssembler(agentStateStore, outputInputs, materialStore, history)
         .assemble(runInput, session);
   }
 
@@ -499,6 +530,7 @@ public class AgentScopeEngine implements AgentEngine {
    * 一次 SDK 订阅结束时的快照。异常流也可能已写入产品提案或记录外部操作结果未知。
    *
    * @param answer 本阶段完整候选答复
+   * @param partialText 本阶段最近一次模型调用已流式输出的助手正文片段，用于 MAX_TOKENS 恢复分析
    * @param stopped 已观察到的产品挂起或未知结果
    * @param external 本阶段有可由权威回执接续的工具调用
    * @param modelCalled 本阶段是否发起过模型调用，用于跨轮重置连续外部调用上限
@@ -506,8 +538,18 @@ public class AgentScopeEngine implements AgentEngine {
    */
   record StreamResult(
       String answer,
+      String partialText,
       EngineRunResult stopped,
       boolean external,
       boolean modelCalled,
-      RuntimeException failure) {}
+      RuntimeException failure) {
+    StreamResult(
+        String answer,
+        EngineRunResult stopped,
+        boolean external,
+        boolean modelCalled,
+        RuntimeException failure) {
+      this(answer, "", stopped, external, modelCalled, failure);
+    }
+  }
 }

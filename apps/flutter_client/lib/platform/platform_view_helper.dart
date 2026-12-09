@@ -23,7 +23,7 @@ class PlatformViewEventRegistry<T> {
   final int maxEarlyEvents;
 
   final Map<int, void Function(T)> _listeners = {};
-  final Map<int, T> _early = {};
+  final Map<int, List<T>> _early = {};
   bool _installed = false;
 
   /// Installs the shared channel handler once before any view is created.
@@ -37,7 +37,11 @@ class PlatformViewEventRegistry<T> {
       if (listener != null) {
         listener(decoded.event);
       } else {
-        _early[decoded.viewId] = decoded.event;
+        final queue = _early.putIfAbsent(decoded.viewId, () => <T>[]);
+        if (queue.length >= 4) {
+          queue.removeAt(0);
+        }
+        queue.add(decoded.event);
         if (_early.length > maxEarlyEvents) {
           _early.remove(_early.keys.first);
         }
@@ -45,12 +49,16 @@ class PlatformViewEventRegistry<T> {
     });
   }
 
-  /// Registers [listener] for [viewId] and delivers any buffered early event.
+  /// Registers [listener] for [viewId] and delivers any buffered early events.
   void attach(int viewId, void Function(T) listener) {
     ensureInitialized();
     _listeners[viewId] = listener;
     final early = _early.remove(viewId);
-    if (early != null) listener(early);
+    if (early != null) {
+      for (final event in early) {
+        listener(event);
+      }
+    }
   }
 
   /// Removes listener and any buffered early event for [viewId].

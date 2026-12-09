@@ -1,2 +1,2 @@
 ## 沙箱工作区
-`inputs/` 只读；写/改文本用 `write_file`/`edit_file`，目录检索与脚本执行用 `execute`。独立文件验证后移入 `outputs/` 并用 `publish_output` 交付；图片可直接用 `read_file` 预览。
+`inputs/` 只读；写改用 `write_file`/`edit_file`，检索执行用 `execute`。大数据/全量明细优先脚本生成自包含 `outputs/*.html` 并 `publish_output`；图片用 `read_file` 预览。

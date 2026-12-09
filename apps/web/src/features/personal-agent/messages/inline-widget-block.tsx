@@ -9,6 +9,44 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../cuelark/dia
 
 const FULL_DOCUMENT_PATTERN = /<(?:!doctype|html)\b/i;
 
+const INLINE_WIDGET_MOBILE_MAX_HEIGHT = 450;
+const INLINE_WIDGET_DESKTOP_MAX_HEIGHT = 760;
+
+export function isLikelyTruncatedWidgetHtml(source: string): boolean {
+  const stripped = source
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
+  return /<(?:script|style)\b/i.test(stripped);
+}
+
+function readInlineWidgetMaxHeight(): number {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return INLINE_WIDGET_DESKTOP_MAX_HEIGHT;
+  }
+  return window.matchMedia('(min-width: 640px)').matches
+    ? INLINE_WIDGET_DESKTOP_MAX_HEIGHT
+    : INLINE_WIDGET_MOBILE_MAX_HEIGHT;
+}
+
+function useInlineWidgetMaxHeight(): number {
+  const [maxHeight, setMaxHeight] = useState(readInlineWidgetMaxHeight);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia('(min-width: 640px)');
+    const sync = () =>
+      setMaxHeight(mediaQuery.matches ? INLINE_WIDGET_DESKTOP_MAX_HEIGHT : INLINE_WIDGET_MOBILE_MAX_HEIGHT);
+    sync();
+    mediaQuery.addEventListener?.('change', sync);
+    return () => {
+      mediaQuery.removeEventListener?.('change', sync);
+    };
+  }, []);
+
+  return maxHeight;
+}
+
 const WIDGET_FONT_SANS =
   '-apple-system,"SF Pro Text","SF Pro Display","PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif';
 const WIDGET_FONT_MONO = '"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace';
@@ -193,17 +231,19 @@ export function InlineWidgetBlock({
   children?: ReactNode;
 }) {
   const hasContent = code.trim().length > 0;
+  const isTruncated = !isStreaming && hasContent && isLikelyTruncatedWidgetHtml(code);
   const [view, setView] = useState<'preview' | 'source'>('preview');
   const [wrapped, setWrapped] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const isDark = useDocumentDarkTheme();
+  const inlineMaxHeight = useInlineWidgetMaxHeight();
 
   const themedHtml = useMemo(
-    () => (isStreaming || !hasContent ? '' : buildThemedWidgetHtml(code, isDark)),
-    [code, isDark, isStreaming, hasContent],
+    () => (isStreaming || !hasContent || isTruncated ? '' : buildThemedWidgetHtml(code, isDark)),
+    [code, isDark, isStreaming, hasContent, isTruncated],
   );
 
-  const canExpand = !isStreaming && hasContent;
+  const canExpand = !isStreaming && hasContent && !isTruncated;
 
   return (
     <>
@@ -257,7 +297,11 @@ export function InlineWidgetBlock({
           </div>
         </div>
 
-        <div hidden={view !== 'preview'} aria-hidden={view !== 'preview' || undefined} className="p-2.5">
+        <div
+          hidden={view !== 'preview'}
+          aria-hidden={view !== 'preview' || undefined}
+          className={!isStreaming && hasContent && !isTruncated ? undefined : 'p-2.5'}
+        >
           {isStreaming ? (
             <div
               role="status"
@@ -273,14 +317,27 @@ export function InlineWidgetBlock({
                 正在生成交互微件…
               </span>
             </div>
+          ) : isTruncated ? (
+            <div
+              role="status"
+              data-widget-status="truncated"
+              className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/55 p-5 text-center text-[13px] text-kb-ink-2"
+            >
+              <span className="font-medium text-kb-ink">交互微件内容未完整输出（可能被截断）</span>
+              <span className="text-xs text-kb-ink-3">
+                源码中的样式或脚本标签未闭合，可切换至「源码」查看或重新生成。
+              </span>
+            </div>
           ) : hasContent ? (
-            <div className="max-h-[520px] overflow-auto">
+            <div data-widget-viewport className="max-h-[450px] overflow-auto sm:max-h-[760px]">
               <HtmlPreview
                 source={themedHtml}
                 externalResources={false}
                 title="交互微件"
                 autoHeight
                 height={320}
+                maxHeight={inlineMaxHeight}
+                frameless
                 active={view === 'preview'}
               />
             </div>

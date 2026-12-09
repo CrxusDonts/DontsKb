@@ -5,7 +5,7 @@
 > [!NOTE]
 > 本文说明个人账号模型服务商（Providers）与模型配置（Profiles）的分层管理、凭据加密、版本绑定及会话选择机制。公开接口定义见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml)，工具服务与出站代理见 [工具服务设置](tool-service-settings.md)。
 
-在「设置 / 模型服务」中先创建服务商（名称、协议、基础地址与 API Key），再在其下添加具体模型。一个服务商可挂载多个模型，不同 Responses 端点也可各自独立配置 Key 与相同模型名。每个模型保存标识、显示名、启用状态、图片能力声明（`supportsVision`）、生成限额（`maxOutputTokens`）、推理参数及可选上下文窗口（`contextWindowTokens`，留空时优先按内嵌模型目录 `context-windows.json` 与模型族自动推断，未知模型默认 `500,000`，显式填写范围为 `8,192–4,000,000` 且须大于 `maxOutputTokens`）。账号默认模型与会话选择均指向具体模型配置。
+在「设置 / 模型服务」中先创建服务商（名称、协议、基础地址与 API Key），再在其下添加具体模型。一个服务商可挂载多个模型，不同 Responses 端点也可各自独立配置 Key 与相同模型名。每个模型保存标识、显示名、启用状态、图片能力声明（`supportsVision`）、生成限额（`maxOutputTokens`，留空时标记为 `model_default` 并按内嵌模型目录 `context-windows.json` 与模型族动态推断，自动上限 `65,536`、未知模型默认 `16,384`；显式填写时保持 `explicit`）、推理参数及可选上下文窗口（`contextWindowTokens`，留空时优先按内嵌模型目录 `context-windows.json` 与模型族自动推断，未知模型默认 `500,000`，显式填写范围为 `8,192–4,000,000` 且须大于 `maxOutputTokens`）。账号默认模型与会话选择均指向具体模型配置。
 
 | 协议 | 基础地址示例 | 出站方式 |
 | --- | --- | --- |

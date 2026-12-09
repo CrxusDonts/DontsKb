@@ -250,6 +250,7 @@ class _AgentInlineWidgetBlockState extends State<AgentInlineWidgetBlock> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final isDark = kb.brightness == Brightness.dark;
+    final maxHeight = MediaQuery.sizeOf(context).width < 640 ? 450.0 : 760.0;
     final themedHtml = widget.isStreaming
         ? null
         : buildThemedWidgetHtml(
@@ -273,7 +274,7 @@ class _AgentInlineWidgetBlockState extends State<AgentInlineWidgetBlock> {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: kb.well.withValues(alpha: 0.55),
               border: Border(
@@ -371,7 +372,10 @@ class _AgentInlineWidgetBlockState extends State<AgentInlineWidgetBlock> {
             HtmlRuntimePreview(
               html: themedHtml!,
               externalResources: false,
-              height: 380,
+              autoHeight: true,
+              height: 320,
+              minHeight: 140,
+              maxHeight: maxHeight,
             ),
         ],
       ),

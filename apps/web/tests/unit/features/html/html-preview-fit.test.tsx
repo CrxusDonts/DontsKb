@@ -99,4 +99,53 @@ describe('HtmlPreview autoHeight fit handshake', () => {
     expect((screen.getByTitle('架构图').closest('.html-preview') as HTMLElement).style.height).toBe('480px');
     fireEvent.load(screen.getByTitle('架构图'));
   });
+
+  it('supports frameless mode and clamps autoHeight to maxHeight', async () => {
+    render(
+      <AssetContentProvider value={assetContent}>
+        <HtmlPreview
+          source="<!doctype html><html><body><div>tall</div></body></html>"
+          externalResources={false}
+          title="无边框微件"
+          height={320}
+          maxHeight={760}
+          autoHeight
+          frameless
+        />
+      </AssetContentProvider>,
+    );
+
+    const hostFrame = screen.getByTitle('无边框微件') as HTMLIFrameElement;
+    const wrapper = hostFrame.closest('.html-preview') as HTMLElement;
+    expect(wrapper).toHaveClass('border-0', 'rounded-none');
+    expect(wrapper).not.toHaveClass('border-kb-hairline');
+
+    const instanceId = (hostFrame.getAttribute('src') ?? '').split('#')[1]!;
+    Object.defineProperty(hostFrame, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+
+    // Height taller than maxHeight is clamped cleanly to maxHeight
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: hostFrame.contentWindow,
+          data: { type: HTML_FIT_MESSAGE_TYPE, instanceId, width: 680, height: 1120, scaledHeight: 1120, interactive: true },
+        }),
+      );
+    });
+    await waitFor(() => expect(wrapper.style.height).toBe('760px'));
+
+    // Height below maxHeight expands to exact measured height
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: hostFrame.contentWindow,
+          data: { type: HTML_FIT_MESSAGE_TYPE, instanceId, width: 680, height: 610, scaledHeight: 610, interactive: true },
+        }),
+      );
+    });
+    await waitFor(() => expect(wrapper.style.height).toBe('610px'));
+  });
 });

@@ -67,6 +67,9 @@ import reactor.util.context.Context;
 @Slf4j
 @RequiredArgsConstructor
 public class LeaseStream {
+  /** 单次模型调用流式正文本地缓存字符上限，用于 MAX_TOKENS 截断诊断与续写判定。 */
+  private static final int MAX_PARTIAL_TEXT_CHARS = 131_072;
+
   /** 当前任务与冻结的能力。 */
   private final RunInput input;
 
@@ -233,6 +236,7 @@ public class LeaseStream {
       throw new CancellationException();
     }
     AtomicReference<String> answer = new AtomicReference<>();
+    StringBuilder partialText = new StringBuilder();
     AtomicReference<EngineRunResult> stoppedSignal = new AtomicReference<>();
     AtomicBoolean external = new AtomicBoolean();
     AtomicBoolean modelCalled = new AtomicBoolean();
@@ -270,6 +274,7 @@ public class LeaseStream {
                         control,
                         stream,
                         answer,
+                        partialText,
                         stoppedSignal,
                         external,
                         modelCalled);
@@ -290,7 +295,8 @@ public class LeaseStream {
     }
     EngineRunResult stopped =
         stoppedForToolOutcome(stoppedSignal.get(), bridgedPending.get(), bridgedUnknown.get());
-    return new StreamResult(answer.get(), stopped, external.get(), modelCalled.get(), failure);
+    return new StreamResult(
+        answer.get(), partialText.toString(), stopped, external.get(), modelCalled.get(), failure);
   }
 
   private Toolkit unifiedToolkit(
@@ -374,12 +380,35 @@ public class LeaseStream {
     return sources;
   }
 
+  @SuppressWarnings("unused")
   private void consume(
       AgentEvent event,
       RunInput runInput,
       RunControl control,
       StreamSink stream,
       AtomicReference<String> result,
+      AtomicReference<EngineRunResult> paused,
+      AtomicBoolean external,
+      AtomicBoolean modelCalled) {
+    consume(
+        event,
+        runInput,
+        control,
+        stream,
+        result,
+        new StringBuilder(),
+        paused,
+        external,
+        modelCalled);
+  }
+
+  private void consume(
+      AgentEvent event,
+      RunInput runInput,
+      RunControl control,
+      StreamSink stream,
+      AtomicReference<String> result,
+      StringBuilder partialText,
       AtomicReference<EngineRunResult> paused,
       AtomicBoolean external,
       AtomicBoolean modelCalled) {
@@ -390,6 +419,7 @@ public class LeaseStream {
     }
     if (event instanceof ModelCallStartEvent) {
       modelCalled.set(true);
+      partialText.setLength(0);
       history.progress(lease, "model");
     } else if (event instanceof ToolCallStartEvent tool
         && TaskToolCatalog.allows(tool.getToolCallName())) {
@@ -397,7 +427,9 @@ public class LeaseStream {
     } else if (event instanceof ThinkingBlockDeltaEvent thinking) {
       stream.thinking(thinking.getDelta());
     } else if (event instanceof TextBlockDeltaEvent text) {
-      stream.accept(text.getDelta());
+      String delta = text.getDelta();
+      appendPartialText(partialText, delta);
+      stream.accept(delta);
     } else if (event instanceof AgentResultEvent answer) {
       Object status = answer.getResult().getMetadata().get("openai.response.status");
       if (status != null && !"completed".equals(status)) {
@@ -411,6 +443,21 @@ public class LeaseStream {
         || event.getType() == AgentEventType.REQUIRE_USER_CONFIRM
         || event.getType() == AgentEventType.REQUIRE_EXTERNAL_EXECUTION) {
       throw new IllegalStateException("Unsupported execution outcome");
+    }
+  }
+
+  private static void appendPartialText(StringBuilder partialText, String delta) {
+    if (delta == null || delta.isEmpty()) {
+      return;
+    }
+    int remaining = MAX_PARTIAL_TEXT_CHARS - partialText.length();
+    if (remaining <= 0) {
+      return;
+    }
+    if (delta.length() <= remaining) {
+      partialText.append(delta);
+    } else {
+      partialText.append(delta, 0, remaining);
     }
   }
 

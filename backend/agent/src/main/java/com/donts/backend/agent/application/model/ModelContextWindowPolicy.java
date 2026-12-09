@@ -234,7 +234,7 @@ public final class ModelContextWindowPolicy {
   public static int effectiveWindow(
       String modelName, ModelExecutionOptions options, int schemaTokens) {
     int window = hardWindow(modelName, options);
-    int reservedOutput = reservedOutputTokens(options);
+    int reservedOutput = reservedOutputTokens(modelName, options);
     int available = window - Math.max(0, reservedOutput) - Math.max(0, schemaTokens);
     return Math.max(1, available);
   }
@@ -282,7 +282,7 @@ public final class ModelContextWindowPolicy {
    */
   public static ResolvedWindow resolveForMeter(String modelName, ModelExecutionOptions options) {
     ModelExecutionOptions effective = options == null ? ModelExecutionOptions.defaults() : options;
-    int reservedOutput = reservedOutputTokens(effective);
+    int reservedOutput = reservedOutputTokens(modelName, effective);
     boolean explicit = effective.contextWindowTokens() != null;
     WindowProfile inferred = inferWindow(modelName);
     int hardWindow = explicit ? effective.contextWindowTokens() : inferred.hardWindow();
@@ -300,39 +300,47 @@ public final class ModelContextWindowPolicy {
         hardWindow, meterMaxTokens, triggerTokens, reservedOutput, windowSource);
   }
 
-  private static int reservedOutputTokens(ModelExecutionOptions options) {
-    return options == null
-        ? ModelExecutionOptions.defaults().maxOutputTokens()
-        : options.maxOutputTokens();
+  private static int reservedOutputTokens(String modelName, ModelExecutionOptions options) {
+    return ModelOutputLimitPolicy.resolveMaxOutputTokens(modelName, options);
   }
 
   private static WindowProfile inferWindow(String rawModelName) {
     if (StringUtils.isBlank(rawModelName)) {
       return new WindowProfile(DEFAULT_WINDOW, false);
     }
-    String trimmed = rawModelName.strip().toLowerCase(Locale.ROOT);
-    Integer exact = lookupCatalog(trimmed);
+    Integer exact = lookupCatalogEntry(CATALOG, rawModelName);
     if (exact != null) {
       return new WindowProfile(exact, true);
     }
-    String bare = stripVariant(stripProvider(trimmed));
+    String bare = stripVariant(stripProvider(rawModelName.strip().toLowerCase(Locale.ROOT)));
     return inferFamily(bare);
   }
 
-  private static Integer lookupCatalog(String normalizedFull) {
-    Integer direct = CATALOG.get(normalizedFull);
+  /**
+   * 按与上下文窗口一致的归一化顺序（完整键、剥离渠道变体、剥离 provider、版本点号/连字符互通及发布后缀剥离）在指定目录索引中查表。
+   *
+   * @param catalog 归一化后的目录索引
+   * @param rawModelName 原始模型名，可为空
+   * @return 命中的数值，未命中时返回 null
+   */
+  static Integer lookupCatalogEntry(Map<String, Integer> catalog, String rawModelName) {
+    if (StringUtils.isBlank(rawModelName) || catalog == null || catalog.isEmpty()) {
+      return null;
+    }
+    String normalizedFull = rawModelName.strip().toLowerCase(Locale.ROOT);
+    Integer direct = catalog.get(normalizedFull);
     if (direct != null) {
       return direct;
     }
     String withoutVariant = stripVariant(normalizedFull);
     if (!withoutVariant.equals(normalizedFull)) {
-      Integer match = CATALOG.get(withoutVariant);
+      Integer match = catalog.get(withoutVariant);
       if (match != null) {
         return match;
       }
     }
     String bare = stripProvider(withoutVariant);
-    Integer bareMatch = lookupBareVariants(bare);
+    Integer bareMatch = lookupBareVariants(catalog, bare);
     if (bareMatch != null) {
       return bareMatch;
     }
@@ -342,7 +350,7 @@ public final class ModelContextWindowPolicy {
       if (stripped.equals(current) || stripped.isEmpty()) {
         break;
       }
-      Integer strippedMatch = lookupBareVariants(stripped);
+      Integer strippedMatch = lookupBareVariants(catalog, stripped);
       if (strippedMatch != null) {
         return strippedMatch;
       }
@@ -351,21 +359,36 @@ public final class ModelContextWindowPolicy {
     return null;
   }
 
-  private static Integer lookupBareVariants(String bare) {
-    Integer direct = CATALOG.get(bare);
+  /**
+   * 将模型名归一化为小写、去除 provider 前缀与渠道变体且版本号统一为点号形式的裸名，用于模型族规则匹配。
+   *
+   * @param rawModelName 原始模型名，可为空
+   * @return 归一化后的裸模型名；入参为空白时返回空字符串
+   */
+  static String normalizeDottedBare(String rawModelName) {
+    if (StringUtils.isBlank(rawModelName)) {
+      return "";
+    }
+    String trimmed = rawModelName.strip().toLowerCase(Locale.ROOT);
+    String bare = stripVariant(stripProvider(trimmed));
+    return HYPHEN_VERSION.matcher(bare).replaceAll(".");
+  }
+
+  private static Integer lookupBareVariants(Map<String, Integer> catalog, String bare) {
+    Integer direct = catalog.get(bare);
     if (direct != null) {
       return direct;
     }
     String dotted = HYPHEN_VERSION.matcher(bare).replaceAll(".");
     if (!dotted.equals(bare)) {
-      Integer match = CATALOG.get(dotted);
+      Integer match = catalog.get(dotted);
       if (match != null) {
         return match;
       }
     }
     String hyphenated = DOT_VERSION.matcher(bare).replaceAll("-");
     if (!hyphenated.equals(bare)) {
-      Integer match = CATALOG.get(hyphenated);
+      Integer match = catalog.get(hyphenated);
       if (match != null) {
         return match;
       }
@@ -410,7 +433,12 @@ public final class ModelContextWindowPolicy {
     return VARIANT_SUFFIX.matcher(raw).replaceFirst("");
   }
 
-  private static Map<String, Integer> loadCatalog() {
+  /**
+   * 读取并解析内嵌模型目录 JSON 快照。
+   *
+   * @return 内嵌目录快照对象
+   */
+  static CatalogSnapshot loadCatalogSnapshot() {
     try (InputStream stream =
         ModelContextWindowPolicy.class.getResourceAsStream(CATALOG_RESOURCE)) {
       if (stream == null) {
@@ -418,26 +446,34 @@ public final class ModelContextWindowPolicy {
             "Missing embedded model catalog resource: " + CATALOG_RESOURCE);
       }
       CatalogSnapshot snapshot = JsonUtils.fromJson(stream, CatalogSnapshot.class);
-      if (snapshot == null || snapshot.models() == null || snapshot.models().isEmpty()) {
+      if (snapshot == null) {
         throw new IllegalStateException("Embedded model catalog is empty: " + CATALOG_RESOURCE);
       }
-      Map<String, Integer> normalized = new LinkedHashMap<>();
-      for (Map.Entry<String, Integer> entry : snapshot.models().entrySet()) {
-        String key = entry.getKey();
-        Integer value = entry.getValue();
-        if (StringUtils.isBlank(key) || value == null) {
-          continue;
-        }
-        if (value < MIN_CATALOG_WINDOW || value > MAX_CATALOG_WINDOW) {
-          continue;
-        }
-        normalized.put(key.strip().toLowerCase(Locale.ROOT), value);
-      }
-      return Map.copyOf(normalized);
+      return snapshot;
     } catch (IOException e) {
       throw new IllegalStateException(
           "Failed to load embedded model catalog: " + CATALOG_RESOURCE, e);
     }
+  }
+
+  private static Map<String, Integer> loadCatalog() {
+    CatalogSnapshot snapshot = loadCatalogSnapshot();
+    if (snapshot.models() == null || snapshot.models().isEmpty()) {
+      throw new IllegalStateException("Embedded model catalog is empty: " + CATALOG_RESOURCE);
+    }
+    Map<String, Integer> normalized = new LinkedHashMap<>();
+    for (Map.Entry<String, Integer> entry : snapshot.models().entrySet()) {
+      String key = entry.getKey();
+      Integer value = entry.getValue();
+      if (StringUtils.isBlank(key) || value == null) {
+        continue;
+      }
+      if (value < MIN_CATALOG_WINDOW || value > MAX_CATALOG_WINDOW) {
+        continue;
+      }
+      normalized.put(key.strip().toLowerCase(Locale.ROOT), value);
+    }
+    return Map.copyOf(normalized);
   }
 
   /**
@@ -481,12 +517,16 @@ public final class ModelContextWindowPolicy {
   private record WindowProfile(int hardWindow, boolean known) {}
 
   /**
-   * 内嵌模型上下文窗口目录 JSON 快照结构。
+   * 内嵌模型目录 JSON 快照结构（包含上下文窗口与最大输出上限映射）。
    *
    * @param updatedAt 快照生成日期（ISO YYYY-MM-DD）
    * @param sources 快照上游来源 URL 列表
    * @param models 模型标识到上下文窗口（tokens）的映射表
+   * @param maxOutputTokens 模型标识到最大输出上限（tokens）的映射表
    */
-  private record CatalogSnapshot(
-      String updatedAt, List<String> sources, Map<String, Integer> models) {}
+  record CatalogSnapshot(
+      String updatedAt,
+      List<String> sources,
+      Map<String, Integer> models,
+      Map<String, Integer> maxOutputTokens) {}
 }

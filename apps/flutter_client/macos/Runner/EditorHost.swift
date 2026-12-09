@@ -406,13 +406,26 @@ final class HtmlPreviewHost: NSObject, FlutterPlatformViewFactory {
       }
       return NSTextField(labelWithString: "HTML 预览资源缺失，请重新安装应用。")
     }
+    let autoHeight = payload?["autoHeight"] as? Bool == true
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
     config.preferences.javaScriptCanOpenWindowsAutomatically = false
+    if autoHeight {
+      let heightReceiver = HtmlPreviewHeightReceiver(entry: entry) { [events] height in
+        DispatchQueue.main.async {
+          events.invokeMethod("height", arguments: ["viewId": viewId, "height": height])
+        }
+      }
+      config.userContentController.add(heightReceiver, name: OfflineHtmlView.heightMessageName)
+    }
     let view = OfflineHtmlView(configuration: config, entry: entry, html: html,
-      externalResources: externalResources, excludedOrigins: validOrigins ? origins : []) { [events] status, count in
+      externalResources: externalResources, excludedOrigins: validOrigins ? origins : [],
+      autoHeight: autoHeight) { [events] status, count in
         events.invokeMethod("status", arguments: ["viewId": viewId, "status": status, "externalOriginCount": count])
       }
+    if autoHeight {
+      view.setValue(false, forKey: "drawsBackground")
+    }
     views.setObject(view, forKey: NSNumber(value: viewId))
     setAppearance(dark: payload?["dark"] as? Bool == true, viewId: viewId)
     view.loadFileURL(entry, allowingReadAccessTo: entry.deletingLastPathComponent())
@@ -420,20 +433,56 @@ final class HtmlPreviewHost: NSObject, FlutterPlatformViewFactory {
   }
 }
 
+private final class HtmlPreviewHeightReceiver: NSObject, WKScriptMessageHandler {
+  private let trustedEntry: URL
+  private let onHeight: (Int) -> Void
+  private var lastHeight: Int?
+
+  init(entry: URL, onHeight: @escaping (Int) -> Void) {
+    trustedEntry = entry.resolvingSymlinksInPath().standardizedFileURL
+    self.onHeight = onHeight
+  }
+
+  func userContentController(
+    _ userContentController: WKUserContentController,
+    didReceive message: WKScriptMessage
+  ) {
+    guard message.frameInfo.isMainFrame,
+          let url = message.frameInfo.request.url, url.isFileURL,
+          url.resolvingSymlinksInPath().standardizedFileURL == trustedEntry,
+          let body = message.body as? [String: Any],
+          let rawNumber = body["height"] as? NSNumber,
+          CFGetTypeID(rawNumber) != CFBooleanGetTypeID() else {
+      return
+    }
+    let raw = rawNumber.doubleValue
+    guard raw.isFinite, raw > 0 else { return }
+    let clamped = min(2400, max(80, Int(ceil(raw))))
+    if let lastHeight, abs(clamped - lastHeight) <= 2 { return }
+    lastHeight = clamped
+    onHeight(clamped)
+  }
+}
+
 private final class OfflineHtmlView: WKWebView, WKNavigationDelegate {
+  static let heightMessageName = "dontskbHtmlPreviewHeight"
+
   private let entry: URL
   private let html: String
   private let externalResources: Bool
   private let excludedOrigins: [String]
+  private let autoHeight: Bool
   private var initialized = false
   private let onStatus: (String, Int) -> Void
 
   init(configuration: WKWebViewConfiguration, entry: URL, html: String,
-       externalResources: Bool, excludedOrigins: [String], onStatus: @escaping (String, Int) -> Void) {
+       externalResources: Bool, excludedOrigins: [String], autoHeight: Bool,
+       onStatus: @escaping (String, Int) -> Void) {
     self.entry = entry.resolvingSymlinksInPath().standardizedFileURL
     self.html = html
     self.externalResources = externalResources
     self.excludedOrigins = excludedOrigins
+    self.autoHeight = autoHeight
     self.onStatus = onStatus
     super.init(frame: .zero, configuration: configuration)
     navigationDelegate = self
@@ -446,8 +495,19 @@ private final class OfflineHtmlView: WKWebView, WKNavigationDelegate {
     guard !initialized, let url = webView.url, url.isFileURL,
       url.resolvingSymlinksInPath().standardizedFileURL == entry else { return }
     initialized = true
+    let script = autoHeight
+      ? """
+        document.documentElement.style.overscrollBehavior = 'contain';
+        return await window.dontskbHtmlPreviewOpen(source, externalResources, excludedOrigins, {
+          autoHeight: true,
+          onHeight: function(h) {
+            window.webkit?.messageHandlers?.dontskbHtmlPreviewHeight?.postMessage({ height: h });
+          }
+        });
+        """
+      : "return await window.dontskbHtmlPreviewOpen(source, externalResources, excludedOrigins);"
     webView.callAsyncJavaScript(
-      "return await window.dontskbHtmlPreviewOpen(source, externalResources, excludedOrigins);",
+      script,
       arguments: ["source": html, "externalResources": externalResources, "excludedOrigins": excludedOrigins],
       in: nil, in: .page
     ) { [weak self] result in

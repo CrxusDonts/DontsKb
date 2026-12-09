@@ -1,14 +1,19 @@
 export const HTML_FIT_MESSAGE_TYPE = 'dontskb-html-metrics';
+export const HTML_FIT_HOST_RESIZE_MESSAGE_TYPE = 'dontskb-html-host-resize';
 
 export const HTML_FIT_MIN_WIDTH = 1;
 export const HTML_FIT_MAX_WIDTH = 2400;
 export const HTML_FIT_MIN_HEIGHT = 48;
 export const HTML_FIT_MAX_HEIGHT = 4000;
 
+export const HTML_FIT_DEFAULT_MAX_RAPID_GROWTH_STEPS = 12;
+export const HTML_FIT_DEFAULT_BURST_WINDOW_MS = 250;
+
 export interface HtmlMetrics {
   width: number;
   height: number;
   scaledHeight?: number | undefined;
+  interactive?: boolean | undefined;
 }
 
 export interface HtmlFitResult {
@@ -19,41 +24,71 @@ export interface HtmlFitResult {
   needsScale: boolean;
 }
 
+export interface HtmlHeightGuardOptions {
+  /** Maximum consecutive rapid unprompted growth steps (<=64px within `burstWindowMs`) before damping. */
+  maxRapidGrowthSteps?: number;
+  /** Time window in milliseconds within which consecutive small growth steps count as a rapid burst. */
+  burstWindowMs?: number;
+  /** Optional clock for deterministic testing. */
+  now?: () => number;
+}
+
+export interface HtmlHeightGuardAcceptOptions {
+  /** True when the height update was triggered by user interaction or a substantive DOM mutation. */
+  interactive?: boolean | undefined;
+}
+
 export interface HtmlHeightGuard {
   /**
    * Evaluate a candidate stage height (optionally paired with current container width).
    * Returns the accepted height to apply, or `null` if the change is within the 1px
-   * deadband or blocked by the small-step growth oscillation limit (>6 consecutive steps <=64px).
+   * deadband or blocked as rapid unprompted small-step feedback oscillation.
    */
-  accept(nextHeight: number, containerWidth?: number): number | null;
+  accept(nextHeight: number, containerWidth?: number, options?: HtmlHeightGuardAcceptOptions): number | null;
   reset(): void;
 }
 
 /**
- * Pure state machine preventing small-increment height feedback oscillation
- * across embedded HTML hosts while resetting its counter on container resize.
+ * Pure state machine preventing rapid unprompted small-increment height feedback oscillation
+ * across embedded HTML hosts while allowing interactive updates, slow transitions, and resizes.
  */
-export function createHtmlHeightGuard(): HtmlHeightGuard {
+export function createHtmlHeightGuard(options?: HtmlHeightGuardOptions): HtmlHeightGuard {
+  const maxRapidGrowthSteps = options?.maxRapidGrowthSteps ?? HTML_FIT_DEFAULT_MAX_RAPID_GROWTH_STEPS;
+  const burstWindowMs = options?.burstWindowMs ?? HTML_FIT_DEFAULT_BURST_WINDOW_MS;
+  const now = options?.now ?? Date.now;
+
   let lastWidth: number | null = null;
   let lastHeight: number | null = null;
   let growthCount = 0;
+  let lastGrowthAttemptAt: number | null = null;
 
   return {
-    accept(nextHeight: number, containerWidth?: number): number | null {
+    accept(nextHeight: number, containerWidth?: number, acceptOptions?: HtmlHeightGuardAcceptOptions): number | null {
+      const interactive = acceptOptions?.interactive === true;
+      const nowMs = now();
+
       if (containerWidth !== undefined) {
         if (lastWidth === null || Math.abs(containerWidth - lastWidth) > 1) {
           lastWidth = containerWidth;
           growthCount = 0;
+          lastGrowthAttemptAt = null;
         }
+      }
+      if (interactive) {
+        growthCount = 0;
+        lastGrowthAttemptAt = null;
       }
       if (lastHeight !== null && Math.abs(nextHeight - lastHeight) <= 1) {
         return null;
       }
-      if (lastHeight !== null && nextHeight > lastHeight && nextHeight - lastHeight <= 64) {
-        growthCount += 1;
-        if (growthCount > 6) return null;
+      if (!interactive && lastHeight !== null && nextHeight > lastHeight && nextHeight - lastHeight <= 64) {
+        const isRapid = lastGrowthAttemptAt !== null && nowMs - lastGrowthAttemptAt < burstWindowMs;
+        lastGrowthAttemptAt = nowMs;
+        growthCount = isRapid ? growthCount + 1 : 1;
+        if (growthCount > maxRapidGrowthSteps) return null;
       } else {
         growthCount = 0;
+        lastGrowthAttemptAt = null;
       }
       lastHeight = nextHeight;
       return nextHeight;
@@ -62,6 +97,7 @@ export function createHtmlHeightGuard(): HtmlHeightGuard {
       lastWidth = null;
       lastHeight = null;
       growthCount = 0;
+      lastGrowthAttemptAt = null;
     },
   };
 }
@@ -109,10 +145,12 @@ export function parseHtmlMetrics(data: unknown, expectedInstanceId: string): Htm
       return null;
     }
   }
+  const interactive = record.interactive === true ? true : undefined;
   return {
     width: Math.ceil(width),
     height: Math.ceil(height),
     ...(scaledHeight !== undefined ? { scaledHeight: Math.ceil(scaledHeight) } : {}),
+    ...(interactive ? { interactive: true } : {}),
   };
 }
 
@@ -188,12 +226,23 @@ export function buildHtmlMeasureBody(instanceId: string, postExpression = 'paren
     const postMetrics = ${postExpression};
     const ignored = new Set(['SCRIPT', 'STYLE', 'META', 'LINK', 'TITLE', 'TEMPLATE', 'NOSCRIPT']);
     const intrinsicWidthTags = new Set(['svg', 'table', 'canvas', 'pre']);
+    const nonViewportScrollTags = new Set(['textarea', 'select', 'pre', 'code']);
+    const BURST_WINDOW_MS = ${HTML_FIT_DEFAULT_BURST_WINDOW_MS};
+    const MAX_RAPID_GROWTH_STEPS = ${HTML_FIT_DEFAULT_MAX_RAPID_GROWTH_STEPS};
+    const MAX_RAPID_EMISSIONS = 24;
     let raf = 0;
     let lastW = 0;
     let lastH = 0;
     let lastOverflowW = 0;
-    let emissionsForWidth = 0;
+    let prevOverflowW = 0;
+    let overflowResetAt = 0;
+    let overflowCooldownUntil = 0;
+    let emissionsInBurst = 0;
     let growthSteps = 0;
+    let lastEmitAttemptAt = 0;
+    let lastGrowthAttemptAt = 0;
+    let lastInteractionAt = 0;
+    let lastMutationAt = 0;
 
     const px = (value) => {
       const parsed = Number.parseFloat(value);
@@ -244,14 +293,30 @@ export function buildHtmlMeasureBody(instanceId: string, postExpression = 'paren
         );
       }
 
+      const now = Date.now();
       let minRequiredW = 0;
+      let clippedViewportExtra = 0;
       const nodes = body.querySelectorAll('*');
       const limit = Math.min(nodes.length, 600);
       for (let i = 0; i < limit; i += 1) {
         const el = nodes[i];
         if (!el || ignored.has(el.tagName)) continue;
         const cs = getComputedStyle(el);
-        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.textOverflow === 'ellipsis') continue;
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        if (
+          innerH > 0 &&
+          cs.position !== 'fixed' &&
+          !nonViewportScrollTags.has(el.localName) &&
+          (cs.overflowY === 'auto' || cs.overflowY === 'scroll' || cs.overflowY === 'hidden') &&
+          (!cs.maxHeight || cs.maxHeight === 'none')
+        ) {
+          const elClientH = el.clientHeight || 0;
+          const elScrollH = el.scrollHeight || 0;
+          if (elClientH >= innerH * 0.4 && elScrollH > elClientH + 2) {
+            clippedViewportExtra = Math.max(clippedViewportExtra, elScrollH - elClientH);
+          }
+        }
+        if (cs.textOverflow === 'ellipsis') continue;
         const clientW = el.clientWidth || (el.getBoundingClientRect ? el.getBoundingClientRect().width : 0);
         const hasPxMinWidth = Boolean(cs.minWidth && cs.minWidth.endsWith('px'));
         const hasScrollOverflow = (el.scrollWidth || 0) > clientW + 1;
@@ -269,7 +334,17 @@ export function buildHtmlMeasureBody(instanceId: string, postExpression = 'paren
       }
 
       if (overflowW > 0) {
-        lastOverflowW = Math.max(lastOverflowW, overflowW);
+        if (
+          lastOverflowW === 0 &&
+          prevOverflowW > 0 &&
+          Math.abs(overflowW - prevOverflowW) <= 4 &&
+          now - overflowResetAt < 500
+        ) {
+          overflowCooldownUntil = now + 800;
+        }
+        lastOverflowW = overflowW;
+      } else if (lastOverflowW > 0 && innerW > 0 && Math.abs(innerW - lastOverflowW) > 2) {
+        lastOverflowW = 0;
       }
       const requiredW = Math.max(overflowW, minRequiredW, lastOverflowW);
       const width = requiredW > 0 ? requiredW : ${HTML_FIT_MIN_WIDTH};
@@ -312,43 +387,87 @@ export function buildHtmlMeasureBody(instanceId: string, postExpression = 'paren
       const extraBodyMarginBottom = bodyCollapsesBottom ? Math.max(0, px(bodyCs.marginBottom) - lastMarginBottom) : px(bodyCs.marginBottom);
       const totalChromeY = deChromeY + bodyPadBorderY + extraBodyMarginTop + extraBodyMarginBottom;
 
-      const fillsViewportWithoutOverflow =
-        innerH > 0 && Math.abs(spanH - innerH) <= 2 && Math.max(bodyScrollH, deScrollH) <= innerH + 2;
+      const hasDocOverflow = Math.max(bodyScrollH, deScrollH) > innerH + 2;
+      const matchesViewportHeight = innerH > 0 && Math.abs(spanH - innerH) <= 2;
+      const hasViewportClipping = matchesViewportHeight && !hasDocOverflow && clippedViewportExtra > 0;
+      const fillsViewportWithoutOverflow = matchesViewportHeight && !hasDocOverflow && !hasViewportClipping;
 
       let height = fillsViewportWithoutOverflow
         ? spanH
         : spanH > 0
           ? spanH + totalChromeY
           : Math.max(bodyScrollH + deChromeY, deScrollH);
-      if (Math.max(bodyScrollH, deScrollH) > innerH + 2) {
+      if (hasDocOverflow) {
         height = Math.max(height, deScrollH, bodyScrollH + deChromeY);
+      }
+      if (hasViewportClipping) {
+        height = Math.max(height, (spanH > 0 ? spanH : innerH) + clippedViewportExtra);
       }
       if (hasCanvas && height < 240) height = 360;
 
       const finalW = Math.max(${HTML_FIT_MIN_WIDTH}, Math.min(${HTML_FIT_MAX_WIDTH}, Math.ceil(width)));
       const finalH = Math.max(${HTML_FIT_MIN_HEIGHT}, Math.min(${HTML_FIT_MAX_HEIGHT}, Math.ceil(height)));
       if (Math.abs(finalW - lastW) <= 1 && Math.abs(finalH - lastH) <= 1) return;
-      if (finalW !== lastW) {
-        emissionsForWidth = 0;
+      const isUserActive = lastInteractionAt > 0 && now - lastInteractionAt < 1000;
+      const isRecentMutation = lastMutationAt > 0 && now - lastMutationAt < BURST_WINDOW_MS;
+      if (finalW !== lastW || isUserActive) {
+        emissionsInBurst = 0;
         growthSteps = 0;
+        lastEmitAttemptAt = now;
+        lastGrowthAttemptAt = 0;
       } else {
-        emissionsForWidth += 1;
-        if (emissionsForWidth > 8) return;
+        const rapidEmit = lastEmitAttemptAt > 0 && now - lastEmitAttemptAt < BURST_WINDOW_MS;
+        lastEmitAttemptAt = now;
+        emissionsInBurst = rapidEmit ? emissionsInBurst + 1 : 1;
+        if (emissionsInBurst > MAX_RAPID_EMISSIONS) return;
         if (lastH > 0 && finalH > lastH && finalH - lastH <= 64) {
-          growthSteps += 1;
-          if (growthSteps > 6) return;
+          const rapidGrowth = lastGrowthAttemptAt > 0 && now - lastGrowthAttemptAt < BURST_WINDOW_MS;
+          lastGrowthAttemptAt = now;
+          if (!isRecentMutation) {
+            growthSteps = rapidGrowth ? growthSteps + 1 : 1;
+            if (growthSteps > MAX_RAPID_GROWTH_STEPS) return;
+          } else {
+            growthSteps = 0;
+          }
         } else {
           growthSteps = 0;
+          lastGrowthAttemptAt = 0;
         }
       }
       lastW = finalW;
       lastH = finalH;
-      postMetrics({ type: '${HTML_FIT_MESSAGE_TYPE}', instanceId: fitId, width: finalW, height: finalH }, '*');
+      const payload = { type: '${HTML_FIT_MESSAGE_TYPE}', instanceId: fitId, width: finalW, height: finalH };
+      if (isUserActive || isRecentMutation) payload.interactive = true;
+      postMetrics(payload, '*');
     };
 
     const schedule = () => {
       if (raf) return;
       raf = requestAnimationFrame(measureNow);
+    };
+
+    const resetOverflowLatch = (clearCooldown) => {
+      const now = Date.now();
+      if (clearCooldown) overflowCooldownUntil = 0;
+      if (lastOverflowW > 0 && (clearCooldown || now >= overflowCooldownUntil)) {
+        prevOverflowW = lastOverflowW;
+        lastOverflowW = 0;
+        overflowResetAt = now;
+      }
+    };
+
+    const resetBurstState = () => {
+      emissionsInBurst = 0;
+      growthSteps = 0;
+      lastEmitAttemptAt = 0;
+      lastGrowthAttemptAt = 0;
+    };
+
+    const onUserInteraction = () => {
+      lastInteractionAt = Date.now();
+      resetBurstState();
+      resetOverflowLatch(true);
+      schedule();
     };
 
     if (document.readyState === 'loading') {
@@ -358,10 +477,26 @@ export function buildHtmlMeasureBody(instanceId: string, postExpression = 'paren
     }
     addEventListener('load', schedule, { once: true });
     addEventListener('resize', schedule);
+    addEventListener('click', onUserInteraction, true);
+    addEventListener('input', onUserInteraction, true);
+    addEventListener('change', onUserInteraction, true);
+    addEventListener('toggle', onUserInteraction, true);
+    addEventListener('message', (event) => {
+      if (
+        event.source === parent &&
+        event.data &&
+        event.data.type === '${HTML_FIT_HOST_RESIZE_MESSAGE_TYPE}' &&
+        event.data.instanceId === fitId
+      ) {
+        resetBurstState();
+        resetOverflowLatch(true);
+        schedule();
+      }
+    });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
-        emissionsForWidth = 0;
-        growthSteps = 0;
+        resetBurstState();
+        resetOverflowLatch(true);
         schedule();
       }, () => {});
     }
@@ -375,12 +510,21 @@ export function buildHtmlMeasureBody(instanceId: string, postExpression = 'paren
     }
     if (typeof MutationObserver !== 'undefined') {
       const mo = new MutationObserver(() => {
-        emissionsForWidth = 0;
-        growthSteps = 0;
+        lastMutationAt = Date.now();
+        resetBurstState();
+        resetOverflowLatch(false);
         schedule();
       });
       mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
     }
+    const onInteract = () => {
+      emissionsForWidth = 0;
+      growthSteps = 0;
+      schedule();
+    };
+    addEventListener('click', onInteract, true);
+    addEventListener('input', onInteract, true);
+    addEventListener('change', onInteract, true);
   `;
 }
 

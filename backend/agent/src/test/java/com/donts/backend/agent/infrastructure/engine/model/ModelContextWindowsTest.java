@@ -120,11 +120,11 @@ class ModelContextWindowsTest {
     assertThat(ModelContextWindows.DEFAULT_WINDOW).isEqualTo(500_000);
     assertThat(ModelContextWindows.hardWindow(null, defaults)).isEqualTo(500_000);
 
-    // 自动推断与显式配置统一按有效输入窗口 80% 触发（无 160k 软护栏截顶）
-    int expectedHydrogenTrigger = (int) Math.floor((1_048_576 - 16_384 - schema) * 0.80);
+    // 自动推断与显式配置统一按有效输入窗口 80% 触发（无 160k 软护栏截顶；model_default 预留输出动态按模型目录解析）
+    int expectedHydrogenTrigger = (int) Math.floor((1_048_576 - 65_536 - schema) * 0.80);
     assertThat(ModelContextWindows.proactiveTrigger("gemini-4-hydrogen", defaults, schema))
         .isEqualTo(expectedHydrogenTrigger);
-    int expectedClaudeTrigger = (int) Math.floor((200_000 - 16_384 - schema) * 0.80);
+    int expectedClaudeTrigger = (int) Math.floor((200_000 - 64_000 - schema) * 0.80);
     assertThat(ModelContextWindows.proactiveTrigger("claude-sonnet-4", defaults, schema))
         .isEqualTo(expectedClaudeTrigger);
     int expectedDefaultTrigger = (int) Math.floor((500_000 - 16_384 - schema) * 0.80);
@@ -136,8 +136,9 @@ class ModelContextWindowsTest {
         ModelContextWindowPolicy.resolveForMeter("gemini-4-hydrogen", defaults);
     assertThat(hydrogenMeter.hardWindowTokens()).isEqualTo(1_048_576);
     assertThat(hydrogenMeter.meterMaxTokens()).isEqualTo(1_048_576);
+    assertThat(hydrogenMeter.reservedOutputTokens()).isEqualTo(65_536);
     assertThat(hydrogenMeter.triggerTokens())
-        .isEqualTo((int) Math.floor((1_048_576 - 16_384) * 0.80));
+        .isEqualTo((int) Math.floor((1_048_576 - 65_536) * 0.80));
     assertThat(hydrogenMeter.windowSource()).isEqualTo(ModelContextWindowPolicy.SOURCE_INFERRED);
 
     ModelContextWindowPolicy.ResolvedWindow unknownMeter =

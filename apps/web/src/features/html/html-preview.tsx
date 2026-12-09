@@ -1,6 +1,7 @@
 import { createHtmlHeightGuard, parseHtmlMetrics } from '@dontskb/editor/browser/html-embed-fit';
 import { buildHtmlRuntime } from '@dontskb/editor/browser/html-runtime';
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
@@ -13,7 +14,9 @@ export interface HtmlPreviewProps {
   active?: boolean;
   excludedOrigins?: readonly string[];
   height?: number | string;
+  maxHeight?: number | undefined;
   autoHeight?: boolean | undefined;
+  frameless?: boolean | undefined;
 }
 const noOrigins: readonly string[] = [];
 export function HtmlPreview({
@@ -23,7 +26,9 @@ export function HtmlPreview({
   active = true,
   excludedOrigins = noOrigins,
   height = 420,
+  maxHeight,
   autoHeight = false,
+  frameless = false,
 }: HtmlPreviewProps) {
   const container = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -89,7 +94,11 @@ export function HtmlPreview({
       } else if (autoHeight) {
         const metrics = parseHtmlMetrics(event.data, instanceId);
         if (metrics) {
-          const accepted = heightGuard.accept(metrics.scaledHeight ?? metrics.height);
+          const accepted = heightGuard.accept(
+            metrics.scaledHeight ?? metrics.height,
+            container.current?.clientWidth || undefined,
+            metrics.interactive ? { interactive: true } : undefined,
+          );
           if (accepted !== null) setMeasuredHeight(accepted);
         }
       }
@@ -100,11 +109,20 @@ export function HtmlPreview({
       window.removeEventListener('message', receive);
     };
   }, [running, instanceId, runtime, autoHeight]);
+  const resolvedHeight =
+    autoHeight && measuredHeight !== null
+      ? maxHeight !== undefined
+        ? Math.min(measuredHeight, maxHeight)
+        : measuredHeight
+      : height;
   return (
     <div
       ref={container}
-      className="html-preview relative overflow-hidden rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-reading-surface-solid"
-      style={{ height: autoHeight && measuredHeight !== null ? measuredHeight : height }}
+      className={cn(
+        'html-preview relative overflow-hidden bg-kb-reading-surface-solid',
+        frameless ? 'rounded-none border-0' : 'rounded-kb-tile border-[0.5px] border-kb-hairline',
+      )}
+      style={{ height: resolvedHeight }}
     >
       {running ? (
         <iframe

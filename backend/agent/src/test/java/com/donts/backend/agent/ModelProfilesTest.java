@@ -263,6 +263,8 @@ class ModelProfilesTest {
                 .supportedEfforts(java.util.Set.of())
                 .build());
     assertThat(gpt54.options().reasoningEffort()).isEqualTo("high");
+    assertThat(gpt54.options().maxOutputTokens()).isEqualTo(65_536);
+    assertThat(gpt54.options().outputCapSource()).isEqualTo("model_default");
     assertThat(gpt54.supportedEfforts()).isEmpty();
     assertThat(gpt54.effectiveSupportedEfforts()).containsExactly("low", "medium", "high", "xhigh");
     assertThat(gpt54.supportedEffortsSource()).isEqualTo("inferred");
@@ -283,6 +285,8 @@ class ModelProfilesTest {
                 .build());
     assertThat(geminiNeon.reasoningSummary()).isTrue();
     assertThat(geminiNeon.options().reasoningEffort()).isEqualTo("high");
+    assertThat(geminiNeon.options().maxOutputTokens()).isEqualTo(65_536);
+    assertThat(geminiNeon.options().outputCapSource()).isEqualTo("model_default");
     assertThat(geminiNeon.effectiveSupportedEfforts()).containsExactly("low", "medium", "high");
     assertThat(geminiNeon.supportedEffortsSource()).isEqualTo("inferred");
 
@@ -402,6 +406,48 @@ class ModelProfilesTest {
             item -> {
               assertThat(item.effectiveSupportedEfforts()).containsExactly("low", "medium", "high");
               assertThat(item.supportedEffortsSource()).isEqualTo("inferred");
+              assertThat(item.options().maxOutputTokens()).isEqualTo(65_536);
+              assertThat(item.options().outputCapSource()).isEqualTo("model_default");
             });
+  }
+
+  @Test
+  void optionsForDispatchDynamicallyResolvesModelDefaultAndPreservesExplicitCaps() {
+    var store = mock(ModelProfileStore.class);
+    var service =
+        new ModelProfiles(store, mock(ModelCredentials.class), mock(ModelDefaults.class), null);
+
+    var legacyDefaultProfile =
+        ModelProfileView.builder()
+            .id("p-default")
+            .modelName("gemini-4-carbon")
+            .options(
+                new com.donts.backend.agent.application.model.dto.ModelExecutionOptions(
+                    null, 16_384, 180, "model_default"))
+            .build();
+    var explicitHighProfile =
+        ModelProfileView.builder()
+            .id("p-explicit")
+            .modelName("gpt-5.4")
+            .options(
+                new com.donts.backend.agent.application.model.dto.ModelExecutionOptions(
+                    "high", 128_000, 180, "explicit", 1_000_000))
+            .build();
+    when(store.find("owner", "p-default")).thenReturn(Optional.of(legacyDefaultProfile));
+    when(store.find("owner", "p-explicit")).thenReturn(Optional.of(explicitHighProfile));
+
+    var defaultSelection =
+        new com.donts.backend.agent.application.model.dto.ModelSelection(
+            "personal", "p-default", "v1", 1L, 1L);
+    var resolvedDefault = service.optionsForDispatch("owner", defaultSelection);
+    assertThat(resolvedDefault.maxOutputTokens()).isEqualTo(32_768);
+    assertThat(resolvedDefault.outputCapSource()).isEqualTo("model_default");
+
+    var explicitSelection =
+        new com.donts.backend.agent.application.model.dto.ModelSelection(
+            "personal", "p-explicit", "v2", 1L, 1L);
+    var resolvedExplicit = service.optionsForDispatch("owner", explicitSelection);
+    assertThat(resolvedExplicit.maxOutputTokens()).isEqualTo(128_000);
+    assertThat(resolvedExplicit.outputCapSource()).isEqualTo("explicit");
   }
 }

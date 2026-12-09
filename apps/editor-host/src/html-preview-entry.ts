@@ -6,12 +6,21 @@ type HtmlPreviewResult = {
   externalOriginCount: number;
 };
 
+type HtmlPreviewOptions = {
+  autoHeight?: boolean;
+  onHeight?: (height: number) => void;
+};
+
+const AUTO_HEIGHT_MIN = 80;
+const AUTO_HEIGHT_MAX = 2400;
+
 let opened = false;
 Object.assign(window, {
   dontskbHtmlPreviewOpen(
     source: string,
     externalResources: boolean,
     excludedOrigins: string[],
+    options?: HtmlPreviewOptions,
   ): Promise<HtmlPreviewResult> {
     const failure: HtmlPreviewResult = { status: 'error', externalOriginCount: 0 };
     if (
@@ -22,6 +31,8 @@ Object.assign(window, {
     )
       return Promise.resolve(failure);
     opened = true;
+    const autoHeight = options?.autoHeight === true;
+    const onHeight = typeof options?.onHeight === 'function' ? options.onHeight : null;
     return new Promise(resolve => {
       try {
         const random = crypto.getRandomValues(new Uint8Array(16));
@@ -35,6 +46,7 @@ Object.assign(window, {
 
         const heightGuard = createHtmlHeightGuard();
         let lastMetrics: { width: number; height: number } | null = null;
+        let lastReportedHeight: number | null = null;
         const applyFit = () => {
           if (!lastMetrics) return;
           const hostW = Math.max(1, document.documentElement.clientWidth || stage.clientWidth || window.innerWidth || 1);
@@ -45,11 +57,19 @@ Object.assign(window, {
           });
           const viewH = window.innerHeight || document.documentElement.clientHeight || 0;
           frame.style.width = `${fit.frameWidth}px`;
-          frame.style.height = `${fit.needsScale ? fit.frameHeight : Math.max(fit.frameHeight, viewH)}px`;
+          frame.style.height = `${autoHeight || fit.needsScale ? fit.frameHeight : Math.max(fit.frameHeight, viewH)}px`;
           frame.style.transform = fit.needsScale ? `scale(${fit.scale})` : '';
-          const acceptedStageHeight = heightGuard.accept(Math.max(fit.stageHeight, viewH), hostW);
+          const targetStageHeight = autoHeight ? fit.stageHeight : Math.max(fit.stageHeight, viewH);
+          const acceptedStageHeight = heightGuard.accept(targetStageHeight, hostW);
           if (acceptedStageHeight !== null) {
             stage.style.height = `${acceptedStageHeight}px`;
+            if (autoHeight && onHeight) {
+              const reported = Math.max(AUTO_HEIGHT_MIN, Math.min(AUTO_HEIGHT_MAX, Math.ceil(acceptedStageHeight)));
+              if (lastReportedHeight === null || Math.abs(reported - lastReportedHeight) > 2) {
+                lastReportedHeight = reported;
+                onHeight(reported);
+              }
+            }
           }
         };
 

@@ -9,7 +9,25 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../ui/core/ui_core.dart';
 import 'platform_view_helper.dart';
 
-typedef _HtmlPreviewReport = ({String status, int externalOriginCount});
+sealed class _HtmlPreviewEvent {
+  const _HtmlPreviewEvent();
+}
+
+final class _HtmlPreviewStatusEvent extends _HtmlPreviewEvent {
+  const _HtmlPreviewStatusEvent({
+    required this.status,
+    required this.externalOriginCount,
+  });
+
+  final String status;
+  final int externalOriginCount;
+}
+
+final class _HtmlPreviewHeightEvent extends _HtmlPreviewEvent {
+  const _HtmlPreviewHeightEvent({required this.height});
+
+  final double height;
+}
 
 /// A disposable HTML runtime with a sandboxed, separately hosted WebKit view.
 class HtmlRuntimePreview extends StatefulWidget {
@@ -20,6 +38,9 @@ class HtmlRuntimePreview extends StatefulWidget {
     this.excludedOrigins = const [],
     this.onExternalOriginCount,
     this.height,
+    this.autoHeight = false,
+    this.minHeight = 120,
+    this.maxHeight,
   });
 
   final String html;
@@ -27,6 +48,9 @@ class HtmlRuntimePreview extends StatefulWidget {
   final List<String> excludedOrigins;
   final ValueChanged<int>? onExternalOriginCount;
   final double? height;
+  final bool autoHeight;
+  final double minHeight;
+  final double? maxHeight;
 
   @override
   State<HtmlRuntimePreview> createState() => _HtmlRuntimePreviewState();
@@ -34,35 +58,46 @@ class HtmlRuntimePreview extends StatefulWidget {
 
 class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
   static const _channel = MethodChannel('dontskb/html-preview-events');
-  static final _registry = PlatformViewEventRegistry<_HtmlPreviewReport>(
+  static final _registry = PlatformViewEventRegistry<_HtmlPreviewEvent>(
     channel: _channel,
     decode: (call) {
       final args = call.arguments;
-      if (call.method != 'status' ||
-          args is! Map ||
-          args['viewId'] is! int ||
-          args['externalOriginCount'] is! int ||
-          (args['externalOriginCount'] as int) < 0 ||
-          !const {
-            'ready',
-            'blocked',
-            'error',
-            'timeout',
-          }.contains(args['status'])) {
-        return null;
+      if (args is! Map || args['viewId'] is! int) return null;
+      final viewId = args['viewId'] as int;
+      if (call.method == 'status') {
+        if (args['externalOriginCount'] is! int ||
+            (args['externalOriginCount'] as int) < 0 ||
+            !const {
+              'ready',
+              'blocked',
+              'error',
+              'timeout',
+            }.contains(args['status'])) {
+          return null;
+        }
+        return (
+          viewId: viewId,
+          event: _HtmlPreviewStatusEvent(
+            status: args['status'] as String,
+            externalOriginCount: args['externalOriginCount'] as int,
+          ),
+        );
       }
-      return (
-        viewId: args['viewId'] as int,
-        event: (
-          status: args['status'] as String,
-          externalOriginCount: args['externalOriginCount'] as int,
-        ),
-      );
+      if (call.method == 'height') {
+        final raw = args['height'];
+        if (raw is! num || !raw.isFinite || raw <= 0) return null;
+        return (
+          viewId: viewId,
+          event: _HtmlPreviewHeightEvent(height: raw.toDouble()),
+        );
+      }
+      return null;
     },
   );
   int? _viewId;
   Brightness? _brightness;
   String _status = 'loading';
+  double? _measuredHeight;
   Timer? _timeout;
   Key _viewKey = UniqueKey();
 
@@ -71,6 +106,13 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
     super.initState();
     _registry.ensureInitialized();
     _startTimeout();
+  }
+
+  double _clampAutoHeight(double raw) {
+    final minH = widget.minHeight;
+    final ceiling = widget.maxHeight ?? 1200.0;
+    final maxH = ceiling < minH ? minH : ceiling;
+    return raw.clamp(minH, maxH).toDouble();
   }
 
   @override
@@ -112,6 +154,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
     setState(() {
       _viewKey = UniqueKey();
       _status = 'loading';
+      _measuredHeight = null;
     });
   }
 
@@ -120,22 +163,39 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
     super.didUpdateWidget(oldWidget);
     if (widget.html != oldWidget.html ||
         widget.externalResources != oldWidget.externalResources ||
+        widget.autoHeight != oldWidget.autoHeight ||
         !listEquals(widget.excludedOrigins, oldWidget.excludedOrigins)) {
       _forgetView();
       _viewKey = UniqueKey();
       _status = 'loading';
+      _measuredHeight = null;
       _startTimeout();
+    } else if (widget.autoHeight &&
+        _measuredHeight != null &&
+        (widget.minHeight != oldWidget.minHeight ||
+            widget.maxHeight != oldWidget.maxHeight)) {
+      _measuredHeight = _clampAutoHeight(_measuredHeight!);
     }
   }
 
   void _created(int id) {
     _viewId = id;
     _syncAppearance();
-    void apply(_HtmlPreviewReport report) {
-      if (!mounted || _viewId != id || _status != 'loading') return;
-      _timeout?.cancel();
-      setState(() => _status = report.status);
-      widget.onExternalOriginCount?.call(report.externalOriginCount);
+    void apply(_HtmlPreviewEvent event) {
+      if (!mounted || _viewId != id) return;
+      switch (event) {
+        case _HtmlPreviewStatusEvent():
+          if (_status != 'loading') return;
+          _timeout?.cancel();
+          setState(() => _status = event.status);
+          widget.onExternalOriginCount?.call(event.externalOriginCount);
+        case _HtmlPreviewHeightEvent():
+          if (!widget.autoHeight) return;
+          final next = _clampAutoHeight(event.height);
+          final current = _measuredHeight;
+          if (current != null && (next - current).abs() <= 2) return;
+          setState(() => _measuredHeight = next);
+      }
     }
 
     _registry.attach(id, apply);
@@ -156,6 +216,9 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
     final kb = context.kb;
     final viewKey = _viewKey;
     final loading = _status == 'loading';
+    final effectiveHeight = widget.autoHeight
+        ? (_measuredHeight ?? _clampAutoHeight(widget.height ?? 320))
+        : widget.height;
     final statusText = switch (_status) {
       'blocked' => '部分资源受到限制，预览可能不完整',
       'timeout' => '预览未响应，可以重新运行',
@@ -163,7 +226,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
       _ => null,
     };
     return SizedBox(
-      height: widget.height,
+      height: effectiveHeight,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -175,6 +238,7 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
               'dark': _brightness == Brightness.dark,
               'externalResources': widget.externalResources,
               'excludedOrigins': widget.excludedOrigins,
+              if (widget.autoHeight) 'autoHeight': true,
             },
             onPlatformViewCreated: (id) {
               if (mounted && identical(viewKey, _viewKey)) _created(id);

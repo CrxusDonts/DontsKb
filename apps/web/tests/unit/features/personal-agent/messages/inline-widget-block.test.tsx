@@ -1,13 +1,16 @@
+import { HTML_FIT_MESSAGE_TYPE } from '@dontskb/editor/browser/html-embed-fit';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildThemedWidgetHtml,
   InlineWidgetBlock,
+  isLikelyTruncatedWidgetHtml,
 } from '../../../../../src/features/personal-agent/messages/inline-widget-block';
 import {
   MarkdownCodeBlock,
   MarkdownStreamingContext,
 } from '../../../../../src/features/personal-agent/messages/markdown-code-block';
+import { matchMediaStub } from '../../../../support/match-media';
 
 beforeEach(() => {
   document.documentElement.dataset.theme = 'light';
@@ -164,5 +167,99 @@ describe('InlineWidgetBlock', () => {
     );
 
     expect(screen.getByTitle('交互微件')).toBeVisible();
+  });
+
+  it('renders frameless flush preview with responsive 450px/760px height ceiling aligned to HtmlPreview', async () => {
+    const originalMatchMedia = window.matchMedia;
+    try {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: matchMediaStub(query => query === '(min-width: 640px)'),
+      });
+
+      const { container } = render(<InlineWidgetBlock code="<div>Interactive chart</div>" isStreaming={false} />);
+      const viewport = container.querySelector('[data-widget-viewport]') as HTMLElement;
+      expect(viewport).toHaveClass('max-h-[450px]', 'sm:max-h-[760px]', 'overflow-auto');
+      expect(viewport.parentElement).not.toHaveClass('p-2.5');
+
+      const iframe = screen.getByTitle('交互微件') as HTMLIFrameElement;
+      const preview = iframe.closest('.html-preview') as HTMLElement;
+      expect(preview).toHaveClass('border-0', 'rounded-none');
+      expect(preview).not.toHaveClass('border-kb-hairline');
+
+      const instanceId = (iframe.getAttribute('src') ?? '').split('#')[1]!;
+      Object.defineProperty(iframe, 'contentWindow', {
+        configurable: true,
+        value: { postMessage: vi.fn() },
+      });
+
+      // Desktop viewport allows autoHeight up to 760px and caps taller content at 760px
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: iframe.contentWindow,
+            data: { type: HTML_FIT_MESSAGE_TYPE, instanceId, width: 640, height: 680, scaledHeight: 680 },
+          }),
+        );
+      });
+      await waitFor(() => expect(preview.style.height).toBe('680px'));
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: iframe.contentWindow,
+            data: { type: HTML_FIT_MESSAGE_TYPE, instanceId, width: 640, height: 980, scaledHeight: 980 },
+          }),
+        );
+      });
+      await waitFor(() => expect(preview.style.height).toBe('760px'));
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia });
+    }
+  });
+
+  it('caps inline preview autoHeight at 450px on narrow mobile viewports', async () => {
+    const originalMatchMedia = window.matchMedia;
+    try {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: matchMediaStub(() => false),
+      });
+
+      render(<InlineWidgetBlock code="<div>Mobile widget</div>" isStreaming={false} />);
+      const iframe = screen.getByTitle('交互微件') as HTMLIFrameElement;
+      const preview = iframe.closest('.html-preview') as HTMLElement;
+      const instanceId = (iframe.getAttribute('src') ?? '').split('#')[1]!;
+      Object.defineProperty(iframe, 'contentWindow', {
+        configurable: true,
+        value: { postMessage: vi.fn() },
+      });
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: iframe.contentWindow,
+            data: { type: HTML_FIT_MESSAGE_TYPE, instanceId, width: 340, height: 620, scaledHeight: 620 },
+          }),
+        );
+      });
+      await waitFor(() => expect(preview.style.height).toBe('450px'));
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia });
+    }
+  });
+
+  it('shows a calm truncated fallback when settled widget HTML has an unclosed script or style tag', () => {
+    expect(isLikelyTruncatedWidgetHtml('<div>ok</div><script>const s = "<style>";</script>')).toBe(false);
+    expect(isLikelyTruncatedWidgetHtml('<div>ok</div><script>const x = 1')).toBe(true);
+    expect(isLikelyTruncatedWidgetHtml('<style>.card { padding:')).toBe(true);
+
+    const { container } = render(
+      <InlineWidgetBlock code={'<div>partial</div><script>const x = 1'} isStreaming={false} />,
+    );
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('[data-widget-status="truncated"]')).toBeInTheDocument();
+    expect(screen.getByText('交互微件内容未完整输出（可能被截断）')).toBeVisible();
+    expect(screen.getByRole('button', { name: '全屏查看交互微件' })).toBeDisabled();
   });
 });

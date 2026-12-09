@@ -387,12 +387,13 @@ public class ModelProfiles {
     return selectedModel(owner, selection);
   }
 
-  /** 返回已校验个人模型的请求选项。 */
+  /** 返回已校验个人模型的请求选项（自动 {@code model_default} 按模型目录动态解析上限）。 */
   public ModelExecutionOptions optionsForDispatch(String owner, ModelSelection selection) {
-    return store
-        .find(owner, selection.profileId())
-        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
-        .options();
+    ModelProfileView profile =
+        store
+            .find(owner, selection.profileId())
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    return ModelOutputLimitPolicy.resolveEffectiveOptions(profile.modelName(), profile.options());
   }
 
   /** 图片支持必须来自配置声明；空值表示未知。 */
@@ -471,7 +472,10 @@ public class ModelProfiles {
     ModelReasoningEffortPolicy.ResolvedEfforts resolved =
         ModelReasoningEffortPolicy.resolve(
             apiStyle, profile.modelName(), profile.supportedEfforts());
+    ModelExecutionOptions effectiveOptions =
+        ModelOutputLimitPolicy.resolveEffectiveOptions(profile.modelName(), profile.options());
     return profile.toBuilder()
+        .options(effectiveOptions)
         .effectiveSupportedEfforts(resolved.efforts())
         .supportedEffortsSource(resolved.source())
         .build();

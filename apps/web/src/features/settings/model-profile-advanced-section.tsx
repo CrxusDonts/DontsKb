@@ -31,6 +31,7 @@ export function ModelProfileAdvancedSection({
   vision,
   onVisionChange,
   maxTokens,
+  effectiveDefaultMaxOutputTokens,
   onMaxTokensChange,
   contextWindow,
   onContextWindowChange,
@@ -56,6 +57,7 @@ export function ModelProfileAdvancedSection({
   vision: string;
   onVisionChange: (value: string) => void;
   maxTokens: string;
+  effectiveDefaultMaxOutputTokens?: number | null;
   onMaxTokensChange: (value: string) => void;
   contextWindow: string;
   onContextWindowChange: (value: string) => void;
@@ -210,12 +212,24 @@ export function ModelProfileAdvancedSection({
               </SelectContent>
             </Select>
           </SettingsRow>
-          <SettingsRow label="最大输出 token" htmlFor={`${id}-tokens`}>
+          <SettingsRow
+            label="最大输出 token"
+            htmlFor={`${id}-tokens`}
+            description={
+              effectiveDefaultMaxOutputTokens != null
+                ? `留空时按模型目录自动推断（上限 65,536；当前生效默认 ${effectiveDefaultMaxOutputTokens.toLocaleString('en-US')}）`
+                : '留空时按模型目录自动推断（上限 65,536）'
+            }
+          >
             <Input
               id={`${id}-tokens`}
               type="number"
               min={1}
-              placeholder="自动"
+              placeholder={
+                effectiveDefaultMaxOutputTokens != null
+                  ? `自动（当前默认 ${effectiveDefaultMaxOutputTokens.toLocaleString('en-US')}）`
+                  : '自动（按模型目录推断）'
+              }
               value={maxTokens}
               disabled={inputDisabled}
               onChange={e => onMaxTokensChange(e.target.value)}

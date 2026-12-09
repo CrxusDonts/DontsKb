@@ -42,7 +42,12 @@ final class ModelProfileValidator {
       ModelProfileCommand command, String normalizedEffort) {
     ModelExecutionOptions defaults = ModelExecutionOptions.defaults();
     Integer requested = command.maxOutputTokens();
-    int output = requested == null ? defaults.maxOutputTokens() : requested;
+    int output =
+        requested == null
+            ? ModelOutputLimitPolicy.clampToContextWindow(
+                ModelOutputLimitPolicy.defaultMaxOutputTokens(command.modelName()),
+                command.contextWindowTokens())
+            : requested;
     String source = requested == null ? defaults.outputCapSource() : SOURCE_EXPLICIT;
     int timeout =
         command.requestTimeoutSeconds() == null
