@@ -5,10 +5,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>DontsKb macOS 更新</title>
     <link>https://github.com/CrxusDonts/DontsKb/releases</link>
     <item>
-      <title>DontsKb 0.2.58</title>
-      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.58</link>
-      <sparkle:version>60</sparkle:version>
-      <sparkle:shortVersionString>0.2.58</sparkle:shortVersionString>
+      <title>DontsKb 0.2.59</title>
+      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.59</link>
+      <sparkle:version>61</sparkle:version>
+      <sparkle:shortVersionString>0.2.59</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
       <description><![CDATA[<style>
 body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 13px; line-height: 1.6; color: #222; margin: 0; padding: 12px 14px; }
@@ -28,26 +28,27 @@ a:hover { text-decoration: underline; }
 }
 </style>
 <h2>变更内容</h2>
-<h3>✨ 新增功能</h3>
+<h3>🐛 问题修复</h3>
 <ul>
-<li><strong>Agent</strong>：修复图片滑窗破缓存、补齐自动压缩实时动效并修复执行过程滚动（<a href="https://github.com/CrxusDonts/DontsKb/commit/1113d92ee99e3e307503f44566df73bfe95411d6"><code>1113d92</code></a>）</li>
+<li><strong>客户端</strong>：补齐跨修订草稿冲突保护与未来版本草稿只读保留（<a href="https://github.com/CrxusDonts/DontsKb/commit/c8714031de032c6d8e8cce42c84bc25fd1b982e8"><code>c871403</code></a>）</li>
+<li><strong>客户端</strong>：增加文档本地草稿持久化并修复编辑器宿主与超时隐患（<a href="https://github.com/CrxusDonts/DontsKb/commit/783e8e9da45ed991918c09cb4aeece0a51813194"><code>783e8e9</code></a>）</li>
 </ul>
 <h2>安装与产物</h2>
 <ul>
 <li><strong>适用环境</strong>：macOS 14.4 及以上，默认连接 <code>https://kb.ddonts.com</code>。</li>
-<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.58-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
+<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.59-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
 <li><strong>完整性校验</strong>：下载区提供 <code>SHA256SUMS</code>（<code>shasum -a 256 -c SHA256SUMS</code>）。</li>
 </ul>
 <h2>校验与记录</h2>
 <ul>
-<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/c46d53c4972105fa5bc0992a8036c27158583a72"><code>c46d53c4</code></a></li>
-<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.57...flutter-macos-v0.2.58">flutter-macos-v0.2.57...flutter-macos-v0.2.58</a></li>
+<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/0a2ae2c019eda7b7c89dd7902b461cc4fef03fc3"><code>0a2ae2c0</code></a></li>
+<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.58...flutter-macos-v0.2.59">flutter-macos-v0.2.58...flutter-macos-v0.2.59</a></li>
 <li><strong>其他端下载</strong>：<a href="https://github.com/CrxusDonts/DontsKb/releases">全部 Releases</a></li>
 </ul>]]></description>
-      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.58/DontsKb-Flutter-0.2.58-macos.zip" length="39167656" type="application/octet-stream" sparkle:edSignature="Q4c0DXK1OqBinv4xq/xxEDzv2HIAEpkdxgUZWTWbL1PaBFTtwD2Jv/B2oqG2UEGLvSpYaM7eey5FuU2/V5joAQ=="></enclosure>
+      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.59/DontsKb-Flutter-0.2.59-macos.zip" length="39212162" type="application/octet-stream" sparkle:edSignature="sd7XpIf63C/PbUsL2PhpQJ32THhoPYQCB3ejeY4ZQRjz0EbaSb9hxzFpRvDFTGzlA1Mbm+xh8lDunSpjEjdJCg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: C5AdMkUnh3KPo6p+mwAGyFWfZb6s054UZnW5Y3niqRBSIxRdtKOnZprBs0JerAGguA/TqqeAO6jAvonnzytODg==
-length: 3330
+edSignature: NWX+vFb2noWKjcpJRgHciQdlXt3n4B2Wf5xnSrp5mF/2t65fnGKn7ysBsWdn0ud4QqWJsnl/G8uo+ndNIlQrAQ==
+length: 3551
 -->
