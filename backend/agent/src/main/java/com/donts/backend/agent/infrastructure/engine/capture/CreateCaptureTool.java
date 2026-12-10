@@ -1,11 +1,16 @@
 package com.donts.backend.agent.infrastructure.engine.capture;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
@@ -16,17 +21,19 @@ import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.ToolSuspendException;
 import io.agentscope.core.tool.Toolkit;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 
 /** 面向 AgentScope 的纯文字收集箱创建工具（{@code create_capture}）：Bypass 或持有授权时直写，否则冻结提案单跳挂起。 */
 @Component
-@RequiredArgsConstructor
 public class CreateCaptureTool {
   /** 审批挂起原因编码。 */
   private static final String SUSPEND_REASON = "awaiting_approval";
@@ -51,6 +58,41 @@ public class CreateCaptureTool {
 
   /** 隔离阻塞 I/O 的有界调度器。 */
   private final Scheduler agentBlockingScheduler;
+
+  /** 可选注入的会话引用存储端口，用于直写落库后立即登记并返回 {@code c<n>} 短句柄。 */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  /**
+   * 生产装配构造器。
+   *
+   * @param captures 收集模块公开校验入口
+   * @param approvals 不可变审批提案与自动收集写入服务
+   * @param agentBlockingScheduler 隔离阻塞 I/O 的有界调度器
+   * @param conversations 可选会话存储端口提供者
+   */
+  @Autowired
+  public CreateCaptureTool(
+      CaptureAgentApi captures,
+      ApprovalService approvals,
+      Scheduler agentBlockingScheduler,
+      ObjectProvider<ConversationStore> conversations) {
+    this.captures = captures;
+    this.approvals = approvals;
+    this.agentBlockingScheduler = agentBlockingScheduler;
+    this.conversations = conversations;
+  }
+
+  /**
+   * 兼容既有单测的三参构造器。
+   *
+   * @param captures 收集模块公开校验入口
+   * @param approvals 不可变审批提案与自动收集写入服务
+   * @param agentBlockingScheduler 隔离阻塞 I/O 的有界调度器
+   */
+  public CreateCaptureTool(
+      CaptureAgentApi captures, ApprovalService approvals, Scheduler agentBlockingScheduler) {
+    this(captures, approvals, agentBlockingScheduler, null);
+  }
 
   /**
    * 构造只含 {@code create_capture} 的工具箱。
@@ -110,14 +152,50 @@ public class CreateCaptureTool {
     boolean applied = approvals.tryAutoCapture(lease, proposal.id(), mode == ApprovalMode.BYPASS);
     if (applied) {
       ProposalSummary resolved = approvals.inspect(lease.ownerId(), proposal.id());
-      Map<String, Object> body =
-          resolved != null && resolved.receipt() != null
-              ? Map.of(FIELD_STATUS, STATUS_APPLIED, "receipt", resolved.receipt())
-              : Map.of(FIELD_STATUS, STATUS_APPLIED, "proposalId", proposal.id());
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put(FIELD_STATUS, STATUS_APPLIED);
+      if (resolved != null && resolved.receipt() != null) {
+        String handle = registerCaptureHandle(lease, resolved.receipt(), (String) rawTitle);
+        if (StringUtils.isNotBlank(handle)) {
+          body.put("handle", handle);
+          body.put("refLink", MaterialCitationCanonicalizer.REF_SCHEME + handle);
+        }
+        body.put("receipt", resolved.receipt());
+      } else {
+        body.put("proposalId", proposal.id());
+      }
       return ToolResultBlock.text(JsonUtils.toJson(body))
           .withState(ToolResultState.SUCCESS)
           .withIdAndName(call.getId(), AgentToolNames.CREATE_CAPTURE);
     }
     throw new ToolSuspendException(SUSPEND_REASON);
+  }
+
+  private String registerCaptureHandle(RunLease lease, OperationReceipt receipt, String title) {
+    ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
+    if (convStore == null
+        || lease == null
+        || StringUtils.isBlank(lease.ownerId())
+        || StringUtils.isBlank(lease.conversationId())
+        || receipt == null
+        || StringUtils.isBlank(receipt.targetId())) {
+      return null;
+    }
+    long revision = Math.max(0L, receipt.revision());
+    CaptureRef ref = new CaptureRef(receipt.targetId(), revision);
+    WorkRefSummary summary =
+        WorkRefSummary.builder()
+            .ref(ref)
+            .title(StringUtils.defaultIfBlank(StringUtils.stripToNull(title), receipt.targetId()))
+            .versionLabel(revision > 0 ? "r" + revision : null)
+            .sourceTaskId(lease.taskId())
+            .goalRevision(lease.goalRevision())
+            .touchedAt(Instant.now())
+            .build();
+    convStore.upsertReference(lease.ownerId(), lease.conversationId(), summary);
+    return convStore
+        .findReferenceHandle(
+            lease.ownerId(), lease.conversationId(), ref.refType(), ref.objectKey())
+        .orElse(null);
   }
 }

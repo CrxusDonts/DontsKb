@@ -88,6 +88,37 @@ public class CitationHandleResolver {
     return rawHandle -> resolveHandle(lease, safeVisible, cache, resolveLock, rawHandle);
   }
 
+  /**
+   * 构造绑定当前运行租约的实时行内对象短句柄解析器（支持 {@code o<n>}/{@code d<n>}/{@code c<n>}）。
+   *
+   * @param lease 当前运行可信租约
+   * @return 线程安全的短句柄到行内对象规范 URI 目标段解析函数
+   */
+  public Function<String, String> liveInlineRefResolver(RunLease lease) {
+    return liveInlineRefResolver(lease, List.of());
+  }
+
+  /**
+   * 构造绑定当前运行租约与冻结工作集可见引用的实时行内对象短句柄解析器（支持 {@code o<n>}/{@code d<n>}/{@code c<n>}）。
+   *
+   * <p>优先实时查询会话引用索引，保证本轮刚由 {@code publish_output}/{@code write_doc}/{@code capture} 新登记的句柄可立即展开；
+   * 对未登记、归属不合法或属于 {@code m<n>}/{@code p<n>}/{@code t<n>} 的句柄恒返回空。
+   *
+   * @param lease 当前运行可信租约
+   * @param visibleRefs 当前任务冻结的可见工作引用列表，可为空
+   * @return 线程安全的短句柄到行内对象规范 URI 目标段解析函数
+   */
+  public Function<String, String> liveInlineRefResolver(
+      RunLease lease, List<VisibleWorkRef> visibleRefs) {
+    if (lease == null
+        || StringUtils.isBlank(lease.ownerId())
+        || StringUtils.isBlank(lease.conversationId())) {
+      return handle -> null;
+    }
+    return MaterialCitationCanonicalizer.liveInlineRefResolver(
+        conversations, lease.ownerId(), lease.conversationId(), visibleRefs);
+  }
+
   private void seedMaterialCache(RunLease lease, Map<String, String> cache) {
     if (conversations == null) {
       return;

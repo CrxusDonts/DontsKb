@@ -5,28 +5,37 @@ import static com.donts.backend.agent.application.systemtools.SystemActionToolSu
 import static com.donts.backend.agent.application.systemtools.SystemActionToolSupport.reqString;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.capture.api.CaptureManageApi;
 import com.donts.backend.capture.api.dto.CaptureDetail;
 import com.donts.backend.capture.api.dto.ListCapturesQuery;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** 收集箱统一管理工具（4 个只读查询 + 11 个可逆写操作；不暴露物理永久删除）。 */
 @Component
-@RequiredArgsConstructor
 public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Object> {
   /** 只读操作：分页列出收集卡片。 */
   static final String ACTION_LIST = "list";
@@ -107,6 +116,23 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
   /** 审批与提案准备服务。 */
   private final ApprovalService approvals;
 
+  /** 可选注入的会话引用存储端口，用于登记并返回 {@code c<n>}/{@code d<n>} 会话短句柄。 */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  @Autowired
+  public CaptureToolHandler(
+      CaptureManageApi captures,
+      ApprovalService approvals,
+      ObjectProvider<ConversationStore> conversations) {
+    this.captures = captures;
+    this.approvals = approvals;
+    this.conversations = conversations;
+  }
+
+  public CaptureToolHandler(CaptureManageApi captures, ApprovalService approvals) {
+    this(captures, approvals, null);
+  }
+
   @Override
   public String name() {
     return AgentToolNames.CAPTURE;
@@ -135,13 +161,14 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
       case ACTION_LIST -> readList(ownerId, args);
       case ACTION_STATS ->
           new ToolOutcome.Succeeded<>(captures.stats(ownerId), "已读取收集箱统计", List.of(), Map.of());
-      case ACTION_GET -> readGet(ownerId, args);
+      case ACTION_GET -> readGet(call.lease(), args);
       case ACTION_LIST_TAGS ->
           new ToolOutcome.Succeeded<>(
               captures.listTags(ownerId), "已读取收集箱标签列表", List.of(), Map.of());
       default -> {
         SystemActionPayload payload = CaptureWritePayloads.build(captures, ownerId, action, args);
-        yield SystemActionToolSupport.submitWrite(approvals, call, payload);
+        ToolOutcome<Object> outcome = SystemActionToolSupport.submitWrite(approvals, call, payload);
+        yield attachWriteHandle(call.lease(), action, payload, outcome);
       }
     };
   }
@@ -160,14 +187,70 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
         captures.list(ownerId, query), "已列出收集卡片", List.of(), Map.of());
   }
 
-  private ToolOutcome<Object> readGet(String ownerId, Map<String, Object> args) {
+  private ToolOutcome<Object> readGet(RunLease lease, Map<String, Object> args) {
     String captureId = reqString(args, SystemActionFields.CAPTURE_ID);
-    CaptureDetail detail = captures.get(ownerId, captureId);
+    CaptureDetail detail = captures.get(lease.ownerId(), captureId);
+    CaptureRef ref = new CaptureRef(detail.id(), Math.max(0L, detail.revision()));
+    String handle =
+        registerRefHandle(lease, ref, detail.displayTitle(), Math.max(0L, detail.revision()));
+    Map<String, Object> metadata =
+        StringUtils.isBlank(handle)
+            ? Map.of()
+            : Map.of(
+                "handle", handle, "refLink", MaterialCitationCanonicalizer.REF_SCHEME + handle);
     return new ToolOutcome.Succeeded<>(
-        detail,
-        "已读取收集卡片：" + detail.displayTitle(),
-        List.of(new CaptureRef(detail.id(), detail.revision())),
-        Map.of());
+        detail, "已读取收集卡片：" + detail.displayTitle(), List.of(ref), metadata);
+  }
+
+  @SuppressWarnings("unchecked")
+  private ToolOutcome<Object> attachWriteHandle(
+      RunLease lease, String action, SystemActionPayload payload, ToolOutcome<Object> outcome) {
+    if (!(outcome instanceof ToolOutcome.Succeeded<Object> ok)
+        || !(ok.value() instanceof Map<?, ?> rawMap)
+        || !(rawMap.get("receipt") instanceof OperationReceipt receipt)
+        || StringUtils.isBlank(receipt.targetId())) {
+      return outcome;
+    }
+    long revision = Math.max(0L, receipt.revision());
+    WorkRef ref =
+        ACTION_PROMOTE.equals(action)
+            ? new DocumentRef(receipt.targetId(), Math.max(1L, revision))
+            : new CaptureRef(receipt.targetId(), revision);
+    String title =
+        payload != null && payload.detail() != null ? payload.detail().title() : receipt.targetId();
+    String handle = registerRefHandle(lease, ref, title, revision);
+    if (StringUtils.isBlank(handle)) {
+      return outcome;
+    }
+    Map<String, Object> enriched = new LinkedHashMap<>((Map<String, Object>) rawMap);
+    enriched.put("handle", handle);
+    enriched.put("refLink", MaterialCitationCanonicalizer.REF_SCHEME + handle);
+    return new ToolOutcome.Succeeded<>(enriched, ok.summary(), ok.refs(), ok.metadata());
+  }
+
+  private String registerRefHandle(RunLease lease, WorkRef ref, String title, long revision) {
+    ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
+    if (convStore == null
+        || lease == null
+        || StringUtils.isBlank(lease.ownerId())
+        || StringUtils.isBlank(lease.conversationId())
+        || ref == null) {
+      return null;
+    }
+    WorkRefSummary summary =
+        WorkRefSummary.builder()
+            .ref(ref)
+            .title(StringUtils.defaultIfBlank(StringUtils.stripToNull(title), ref.objectKey()))
+            .versionLabel(revision > 0 ? "r" + revision : null)
+            .sourceTaskId(lease.taskId())
+            .goalRevision(lease.goalRevision())
+            .touchedAt(Instant.now())
+            .build();
+    convStore.upsertReference(lease.ownerId(), lease.conversationId(), summary);
+    return convStore
+        .findReferenceHandle(
+            lease.ownerId(), lease.conversationId(), ref.refType(), ref.objectKey())
+        .orElse(null);
   }
 
   private static Map<String, Object> buildFields() {

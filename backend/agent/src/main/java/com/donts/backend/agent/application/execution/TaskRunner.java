@@ -209,16 +209,23 @@ public class TaskRunner {
         citationResolvers == null ? null : citationResolvers.getIfAvailable();
     if (resolver != null) {
       return new CitationRewritingStreamSink(
-          stream, resolver.liveResolver(input.lease(), input.visibleRefs()));
+          stream,
+          resolver.liveResolver(input.lease(), input.visibleRefs()),
+          resolver.liveInlineRefResolver(input.lease(), input.visibleRefs()));
     }
     ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
-    if (convStore == null) {
+    if (convStore == null && input.visibleRefs().isEmpty()) {
       return stream;
     }
     return new CitationRewritingStreamSink(
         stream,
         MaterialCitationCanonicalizer.liveResolver(
-            convStore, input.lease().ownerId(), input.lease().conversationId()));
+            convStore, input.lease().ownerId(), input.lease().conversationId()),
+        MaterialCitationCanonicalizer.liveInlineRefResolver(
+            convStore,
+            input.lease().ownerId(),
+            input.lease().conversationId(),
+            input.visibleRefs()));
   }
 
   private boolean isSessionActive(RunLease lease) {

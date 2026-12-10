@@ -76,6 +76,18 @@ public enum WorkRefType {
   }
 
   /**
+   * 判断该工作对象类型是否允许作为 {@code dontskb-ref:<handle>} 行内对象链接。
+   *
+   * @return 工作区产物、知识文档、收集卡片返回 {@code true}；材料、提案、任务返回 {@code false}
+   */
+  public boolean isLinkableAsInlineRef() {
+    return switch (this) {
+      case OUTPUT, DOCUMENT, CAPTURE -> true;
+      case MATERIAL, PROPOSAL, TASK -> false;
+    };
+  }
+
+  /**
    * 按稳定编码解析引用类型；未知编码按非法输入拒绝。
    *
    * @param code 引用类型编码

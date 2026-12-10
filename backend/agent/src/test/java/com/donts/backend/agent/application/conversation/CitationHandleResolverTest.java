@@ -17,6 +17,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
+import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
@@ -30,6 +31,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
@@ -262,6 +264,70 @@ class CitationHandleResolverTest {
     MaterialContent saved = captor.getValue();
     assertThat(saved.body().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(65_536);
     assertThat(saved.metadata().characters()).isPositive();
+  }
+
+  @Test
+  void liveInlineRefResolverExpandsOutputDocCaptureAndRefreshesNewlyPublishedHandle() {
+    OutputRef outRef = new OutputRef(TASK, "out-3", 1, "sha-3", "outputs/report.html");
+    DocumentRef docRef = new DocumentRef(DOC_ID, 2L);
+    CaptureRef capRef = new CaptureRef(CAP_ID, 1L);
+    when(conversations.findReferenceByHandle(OWNER, CONV, "d2"))
+        .thenReturn(Optional.of(new IndexedWorkRef("row-d2", "d2", summary(docRef, "方案", "r2"))));
+    when(conversations.findReferenceByHandle(OWNER, CONV, "c1"))
+        .thenReturn(Optional.of(new IndexedWorkRef("row-c1", "c1", summary(capRef, "卡片", "r1"))));
+    // 模拟本轮刚开始时 o3 尚未发布，随后调用 publish_output 才登记 o3。
+    when(conversations.findReferenceByHandle(OWNER, CONV, "o3"))
+        .thenReturn(Optional.empty())
+        .thenReturn(
+            Optional.of(new IndexedWorkRef("row-o3", "o3", summary(outRef, "report.html", "v1"))));
+
+    Function<String, String> liveRef = resolver.liveInlineRefResolver(lease);
+
+    assertThat(liveRef.apply("o3")).isNull();
+    assertThat(liveRef.apply("O3")).isEqualTo("output:" + TASK + "/out-3");
+    assertThat(liveRef.apply("d2")).isEqualTo("doc:" + DOC_ID);
+    assertThat(liveRef.apply("C1")).isEqualTo("capture:" + CAP_ID);
+    assertThat(liveRef.apply("m1")).isNull();
+    assertThat(liveRef.apply("p2")).isNull();
+    assertThat(liveRef.apply("t4")).isNull();
+    verify(conversations, never()).findReferenceByHandle(OWNER, CONV, "m1");
+    verify(conversations, never()).findReferenceByHandle(OWNER, CONV, "p2");
+    verify(conversations, never()).findReferenceByHandle(OWNER, CONV, "t4");
+  }
+
+  @Test
+  void liveInlineRefResolverFallsBackToVisibleRefsAndRejectsTypeMismatch() {
+    OutputRef outRef = new OutputRef(PREV_TASK, "out-1", 1, "sha-1", "outputs/summary.html");
+    DocumentRef wrongRef = new DocumentRef(DOC_ID, 1L);
+    VisibleWorkRef validOutput =
+        VisibleWorkRef.builder()
+            .handle("o1")
+            .ref(outRef)
+            .title("summary.html")
+            .versionLabel("v1")
+            .sourceTaskId(PREV_TASK)
+            .goalRevision(1L)
+            .touchedAt(Instant.EPOCH)
+            .build();
+    VisibleWorkRef mismatchedOutput =
+        VisibleWorkRef.builder()
+            .handle("o2")
+            .ref(wrongRef)
+            .title("错误类型")
+            .versionLabel("r1")
+            .sourceTaskId(PREV_TASK)
+            .goalRevision(1L)
+            .touchedAt(Instant.EPOCH)
+            .build();
+    when(conversations.findReferenceByHandle(eq(OWNER), eq(CONV), any()))
+        .thenReturn(Optional.empty());
+
+    Function<String, String> liveRef =
+        resolver.liveInlineRefResolver(lease, List.of(validOutput, mismatchedOutput));
+
+    assertThat(liveRef.apply("o1")).isEqualTo("output:" + PREV_TASK + "/out-1");
+    assertThat(liveRef.apply("o2")).isNull();
+    assertThat(liveRef.apply("o99")).isNull();
   }
 
   private void stubDocumentSnapshot(String docId, String title, long revision, String markdown) {

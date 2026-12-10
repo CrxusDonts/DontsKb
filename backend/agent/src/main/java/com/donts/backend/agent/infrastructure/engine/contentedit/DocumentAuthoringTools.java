@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.content.dto.DocumentEditOp;
 import com.donts.backend.agent.application.content.dto.DocumentWriteCommand;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
 import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
@@ -357,7 +358,7 @@ public class DocumentAuthoringTools {
             .draftScope(draftScope)
             .build();
     DocumentWriteResult result = authoring.write(lease, callId, command, approvalMode, sandbox);
-    return toWriteToolResult(callId, AgentToolNames.WRITE_DOC, result);
+    return toWriteToolResult(lease, callId, AgentToolNames.WRITE_DOC, result);
   }
 
   private ToolResultBlock executeEditDoc(
@@ -388,15 +389,24 @@ public class DocumentAuthoringTools {
             .draftScope(draftScope)
             .build();
     DocumentWriteResult result = authoring.edit(lease, callId, command, approvalMode, sandbox);
-    return toWriteToolResult(callId, AgentToolNames.EDIT_DOC, result);
+    return toWriteToolResult(lease, callId, AgentToolNames.EDIT_DOC, result);
   }
 
-  private static ToolResultBlock toWriteToolResult(
-      String callId, String toolName, DocumentWriteResult result) {
+  private ToolResultBlock toWriteToolResult(
+      RunLease lease, String callId, String toolName, DocumentWriteResult result) {
     return switch (result) {
       case DocumentWriteResult.Applied applied -> {
+        String handle =
+            documentReads == null
+                ? null
+                : documentReads.record(
+                    lease, applied.documentId(), applied.title(), applied.revision());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(FIELD_STATUS, "applied");
+        if (StringUtils.isNotBlank(handle)) {
+          body.put("handle", handle);
+          body.put("refLink", MaterialCitationCanonicalizer.REF_SCHEME + handle);
+        }
         body.put(FIELD_DOCUMENT_ID, applied.documentId());
         body.put("revision", applied.revision());
         body.put(FIELD_TITLE, applied.title());

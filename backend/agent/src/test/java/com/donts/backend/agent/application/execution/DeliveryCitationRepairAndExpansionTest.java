@@ -33,6 +33,7 @@ import com.donts.backend.agent.domain.task.model.AnswerRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.knowledge.api.KnowledgeApi;
@@ -338,6 +339,83 @@ class DeliveryCitationRepairAndExpansionTest {
     assertThat(finalAssessment.verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
     assertThat(finalAssessment.answer()).isEqualTo(expected);
     verify(materialStore, times(1)).saveMaterial(eq(lease), any());
+  }
+
+  @Test
+  void streamingSinkAndFinalDeliveryExpandLivePublishedInlineRefWithoutTriggeringCitationRepair() {
+    OutputRef outRef = new OutputRef(TASK, "out-live-3", 1, "sha-3", "outputs/report.html");
+    WorkRefSummary outSummary =
+        WorkRefSummary.builder()
+            .ref(outRef)
+            .title("report.html")
+            .versionLabel("v1")
+            .status("output")
+            .sourceTaskId(TASK)
+            .goalRevision(1L)
+            .touchedAt(Instant.EPOCH)
+            .build();
+    AtomicReference<Optional<IndexedWorkRef>> dynamicOutput =
+        new AtomicReference<>(Optional.empty());
+    when(conversationStore.findReferenceByHandle(OWNER, CONV, "o3"))
+        .thenAnswer(inv -> dynamicOutput.get());
+
+    RunInput input = answerRun();
+    when(taskStore.loadRunInput(lease)).thenReturn(input);
+    ExecutionIdentity identity = mock(ExecutionIdentity.class);
+    when(identity.isActive(any())).thenReturn(true);
+
+    StringBuilder streamed = new StringBuilder();
+    StreamSink rawSink =
+        new StreamSink() {
+          @Override
+          public void accept(String text) {
+            streamed.append(text);
+          }
+
+          @Override
+          public void thinking(String text) {}
+
+          @Override
+          public void boundary() {}
+        };
+    AgentEngine engine =
+        (runInput, sink, control, progressCheck) -> {
+          // 模拟本轮执行中途调用 publish_output 登记 o3，随后立刻流式引用 o3。
+          dynamicOutput.set(Optional.of(new IndexedWorkRef("row-o3", "o3", outSummary)));
+          sink.accept("完整报告已生成：[report.html](dontskb-r");
+          sink.accept("ef:o");
+          sink.accept("3)，未知句柄 [缺失](dontskb-ref:o99) 原样保留。");
+          String full = "完整报告已生成：[report.html](dontskb-ref:o3)，未知句柄 [缺失](dontskb-ref:o99) 原样保留。";
+          DeliveryProgress progress = progressCheck.apply(full);
+          assertThat(progress.verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
+          assertThat(progress.discardCandidate()).isFalse();
+          return new EngineRunResult.Completed(full, List.of());
+        };
+    TaskRunner runner =
+        new TaskRunner(
+            taskStore,
+            delivery,
+            engine,
+            emptyProvider(),
+            identity,
+            new LoopProgressGuard(),
+            providerOf(conversationStore),
+            providerOf(citationResolver));
+
+    runner.run(lease, rawSink, () -> true, () -> {}, () -> {}, () -> {}, () -> null);
+
+    ArgumentCaptor<DeliveryAssessment> assessmentCaptor =
+        ArgumentCaptor.forClass(DeliveryAssessment.class);
+    verify(taskStore).finish(eq(lease), assessmentCaptor.capture(), eq(null));
+    DeliveryAssessment finalAssessment = assessmentCaptor.getValue();
+    String expected =
+        "完整报告已生成：[report.html](dontskb-ref:output:"
+            + TASK
+            + "/out-live-3)，未知句柄 [缺失](dontskb-ref:o99) 原样保留。";
+
+    assertThat(streamed.toString()).isEqualTo(expected);
+    assertThat(finalAssessment.verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
+    assertThat(finalAssessment.answer()).isEqualTo(expected);
   }
 
   private RunInput answerRun() {

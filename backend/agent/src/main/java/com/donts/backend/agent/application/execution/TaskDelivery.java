@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -163,21 +164,34 @@ public class TaskDelivery {
 
   private String canonicalize(RunInput input, String answer) {
     if (StringUtils.isEmpty(answer)
-        || !StringUtils.containsIgnoreCase(answer, MaterialCitationCanonicalizer.MATERIAL_SCHEME)) {
+        || !MaterialCitationCanonicalizer.containsCanonicalizableScheme(answer)) {
       return answer;
     }
     CitationHandleResolver resolver =
         citationResolvers == null ? null : citationResolvers.getIfAvailable();
     if (resolver != null) {
       return MaterialCitationCanonicalizer.canonicalizeMarkdown(
-          answer, resolver.liveResolver(input.lease(), input.visibleRefs()));
+          answer,
+          resolver.liveResolver(input.lease(), input.visibleRefs()),
+          resolver.liveInlineRefResolver(input.lease(), input.visibleRefs()));
     }
+    ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
     Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
-    if (handleToId.isEmpty()) {
+    Function<String, String> materialResolver =
+        handleToId.isEmpty() ? null : handle -> handleToId.get(handle.toLowerCase(Locale.ROOT));
+    Function<String, String> inlineRefResolver =
+        convStore == null && input.visibleRefs().isEmpty()
+            ? null
+            : MaterialCitationCanonicalizer.liveInlineRefResolver(
+                convStore,
+                input.lease().ownerId(),
+                input.lease().conversationId(),
+                input.visibleRefs());
+    if (materialResolver == null && inlineRefResolver == null) {
       return answer;
     }
     return MaterialCitationCanonicalizer.canonicalizeMarkdown(
-        answer, handle -> handleToId.get(handle.toLowerCase(Locale.ROOT)));
+        answer, materialResolver, inlineRefResolver);
   }
 
   private AuthoritativeFacts loadFacts(RunLease lease, Map<String, String> handleToId) {

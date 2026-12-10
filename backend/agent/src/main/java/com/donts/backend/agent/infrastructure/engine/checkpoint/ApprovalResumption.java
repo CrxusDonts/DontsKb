@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.checkpoint;
 
+import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
@@ -7,8 +8,14 @@ import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
 import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -22,6 +29,7 @@ import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.util.MessageUtils;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,7 +37,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -37,13 +47,26 @@ import org.springframework.stereotype.Component;
  * 按 {@code callId} 将本目标修订已决的 {@link ProposalResolution} 注入为 {@link MsgRole#TOOL} 回执。
  */
 @Component
-@RequiredArgsConstructor
 public class ApprovalResumption {
   /** 决断结果中的稳定状态键。 */
   private static final String STATUS = "status";
 
   /** 读取审批状态；只处理当前目标修订对应的决定。 */
   private final ApprovalStore approvals;
+
+  /** 可选注入的会话引用存储端口，用于在审批通过恢复时同步登记并返回 {@code d<n>}/{@code c<n>} 短句柄。 */
+  private final ObjectProvider<ConversationStore> conversations;
+
+  @Autowired
+  public ApprovalResumption(
+      ApprovalStore approvals, ObjectProvider<ConversationStore> conversations) {
+    this.approvals = approvals;
+    this.conversations = conversations;
+  }
+
+  public ApprovalResumption(ApprovalStore approvals) {
+    this(approvals, null);
+  }
 
   /**
    * 构造恢复输入：无挂起断点时原样返回 {@code fallback}，存在挂起调用时注入权威回执消息。
@@ -119,11 +142,55 @@ public class ApprovalResumption {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put(STATUS, status.getCode());
     if (resolution.receipt() != null) {
+      if (status == ProposalStatus.APPLIED) {
+        String handle = registerReceiptHandle(lease, resolution.receipt());
+        if (StringUtils.isNotBlank(handle)) {
+          body.put("handle", handle);
+          body.put("refLink", MaterialCitationCanonicalizer.REF_SCHEME + handle);
+        }
+      }
       body.put("receipt", resolution.receipt());
     }
     return ToolResultBlock.text(JsonUtils.toJson(body))
         .withState(ToolResultState.SUCCESS)
         .withIdAndName(call.getId(), call.getName());
+  }
+
+  private String registerReceiptHandle(RunLease lease, OperationReceipt receipt) {
+    ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
+    if (convStore == null
+        || lease == null
+        || StringUtils.isBlank(lease.ownerId())
+        || StringUtils.isBlank(lease.conversationId())
+        || receipt == null
+        || StringUtils.isBlank(receipt.targetId())) {
+      return null;
+    }
+    long revision = Math.max(0L, receipt.revision());
+    String action = receipt.action();
+    WorkRef ref;
+    if (ProposalKind.DOCUMENT_CREATE.getCode().equals(action)
+        || ProposalKind.DOCUMENT_EDIT.getCode().equals(action)) {
+      ref = new DocumentRef(receipt.targetId(), revision);
+    } else if (ProposalKind.CAPTURE_NOTE.getCode().equals(action)) {
+      ref = new CaptureRef(receipt.targetId(), revision);
+    } else {
+      return null;
+    }
+    WorkRefSummary summary =
+        WorkRefSummary.builder()
+            .ref(ref)
+            .title(receipt.targetId())
+            .versionLabel(revision > 0 ? "r" + revision : null)
+            .sourceTaskId(lease.taskId())
+            .goalRevision(lease.goalRevision())
+            .touchedAt(Instant.now())
+            .build();
+    convStore.upsertReference(lease.ownerId(), lease.conversationId(), summary);
+    return convStore
+        .findReferenceHandle(
+            lease.ownerId(), lease.conversationId(), ref.refType(), ref.objectKey())
+        .orElse(null);
   }
 
   private static boolean isMcpAccessCall(ToolUseBlock call, ProposalResolution resolution) {
