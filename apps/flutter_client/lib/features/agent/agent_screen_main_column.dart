@@ -210,6 +210,7 @@ class AgentScreenMainColumn extends StatelessWidget {
     required this.onFork,
     required this.onScheduledTask,
     required this.onOpenWorkRef,
+    this.onOpenWorkspaceOutput,
     required this.onOpenSentReference,
     required this.onShowMaterial,
     required this.onEditQueuedGoal,
@@ -290,6 +291,8 @@ class AgentScreenMainColumn extends StatelessWidget {
   final ValueChanged<AgentForkAnchor>? onFork;
   final ValueChanged<String> onScheduledTask;
   final ValueChanged<Map<String, dynamic>> onOpenWorkRef;
+  final void Function(String taskId, Map<String, dynamic> output)?
+  onOpenWorkspaceOutput;
   final ValueChanged<Map<String, dynamic>> onOpenSentReference;
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
   final ValueChanged<Map<String, dynamic>> onEditQueuedGoal;
@@ -474,10 +477,10 @@ class AgentScreenMainColumn extends StatelessWidget {
                         composer: null,
                       )
                     : switching &&
-                        (streamSnapshot == null ||
-                            (loadingConversationId != null &&
-                                streamSnapshot!.conversation['id'] !=
-                                    loadingConversationId))
+                          (streamSnapshot == null ||
+                              (loadingConversationId != null &&
+                                  streamSnapshot!.conversation['id'] !=
+                                      loadingConversationId))
                     ? KeyedSubtree(
                         key: const ValueKey('agent-loading-stage'),
                         child: AgentConversationSkeleton(
@@ -512,6 +515,7 @@ class AgentScreenMainColumn extends StatelessWidget {
                               ? onScheduledTask
                               : null,
                           onOpenWorkRef: onOpenWorkRef,
+                          onOpenWorkspaceOutput: onOpenWorkspaceOutput,
                           onOpenSentReference: onOpenSentReference,
                           onShowMaterial: onShowMaterial,
                           onRetryLocalMessage: onRetryLocalMessage,

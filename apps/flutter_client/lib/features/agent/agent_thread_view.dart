@@ -55,6 +55,7 @@ class AgentThreadView extends StatefulWidget {
     this.compact = false,
     this.maxContentWidth = 768.0,
     this.onOpenWorkRef,
+    this.onOpenWorkspaceOutput,
     this.onOpenSentReference,
     this.onShowMaterial,
     this.onScheduledTask,
@@ -87,6 +88,8 @@ class AgentThreadView extends StatefulWidget {
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef,
       onOpenSentReference,
       onShowMaterial;
+  final void Function(String taskId, Map<String, dynamic> output)?
+  onOpenWorkspaceOutput;
   final ValueChanged<AgentForkAnchor>? onFork;
   final bool forkEnabled;
   final ValueChanged<String>? onScheduledTask;
@@ -476,6 +479,9 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                               onFork: widget.onFork,
                               onScheduledTask: widget.onScheduledTask,
                               onOpenWorkRef: widget.onOpenWorkRef,
+                              onOpenWorkspaceOutput:
+                                  widget.onOpenWorkspaceOutput,
+                              conversationTasks: widget.snapshot.tasks,
                               onOpenSentReference: widget.onOpenSentReference,
                               onShowMaterial: widget.onShowMaterial,
                               taskStreamFor: widget.taskStreamFor,
@@ -502,8 +508,7 @@ class _AgentThreadViewState extends State<AgentThreadView> {
                               onOpenSettings: widget.onOpenSettings,
                               memoryUpdates: turnMemoryUpdates,
                               onRevokeMemory: widget.onRevokeMemory,
-                              onOpenMemorySettings:
-                                  widget.onOpenMemorySettings,
+                              onOpenMemorySettings: widget.onOpenMemorySettings,
                               isLastEntry: index == entries.length - 1,
                               hasActiveTask: hasActiveTask,
                             ),

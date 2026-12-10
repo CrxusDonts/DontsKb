@@ -33,6 +33,7 @@ typedef AgentTaskFile = ({
 class AgentTaskDeliveries {
   const AgentTaskDeliveries._({
     required this.files,
+    required this.secondaryFiles,
     required this.primaryFile,
     required this.workRefs,
     required this.gapMessage,
@@ -59,7 +60,8 @@ class AgentTaskDeliveries {
             deliveryId: proposal['deliveryId'],
           ),
     ];
-    final files = <AgentTaskFile>[];
+    final explicitOutputs = <AgentTaskFile>[];
+    final backgroundOutputs = <AgentTaskFile>[];
     final workRefs = <Map<String, dynamic>>[];
     final consumed = <Map<String, dynamic>>{};
     final referencedFiles = <(String, String?), AgentTaskFile>{};
@@ -71,20 +73,28 @@ class AgentTaskDeliveries {
         (d) => workspaceOutputMatchesDelivery(output, task['id'], d),
       );
       consumed.addAll(matches);
-      files.add((
+      final deliveryStatus = matches.any((d) => d['status'] == 'delivered')
+          ? 'delivered'
+          : matches.any((d) => d['status'] == 'draft')
+          ? 'draft'
+          : null;
+      final file = (
         output: output,
         ref: null,
         name: '${output['fileName'] ?? output['relativePath'] ?? '产物文件'}',
         version: version,
-        status: matches.any((d) => d['status'] == 'delivered')
-            ? 'delivered'
-            : matches.any((d) => d['status'] == 'draft')
-            ? 'draft'
-            : null,
+        status: deliveryStatus,
         requiredDelivered: matches.any(
           (d) => d['required'] == true && d['status'] == 'delivered',
         ),
-      ));
+      );
+      final isExplicit =
+          output['sourceKind'] == 'explicit' || deliveryStatus != null;
+      if (isExplicit) {
+        explicitOutputs.add(file);
+      } else {
+        backgroundOutputs.add(file);
+      }
     }
     for (final delivery in rawDeliveries) {
       if (consumed.contains(delivery) ||
@@ -128,7 +138,6 @@ class AgentTaskDeliveries {
         workRefs.add(delivery);
       }
     }
-    files.addAll(referencedFiles.values);
     final hasPrimaryDelivery =
         applied.isNotEmpty ||
         proposals.any(
@@ -137,9 +146,24 @@ class AgentTaskDeliveries {
               const {'pending', 'executing', 'unknown'}.contains(p['status']),
         ) ||
         workRefs.isNotEmpty;
+    final hasExplicitOutputs =
+        explicitOutputs.isNotEmpty || referencedFiles.isNotEmpty;
+    final files = <AgentTaskFile>[];
+    final secondaryFiles = <AgentTaskFile>[];
+    if (hasExplicitOutputs) {
+      files
+        ..addAll(explicitOutputs)
+        ..addAll(referencedFiles.values);
+      secondaryFiles.addAll(backgroundOutputs);
+    } else if (hasPrimaryDelivery) {
+      secondaryFiles.addAll(backgroundOutputs);
+    } else {
+      files.addAll(backgroundOutputs);
+    }
     final primary = hasPrimaryDelivery
         ? null
-        : files.length == 1
+        : files.length == 1 &&
+              (files.single.output != null || secondaryFiles.isEmpty)
         ? files.single
         : files
               .where((f) => f.requiredDelivered && f.output != null)
@@ -175,6 +199,7 @@ class AgentTaskDeliveries {
         : null;
     return AgentTaskDeliveries._(
       files: files,
+      secondaryFiles: secondaryFiles,
       primaryFile: primary,
       workRefs: workRefs,
       gapMessage: gapBannerMessage,
@@ -187,6 +212,7 @@ class AgentTaskDeliveries {
   }
 
   final List<AgentTaskFile> files;
+  final List<AgentTaskFile> secondaryFiles;
   final AgentTaskFile? primaryFile;
   final List<Map<String, dynamic>> workRefs;
   final String? gapMessage;
@@ -194,7 +220,10 @@ class AgentTaskDeliveries {
   final bool gapIsDanger;
 
   bool get hasOpenable =>
-      files.isNotEmpty || primaryFile != null || workRefs.isNotEmpty;
+      files.isNotEmpty ||
+      secondaryFiles.isNotEmpty ||
+      primaryFile != null ||
+      workRefs.isNotEmpty;
 
   static String? _editProgressSummary(Map<String, dynamic> progress) {
     final saved = progress['savedSegments'];

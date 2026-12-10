@@ -1,8 +1,10 @@
+// Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import 'agent_inline_ref.dart';
 import 'agent_protocol.dart';
 import 'agent_task_deliveries_model.dart';
 import 'agent_timeline_read.dart';
@@ -15,8 +17,8 @@ class AgentTaskDeliveryEntries extends StatefulWidget {
     super.key,
     required this.deliveries,
     required this.onOpenWorkspaceOutput,
-    required this.onOpenWorkRef,
-    required this.onModifyOutput,
+    this.onOpenWorkRef,
+    this.onModifyOutput,
   });
 
   final AgentTaskDeliveries deliveries;
@@ -31,181 +33,326 @@ class AgentTaskDeliveryEntries extends StatefulWidget {
 class _AgentTaskDeliveryEntriesState extends State<AgentTaskDeliveryEntries> {
   bool _expanded = false;
 
+  VoidCallback? _openHandlerFor(AgentTaskFile file) {
+    final output = file.output;
+    final id = output?['id'];
+    final ref = file.ref;
+    if (id is String) return () => widget.onOpenWorkspaceOutput(output!);
+    if (ref != null && widget.onOpenWorkRef != null) {
+      return () => widget.onOpenWorkRef!(ref);
+    }
+    return null;
+  }
+
+  Key _keyFor(AgentTaskFile file) {
+    final id = file.output?['id'];
+    if (id is String) return ValueKey('agent-artifact-card-$id');
+    final ref = file.ref ?? const <String, dynamic>{};
+    return ValueKey((agentWorkRefKey(ref), ref['sha256']));
+  }
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final group = widget.deliveries;
-    final formats = <String, int>{};
-    for (final file in group.files) {
-      final extension =
-          RegExp(r'\.([a-zA-Z0-9]{1,10})$')
-              .firstMatch(file.name)
-              ?.group(1)
-              ?.toUpperCase() ??
-          '文件';
-      formats.update(extension, (n) => n + 1, ifAbsent: () => 1);
-    }
-    final formatSummary = formats.length > 2
-        ? '${formats.length} 种格式'
-        : formats.entries.map((e) => '${e.value} ${e.key}').join(' · ');
-
-    Widget fileRow(AgentTaskFile file) {
-      final output = file.output;
-      final id = output?['id'];
-      final type = _artifactTypeMeta(
-        fileName: file.name,
-        contentType: output?['contentType'] as String?,
-      );
-      final ref = file.ref;
-      return Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              key: id is String
-                  ? ValueKey('agent-artifact-card-$id')
-                  : ValueKey((agentWorkRefKey(ref ?? {}), ref?['sha256'])),
-              onTap: id is String
-                  ? () => widget.onOpenWorkspaceOutput(output!)
-                  : ref != null && widget.onOpenWorkRef != null
-                  ? () => widget.onOpenWorkRef!(ref)
-                  : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    Icon(type.icon, color: kb.fgMuted, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        file.name,
-                        style: kb.uiTextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (file.status == 'draft')
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Text(
-                          '草稿',
-                          style: kb.uiTextStyle(
-                            fontSize: 11,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ),
-                    if (file.version case final int version when version > 0)
-                      Text(
-                        'v$version',
-                        style: kb.monoTextStyle(
-                          fontSize: 11,
-                          color: kb.fgMuted,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (id is String &&
-              file.version != null &&
-              file.version! > 0 &&
-              widget.onModifyOutput != null)
-            PopupMenuButton<String>(
-              key: ValueKey('agent-artifact-modify-$id'),
-              tooltip: '文件操作',
-              iconSize: 16,
-              icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.ink2),
-              onSelected: (_) => widget.onModifyOutput!(output!),
-              itemBuilder: (menuContext) => [
-                kbPopupMenuItem<String>(
-                  menuContext,
-                  value: 'modify',
-                  icon: LucideIcons.pencil,
-                  label: '基于此版本继续修改',
-                ),
-              ],
-            ),
-        ],
-      );
-    }
+    final primaryCards = <AgentTaskFile>[?group.primaryFile, ...group.files];
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final item in group.workRefs)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _DeliveryRefEntryCard(
-                delivery: item,
-                onTap: widget.onOpenWorkRef == null
-                    ? null
-                    : () => widget.onOpenWorkRef!(agentMap(item['ref'])),
+        children: <Widget>[
+          for (var i = 0; i < group.workRefs.length; i++)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _DeliveryRefEntryCard(
+                  delivery: group.workRefs[i],
+                  onTap: widget.onOpenWorkRef == null
+                      ? null
+                      : () => widget.onOpenWorkRef!(
+                          agentMap(group.workRefs[i]['ref']),
+                        ),
+                ),
               ),
             ),
-          if (group.primaryFile case final primary?) fileRow(primary),
-          if (group.files.isNotEmpty) ...[
-            Semantics(
-              button: true,
-              expanded: _expanded,
-              child: InkWell(
-                onTap: () {
-                  const AgentTimelineRead().dispatch(context);
-                  setState(() => _expanded = !_expanded);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.folder, size: 16, color: kb.fgMuted),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '任务文件（${group.files.length}）',
-                          style: kb.uiTextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
+          for (var i = 0; i < primaryCards.length; i++)
+            Padding(
+              padding: EdgeInsets.only(
+                top: i == 0 && group.workRefs.isEmpty ? 0 : 6,
+              ),
+              child: _ArtifactEntryCard(
+                cardKey: _keyFor(primaryCards[i]),
+                file: primaryCards[i],
+                onTap: _openHandlerFor(primaryCards[i]),
+              ),
+            ),
+          if (group.secondaryFiles.isNotEmpty) ...<Widget>[
+            Padding(
+              padding: EdgeInsets.only(
+                top: primaryCards.isEmpty && group.workRefs.isEmpty ? 0 : 6,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  button: true,
+                  expanded: _expanded,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                    child: InkWell(
+                      key: const ValueKey('agent-secondary-files-toggle'),
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: () {
+                        const AgentTimelineRead().dispatch(context);
+                        setState(() => _expanded = !_expanded);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              LucideIcons.folderOpen,
+                              size: 13,
+                              color: kb.fgMuted,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '工作区文件 (${group.secondaryFiles.length})',
+                              style: kb.uiTextStyle(
+                                fontSize: 12,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(
+                              _expanded
+                                  ? LucideIcons.chevronUp
+                                  : LucideIcons.chevronDown,
+                              size: 12,
+                              color: kb.fgFaint,
+                            ),
+                          ],
                         ),
                       ),
-                      Flexible(
-                        child: Text(
-                          formatSummary,
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            color: kb.fgMuted,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        _expanded
-                            ? LucideIcons.chevronUp
-                            : LucideIcons.chevronDown,
-                        size: 15,
-                        color: kb.fgMuted,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
             if (_expanded)
-              for (final file in group.files) fileRow(file),
+              Padding(
+                padding: const EdgeInsets.only(top: 2, left: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final file in group.secondaryFiles)
+                      _SecondaryFileRow(
+                        rowKey: _keyFor(file),
+                        file: file,
+                        onTap: _openHandlerFor(file),
+                      ),
+                  ],
+                ),
+              ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ArtifactEntryCard extends StatefulWidget {
+  const _ArtifactEntryCard({
+    required this.cardKey,
+    required this.file,
+    required this.onTap,
+  });
+
+  final Key cardKey;
+  final AgentTaskFile file;
+  final VoidCallback? onTap;
+
+  @override
+  State<_ArtifactEntryCard> createState() => _ArtifactEntryCardState();
+}
+
+class _ArtifactEntryCardState extends State<_ArtifactEntryCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final file = widget.file;
+    final type = agentArtifactTypeMeta(
+      fileName: file.name,
+      contentType: file.output?['contentType'] as String?,
+    );
+    final subtitle = file.status == 'draft'
+        ? '${type.typeLabel} · 草稿'
+        : type.typeLabel;
+    final interactive = widget.onTap != null;
+    final radius = BorderRadius.circular(12);
+
+    return MouseRegion(
+      cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: interactive ? (_) => setState(() => _hovered = true) : null,
+      onExit: interactive ? (_) => setState(() => _hovered = false) : null,
+      child: AnimatedContainer(
+        duration: KbMotion.fastOf(context),
+        decoration: BoxDecoration(
+          color: _hovered && interactive ? kb.well : kb.readingSurfaceSolid,
+          borderRadius: radius,
+          border: Border.all(
+            color: _hovered && interactive ? kb.lineStrong : kb.rimFlat,
+            width: 0.5,
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: widget.cardKey,
+            borderRadius: radius,
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wideEnough = constraints.maxWidth >= 96;
+                  return Row(
+                    children: <Widget>[
+                      if (wideEnough) ...<Widget>[
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: kb.well,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(type.icon, size: 15, color: kb.ink2),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              file.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: kb.fg,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 11.5,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (interactive && wideEnough) ...<Widget>[
+                        const SizedBox(width: 8),
+                        Icon(
+                          LucideIcons.chevronRight,
+                          size: 14,
+                          color: _hovered ? kb.fg : kb.fgFaint,
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SecondaryFileRow extends StatefulWidget {
+  const _SecondaryFileRow({
+    required this.rowKey,
+    required this.file,
+    required this.onTap,
+  });
+
+  final Key rowKey;
+  final AgentTaskFile file;
+  final VoidCallback? onTap;
+
+  @override
+  State<_SecondaryFileRow> createState() => _SecondaryFileRowState();
+}
+
+class _SecondaryFileRowState extends State<_SecondaryFileRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final file = widget.file;
+    final type = agentArtifactTypeMeta(
+      fileName: file.name,
+      contentType: file.output?['contentType'] as String?,
+    );
+    final interactive = widget.onTap != null;
+    final radius = BorderRadius.circular(6);
+
+    return MouseRegion(
+      cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: interactive ? (_) => setState(() => _hovered = true) : null,
+      onExit: interactive ? (_) => setState(() => _hovered = false) : null,
+      child: Material(
+        color: _hovered && interactive ? kb.well : Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          key: widget.rowKey,
+          borderRadius: radius,
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+            child: Row(
+              children: <Widget>[
+                Icon(type.icon, size: 13, color: kb.fgMuted),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    file.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                  ),
+                ),
+                if (interactive)
+                  Icon(
+                    LucideIcons.chevronRight,
+                    size: 12,
+                    color: _hovered ? kb.fgMuted : kb.fgFaint,
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -260,15 +407,11 @@ class _DeliveryRefEntryCardState extends State<_DeliveryRefEntryCard> {
     final kb = context.kb;
     final delivery = widget.delivery;
     final ref = agentMap(delivery['ref']);
-    final statusMeta = agentDeliveryStatusMeta(delivery['status']);
+    final status = delivery['status'];
+    final statusMeta = status == 'delivered'
+        ? null
+        : agentDeliveryStatusMeta(status);
     final label = '${delivery['label'] ?? '交付结果'}';
-    final version = ref['refType'] == 'output' && ref['version'] is int
-        ? 'v${ref['version']}'
-        : ref['refType'] == 'document' &&
-              ref['revision'] is int &&
-              (ref['revision'] as int) > 0
-        ? 'r${ref['revision']}'
-        : null;
     final icon = switch (ref['refType']) {
       'document' => LucideIcons.fileText,
       'material' => LucideIcons.bookOpen,
@@ -306,19 +449,22 @@ class _DeliveryRefEntryCardState extends State<_DeliveryRefEntryCard> {
               ),
             ),
           ),
-          if (version != null) ...<Widget>[
+          if (statusMeta != null) ...<Widget>[
             const SizedBox(width: 6),
-            Text(
-              version,
-              style: kb.monoTextStyle(fontSize: 11, color: kb.fgMuted),
+            KbStatusPill(
+              label: statusMeta.label,
+              tone: statusMeta.tone,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
             ),
           ],
-          const SizedBox(width: 6),
-          KbStatusPill(
-            label: statusMeta.label,
-            tone: statusMeta.tone,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-          ),
+          if (interactive) ...<Widget>[
+            const SizedBox(width: 5),
+            Icon(
+              LucideIcons.chevronRight,
+              size: 13,
+              color: _hovered ? kb.fg : kb.fgFaint,
+            ),
+          ],
         ],
       ),
     );
@@ -338,61 +484,4 @@ class _DeliveryRefEntryCardState extends State<_DeliveryRefEntryCard> {
       ),
     );
   }
-}
-
-({IconData icon, String typeLabel}) _artifactTypeMeta({
-  required String fileName,
-  String? contentType,
-}) {
-  final lower = fileName.toLowerCase();
-  final mime = contentType?.toLowerCase() ?? '';
-  if (lower.endsWith('.html') ||
-      lower.endsWith('.htm') ||
-      mime.contains('text/html')) {
-    return (icon: LucideIcons.globe, typeLabel: 'HTML 页面');
-  }
-  if (lower.endsWith('.svg') || mime.contains('image/svg+xml')) {
-    return (icon: LucideIcons.shapes, typeLabel: 'SVG 矢量图');
-  }
-  if (lower.endsWith('.png') ||
-      lower.endsWith('.jpg') ||
-      lower.endsWith('.jpeg') ||
-      lower.endsWith('.webp') ||
-      lower.endsWith('.gif') ||
-      mime.startsWith('image/')) {
-    return (icon: LucideIcons.image, typeLabel: '图片');
-  }
-  if (lower.endsWith('.md') ||
-      lower.endsWith('.markdown') ||
-      mime.contains('markdown')) {
-    return (icon: LucideIcons.fileText, typeLabel: 'Markdown 文档');
-  }
-  if (lower.endsWith('.csv') ||
-      lower.endsWith('.tsv') ||
-      mime.contains('csv') ||
-      mime.contains('tab-separated')) {
-    return (icon: LucideIcons.table, typeLabel: '数据表格');
-  }
-  if (lower.endsWith('.json') ||
-      lower.endsWith('.yaml') ||
-      lower.endsWith('.yml') ||
-      lower.endsWith('.xml') ||
-      mime.contains('json')) {
-    return (icon: LucideIcons.fileCode, typeLabel: '结构化数据');
-  }
-  if (lower.endsWith('.dart') ||
-      lower.endsWith('.ts') ||
-      lower.endsWith('.tsx') ||
-      lower.endsWith('.js') ||
-      lower.endsWith('.py') ||
-      lower.endsWith('.java') ||
-      lower.endsWith('.sh') ||
-      lower.endsWith('.css') ||
-      lower.endsWith('.sql')) {
-    return (icon: LucideIcons.fileCode, typeLabel: '代码文件');
-  }
-  if (lower.endsWith('.pdf') || mime.contains('pdf')) {
-    return (icon: LucideIcons.fileText, typeLabel: 'PDF 文档');
-  }
-  return (icon: LucideIcons.fileOutput, typeLabel: '产物文件');
 }

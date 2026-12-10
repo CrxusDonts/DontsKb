@@ -2418,7 +2418,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1320, 880));
       await tester.pumpAndSettle();
       expect(pane, findsNothing);
-      await tapLabel(tester, '任务文件（2）');
+      expect(find.text('任务文件（2）'), findsNothing);
       await tester.tap(
         find.byKey(const ValueKey('agent-artifact-card-other-output')),
       );
@@ -3749,10 +3749,10 @@ void main() {
       await tapLabel(tester, '查看差异');
       expect(shownProposal?['id'], 'prop-1');
 
-      // Claude-style Artifact Entry Card.
-      await tapLabel(tester, '任务文件（1）');
+      // Explicit artifact renders directly as a compact card without folder chrome.
+      expect(find.text('任务文件（1）'), findsNothing);
       expect(find.text('architecture.svg'), findsOneWidget);
-      expect(find.text('1 SVG'), findsOneWidget);
+      expect(find.text('SVG 矢量图'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('agent-artifact-card-art-1')));
       await tester.pumpAndSettle();
       expect(openedOutput, 'art-1');

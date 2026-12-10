@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
+import 'agent_inline_ref.dart';
 import 'agent_local_submission_bar.dart';
 import 'agent_memory_update_pill.dart';
 import 'agent_protocol.dart';
@@ -81,8 +82,28 @@ Widget buildAgentThreadEntry(
   bool hasActiveTask = false,
   List<Map<String, dynamic>> usedSources = const [],
   String? streamTaskId,
+  Map<String, dynamic>? currentTask,
+  List<Map<String, dynamic>> conversationTasks = const [],
+  void Function(String taskId, Map<String, dynamic> output)?
+  onOpenWorkspaceOutput,
 }) {
   final kb = context.kb;
+  final handleInlineRef = onOpenWorkspaceOutput != null || onOpenWorkRef != null
+      ? (AgentInlineRef ref) => dispatchAgentInlineRef(
+          ref,
+          currentTask: currentTask,
+          conversationTasks: conversationTasks,
+          onOpenWorkspaceOutput: onOpenWorkspaceOutput,
+          onOpenWorkRef: onOpenWorkRef,
+        )
+      : null;
+  Map<String, dynamic>? resolveInlineOutput(String taskId, String outputId) =>
+      resolveAgentInlineOutputRef(
+        taskId,
+        outputId,
+        currentTask: currentTask,
+        conversationTasks: conversationTasks,
+      )?.output;
   final menu = inlineMenu
       ? buildAgentThreadMessageMenu(
           context,
@@ -317,6 +338,8 @@ Widget buildAgentThreadEntry(
                     muted: true,
                     usedSources: usedSources,
                     onShowMaterial: onShowMaterial,
+                    onOpenInlineRef: handleInlineRef,
+                    resolveInlineRefOutput: resolveInlineOutput,
                   ),
                 )
               else ...[
@@ -333,6 +356,8 @@ Widget buildAgentThreadEntry(
                       compact: compact,
                       usedSources: usedSources,
                       onShowMaterial: onShowMaterial,
+                      onOpenInlineRef: handleInlineRef,
+                      resolveInlineRefOutput: resolveInlineOutput,
                     ),
                   )
                 else
@@ -342,6 +367,8 @@ Widget buildAgentThreadEntry(
                     compact: compact,
                     usedSources: usedSources,
                     onShowMaterial: onShowMaterial,
+                    onOpenInlineRef: handleInlineRef,
+                    resolveInlineRefOutput: resolveInlineOutput,
                   ),
                 if (references.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 8),
@@ -406,6 +433,9 @@ Widget buildAgentThreadEntry(
                             keyForTask: keyForTask,
                             runBuilder: runBuilder,
                             usedSources: agentList(task['usedSources']),
+                            currentTask: task,
+                            conversationTasks: conversationTasks,
+                            onOpenWorkspaceOutput: onOpenWorkspaceOutput,
                           ),
                         ),
                       if (answer != null)
@@ -429,6 +459,9 @@ Widget buildAgentThreadEntry(
                             inlineMenu: false,
                             usedSources: agentList(task['usedSources']),
                             streamTaskId: task['id'] as String?,
+                            currentTask: task,
+                            conversationTasks: conversationTasks,
+                            onOpenWorkspaceOutput: onOpenWorkspaceOutput,
                           ),
                         ),
                     ],

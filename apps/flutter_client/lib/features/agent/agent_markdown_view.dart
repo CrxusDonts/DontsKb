@@ -10,8 +10,11 @@ import '../../app/responsive_layout.dart';
 import '../../app/workspace_theme.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_citations.dart';
+import 'agent_inline_ref.dart';
 import 'agent_protocol.dart';
 import 'rich_blocks/rich_blocks.dart';
+
+export 'agent_inline_ref.dart' show AgentInlineRef, AgentInlineRefKind;
 
 /// Validates and launches an external HTTP(S) (or optional `mailto:`) link.
 Future<bool> launchSafeExternalLink(
@@ -47,6 +50,8 @@ class AgentMarkdownView extends StatelessWidget {
     this.onLinkLaunchFailed,
     this.usedSources = const [],
     this.onShowMaterial,
+    this.onOpenInlineRef,
+    this.resolveInlineRefOutput,
   });
 
   final String data;
@@ -57,6 +62,9 @@ class AgentMarkdownView extends StatelessWidget {
   final VoidCallback? onLinkLaunchFailed;
   final List<Map<String, dynamic>> usedSources;
   final ValueChanged<Map<String, dynamic>>? onShowMaterial;
+  final ValueChanged<AgentInlineRef>? onOpenInlineRef;
+  final Map<String, dynamic>? Function(String taskId, String outputId)?
+  resolveInlineRefOutput;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +78,8 @@ class AgentMarkdownView extends StatelessWidget {
     final animateBlocks = isStreaming && KbMotion.shouldAnimateAmbient(context);
     final hasMaterialLinks =
         usedSources.isNotEmpty || data.contains(agentMaterialLinkPrefix);
+    final hasInlineRefLinks = data.toLowerCase().contains(agentInlineRefPrefix);
+    final hasCustomInlineLinks = hasMaterialLinks || hasInlineRefLinks;
     final sourceById = hasMaterialLinks
         ? <String, Map<String, dynamic>>{
             for (final source in usedSources)
@@ -108,40 +118,74 @@ class AgentMarkdownView extends StatelessWidget {
           borderColor: Colors.transparent,
           borderRadius: Radius.circular(kb.radiusRibbon),
         ),
-        inlineLinkBuilder: hasMaterialLinks
+        inlineLinkBuilder: hasCustomInlineLinks
             ? (details) {
-                if (!details.url.startsWith(agentMaterialLinkPrefix)) {
-                  return details.defaultSpan();
-                }
-                final id = details.url
-                    .substring(agentMaterialLinkPrefix.length)
-                    .trim();
-                final source = sourceById[id];
-                final number = citationNumbers[id];
-                if (source != null && number != null) {
+                if (details.url.startsWith(agentMaterialLinkPrefix)) {
+                  final id = details.url
+                      .substring(agentMaterialLinkPrefix.length)
+                      .trim();
+                  final source = sourceById[id];
+                  final number = citationNumbers[id];
+                  if (source != null && number != null) {
+                    return WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: AgentInlineCitationChip(
+                        key: ValueKey('agent-inline-citation-$id'),
+                        number: number,
+                        source: source,
+                        onTap: onShowMaterial == null
+                            ? null
+                            : () => onShowMaterial!(source),
+                      ),
+                    );
+                  }
                   return WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: AgentInlineCitationChip(
-                      key: ValueKey('agent-inline-citation-$id'),
-                      number: number,
-                      source: source,
-                      onTap: onShowMaterial == null
-                          ? null
-                          : () => onShowMaterial!(source),
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    child: Text(
+                      '${details.label}（来源未核实）',
+                      style: details.style.copyWith(
+                        color: kb.fgMuted,
+                        decoration: TextDecoration.none,
+                      ),
                     ),
                   );
                 }
-                return WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Text(
-                    '${details.label}（来源未核实）',
-                    style: details.style.copyWith(
-                      color: kb.fgMuted,
-                      decoration: TextDecoration.none,
+                if (isAgentInlineRefUrl(details.url)) {
+                  final ref = parseAgentInlineRef(details.url);
+                  if (ref != null) {
+                    final outputMeta = ref.kind == AgentInlineRefKind.output
+                        ? resolveInlineRefOutput?.call(
+                            ref.taskId!,
+                            ref.outputId!,
+                          )
+                        : null;
+                    return WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: AgentInlineRefChip(
+                        ref: ref,
+                        label: details.label,
+                        outputMeta: outputMeta,
+                        textStyle: details.style,
+                        onTap: onOpenInlineRef == null
+                            ? null
+                            : () => onOpenInlineRef!(ref),
+                      ),
+                    );
+                  }
+                  return WidgetSpan(
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    child: Text(
+                      details.label,
+                      style: details.style.copyWith(
+                        color: textColor,
+                        decoration: TextDecoration.none,
+                      ),
                     ),
-                  ),
-                );
+                  );
+                }
+                return details.defaultSpan();
               }
             : null,
         onLinkTap: (url, _) async {
@@ -149,6 +193,11 @@ class AgentMarkdownView extends StatelessWidget {
             final id = url.substring(agentMaterialLinkPrefix.length).trim();
             final source = sourceById[id];
             if (source != null) onShowMaterial?.call(source);
+            return;
+          }
+          if (isAgentInlineRefUrl(url)) {
+            final ref = parseAgentInlineRef(url);
+            if (ref != null) onOpenInlineRef?.call(ref);
             return;
           }
           final opened = await launchSafeExternalLink(
@@ -402,6 +451,7 @@ class _AgentMarkdownTable extends StatelessWidget {
                                     : cellStyle,
                                 useDollarSignsForLatex: true,
                                 inlineCodeStyle: inlineCodeStyle,
+                                inlineLinkBuilder: config.inlineLinkBuilder,
                                 onLinkTap: config.onLinkTap,
                               ),
                       );

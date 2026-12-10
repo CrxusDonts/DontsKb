@@ -235,6 +235,13 @@ extension _AgentScreenBuild on _AgentScreenState {
                 },
           onScheduledTask: _openScheduledTask,
           onOpenWorkRef: _openWorkRef,
+          onOpenWorkspaceOutput: (targetTaskId, output) => unawaited(
+            _openTaskWorkspace(
+              targetTaskId,
+              outputId: output['id'] as String,
+              outputVersion: workspaceOutputVersion(output),
+            ),
+          ),
           onOpenSentReference: (ref) => _references.openSent(context, ref),
           onShowMaterial: _showMaterial,
           onEditQueuedGoal: _editQueuedGoal,

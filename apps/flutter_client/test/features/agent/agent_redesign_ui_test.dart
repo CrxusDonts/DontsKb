@@ -301,9 +301,10 @@ void main() {
       expect(find.text('理解索引结构'), findsOneWidget);
       expect(find.text('本次写入'), findsNothing);
       expect(find.text('独立操作'), findsOneWidget);
-      final files = find.text('任务文件（10）');
+      final files = find.text('工作区文件 (10)');
       expect(files, findsOneWidget);
-      expect(find.text('5 PNG · 5 HTML'), findsOneWidget);
+      expect(find.text('任务文件（10）'), findsNothing);
+      expect(find.text('5 PNG · 5 HTML'), findsNothing);
       expect(find.text('fig1.png'), findsNothing);
       await tester.ensureVisible(find.text('理解索引结构'));
       await tester.tap(find.text('理解索引结构'));
@@ -1059,11 +1060,15 @@ void main() {
           if (titleTrigger.evaluate().isNotEmpty) {
             await tester.tap(titleTrigger);
             await tester.pumpAndSettle();
-            await tester.tap(find.byKey(const ValueKey('agent-mobile-sheet-switch')));
+            await tester.tap(
+              find.byKey(const ValueKey('agent-mobile-sheet-switch')),
+            );
             await tester.pumpAndSettle();
             return;
           }
-          await tester.tap(find.byKey(const ValueKey('agent-mobile-back-home')));
+          await tester.tap(
+            find.byKey(const ValueKey('agent-mobile-back-home')),
+          );
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const ValueKey('agent-home-view-all')));
           await tester.pumpAndSettle();
@@ -2108,12 +2113,12 @@ void main() {
         tester.getTopLeft(artifactFinder).dy,
         lessThan(tester.getTopLeft(bannerFinder).dy),
       );
-      // Version & delivery status pills shown cleanly; raw blocker code never shown.
-      expect(find.text('v2'), findsWidgets);
-      expect(find.text('任务文件（1）'), findsOneWidget);
-      await tester.tap(find.text('任务文件（1）'));
-      await tester.pumpAndSettle();
-      expect(find.text('草稿'), findsOneWidget);
+      // Primary artifact cards omit ledger noise (v2 / 已交付); draft output stays visible as a card.
+      expect(find.text('v2'), findsNothing);
+      expect(find.text('已交付'), findsNothing);
+      expect(find.text('任务文件（1）'), findsNothing);
+      expect(find.text('Markdown 文档'), findsOneWidget);
+      expect(find.text('数据表格 · 草稿'), findsOneWidget);
       expect(find.textContaining('partial_delivery'), findsNothing);
       expect(find.textContaining('sandbox_lost'), findsNothing);
       expect(find.textContaining('已完成部分交付'), findsOneWidget);
@@ -2285,10 +2290,14 @@ void main() {
         findsOneWidget,
       );
 
-      // Select the completed output as targetRef from its artifact entry card.
-      final modifyBtn = find.byKey(const ValueKey('agent-artifact-modify-o1'));
-      await tester.ensureVisible(modifyBtn);
-      await tester.tap(modifyBtn);
+      // Artifact cards no longer carry a per-card PopupMenuButton; modify action lives in the previewer menu.
+      expect(
+        find.byKey(const ValueKey('agent-artifact-modify-o1')),
+        findsNothing,
+      );
+      final outputMenu = find.byTooltip('更多产物操作');
+      expect(outputMenu, findsOneWidget);
+      await tester.tap(outputMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.text('基于此版本继续修改'));
       await tester.pumpAndSettle();
