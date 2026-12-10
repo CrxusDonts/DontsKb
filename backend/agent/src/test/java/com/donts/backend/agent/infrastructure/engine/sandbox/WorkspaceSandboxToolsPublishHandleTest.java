@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
+import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
 import com.donts.backend.agent.application.conversation.CitationHandleResolver;
@@ -31,8 +34,10 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
+import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
@@ -42,9 +47,14 @@ import com.donts.backend.capture.api.CaptureManageApi;
 import com.donts.backend.capture.api.dto.CaptureDetail;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ToolCallState;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.state.AgentState;
+import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
@@ -55,6 +65,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.scheduler.Schedulers;
 
@@ -303,6 +314,164 @@ class WorkspaceSandboxToolsPublishHandleTest {
     assertThat(ok.metadata())
         .containsEntry("handle", "c2")
         .containsEntry("refLink", "dontskb-ref:c2");
+  }
+
+  @Test
+  void captureWriteAndApprovalResumptionPreserveRealObjectTitlesWithoutOverwriting() {
+    RunLease lease = lease();
+
+    // 1. capture(action=promote) 使用新文档真实标题而非动作动词名；trash 已有句柄时直接复用不覆写标题。
+    CaptureManageApi captureManage = mock(CaptureManageApi.class);
+    ApprovalService approvals = mock(ApprovalService.class);
+    ConversationStore conversations = mock(ConversationStore.class);
+    CaptureDetail existingCap =
+        CaptureDetail.builder()
+            .id("cap-300")
+            .title("原始灵感")
+            .displayTitle("原始灵感")
+            .revision(2L)
+            .build();
+    when(captureManage.get(OWNER, "cap-300")).thenReturn(existingCap);
+
+    OperationReceipt promoteReceipt =
+        OperationReceipt.builder()
+            .action(ProposalKind.SYSTEM_ACTION.getCode())
+            .targetId("doc-promoted")
+            .operationId("prop-promote")
+            .revision(1L)
+            .changedBlockIds(List.of())
+            .build();
+    when(approvals.createAutoApprovedSystemAction(eq(lease), eq("call-promote"), any()))
+        .thenReturn(promoteReceipt);
+    when(conversations.findReferenceHandle(
+            OWNER, CONV, "document", new DocumentRef("doc-promoted", 1L).objectKey()))
+        .thenReturn(Optional.of("d7"));
+
+    CaptureToolHandler handler =
+        new CaptureToolHandler(captureManage, approvals, providerOf(conversations));
+    ToolCall promoteCall =
+        new ToolCall(
+            lease,
+            "call-promote",
+            AgentToolNames.CAPTURE,
+            "hash-p",
+            Instant.now().plusSeconds(30),
+            () -> true,
+            null,
+            ApprovalMode.BYPASS);
+    ToolOutcome<Object> promoteOut =
+        handler.invoke(
+            Map.of("action", "promote", "captureId", "cap-300", "title", "正式架构文章"), promoteCall);
+    assertThat(promoteOut).isInstanceOf(ToolOutcome.Succeeded.class);
+    @SuppressWarnings("unchecked")
+    Map<String, Object> promoteBody =
+        (Map<String, Object>) ((ToolOutcome.Succeeded<?>) promoteOut).value();
+    assertThat(promoteBody)
+        .containsEntry("handle", "d7")
+        .containsEntry("refLink", "dontskb-ref:d7");
+    ArgumentCaptor<WorkRefSummary> promoteCap = ArgumentCaptor.forClass(WorkRefSummary.class);
+    verify(conversations).upsertReference(eq(OWNER), eq(CONV), promoteCap.capture());
+    assertThat(promoteCap.getValue().title()).isEqualTo("正式架构文章");
+
+    ConversationStore trashConv = mock(ConversationStore.class);
+    OperationReceipt trashReceipt =
+        OperationReceipt.builder()
+            .action(ProposalKind.SYSTEM_ACTION.getCode())
+            .targetId("cap-300")
+            .operationId("prop-trash")
+            .revision(3L)
+            .changedBlockIds(List.of())
+            .build();
+    when(approvals.createAutoApprovedSystemAction(eq(lease), eq("call-trash"), any()))
+        .thenReturn(trashReceipt);
+    when(trashConv.findReferenceHandle(
+            OWNER, CONV, "capture", new CaptureRef("cap-300", 3L).objectKey()))
+        .thenReturn(Optional.of("c9"));
+    CaptureToolHandler trashHandler =
+        new CaptureToolHandler(captureManage, approvals, providerOf(trashConv));
+    ToolCall trashCall =
+        new ToolCall(
+            lease,
+            "call-trash",
+            AgentToolNames.CAPTURE,
+            "hash-t",
+            Instant.now().plusSeconds(30),
+            () -> true,
+            null,
+            ApprovalMode.BYPASS);
+    trashHandler.invoke(Map.of("action", "trash", "captureId", "cap-300"), trashCall);
+    verify(trashConv, never()).upsertReference(eq(OWNER), eq(CONV), any());
+
+    // 2. ApprovalResumption 审批恢复：已登记句柄不覆写标题；未登记新文档优先取入参 title。
+    ApprovalStore approvalStore = mock(ApprovalStore.class);
+    ConversationStore resumeConv = mock(ConversationStore.class);
+    InMemoryAgentStateStore stateStore = new InMemoryAgentStateStore();
+    ToolUseBlock editCall =
+        ToolUseBlock.builder()
+            .id("call-edit-res")
+            .name(AgentToolNames.EDIT_DOC)
+            .input(Map.of("documentId", "doc-existing"))
+            .state(ToolCallState.SUBMITTED)
+            .build();
+    ToolUseBlock createCall =
+        ToolUseBlock.builder()
+            .id("call-create-res")
+            .name(AgentToolNames.WRITE_DOC)
+            .input(Map.of("title", "审批通过的新文", "markdown", "# 标题"))
+            .state(ToolCallState.SUBMITTED)
+            .build();
+    Msg assistant =
+        Msg.builder()
+            .role(MsgRole.ASSISTANT)
+            .name("DontsKb")
+            .content(List.of(editCall, createCall))
+            .build();
+    stateStore.save(
+        OWNER,
+        lease.runId(),
+        "agent_state",
+        AgentState.builder().context(List.of(assistant)).build());
+    OperationReceipt editReceipt =
+        OperationReceipt.builder()
+            .action(ProposalKind.DOCUMENT_EDIT.getCode())
+            .targetId("doc-existing")
+            .operationId("op-e")
+            .revision(5L)
+            .changedBlockIds(List.of())
+            .build();
+    OperationReceipt createReceipt =
+        OperationReceipt.builder()
+            .action(ProposalKind.DOCUMENT_CREATE.getCode())
+            .targetId("doc-new")
+            .operationId("op-c")
+            .revision(1L)
+            .changedBlockIds(List.of())
+            .build();
+    when(approvalStore.resolutions(lease))
+        .thenReturn(
+            List.of(
+                new ProposalResolution("call-edit-res", 1L, "applied", editReceipt, null),
+                new ProposalResolution("call-create-res", 1L, "applied", createReceipt, null)));
+    when(resumeConv.findReferenceHandle(
+            OWNER, CONV, "document", new DocumentRef("doc-existing", 5L).objectKey()))
+        .thenReturn(Optional.of("d1"));
+    when(resumeConv.findReferenceHandle(
+            OWNER, CONV, "document", new DocumentRef("doc-new", 1L).objectKey()))
+        .thenReturn(Optional.empty())
+        .thenReturn(Optional.of("d2"));
+
+    ApprovalResumption resumption = new ApprovalResumption(approvalStore, providerOf(resumeConv));
+    List<Msg> resumed = resumption.input(lease, stateStore, List.of());
+    assertThat(resumed).hasSize(1);
+    List<ToolResultBlock> results =
+        resumed.getFirst().getContent().stream().map(ToolResultBlock.class::cast).toList();
+    assertThat(((TextBlock) results.get(0).getOutput().getFirst()).getText())
+        .contains("\"handle\":\"d1\"", "\"refLink\":\"dontskb-ref:d1\"");
+    assertThat(((TextBlock) results.get(1).getOutput().getFirst()).getText())
+        .contains("\"handle\":\"d2\"", "\"refLink\":\"dontskb-ref:d2\"");
+    ArgumentCaptor<WorkRefSummary> resumeCap = ArgumentCaptor.forClass(WorkRefSummary.class);
+    verify(resumeConv).upsertReference(eq(OWNER), eq(CONV), resumeCap.capture());
+    assertThat(resumeCap.getValue().title()).isEqualTo("审批通过的新文");
   }
 
   @SuppressWarnings("unchecked")

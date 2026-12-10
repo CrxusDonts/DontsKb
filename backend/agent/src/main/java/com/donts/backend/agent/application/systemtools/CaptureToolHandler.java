@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -216,9 +217,12 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
         ACTION_PROMOTE.equals(action)
             ? new DocumentRef(receipt.targetId(), Math.max(1L, revision))
             : new CaptureRef(receipt.targetId(), revision);
-    String title =
-        payload != null && payload.detail() != null ? payload.detail().title() : receipt.targetId();
-    String handle = registerRefHandle(lease, ref, title, revision);
+    String title = resolveWriteObjectTitle(action, payload, receipt.targetId());
+    boolean preferExisting =
+        !ACTION_CREATE.equals(action)
+            && !ACTION_PROMOTE.equals(action)
+            && !ACTION_UPDATE.equals(action);
+    String handle = registerRefHandle(lease, ref, title, revision, preferExisting);
     if (StringUtils.isBlank(handle)) {
       return outcome;
     }
@@ -228,7 +232,29 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
     return new ToolOutcome.Succeeded<>(enriched, ok.summary(), ok.refs(), ok.metadata());
   }
 
+  private static String resolveWriteObjectTitle(
+      String action, SystemActionPayload payload, String fallback) {
+    if (payload == null) {
+      return fallback;
+    }
+    if (ACTION_PROMOTE.equals(action) || ACTION_UPDATE.equals(action)) {
+      String explicitTitle = optString(payload.parameters(), SystemActionFields.TITLE);
+      if (StringUtils.isNotBlank(explicitTitle)) {
+        return explicitTitle;
+      }
+    }
+    if (payload.detail() != null && StringUtils.isNotBlank(payload.detail().targetLabel())) {
+      return payload.detail().targetLabel();
+    }
+    return fallback;
+  }
+
   private String registerRefHandle(RunLease lease, WorkRef ref, String title, long revision) {
+    return registerRefHandle(lease, ref, title, revision, false);
+  }
+
+  private String registerRefHandle(
+      RunLease lease, WorkRef ref, String title, long revision, boolean preferExisting) {
     ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
     if (convStore == null
         || lease == null
@@ -236,6 +262,14 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
         || StringUtils.isBlank(lease.conversationId())
         || ref == null) {
       return null;
+    }
+    if (preferExisting) {
+      Optional<String> existing =
+          convStore.findReferenceHandle(
+              lease.ownerId(), lease.conversationId(), ref.refType(), ref.objectKey());
+      if (existing.isPresent() && StringUtils.isNotBlank(existing.get())) {
+        return existing.get();
+      }
     }
     WorkRefSummary summary =
         WorkRefSummary.builder()

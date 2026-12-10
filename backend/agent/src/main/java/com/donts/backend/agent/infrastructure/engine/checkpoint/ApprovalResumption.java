@@ -143,7 +143,7 @@ public class ApprovalResumption {
     body.put(STATUS, status.getCode());
     if (resolution.receipt() != null) {
       if (status == ProposalStatus.APPLIED) {
-        String handle = registerReceiptHandle(lease, resolution.receipt());
+        String handle = registerReceiptHandle(lease, call, resolution.receipt());
         if (StringUtils.isNotBlank(handle)) {
           body.put("handle", handle);
           body.put("refLink", MaterialCitationCanonicalizer.REF_SCHEME + handle);
@@ -156,7 +156,8 @@ public class ApprovalResumption {
         .withIdAndName(call.getId(), call.getName());
   }
 
-  private String registerReceiptHandle(RunLease lease, OperationReceipt receipt) {
+  private String registerReceiptHandle(
+      RunLease lease, ToolUseBlock call, OperationReceipt receipt) {
     ConversationStore convStore = conversations == null ? null : conversations.getIfAvailable();
     if (convStore == null
         || lease == null
@@ -177,10 +178,17 @@ public class ApprovalResumption {
     } else {
       return null;
     }
+    Optional<String> existing =
+        convStore.findReferenceHandle(
+            lease.ownerId(), lease.conversationId(), ref.refType(), ref.objectKey());
+    if (existing.isPresent() && StringUtils.isNotBlank(existing.get())) {
+      return existing.get();
+    }
+    String title = extractInputTitle(call, receipt.targetId());
     WorkRefSummary summary =
         WorkRefSummary.builder()
             .ref(ref)
-            .title(receipt.targetId())
+            .title(title)
             .versionLabel(revision > 0 ? "r" + revision : null)
             .sourceTaskId(lease.taskId())
             .goalRevision(lease.goalRevision())
@@ -191,6 +199,16 @@ public class ApprovalResumption {
         .findReferenceHandle(
             lease.ownerId(), lease.conversationId(), ref.refType(), ref.objectKey())
         .orElse(null);
+  }
+
+  private static String extractInputTitle(ToolUseBlock call, String fallback) {
+    if (call != null
+        && call.getInput() != null
+        && call.getInput().get("title") instanceof String rawTitle
+        && StringUtils.isNotBlank(rawTitle)) {
+      return rawTitle.strip();
+    }
+    return fallback;
   }
 
   private static boolean isMcpAccessCall(ToolUseBlock call, ProposalResolution resolution) {
