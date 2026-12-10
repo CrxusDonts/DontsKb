@@ -36,22 +36,34 @@ void main() {
         const AgentInlineRef.capture(captureId: 'cap-9'),
       );
       expect(
-        parseAgentInlineRef('DONTSKB-REF:doc:Doc_Case'),
+        parseAgentInlineRef('dontskb-ref:doc:Doc_Case'),
         const AgentInlineRef.document(documentId: 'Doc_Case'),
       );
     });
 
-    test('returns null for unverified or non-canonical dontskb-ref URIs', () {
+    test('returns null for uppercase scheme, path traversal, or non-canonical dontskb-ref URIs', () {
+      expect(isAgentInlineRefUrl('DONTSKB-REF:doc:Doc_Case'), isTrue);
+      expect(isAgentInlineRefUrl('DONTSKB-REF:o99'), isTrue);
       for (final raw in const <String>[
         'dontskb-ref:o99',
+        'DONTSKB-REF:doc:Doc_Case',
+        'DONTSKB-REF:o99',
         'dontskb-ref:',
         'dontskb-ref:output:onlyone',
         'dontskb-ref:output:/o1',
         'dontskb-ref:output:t1/',
         'dontskb-ref:output:t1/o1/extra',
+        'dontskb-ref:output:../out-1',
+        'dontskb-ref:output:./out-1',
+        'dontskb-ref:output:t1/..',
+        'dontskb-ref:output:t1/.',
         'dontskb-ref:doc:',
+        'dontskb-ref:doc:.',
+        'dontskb-ref:doc:..',
         'dontskb-ref:doc:a/b',
         'dontskb-ref:capture:',
+        'dontskb-ref:capture:.',
+        'dontskb-ref:capture:..',
         'dontskb-ref:unknown:123',
         'dontskb-ref:doc:with space',
         'https://example.com',
@@ -192,7 +204,7 @@ void main() {
         await tester.pumpWidget(
           _wrapApp(
             AgentMarkdownView(
-              data: '请查看 [未展开对象](dontskb-ref:o99) 和 [坏路径](dontskb-ref:output:bad)。',
+              data: '请查看 [未展开对象](dontskb-ref:o99)、[坏路径](dontskb-ref:output:../out-1) 和 [大写协议](DONTSKB-REF:doc:doc-1)。',
               onOpenInlineRef: openedRefs.add,
               onLinkLaunchFailed: () => launchFailed = true,
             ),
@@ -203,9 +215,12 @@ void main() {
         expect(find.byType(AgentInlineRefChip), findsNothing);
         expect(find.text('未展开对象'), findsOneWidget);
         expect(find.text('坏路径'), findsOneWidget);
+        expect(find.text('大写协议'), findsOneWidget);
         expect(find.textContaining('来源未核实'), findsNothing);
 
         await tester.tap(find.text('未展开对象'));
+        await tester.tap(find.text('坏路径'));
+        await tester.tap(find.text('大写协议'));
         await tester.pumpAndSettle();
         expect(openedRefs, isEmpty);
         expect(launchFailed, isFalse);

@@ -77,7 +77,18 @@ class AgentInlineRef {
 
 final _whitespaceRe = RegExp(r'\s');
 
-/// Returns true when [url] uses the `dontskb-ref:` scheme (valid or invalid).
+bool _isSafeRefSegment(String value) =>
+    value.isNotEmpty &&
+    value != '.' &&
+    value != '..' &&
+    !value.contains('/') &&
+    !value.contains('\\') &&
+    !_whitespaceRe.hasMatch(value) &&
+    !value.codeUnits.any((unit) => unit < 32 || unit == 127);
+
+/// Returns true when [url] uses the `dontskb-ref:` scheme (case-insensitive,
+/// valid or invalid) so non-canonical variants degrade quietly instead of
+/// falling through to external link launch.
 bool isAgentInlineRefUrl(String url) {
   final trimmed = url.trim();
   return trimmed.length >= agentInlineRefPrefix.length &&
@@ -85,15 +96,17 @@ bool isAgentInlineRefUrl(String url) {
           agentInlineRefPrefix;
 }
 
-/// Parses canonical `dontskb-ref:` URIs:
+/// Parses strictly lowercase canonical `dontskb-ref:` URIs:
 /// - `dontskb-ref:output:<taskId>/<outputId>`
 /// - `dontskb-ref:doc:<documentId>`
 /// - `dontskb-ref:capture:<captureId>`
 ///
-/// Returns `null` for unverified or non-canonical forms (e.g. `dontskb-ref:o99`).
+/// Returns `null` for uppercase schemes, path traversal segments (`.` / `..`),
+/// or unverified/non-canonical forms (e.g. `dontskb-ref:o99`).
 AgentInlineRef? parseAgentInlineRef(String url) {
-  if (!isAgentInlineRefUrl(url)) return null;
-  final rest = url.trim().substring(agentInlineRefPrefix.length);
+  final trimmed = url.trim();
+  if (!trimmed.startsWith(agentInlineRefPrefix)) return null;
+  final rest = trimmed.substring(agentInlineRefPrefix.length);
   if (rest.isEmpty || _whitespaceRe.hasMatch(rest)) return null;
 
   if (rest.startsWith('output:')) {
@@ -104,19 +117,21 @@ AgentInlineRef? parseAgentInlineRef(String url) {
         body.contains('/', slash + 1)) {
       return null;
     }
-    return AgentInlineRef.output(
-      taskId: body.substring(0, slash),
-      outputId: body.substring(slash + 1),
-    );
+    final taskId = body.substring(0, slash);
+    final outputId = body.substring(slash + 1);
+    if (!_isSafeRefSegment(taskId) || !_isSafeRefSegment(outputId)) {
+      return null;
+    }
+    return AgentInlineRef.output(taskId: taskId, outputId: outputId);
   }
   if (rest.startsWith('doc:')) {
     final id = rest.substring('doc:'.length);
-    if (id.isEmpty || id.contains('/')) return null;
+    if (!_isSafeRefSegment(id)) return null;
     return AgentInlineRef.document(documentId: id);
   }
   if (rest.startsWith('capture:')) {
     final id = rest.substring('capture:'.length);
-    if (id.isEmpty || id.contains('/')) return null;
+    if (!_isSafeRefSegment(id)) return null;
     return AgentInlineRef.capture(captureId: id);
   }
   return null;
