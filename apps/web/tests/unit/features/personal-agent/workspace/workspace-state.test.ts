@@ -3,17 +3,19 @@ import { describe, expect, it } from 'vitest';
 import {
   applyTaskEvent,
   applyWorkspaceDetailOutputs,
-  retainActivity,
   type PersonalTask,
+  retainActivity,
   type TaskEvent,
   type TaskSnapshot,
 } from '../../../../../src/features/personal-agent/runtime/task-stream';
 import {
   buildWorkspaceTaskData,
   countWorkspaceItems,
+  partitionChatDeliverableOutputs,
   resolveCanvasToggleSummary,
   taskHasWorkspaceContent,
 } from '../../../../../src/features/personal-agent/workspace/workspace-state';
+import { matchesWorkspaceOutput } from '../../../../../src/features/personal-agent/workspace/workspace-types';
 
 function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
   const now = '2026-11-20T00:00:00Z';
@@ -455,5 +457,94 @@ describe('workspace-state and SSE workspace events', () => {
       defaultTab: 'subagents',
       runningSubagents: true,
     });
+  });
+
+  it('partitions explicit chat deliverables away from auto-scanned process PNGs while keeping all files in workspace', () => {
+    const now = '2026-12-10T00:00:00Z';
+    const explicitHtml: BackendComponents['schemas']['AgentWorkspaceOutput'] = {
+      id: 'out-main',
+      relativePath: 'outputs/interactive_report.html',
+      workspacePath: '/home/user/workspace/outputs/interactive_report.html',
+      fileName: 'interactive_report.html',
+      role: 'output',
+      contentType: 'text/html',
+      size: 62_464,
+      sha256: 'a'.repeat(64),
+      assetId: 'asset-main',
+      sourceKind: 'explicit',
+      version: 4,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const autoPngs: BackendComponents['schemas']['AgentWorkspaceOutput'][] = Array.from({ length: 5 }, (_, idx) => ({
+      id: `out-png-${idx + 1}`,
+      relativePath: `outputs/check_${idx + 1}.png`,
+      workspacePath: `/home/user/workspace/outputs/check_${idx + 1}.png`,
+      fileName: `check_${idx + 1}.png`,
+      role: 'output',
+      contentType: 'image/png',
+      size: 12_000,
+      sha256: String(idx + 1).repeat(64),
+      assetId: `asset-png-${idx + 1}`,
+      sourceKind: 'auto_scan',
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    }));
+    const scratchScript: BackendComponents['schemas']['AgentWorkspaceOutput'] = {
+      id: 'src-verify',
+      relativePath: 'verify.py',
+      workspacePath: '/home/user/workspace/verify.py',
+      fileName: 'verify.py',
+      role: 'source',
+      contentType: 'text/x-python',
+      size: 512,
+      sha256: 'f'.repeat(64),
+      assetId: 'asset-py',
+      sourceKind: 'auto_scan',
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const allOutputs = [explicitHtml, ...autoPngs, scratchScript];
+
+    const partitioned = partitionChatDeliverableOutputs('task-1', allOutputs, []);
+    expect(partitioned.primaryOutputs.map(item => item.id)).toEqual(['out-main']);
+    expect(partitioned.secondaryOutputs.map(item => item.id)).toEqual([
+      'out-png-1',
+      'out-png-2',
+      'out-png-3',
+      'out-png-4',
+      'out-png-5',
+      'src-verify',
+    ]);
+
+    // Right-side "文件与终端" tab retains full visibility of every sandbox file.
+    const workspaceData = buildWorkspaceTaskData(makeTask({ workspaceOutputs: allOutputs }));
+    expect(workspaceData.files).toHaveLength(7);
+    expect(workspaceData.files.some(file => file.path === 'outputs/check_3.png')).toBe(true);
+    expect(workspaceData.files.some(file => file.path === 'verify.py')).toBe(true);
+
+    // Backward compatibility: when no explicit output or output delivery exists, non-source auto_scan outputs remain primary.
+    const legacy = partitionChatDeliverableOutputs('task-1', [...autoPngs, scratchScript], []);
+    expect(legacy.primaryOutputs.map(item => item.id)).toEqual([
+      'out-png-1',
+      'out-png-2',
+      'out-png-3',
+      'out-png-4',
+      'out-png-5',
+    ]);
+    expect(legacy.secondaryOutputs.map(item => item.id)).toEqual(['src-verify']);
+
+    // matchesWorkspaceOutput supports version=0 fallback from inline refs while keeping explicit version matching strict.
+    expect(
+      matchesWorkspaceOutput({ kind: 'output', taskId: 'task-1', id: 'out-main', version: 0 }, 'task-1', explicitHtml),
+    ).toBe(true);
+    expect(
+      matchesWorkspaceOutput({ kind: 'output', taskId: 'task-1', id: 'out-main', version: 4 }, 'task-1', explicitHtml),
+    ).toBe(true);
+    expect(
+      matchesWorkspaceOutput({ kind: 'output', taskId: 'task-1', id: 'out-main', version: 3 }, 'task-1', explicitHtml),
+    ).toBe(false);
   });
 });

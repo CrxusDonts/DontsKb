@@ -153,9 +153,9 @@ it('opens active processing details and lets the reader collapse them', () => {
     ],
   };
   const view = render(<TaskMessage {...props} task={activeWithStep} />);
-  const trigger = screen.getByText('读取文章', { selector: '[data-slot="chain-of-thought-trigger"] span' }).closest(
-    '[data-slot="chain-of-thought-trigger"]',
-  )!;
+  const trigger = screen
+    .getByText('读取文章', { selector: '[data-slot="chain-of-thought-trigger"] span' })
+    .closest('[data-slot="chain-of-thought-trigger"]')!;
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -480,7 +480,7 @@ it('keeps the confirmed article primary and opens the exact file from a collapse
   );
   expect(screen.queryByText('同一操作的交付')).toBeNull();
   expect(screen.getByText('另一次交付')).toBeVisible();
-  const files = screen.getByRole('button', { name: '任务文件（10）' });
+  const files = screen.getByRole('button', { name: '工作区文件 (10)' });
   expect(files).toHaveAttribute('aria-expanded', 'false');
   expect(
     screen.getByRole('link', { name: '合成文章' }).compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -543,8 +543,9 @@ it('keeps a delivered older output version openable without awarding its receipt
       onOpenWorkspaceOutput={openFile}
     />,
   );
-  const primary = screen.getByRole('button', { name: /chart.html.*v2/ });
-  fireEvent.click(primary);
+  const cards = screen.getAllByRole('button', { name: /chart\.html/ });
+  expect(cards).toHaveLength(2);
+  fireEvent.click(cards[0]!);
   expect(openFile).toHaveBeenLastCalledWith({
     kind: 'output',
     taskId: task.id,
@@ -552,10 +553,8 @@ it('keeps a delivered older output version openable without awarding its receipt
     version: 2,
     sha256: '2'.repeat(64),
   });
-  fireEvent.click(screen.getByRole('button', { name: '任务文件（1）' }));
-  const head = screen.getByRole('button', { name: /chart.html.*v3/ });
-  expect(head).not.toHaveTextContent('已交付');
-  fireEvent.click(head);
+  expect(cards[1]).not.toHaveTextContent('已交付');
+  fireEvent.click(cards[1]!);
   expect(openFile).toHaveBeenLastCalledWith({
     kind: 'output',
     taskId: task.id,
@@ -666,15 +665,15 @@ it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps 
   expect(artifactsSection.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
   const summaryCard = within(artifactsSection).getByRole('button', { name: /summary\.md/ });
-  expect(summaryCard).toHaveTextContent('v2');
-  expect(summaryCard).toHaveTextContent('已交付');
+  expect(summaryCard).toHaveTextContent('Markdown 文档');
+  expect(summaryCard).not.toHaveTextContent('v2');
+  expect(summaryCard).not.toHaveTextContent('已交付');
+  expect(summaryCard).not.toHaveTextContent('1 KB');
 
-  const secondary = within(artifactsSection).getByRole('button', { name: '任务文件（1）' });
-  expect(secondary).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(secondary);
   const draftCard = within(artifactsSection).getByRole('button', { name: /chart_draft\.html/ });
   expect(draftCard).not.toHaveTextContent('v1');
   expect(draftCard).toHaveTextContent('草稿');
+  expect(within(artifactsSection).queryByRole('button', { name: /任务文件/ })).not.toBeInTheDocument();
 
   expect(banner).toHaveTextContent('已完成部分交付成果，其余项目仍待继续处理。');
   const gaps = within(banner as HTMLElement).getByRole('list', { name: '未完成交付项' });
@@ -1185,10 +1184,14 @@ it('shows only primary deliverables in chat output chips and hides auto-scanned 
   );
 
   const outputSection = screen.getByRole('region', { name: '任务产物' });
-  fireEvent.click(within(outputSection).getByRole('button', { name: '任务文件（2）' }));
-  expect(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ })).toBeVisible();
   expect(within(outputSection).getByRole('button', { name: /script_export\.py/ })).toBeVisible();
+  expect(within(outputSection).queryByRole('button', { name: /任务文件/ })).not.toBeInTheDocument();
   expect(within(outputSection).queryByText(/draw_arch\.py/)).not.toBeInTheDocument();
+
+  const workspaceFilesTrigger = within(outputSection).getByRole('button', { name: '工作区文件 (2)' });
+  fireEvent.click(workspaceFilesTrigger);
+  expect(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ })).toBeVisible();
+  expect(within(outputSection).getByRole('button', { name: /draw_arch\.py/ })).toBeVisible();
 
   fireEvent.click(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ }));
   expect(onOpenWorkspaceOutput).toHaveBeenCalledWith({

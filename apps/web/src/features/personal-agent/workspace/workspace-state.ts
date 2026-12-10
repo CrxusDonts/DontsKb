@@ -36,6 +36,55 @@ export function isPrimaryDeliverableOutput(item: {
   return item.role !== 'source';
 }
 
+type WorkspaceOutputRecord = BackendComponents['schemas']['AgentWorkspaceOutput'];
+type DeliveryRecord = BackendComponents['schemas']['AgentDeliveryItem'];
+
+/**
+ * Separates user-facing chat deliverables from background workspace files.
+ * - When a task has any explicit output (`sourceKind === 'explicit'`) or any delivered/draft
+ *   `output` delivery item, only those explicit/delivered outputs lead in the chat stream;
+ *   remaining `auto_scan` artifacts (such as self-check screenshots or helper scripts) are
+ *   relegated to the quiet secondary workspace files entry.
+ * - When no explicit publication/delivery exists, falls back to `isPrimaryDeliverableOutput`
+ *   (`role !== 'source'`) for backward compatibility.
+ */
+export function partitionChatDeliverableOutputs(
+  taskId: string,
+  outputs: readonly WorkspaceOutputRecord[],
+  deliveries: readonly DeliveryRecord[],
+): {
+  primaryOutputs: WorkspaceOutputRecord[];
+  secondaryOutputs: WorkspaceOutputRecord[];
+} {
+  const activeOutputDeliveries = deliveries.filter(
+    item =>
+      item.kind === 'output' &&
+      item.ref?.refType === 'output' &&
+      (item.status === 'delivered' || item.status === 'draft'),
+  );
+  const hasExplicitDeliverable =
+    outputs.some(item => item.sourceKind === 'explicit') || activeOutputDeliveries.length > 0;
+
+  const primaryOutputs: WorkspaceOutputRecord[] = [];
+  const secondaryOutputs: WorkspaceOutputRecord[] = [];
+
+  for (const output of outputs) {
+    if (hasExplicitDeliverable) {
+      if (output.sourceKind === 'explicit' || outputDelivery(taskId, output, activeOutputDeliveries) !== undefined) {
+        primaryOutputs.push(output);
+      } else {
+        secondaryOutputs.push(output);
+      }
+    } else if (isPrimaryDeliverableOutput(output)) {
+      primaryOutputs.push(output);
+    } else {
+      secondaryOutputs.push(output);
+    }
+  }
+
+  return { primaryOutputs, secondaryOutputs };
+}
+
 export function isRunningSandboxCommand(
   cmd: Pick<WorkspaceCommandEntry, 'state' | 'finishedAt' | 'exitCode'>,
 ): boolean {

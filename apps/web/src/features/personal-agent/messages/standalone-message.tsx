@@ -1,5 +1,5 @@
 import { Bot, Clock3, FileCode2, FilePenLine, FileText, Inbox, Layers, ListTodo } from 'lucide-react';
-import { type ComponentProps, memo } from 'react';
+import { type ComponentProps, memo, useMemo } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
@@ -7,12 +7,15 @@ import { Message, MessageActions, MessageAvatar, MessageContent } from '../cuela
 import { type ConversationMessage, type WorkRef, type WorkRefSummary, workRefKey } from '../runtime/task-stream';
 import { CompactionSummaryDivider } from './compaction-summary-divider';
 import { ConversationForkMenu } from './conversation-fork-menu';
+import { WorkRefContext } from './inline-work-ref-chip';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 import { SentReferences } from './sent-references';
 import { CopyButton } from './task-answer-actions';
+import { AgentMarkdownLink, transformMaterialUrl } from './task-message-citations';
 
 const standaloneMarkdownComponents = {
+  a: AgentMarkdownLink,
   pre: MarkdownCodeBlock,
   blockquote: MarkdownBlockquote,
   table: MarkdownTable,
@@ -23,7 +26,12 @@ const standaloneRemarkPlugins: NonNullable<ComponentProps<typeof Markdown>['rema
 ];
 const StandaloneAnswerMarkdown = memo(function StandaloneAnswerMarkdown({ text }: { text: string }) {
   return (
-    <Markdown skipHtml remarkPlugins={standaloneRemarkPlugins} components={standaloneMarkdownComponents}>
+    <Markdown
+      skipHtml
+      urlTransform={transformMaterialUrl}
+      remarkPlugins={standaloneRemarkPlugins}
+      components={standaloneMarkdownComponents}
+    >
       {text}
     </Markdown>
   );
@@ -88,6 +96,14 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
   isLatest?: boolean | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
 }) {
+  const workRefContextValue = useMemo(
+    () => ({
+      references: referencesByKey ? [...referencesByKey.values()] : undefined,
+      onOpenWorkRef,
+    }),
+    [referencesByKey, onOpenWorkRef],
+  );
+
   if (message.kind === 'compaction_summary') {
     return <CompactionSummaryDivider message={message} />;
   }
@@ -156,7 +172,11 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
           aria-label="Agent 回答"
           className="w-full min-w-0 break-words [overflow-wrap:anywhere] text-[15.5px] leading-[1.8] text-kb-ink sm:text-[16px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_:not(pre)>code]:rounded-kb-track [&_:not(pre)>code]:bg-kb-well [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-amber [&_a]:underline-offset-2"
         >
-          {message.content ? <StandaloneAnswerMarkdown text={message.content} /> : null}
+          {message.content ? (
+            <WorkRefContext.Provider value={workRefContextValue}>
+              <StandaloneAnswerMarkdown text={message.content} />
+            </WorkRefContext.Provider>
+          ) : null}
         </div>
 
         {clickableRefs.length > 0 && (

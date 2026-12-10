@@ -10,8 +10,10 @@ import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
+import { AgentMarkdownLink, transformMaterialUrl } from './task-message-citations';
 
 const interimMarkdownComponents = {
+  a: AgentMarkdownLink,
   pre: MarkdownCodeBlock,
   blockquote: MarkdownBlockquote,
   table: MarkdownTable,
@@ -29,6 +31,7 @@ export function InterimMarkdown({ text, className }: { text: string; className?:
       Markdown({
         children: text,
         skipHtml: true,
+        urlTransform: transformMaterialUrl,
         remarkPlugins: [remarkGfm, [readableParagraphs, { incremental: true }]],
         components: interimMarkdownComponents,
       }),

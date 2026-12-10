@@ -9,13 +9,14 @@ import { Sources } from '../cuelark/sources';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { articleReceipt, hasArticleReceipt, isArticleProposal } from '../proposals/document-receipt';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { ConversationMessage, PersonalTask, WorkRef } from '../runtime/task-stream';
+import type { ConversationMessage, PersonalTask, WorkRef, WorkRefSummary } from '../runtime/task-stream';
 import { ScheduleRunEvent } from '../schedules/schedule-run-event';
-import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
+import { partitionChatDeliverableOutputs } from '../workspace/workspace-state';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 import { normalizeAgentCitationMarkdown } from './citation-markdown';
 import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
+import { WorkRefContext } from './inline-work-ref-chip';
 import { MarkdownStreamingContext } from './markdown-code-block';
 import { MaterialViewer } from './material-viewer';
 import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
@@ -52,11 +53,12 @@ export const TaskMessage = memo(function TaskMessage({
   assistantExtras,
   recovery,
   onOpenWorkspaceOutput,
+  onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
   onOpenWorkspaceTrace,
   onOpenWorkRef,
-  onModifyOutput,
   activeWorkspaceOutput,
+  references,
   onInsertToDocument,
   onCreatePageFromAnswer,
   onQuickVisualFollowUp,
@@ -73,6 +75,7 @@ export const TaskMessage = memo(function TaskMessage({
   assistantExtras?: ReactNode;
   recovery?: ReactNode;
   onOpenWorkspaceOutput?: ((selection: WorkspaceOutputSelection) => void) | undefined;
+  onOpenWorkspaceFiles?: (() => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
   onOpenWorkspaceTrace?: (() => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
@@ -80,6 +83,7 @@ export const TaskMessage = memo(function TaskMessage({
     | ((output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void)
     | undefined;
   activeWorkspaceOutput?: WorkspaceOutputSelection | null | undefined;
+  references?: readonly WorkRefSummary[] | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
   onQuickVisualFollowUp?: ((prompt: string) => void | Promise<unknown>) | undefined;
@@ -164,12 +168,31 @@ export const TaskMessage = memo(function TaskMessage({
       stripTrailingReferenceSection: !active,
     });
   }, [text, usedMaterials, active]);
-  const deliverableOutputs = useMemo(
-    () => (task.workspaceOutputs ?? []).filter(isPrimaryDeliverableOutput),
-    [task.workspaceOutputs],
-  );
   const deliveries = task.deliveries ?? [];
-  const settledOrBlocked = !active && task.status !== 'queued' && task.status !== 'waiting_confirmation';
+  const { primaryOutputs: deliverableOutputs, secondaryOutputs } = useMemo(
+    () => partitionChatDeliverableOutputs(task.id, task.workspaceOutputs ?? [], deliveries),
+    [task.id, task.workspaceOutputs, deliveries],
+  );
+  const workRefContextValue = useMemo(
+    () => ({
+      taskId: task.id,
+      outputs: task.workspaceOutputs,
+      deliveries,
+      references,
+      activeOutput: activeWorkspaceOutput,
+      onOpenWorkspaceOutput,
+      onOpenWorkRef,
+    }),
+    [
+      task.id,
+      task.workspaceOutputs,
+      deliveries,
+      references,
+      activeWorkspaceOutput,
+      onOpenWorkspaceOutput,
+      onOpenWorkRef,
+    ],
+  );
   const openableNonOutputDeliveries = useMemo(
     () =>
       deliveries.filter(
@@ -315,15 +338,18 @@ export const TaskMessage = memo(function TaskMessage({
             articleProposals ||
             openableNonOutputDeliveries.length > 0 ||
             deliverableOutputs.length > 0 ||
+            secondaryOutputs.length > 0 ||
             ordered.length > 0) && (
             <div className="group grid min-w-0 grid-cols-1 gap-3">
               {(closedMessages.length > 0 || unclosedText) && (
-                <div data-slot="interim-prose" className="space-y-2.5">
-                  {closedMessages.map(message => (
-                    <ClosedMessage key={message.id} message={message} />
-                  ))}
-                  {unclosedText && <InterimMarkdown text={unclosedText} />}
-                </div>
+                <WorkRefContext.Provider value={workRefContextValue}>
+                  <div data-slot="interim-prose" className="space-y-2.5">
+                    {closedMessages.map(message => (
+                      <ClosedMessage key={message.id} message={message} />
+                    ))}
+                    {unclosedText && <InterimMarkdown text={unclosedText} />}
+                  </div>
+                </WorkRefContext.Provider>
               )}
               {text ? (
                 <div className="min-w-0">
@@ -334,7 +360,9 @@ export const TaskMessage = memo(function TaskMessage({
                   >
                     <MarkdownStreamingContext.Provider value={active}>
                       <CitationContext.Provider value={citationContextValue}>
-                        <TaskAnswerMarkdown text={displayText} />
+                        <WorkRefContext.Provider value={workRefContextValue}>
+                          <TaskAnswerMarkdown text={displayText} />
+                        </WorkRefContext.Provider>
                       </CitationContext.Provider>
                     </MarkdownStreamingContext.Provider>
                   </div>
@@ -352,11 +380,13 @@ export const TaskMessage = memo(function TaskMessage({
                 key={task.id}
                 taskId={task.id}
                 outputs={deliverableOutputs}
+                secondaryOutputs={secondaryOutputs}
                 deliveries={deliveries}
                 hasPrimaryObject={hasPrimaryObject}
                 activeOutput={activeWorkspaceOutput}
                 openOutput={onOpenWorkspaceOutput}
-                modifyOutput={settledOrBlocked ? onModifyOutput : undefined}
+                openWorkspaceFiles={onOpenWorkspaceFiles}
+                openWorkspaceFile={onOpenWorkspaceFile}
               />
               {(text || ordered.length > 0) && (
                 <div className="min-w-0">

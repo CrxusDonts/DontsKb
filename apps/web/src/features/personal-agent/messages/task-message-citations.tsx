@@ -5,6 +5,7 @@ import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import { InlineCitation } from '../cuelark/inline-citation';
 import type { SourceKind } from '../cuelark/sources';
 import type { PersonalTask } from '../runtime/task-stream';
+import { InlineWorkRefChip, isWorkRefUrl, parseInlineWorkRef } from './inline-work-ref-chip';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 
@@ -71,14 +72,22 @@ export const CitationContext = createContext<{
   open: (id: string) => void;
 } | null>(null);
 
-function MaterialLink({ href, children }: ComponentProps<'a'>) {
-  const citations = useContext(CitationContext)!;
+export function AgentMarkdownLink({ href, children }: ComponentProps<'a'>) {
+  const citations = useContext(CitationContext);
+  if (isWorkRefUrl(href)) {
+    const parsed = parseInlineWorkRef(href);
+    if (!parsed) return <span>{children}</span>;
+    return <InlineWorkRefChip parsed={parsed}>{children}</InlineWorkRefChip>;
+  }
   if (!href?.startsWith(MATERIAL_PREFIX)) {
     return (
       <a href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
         {children}
       </a>
     );
+  }
+  if (!citations) {
+    return <span>{children}</span>;
   }
   const id = href.slice(MATERIAL_PREFIX.length);
   const number = citations.numbers.get(id);
@@ -111,13 +120,13 @@ function MaterialImage({ alt }: ComponentProps<'img'>) {
   return <span>[图片：{alt || '未加载'}]</span>;
 }
 
-function transformMaterialUrl(url: string) {
-  return url.startsWith(MATERIAL_PREFIX) ? url : defaultUrlTransform(url);
+export function transformMaterialUrl(url: string) {
+  return url.startsWith(MATERIAL_PREFIX) || isWorkRefUrl(url) ? url : defaultUrlTransform(url);
 }
 
 const markdownComponents = {
   img: MaterialImage,
-  a: MaterialLink,
+  a: AgentMarkdownLink,
   pre: MarkdownCodeBlock,
   blockquote: MarkdownBlockquote,
   table: MarkdownTable,

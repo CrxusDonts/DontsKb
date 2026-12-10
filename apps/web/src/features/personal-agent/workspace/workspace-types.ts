@@ -121,7 +121,7 @@ export function matchesWorkspaceOutput(
   return (
     selection.taskId === taskId &&
     selection.id === output.id &&
-    selection.version === output.version &&
+    (selection.version === 0 || selection.version === output.version) &&
     (!selection.sha256 || selection.sha256 === output.sha256)
   );
 }
