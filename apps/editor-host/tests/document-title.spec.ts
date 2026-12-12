@@ -422,6 +422,10 @@ test('Native reading typography, 24-26px block radii, and Glow CTA tokens hold a
   const replaceCurrent = page.locator('#replace-current');
   await expect(replaceCurrent).toBeEnabled();
   await expect(replaceCurrent).toHaveCSS('border-radius', '9999px');
+  await expect(replaceCurrent).toHaveText('删除当前');
+  await expect(replaceCurrent).not.toHaveCSS('background-color', 'rgb(242, 201, 122)');
+  await page.getByRole('textbox', { name: '替换为', exact: true }).fill('说明');
+  await expect(replaceCurrent).toHaveText('替换当前');
   await expect(replaceCurrent).toHaveCSS('background-color', 'rgb(242, 201, 122)');
   await expect(replaceCurrent).toHaveCSS('color', 'rgb(17, 17, 19)');
 });

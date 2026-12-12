@@ -198,15 +198,30 @@ class ProdCutoverParityIT {
     assertThat(cutoverNewFlyway.info().current().getVersion().getVersion()).isEqualTo("1");
     assertThat(cutoverNewFlyway.info().current().getChecksum()).isEqualTo(expectedV1Checksum);
 
-    // 8. 验证切库后的 DB B 可平滑接受真实后续增量迁移（V2 分享表 + V3 纯存储收敛）
+    // 8. 切库后按顺序应用当前全部增量，校验再次启动不会重复执行。
     Flyway upgradedFlyway =
         configureFlyway(cutoverUrl, APP_ROLE, APP_PASSWORD, null, "classpath:db/migration");
-    assertThat(upgradedFlyway.migrate().migrationsExecuted).isEqualTo(2);
+    var versions = List.of("2", "3", "4", "5", "5.1", "6");
+    assertThat(upgradedFlyway.migrate().migrationsExecuted).isEqualTo(versions.size());
     upgradedFlyway.validate();
-    assertThat(upgradedFlyway.info().current().getVersion().getVersion()).isEqualTo("3");
+    assertThat(upgradedFlyway.migrate().migrationsExecuted).isZero();
     try (Connection upgradedConn = openConnection(cutoverUrl, APP_ROLE, APP_PASSWORD)) {
+      assertThat(
+              queryStringList(
+                  upgradedConn,
+                  "SELECT version FROM flyway_schema_history WHERE success AND version <> '1'"
+                      + " ORDER BY installed_rank"))
+          .containsExactlyElementsOf(versions);
       SchemaSnapshot upgradedSnapshot = captureSchemaSnapshot(upgradedConn);
       assertThat(upgradedSnapshot.tables()).hasSize(82).contains("document_shares");
+      assertThat(upgradedSnapshot.constraints())
+          .contains(
+              "agent_task_deliveries.agent_task_deliveries_pkey:p:PRIMARY KEY (task_id, goal_revision, id)");
+      assertThat(upgradedSnapshot.indexes())
+          .anyMatch(
+              index -> index.startsWith("asset_upload_requests.asset_pending_temporary_uploads:"))
+          .noneMatch(
+              index -> index.startsWith("asset_upload_requests.asset_unsettled_run_uploads:"));
       assertThat(upgradedSnapshot.views()).isEmpty();
       assertThat(upgradedSnapshot.triggers()).isEmpty();
       assertThat(upgradedSnapshot.functions()).isEmpty();

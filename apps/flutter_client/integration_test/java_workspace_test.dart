@@ -128,8 +128,7 @@ void main() {
       final captureId = created['id'] as String;
       final detail = await repository.get(captureId);
       expect((detail['assets'] as List).single['assetId'], id);
-      final promoted = await repository.promote(captureId);
-      final documentId = promoted['documentId'] as String;
+      final documentId = await repository.promote(captureId);
       final original = Map<String, dynamic>.from(
         await session.api.get('/api/v1/documents/$documentId') as Map,
       );

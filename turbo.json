@@ -13,6 +13,16 @@
       "outputs": [],
       "passThroughEnv": ["BLOG_BUILD_OUTPUT"]
     },
+    "@dontskb/editor-host#build": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "outputs": []
+    },
+    "@dontskb/editor-host#test": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "outputs": []
+    },
     "check": {
       "dependsOn": ["^check"],
       "cache": false
