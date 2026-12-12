@@ -40,13 +40,14 @@ def measure_request(samples, payload):
     digest = hashlib.sha256(wire).hexdigest()
     if mode in samples:
         assert digest == samples[mode]['digest'], f'Unexpected change to {mode} tool definitions'
-        return
+        return mode
     sizes = {name: len(json.dumps(f, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
              for name, f in functions.items()}
     messages = [{'role': m['role'], 'bytes': len(m['content'].encode('utf-8'))}
                 for m in payload['messages'] if 'content' in m]
     samples[mode] = {'tools': {'total': sum(sizes.values()), 'byName': sizes},
                      'messages': messages, 'digest': digest}
+    return mode
 
 
 def tool_json(value):
@@ -61,7 +62,7 @@ def respond(handler, payload):
     goals = [m['content'] for m in messages if m['role'] == 'user']
     if not payload['tools']:
         return handler.emit('调研笔记')
-    measure_request(handler.server.request_sizes, payload)
+    mode = measure_request(handler.server.request_sizes, payload)
     names = {t['function']['name'] for t in payload['tools']}
     assert 'declare_delivery' not in names
     if MIXED in goals:
@@ -85,7 +86,7 @@ def respond(handler, payload):
         return handler.emit(TRANSLATION)
     if TWO in str(messages):
         return respond_to_pair(handler, messages)
-    if '本任务只读。' in str(messages):
+    if mode == 'readonly':
         assert {'search', 'read_doc', 'read_ref'} <= names
         assert not names.intersection({'write_doc', 'edit_doc', 'memory', 'mcp_call', 'manage_schedule',
                                        'execute', 'publish_output', 'render_diagram', 'delegate_tasks'})
