@@ -54,13 +54,6 @@ class WorkspaceActivityMapperSqlTest {
             "mc.binding #>> '{model,name}'",
             "mc.settled");
 
-    String countDaySql =
-        cfg.getMappedStatement(WorkspaceActivityMapper.class.getName() + ".countDay")
-            .getBoundSql(rangeParams)
-            .getSql();
-    assertBaseTablesOnly(countDaySql);
-    assertThat(countDaySql).contains("COUNT(DISTINCT (kind,id))");
-
     Map<String, Object> itemParams = new HashMap<>(rangeParams);
     itemParams.put("limit", 50);
     itemParams.put("offset", 0L);
@@ -71,6 +64,8 @@ class WorkspaceActivityMapperSqlTest {
     assertBaseTablesOnly(itemsSql);
     assertThat(itemsSql)
         .contains(
+            "objects AS MATERIALIZED",
+            "COUNT(*) AS total FROM objects",
             "page AS MATERIALIZED",
             "knowledge_documents",
             "d.search_text",

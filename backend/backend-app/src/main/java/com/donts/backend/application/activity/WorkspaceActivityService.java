@@ -3,6 +3,7 @@ package com.donts.backend.application.activity;
 import com.donts.backend.application.activity.dto.ModelActivity;
 import com.donts.backend.application.activity.dto.WorkspaceActivityDay;
 import com.donts.backend.application.activity.dto.WorkspaceActivityItem;
+import com.donts.backend.application.activity.dto.WorkspaceActivityRow;
 import com.donts.backend.application.activity.dto.WorkspaceActivitySummary;
 import com.donts.backend.capture.api.CaptureTitlesApi;
 import com.donts.backend.common.dto.PageResult;
@@ -77,28 +78,35 @@ public class WorkspaceActivityService {
     ZoneId zone = zone(timeZone);
     Instant start = date.atStartOfDay(zone).toInstant();
     Instant end = date.plusDays(1).atStartOfDay(zone).toInstant();
-    long count = activity.countDay(owner, start, end);
     long offset = (page - 1L) * PAGE_SIZE;
-    List<WorkspaceActivityItem> items =
-        offset < count ? activity.items(owner, start, end, PAGE_SIZE, offset) : List.of();
+    List<WorkspaceActivityRow> rows = activity.items(owner, start, end, PAGE_SIZE, offset);
+    WorkspaceActivityRow first = rows.getFirst();
+    if (first.kind() == null) {
+      return new PageResult<>(List.of(), first.total(), page, PAGE_SIZE);
+    }
+
+    // 只为本页缺少标题的收集批量补齐展示名称。
     List<String> unnamedCaptures =
-        items.stream()
+        rows.stream()
             .filter(
                 item ->
                     "capture".equals(item.kind())
                         && (item.title() == null || item.title().isBlank()))
-            .map(WorkspaceActivityItem::id)
+            .map(WorkspaceActivityRow::id)
             .toList();
     Map<String, String> titles = captureTitles.displayTitles(owner, unnamedCaptures);
     List<WorkspaceActivityItem> labeled =
-        items.stream()
+        rows.stream()
             .map(
-                item ->
-                    "capture".equals(item.kind()) && titles.containsKey(item.id())
-                        ? new WorkspaceActivityItem(item.kind(), item.id(), titles.get(item.id()))
-                        : item)
+                row -> {
+                  String title =
+                      "capture".equals(row.kind())
+                          ? titles.getOrDefault(row.id(), row.title())
+                          : row.title();
+                  return new WorkspaceActivityItem(row.kind(), row.id(), title);
+                })
             .toList();
-    return new PageResult<>(labeled, count, page, PAGE_SIZE);
+    return new PageResult<>(labeled, first.total(), page, PAGE_SIZE);
   }
 
   private ZoneId zone(String timeZone) {

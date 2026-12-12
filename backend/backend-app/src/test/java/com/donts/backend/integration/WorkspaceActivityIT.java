@@ -204,6 +204,7 @@ class WorkspaceActivityIT {
     assertThat(first.path("pageSize").asInt()).isEqualTo(50);
     assertThat(first.path("items")).hasSize(50);
     assertThat(first.path("items").get(1).path("id").asString()).isEqualTo("tie-01");
+    assertThat(second.path("total").asInt()).isEqualTo(52);
     assertThat(second.path("items")).hasSize(2);
     assertThat(second.path("items").get(0).path("id").asString()).isEqualTo("tie-50");
     assertThat(second.path("items").get(1).path("id").asString()).isEqualTo("tie-51");
@@ -280,6 +281,10 @@ class WorkspaceActivityIT {
     assertThat(empty.path("knownTokens").isNumber()).isTrue();
     assertThat(empty.path("knownTokens").asLong()).isZero();
     assertThat(empty.path("days")).isEmpty();
+
+    JsonNode noActivity = day(token, LocalDate.of(2024, 1, 1), "UTC", 1);
+    assertThat(noActivity.path("total").asLong(-1)).isZero();
+    assertThat(noActivity.path("items")).isEmpty();
   }
 
   private static JsonNode data(String token, String path) throws Exception {

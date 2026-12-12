@@ -72,7 +72,7 @@ void main() {
 
       expect(fake.ranges, ['30d']);
       expect(fake.timeZones, ['Asia/Shanghai']);
-      expect(tester.getBottomLeft(find.text('Token 用量')).dy, lessThan(720));
+      expect(tester.getBottomLeft(find.text('已记录 Token')).dy, lessThan(720));
       expect(
         tester.getTopLeft(find.text('写作与收集').first).dy,
         lessThan(tester.getTopLeft(find.text('Agent 用量')).dy),
@@ -126,7 +126,9 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('全部'));
       await tester.pump();
-      second.complete(_summary(editedPages: 92, knownTokens: null));
+      second.complete(
+        _summary(editedPages: 92, knownTokens: null, unknownRequests: 86),
+      );
       await tester.pumpAndSettle();
       first.complete(_summary(from: '2026-11-26', editedPages: 21));
       await tester.pumpAndSettle();
@@ -135,12 +137,12 @@ void main() {
       expect(find.text('92'), findsOneWidget);
       expect(find.text('21'), findsNothing);
       expect(find.text('未知'), findsNothing);
-      expect(find.text('Token 用量'), findsNothing);
+      expect(find.text('已记录 Token'), findsNothing);
     },
   );
 
   testWidgets(
-    'a missing or partial value is omitted without losing known counts',
+    'partial usage keeps the recorded subtotal while missing counts stay hidden',
     (tester) async {
       final fake = _ActivityApi()
         ..responses['30d'] = Future.value({
@@ -159,7 +161,8 @@ void main() {
         });
       await tester.pumpWidget(_home(fake));
       await tester.pumpAndSettle();
-      expect(find.text('Token 用量'), findsNothing);
+      expect(find.byTooltip('34000 Token'), findsOneWidget);
+      expect(find.text('已记录 Token'), findsOneWidget);
       expect(find.textContaining('未知'), findsNothing);
       expect(find.textContaining('常用模型'), findsNothing);
       expect(find.text('活跃天数'), findsNothing);
@@ -168,7 +171,7 @@ void main() {
       expect(find.text('编辑页面'), findsOneWidget);
       await tester.tap(find.text('7 天'));
       await tester.pumpAndSettle();
-      expect(find.text('Token 用量'), findsOneWidget);
+      expect(find.text('已记录 Token'), findsOneWidget);
       expect(find.byTooltip('0 Token'), findsOneWidget);
       expect(find.text('该范围内暂无活动。'), findsNothing);
       expect(find.text('查看当天'), findsNothing);
@@ -193,7 +196,7 @@ void main() {
       await tester.tap(find.text('重试'));
       await tester.pumpAndSettle();
       expect(find.text('暂时无法加载工作区活动'), findsNothing);
-      expect(find.text('Token 用量'), findsNothing);
+      expect(find.text('已记录 Token'), findsNothing);
       expect(find.text('Agent 用量'), findsNothing);
       expect(find.text('编辑页面'), findsNothing);
       expect(find.text('当天没有活动'), findsOneWidget);

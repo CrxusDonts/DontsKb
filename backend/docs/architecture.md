@@ -106,7 +106,7 @@ Redis 统一使用单一 `RedissonClient`：承载 Sa-Token 官方 Redisson/Jack
 
 - **收集箱（`capture`）**：负责管理不可变原始来源与图片尺寸，支持幂等创建卡片、`user`/`ai` 双源标签和 flomo 式轻追记，并可随时通过 `CaptureDocumentPromoter` 一步转正为知识库页面。网页快照支持扩展直传 `clientSnapshot`，也支持服务端虚拟线程（`CaptureSnapshotRunner`）后台抓取；抓取时每跳校验 DNS 并钉住公网 IP（支持可选出站代理），封面转存私有 S3 以防原站外链失效。AI 理解由 `CaptureEnrichmentRunner` 通过可选 `CaptureAiEnricher` SPI 委托下游 `agent` 执行，避免收集模块反向耦合模型运行时。详见 [收集模块](features/captures.md)。
 - **个人博客（`blog`）**：按 `SiteService`、`DraftService`、`PreviewService`、`PublicationService`、`PublicBlogService` 分工，通过 `KnowledgeApi` 读取可信快照。预览冻结内容与媒体清单，确认发布生成独立不可变公开版本；源文档后续修改或删除不自动覆盖线上文章。匿名 `GET`/`HEAD` 仅开放 `/api/v1/public/blog/**` 与 `/blog/{siteKey}`，媒体按当前公开版本清单的独立 key 授权，不暴露私有 `assetId`。详见 [独立博客发布](features/publishing.md)。
-- **工作区跨模块聚合（`backend-app`）** 使用 `GlobalSearchService` 组合知识与收集搜索。[WorkspaceActivityService](../backend-app/src/main/java/com/donts/backend/application/activity/WorkspaceActivityService.java) 在只读的一致性快照中通过 `WorkspaceActivityMapper` 汇总写作、收集和模型用量，按设备时区切分日期。V3 已移除旧业务视图。
+- **工作区跨模块聚合（`backend-app`）** 使用 `GlobalSearchService` 组合知识与收集搜索。[WorkspaceActivityService](../backend-app/src/main/java/com/donts/backend/application/activity/WorkspaceActivityService.java) 在只读的一致性快照中通过 `WorkspaceActivityMapper` 汇总写作、收集和模型用量，按设备时区切分日期。会话活跃度和用量共用模型请求筛选条件。按日查看时，先按类型和对象 ID 去重，页内条目和总数复用这次聚合。即使请求页越界，响应仍携带当天总数，条目为空。
 
 ## Agent 架构与执行边界
 

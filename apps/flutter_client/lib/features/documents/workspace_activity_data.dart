@@ -49,9 +49,7 @@ class WorkspaceActivitySummary {
       counts = WorkspaceActivityCounts.fromJson(json),
       activeDays = _count(json['activeDays']),
       modelRequests = _count(json['modelRequests']),
-      totalTokens = json['unknownRequests'] == 0
-          ? _count(json['knownTokens'])
-          : null,
+      knownTokens = _count(json['knownTokens']),
       topModel = (json['topModel'] as String?)?.trim(),
       days = json['days'] is List
           ? {
@@ -67,7 +65,7 @@ class WorkspaceActivitySummary {
   final WorkspaceActivityCounts counts;
   final int? activeDays;
   final int? modelRequests;
-  final int? totalTokens;
+  final int? knownTokens;
   final String? topModel;
   final Map<DateTime, WorkspaceActivityCounts>? days;
 

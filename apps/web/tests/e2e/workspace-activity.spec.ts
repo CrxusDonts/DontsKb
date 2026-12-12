@@ -227,6 +227,7 @@ test('long recent titles and ancestor paths stay within the writing column', asy
   await openHome(page, { longTitles: true });
   const writing = page.getByRole('region', { name: '继续写作' });
   const captures = page.getByRole('region', { name: '待整理收集' });
+  const panel = writing.locator('[data-slot="list-panel"]');
   const card = writing.getByRole('button', { name: /Workspace activity and model usage/ });
   const capture = captures.getByRole('link', { name: /A reference with a long title/ });
   await expect(card).toBeVisible();
@@ -234,13 +235,19 @@ test('long recent titles and ancestor paths stay within the writing column', asy
 
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    await card.scrollIntoViewIfNeeded();
     const sectionBox = (await writing.boundingBox())!;
     const cardBox = (await card.boundingBox())!;
     const captureBox = (await capture.boundingBox())!;
-    expect(cardBox.x + cardBox.width, `writing card edge at ${width}px`).toBeCloseTo(
+    const panelBox = (await panel.boundingBox())!;
+    expect(panelBox.x + panelBox.width, `writing panel edge at ${width}px`).toBeCloseTo(
       sectionBox.x + sectionBox.width,
       0,
     );
+    // The button fills the panel's content box, inside its glass border.
+    const border = await panel.evaluate(element => parseFloat(getComputedStyle(element).borderRightWidth));
+    expect(cardBox.x + cardBox.width).toBeCloseTo(panelBox.x + panelBox.width - border, 0);
+    expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     if (width >= 1024) {
       expect(cardBox.x + cardBox.width).toBeLessThan(captureBox.x);
     } else {
@@ -248,7 +255,7 @@ test('long recent titles and ancestor paths stay within the writing column', asy
       expect(captureBox.x + captureBox.width).toBeLessThanOrEqual(width);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
-    await expect(card.locator('time')).toBeInViewport();
+    await expect(card.locator('time')).toBeInViewport({ ratio: 1 });
   }
 });
 
