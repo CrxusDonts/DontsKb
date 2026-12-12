@@ -265,8 +265,9 @@ class AgentGoalController {
   Future<AgentGoalOutcome> changeGoal(
     AgentGoalKind kind,
     AgentGoalTarget target,
-    String rawInstruction,
-  ) async {
+    String rawInstruction, {
+    bool readOnly = false,
+  }) async {
     final conversation = currentId();
     final scope = selectedScope();
     final generation = currentGeneration();
@@ -290,7 +291,9 @@ class AgentGoalController {
         ? pendingSteer
         : pendingEdit(target.taskId);
     if (pending != null &&
-        (pending.target != target || pending.instruction != instruction)) {
+        (pending.target != target ||
+            pending.instruction != instruction ||
+            pending.readOnly != readOnly)) {
       return AgentGoalOutcome.unknown;
     }
     if (pending == null) {
@@ -308,6 +311,7 @@ class AgentGoalController {
     final operation =
         pending ??
         AgentGoalOperation(
+          readOnly: readOnly,
           kind: kind,
           target: target,
           operationId: nextOperationId(),

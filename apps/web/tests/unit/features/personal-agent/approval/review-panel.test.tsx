@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { assetAccess } from '../../../../../src/features/assets/asset-access';
 import { ReviewHost } from '../../../../../src/features/personal-agent/approval/review-host';
 import { ReviewPanel } from '../../../../../src/features/personal-agent/approval/review-panel';
-import { assetAccess } from '../../../../../src/features/assets/asset-access';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
 import { ProposalViewer } from '../../../../../src/features/personal-agent/proposals/proposal-controller';
 
@@ -57,7 +57,7 @@ function mount(embedded: boolean) {
 }
 it('replaces the context sidebar content in place and returns focus', async () => {
   mount(true);
-  const trigger = await screen.findByRole('button', { name: '查看差异' });
+  const trigger = await screen.findByRole('button', { name: '预览文章' });
   fireEvent.click(trigger);
   expect(await screen.findByRole('region', { name: '审阅文章' })).toBeVisible();
   expect(screen.getByText('会话内容').parentElement).toHaveClass('hidden');
@@ -69,7 +69,7 @@ it('replaces the context sidebar content in place and returns focus', async () =
 });
 it('opens the same review in the page sheet', async () => {
   mount(false);
-  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  fireEvent.click(await screen.findByRole('button', { name: '预览文章' }));
   const dialog = await screen.findByRole('dialog', { name: '审阅文章' });
   expect(dialog).toBeVisible();
   expect(screen.getByLabelText('审阅内容')).toHaveTextContent('一份正文');
@@ -118,7 +118,7 @@ it.each([false, true])(
         </ReviewHost>
       </QueryClientProvider>,
     );
-    const triggers = await screen.findAllByRole('button', { name: '查看差异' });
+    const triggers = await screen.findAllByRole('button', { name: '预览文章' });
     fireEvent.click(triggers[0]!);
     const dialog = await screen.findByRole('dialog', { name: '审阅文章' });
     fireEvent.click(await within(dialog).findByRole('button', { name: '确认保存' }));
@@ -176,9 +176,12 @@ it('exposes the selected review view and keeps the primary action visually prima
     </QueryClientProvider>,
   );
   fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
-  expect(await screen.findByRole('tab', { name: '正文预览', selected: true })).toBeVisible();
-  fireEvent.mouseDown(screen.getByRole('tab', { name: '查看差异' }), { button: 0 });
-  expect(screen.getByRole('tab', { name: '查看差异', selected: true })).toBeVisible();
+  expect(await screen.findByRole('tab', { name: '查看差异', selected: true })).toBeVisible();
+  const diff = screen.getByRole('region', { name: '提案文字差异' });
+  expect(diff).toHaveTextContent('旧内容');
+  expect(diff).toHaveTextContent('新内容');
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '正文预览' }), { button: 0 });
+  expect(screen.getByRole('tab', { name: '正文预览', selected: true })).toBeVisible();
   const dialog = screen.getByRole('dialog', { name: '审阅文章' });
   expect(within(dialog).getByRole('button', { name: '确认保存' })).toHaveAttribute('data-variant', 'primary');
 });

@@ -96,12 +96,40 @@ python3 scripts/test_blog.py --client-root /absolute/path/to/DontsKb --caddy
 
 ### Agent 端到端与专项场景（`test_agent.py`）
 
+要对比 Prompt、模型或工具变化，运行 `python3 scripts/test_agent.py --scenario behavior`。参见[行为评测场景、基线与真实模型选项](features/agent-behavior.md)。
+
+改提示词、工具参数或审批恢复时，先运行 `AgentBehaviorTest`、`DocumentToolContractTest` 和 `SystemToolsAndProposalsTest`，再从 `backend/` 执行下面的命令。
+
 ```bash
-python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario all --skip-browser
+python3 scripts/test_agent.py --client-root "$(cd .. && pwd)" --scenario delivery
 ```
 
+| 场景 | 核对的行为 |
+| --- | --- |
+| 讨论 README.md、Node.js 或翻译一条保存指令 | 一次回答，不产生写入或下载任务 |
+| 指定了编辑目标，模型声称已保存但缺少回执 | 补核一次，仍缺证据时阻塞任务，丢弃未经核实的答复 |
+| 只读任务和中途收紧权限 | 查询参数不包含写动作和专属字段，越权调用被拒，旧提案无法生效 |
+| 修改两篇笔记，中途补充要求 | 第一篇沿用已核验回执，第二篇需重新提案，两篇各只增加一个版本 |
+| 改标题并发布报告 | 普通对话和显式清单各跑一次，核对文章版本、报告正文、下载摘要和调用次数 |
+| 仅改文章标题 | 错误参数先被拒绝。同一提案重复确认只产生一个新版本，正文不变，恢复后的[编辑摘要](features/agent-prompts.md#怎么知道编辑有没有改对)不重复发送正文。先收到 `approval`，再收到完成任务的 `result` |
+| 免审批删除指定文字 | 缺少 `newText` 不落库，显式传空字符串才删除。保留原段落 ID，同时核对模型实际收到的修改前后文本 |
+
+该场景使用真实 HTTP、数据库与 SSE。模型响应由脚本提供，沙箱使用本地测试实现。文件经过发布和鉴权下载，校验实际内容与 SHA-256。`report.json` 除任务状态、模型请求次数、工具次数和事件顺序外，还按普通、只读、沙箱三种模式记录模型输入。
+
+| 字段 | 如何解读 |
+| --- | --- |
+| `toolDefinitionBytes` | 首个带工具请求中每个 `function` 对象的 UTF-8 紧凑 JSON 字节数及总和，不含外层封装 |
+| `toolDefinitionSha256` | 首个带工具请求的整个 `tools` 数组按原字段顺序重新编码为紧凑 JSON 后计算的指纹。相同配置、相同构建分两次启动，比较同一模式的指纹可发现顺序漂移 |
+| `messageContentBytes` | 首个带工具请求中各条消息的角色和正文 UTF-8 字节数，按消息顺序记录 |
+
+脚本还要求同一模式下各次带工具请求的指纹相同，覆盖读取、编辑、审批恢复和发布。不同模式的可用权限有差异，指纹允许不同。这些指标不保留请求正文。字节数和指纹无法说明模型是否选对工具或命中缓存，实际 token 用量见[行为评测](features/agent-behavior.md)。
+
+`--scenario memory` 验证跨会话保存、修正、撤回和召回。账号关闭个人记忆后，模型看不到 `memory`，读写请求均不应触发工具调用。`--scenario memory-consolidation` 另外检查后台任务。用户原话和回复摘录分开传入，只有原话可作为偏好证据。前台工具已成功修改记忆时，后台领取任务后直接结束，不再发起模型分析。
+
+> 旧的 `--scenario agent` 仍会调用已移除的 `prepare_document_create` 等候选工具。`all` 也会经过这段流程。`delivery` 可独立执行，覆盖上表中的场景，不含旧脚本里的富文本和浏览器验收。
+
 - `--api-style` 仅保留 `responses`（默认值，已移除历史 `chat` 协议）。
-- `--scenario` 可选：`all`、`agent`、`conversation`、`queue`、`gemini-stream`、`delegation`、`github-mcp`、`memory`、`memory-consolidation`、`history`、`rich-content`、`artifacts`、`model-settings`、`service-settings`、`performance`、`experience`（其中 `experience` 串联 `all`、`history`、`model-settings` 并复用同一冻结 JAR）。
+- `--scenario` 可选：`all`、`behavior`、`delivery`、`agent`、`conversation`、`queue`、`gemini-stream`、`delegation`、`github-mcp`、`memory`、`memory-consolidation`、`history`、`rich-content`、`artifacts`、`model-settings`、`service-settings`、`performance`、`experience`（其中 `experience` 串联 `all`、`history`、`model-settings` 并复用同一冻结 JAR）。
 - 常用标志：`--skip-browser`（仅跑后端 HTTP/SSE）、`--skip-jdbc`（仅在复用已验证构建重跑 HTTP/浏览器时使用，不能与 `performance` 同用）、`--skip-format-check`（工作树存在无关 Spotless 差异时仅跳过格式检查，不跳过单测与 JDBC）。
 - 合成模型与回环 MCP 服务验证真实 Java / JDBC / SSE / 审批 / 队列 / 浏览器交互，不替代真实第三方模型或外部 MCP 服务实测。证据输出至 `.local/agent-tests/<run-id>/`。
 

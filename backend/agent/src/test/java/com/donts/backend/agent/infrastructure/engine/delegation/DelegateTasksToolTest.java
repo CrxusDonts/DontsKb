@@ -87,7 +87,7 @@ class DelegateTasksToolTest {
                     AgentToolNames.READ_REF,
                     AgentToolNames.EXECUTE,
                     AgentToolNames.MCP_CALL,
-                    AgentToolNames.CREATE_CAPTURE))
+                    AgentToolNames.CAPTURE))
             .askToolNames(Set.of())
             .artifactKinds(Set.of())
             .mcpScopes(List.of())

@@ -2,6 +2,8 @@ package com.donts.backend.agent.infrastructure.engine.prompt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.donts.backend.agent.PromptFixtures;
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
@@ -13,12 +15,59 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** Task 7 TDD：验证极简 personal-agent-v3.md 与 4 份条件提示词片段满足字数预算且无旧协议冲突。 */
-class AgentPromptComposerV3Test {
+/** 验证主提示词和条件片段的长度与可用能力，防止重新引入旧工具协议。 */
+class AgentPromptLayersTest {
+  @Test
+  void coreIsIndependentOfProductRulesAndTools() {
+    String core = AgentPrompt.CORE.text();
+    assertThat(core)
+        .contains("简单问题直接回答", "优先遵守停止或撤销指令", "避免重复执行")
+        .doesNotContain("DontsKb", "知识库", "文章", "dontskb-", "<handle>");
+    for (String tool :
+        AgentToolNames.union(TaskToolCatalog.NON_SANDBOX_TOOLS, AgentToolNames.SANDBOX_NAMES)) {
+      assertThat(core).doesNotContain(tool);
+    }
+    assertThat(AgentPromptComposer.compose(PromptFixtures.snapshot(Set.of(), false, false, false)))
+        .startsWith(core + "\n\n" + AgentPrompt.INTERACTION.text())
+        .containsOnlyOnce(AgentPrompt.INTERACTION.text())
+        .containsOnlyOnce(AgentPrompt.KNOWLEDGE.text())
+        .contains("dontskb-material:<handle>", "dontskb-ref:<handle>");
+  }
+
+  @Test
+  void readOnlyKeepsTheReadingPathAndDropsWritingGuidance() {
+    var writable = PromptFixtures.snapshot(Set.of(), false, false, false);
+    assertThat(AgentPromptComposer.compose(writable))
+        .containsOnlyOnce(AgentPrompt.DOCUMENT_WRITING.text())
+        .doesNotContain(AgentPrompt.READ_ONLY.text());
+    assertThat(AgentPromptComposer.compose(writable.restrictToReadOnly()))
+        .containsOnlyOnce(AgentPrompt.KNOWLEDGE.text())
+        .containsOnlyOnce(AgentPrompt.READ_ONLY.text())
+        .contains("read_ref", "read_doc", "本次任务", "新任务")
+        .doesNotContain("write_doc", "edit_doc", AgentPrompt.DOCUMENT_WRITING.text());
+  }
+
+  @Test
+  void skillsSupplyTheirOwnDescriptionsWithoutNameBasedInstructions() {
+    var snapshot = PromptFixtures.snapshot(Set.of(), false, true, false);
+    var skill =
+        snapshot.skills().getFirst().toBuilder().name("interactive-visual").builtin(true).build();
+    var custom = snapshot.toBuilder().skills(List.of(skill)).build();
+    assertThat(AgentPromptComposer.compose(custom)).doesNotContain("dontskb-widget");
+    var described = skill.toBuilder().description("交互演示 dontskb-widget").build();
+    assertThat(AgentPromptComposer.compose(snapshot.toBuilder().skills(List.of(described)).build()))
+        .containsOnlyOnce("dontskb-widget");
+  }
+
   @Test
   void composedPromptStaysUnderBudgetAndHasNoContradictions() {
-    assertThat(AgentPrompt.PERSONAL_AGENT_V3.text().length()).isLessThanOrEqualTo(1_000);
+    assertThat(AgentPrompt.CORE.text().length()).isLessThanOrEqualTo(500);
+    assertThat(AgentPrompt.INTERACTION.text().length()).isLessThanOrEqualTo(300);
+    assertThat(AgentPrompt.KNOWLEDGE.text().length()).isLessThanOrEqualTo(150);
+    assertThat(AgentPrompt.DOCUMENT_WRITING.text().length()).isLessThanOrEqualTo(150);
+    assertThat(AgentPrompt.READ_ONLY.text().length()).isLessThanOrEqualTo(150);
     assertThat(AgentPrompt.APPROVAL_BYPASS.text().length()).isLessThanOrEqualTo(150);
+    assertThat(AgentPrompt.WEB_RESEARCH.text().length()).isLessThanOrEqualTo(150);
     assertThat(AgentPrompt.SANDBOX.text().length()).isLessThanOrEqualTo(150);
     assertThat(AgentPrompt.AGENT_SKILLS.text().length()).isLessThanOrEqualTo(150);
     assertThat(AgentPrompt.SCHEDULE.render(Map.of("device_zone", "Asia/Shanghai")).length())
@@ -62,7 +111,7 @@ class AgentPromptComposerV3Test {
     CapabilitySnapshot snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
-            .taskId("task-prompt-v3")
+            .taskId("task-prompt")
             .admissionGoalRevision(1L)
             .toolNames(fullTools)
             .askToolNames(AgentToolNames.approvalsFor(fullTools))
@@ -83,17 +132,18 @@ class AgentPromptComposerV3Test {
     assertThat(composed)
         .contains("write_doc")
         .contains("edit_doc")
-        .contains("聊天回复与文章正文同等原生渲染")
-        .contains("dontskb-chart")
-        .contains("dontskb-metrics")
-        .contains("dontskb-timeline")
-        .contains("dontskb-tabs")
-        .contains("dontskb-mindmap")
-        .contains("dontskb-widget")
+        .contains("web_search", "web_fetch")
+        .doesNotContain(
+            "dontskb-chart",
+            "dontskb-metrics",
+            "dontskb-timeline",
+            "dontskb-tabs",
+            "dontskb-mindmap")
+        .doesNotContain("dontskb-widget")
         .contains("dontskb-ref:<handle>")
         .contains("不复述全文")
         .contains("publish_output")
-        .contains("interactive-visual")
+        .doesNotContain("interactive-visual")
         .contains("<available_skills>")
         .contains("- deep-research: 深度检索与对照验证")
         .doesNotContain("prepare_document_create")

@@ -14,12 +14,16 @@ class AgentComposerContextMenu extends StatefulWidget {
     required this.onPickFiles,
     required this.onPasteImage,
     required this.onPickContext,
+    this.readOnly = false,
+    this.onToggleReadOnly,
   });
 
   final bool enabled;
   final VoidCallback? onOrganizeCapture;
   final VoidCallback onPickFiles, onPasteImage;
   final ValueChanged<String> onPickContext;
+  final bool readOnly;
+  final VoidCallback? onToggleReadOnly;
 
   @override
   State<AgentComposerContextMenu> createState() =>
@@ -40,7 +44,16 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: <Widget>[
-      if (widget.onOrganizeCapture != null)
+      if (widget.onToggleReadOnly != null)
+        _ComposerContextOption(
+          icon: LucideIcons.eye,
+          label: widget.readOnly ? '取消本次只读' : '本次只读',
+          onTap: () {
+            close();
+            widget.onToggleReadOnly?.call();
+          },
+        ),
+      if (widget.onOrganizeCapture != null && !widget.readOnly)
         _ComposerContextOption(
           icon: LucideIcons.fileText,
           label: '按卡片生成文章',

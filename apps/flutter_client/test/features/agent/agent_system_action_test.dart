@@ -208,12 +208,11 @@ void main() {
   });
 
   group('execution semantics & system action model helpers', () {
-    test('maps capture, manage_doc, manage_blog, workspace and legacy create_capture labels & icons', () {
+    test('maps capture, manage_doc, manage_blog and workspace labels & icons', () {
       expect(agentExecutionToolLabel('capture'), '收集箱操作');
       expect(agentExecutionToolLabel('manage_doc'), '管理文档');
       expect(agentExecutionToolLabel('manage_blog'), '管理博客');
       expect(agentExecutionToolLabel('workspace'), '工作区操作');
-      expect(agentExecutionToolLabel('create_capture'), '整理收集条目');
       expect(agentExecutionToolLabel('preparing:manage_blog'), '管理博客');
 
       expect(agentExecutionCategory({'name': 'capture'}), 'capture');

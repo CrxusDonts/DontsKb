@@ -5,6 +5,7 @@ import static com.donts.backend.agent.infrastructure.engine.AgentTool.READ_FILE;
 import com.donts.backend.agent.application.sandbox.dto.RasterImage;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.infrastructure.engine.NativeToolFailure;
 import com.donts.backend.agent.infrastructure.engine.context.ImageDownscaler;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.common.json.JsonUtils;
@@ -145,10 +146,6 @@ final class SandboxImageReader {
   }
 
   private static ToolResultBlock imageProblem(String callId, String code, String message) {
-    String json =
-        JsonUtils.toJson(Map.of("status", "needs_correction", "code", code, "message", message));
-    return ToolResultBlock.text(json)
-        .withState(ToolResultState.ERROR)
-        .withIdAndName(callId, READ_FILE.getCode());
+    return NativeToolFailure.NEEDS_CORRECTION.result(callId, READ_FILE.getCode(), code, message);
   }
 }

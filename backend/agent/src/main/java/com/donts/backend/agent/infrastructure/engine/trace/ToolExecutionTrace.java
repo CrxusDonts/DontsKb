@@ -16,6 +16,7 @@ import com.donts.backend.agent.domain.task.model.AgentToolMetadata;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.NativeToolFailure;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -26,9 +27,6 @@ import java.util.*;
 
 /** 观察每次工具执行，不修改模型看到的输入、输出或错误。 */
 public final class ToolExecutionTrace {
-  /** 用于识别修正状态的结构化工具响应字段。 */
-  private static final String STATUS_FIELD = "status";
-
   /** 提取防空转目标对象键时依次检查的入参字段名。 */
   private static final List<String> TARGET_KEYS =
       List.of("handle", "documentId", "path", "targetId", "candidateRef", "query");
@@ -91,14 +89,8 @@ public final class ToolExecutionTrace {
       if (call != null && !call.finished) {
         ExecutionItemStatus status =
             switch (end.getState()) {
-              case SUCCESS ->
-                  correction(call.output.toString())
-                      ? ExecutionItemStatus.NEEDS_CORRECTION
-                      : ExecutionItemStatus.COMPLETED;
-              case ERROR ->
-                  correction(call.output.toString())
-                      ? ExecutionItemStatus.NEEDS_CORRECTION
-                      : ExecutionItemStatus.FAILED;
+              case SUCCESS -> ExecutionItemStatus.COMPLETED;
+              case ERROR -> NativeToolFailure.traceStatus(end.getMetadata());
               case DENIED -> ExecutionItemStatus.REJECTED;
               case INTERRUPTED -> ExecutionItemStatus.INTERRUPTED;
               case RUNNING ->
@@ -108,8 +100,8 @@ public final class ToolExecutionTrace {
                       : ExecutionItemStatus.UNKNOWN;
             };
         String errorCode =
-            status == ExecutionItemStatus.FAILED
-                ? ExecutionErrorCode.TOOL_RETURNED_ERROR.getCode()
+            status == ExecutionItemStatus.FAILED || status == ExecutionItemStatus.NEEDS_CORRECTION
+                ? NativeToolFailure.traceCode(end.getMetadata())
                 : null;
         errorCode = applyLoopGuard(call, status, errorCode);
         save(call, status.getCode(), errorCode, true);
@@ -162,16 +154,6 @@ public final class ToolExecutionTrace {
             : ExecutionItemStatus.FAILED.getCode(),
         errorCode,
         true);
-  }
-
-  private static boolean correction(String output) {
-    try {
-      Object value = JsonUtils.fromJson(output, Object.class);
-      return value instanceof Map<?, ?> map
-          && ExecutionItemStatus.NEEDS_CORRECTION.getCode().equals(map.get(STATUS_FIELD));
-    } catch (RuntimeException ignored) {
-      return false;
-    }
   }
 
   private String applyLoopGuard(Call call, ExecutionItemStatus status, String currentErrorCode) {

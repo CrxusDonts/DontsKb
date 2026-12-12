@@ -121,7 +121,7 @@ export function buildConversationOverview({
 
   // 2. Outputs & Files
   let deliverablesCount = 0;
-  let otherWorkspaceFilePathsCount = 0;
+  let otherFilesCount = 0;
   const dedupedMaterialIds = new Set<string>();
   let hasActiveSandbox = false;
   let latestDeliverableTaskId: string | null = null;
@@ -191,7 +191,7 @@ export function buildConversationOverview({
       const path = output.relativePath || output.workspacePath;
       if (path && !deliverablePaths.has(path)) otherFilePaths.add(path);
     }
-    otherWorkspaceFilePathsCount += otherFilePaths.size;
+    otherFilesCount += otherFilePaths.size;
 
     const taskMaterials = task.materials ?? [];
     for (const mat of taskMaterials) {
@@ -297,21 +297,16 @@ export function buildConversationOverview({
 
   // Outputs & Files label + target
   const materialsCount = dedupedMaterialIds.size;
-  const otherFilesCount = otherWorkspaceFilePathsCount + materialsCount;
-  let outputsTrailingLabel = '暂无';
-  if (deliverablesCount > 0 && otherFilesCount > 0) {
-    outputsTrailingLabel = `${deliverablesCount} 产物 · ${otherFilesCount} 文件`;
-  } else if (deliverablesCount > 0) {
-    outputsTrailingLabel = `${deliverablesCount} 项产物`;
-  } else if (otherFilesCount > 0) {
-    outputsTrailingLabel = `${otherFilesCount} 份文件`;
-  } else if (hasActiveSandbox) {
-    outputsTrailingLabel = '工作区就绪';
-  }
+  const counts = [
+    deliverablesCount && `${deliverablesCount} 项产物`,
+    otherFilesCount && `${otherFilesCount} 份文件`,
+    materialsCount && `${materialsCount} 份资料`,
+  ].filter(Boolean);
+  const outputsTrailingLabel = counts.join(' · ') || (hasActiveSandbox ? '工作区就绪' : '暂无');
   const outputsTarget: OverviewOutputsTarget | null =
     deliverablesCount > 0 && latestDeliverableTaskId
       ? { kind: 'open-outputs', taskId: latestDeliverableTaskId }
-      : (otherFilesCount > 0 || hasActiveSandbox) && latestFilesTaskId
+      : (otherFilesCount > 0 || materialsCount > 0 || hasActiveSandbox) && latestFilesTaskId
         ? { kind: 'open-files', taskId: latestFilesTaskId }
         : null;
 

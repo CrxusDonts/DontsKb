@@ -37,8 +37,7 @@ String agentExecutionCategory(Map<String, dynamic> item) {
     'edit_doc' ||
     'write_file' ||
     'edit_file' ||
-    'publish_output' ||
-    'create_capture' => 'write',
+    'publish_output' => 'write',
     'read_doc' ||
     'read_file' ||
     'read_ref' ||
@@ -71,7 +70,7 @@ IconData agentExecutionToolIcon(Map<String, dynamic> item) {
       ? rawName.substring('preparing:'.length)
       : rawName;
   return switch (name) {
-    'capture' || 'create_capture' => LucideIcons.inbox,
+    'capture' => LucideIcons.inbox,
     'manage_doc' => LucideIcons.folderTree,
     'manage_blog' => LucideIcons.globe,
     'workspace' => LucideIcons.slidersHorizontal,
@@ -96,7 +95,6 @@ String agentExecutionToolLabel(String toolName) {
     'search' => '搜索知识库',
     'read_ref' => '读取引用材料',
     'capture' => '收集箱操作',
-    'create_capture' => '整理收集条目',
     'manage_doc' => '管理文档',
     'manage_blog' => '管理博客',
     'workspace' => '工作区操作',

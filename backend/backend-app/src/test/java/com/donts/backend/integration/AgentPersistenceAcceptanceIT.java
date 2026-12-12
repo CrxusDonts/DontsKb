@@ -42,6 +42,7 @@ import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.DelegatedAssignment;
+import com.donts.backend.agent.application.task.dto.DeliveryTarget;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.dto.QueueAction;
@@ -61,7 +62,6 @@ import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.OutputRef;
-import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
@@ -274,8 +274,7 @@ class AgentPersistenceAcceptanceIT {
         previous,
         "old-batch",
         List.of(new DelegatedAssignment("旧调研 A", ""), new DelegatedAssignment("旧调研 B", "")));
-    var updated =
-        tasks.steer(session, parent.id(), UUID.randomUUID().toString(), 1, "新目标", List.of());
+    var updated = tasks.steer(session, parent.id(), UUID.randomUUID().toString(), 1, "新目标");
     assertThat(updated.goalRevision()).isEqualTo(2);
     assertThat(updated.delegatedTasks()).isEmpty();
     assertThatThrownBy(
@@ -978,7 +977,7 @@ class AgentPersistenceAcceptanceIT {
     assertThat(second.nextCursor()).isNull();
     assertThatThrownBy(() -> streams.messagePage("other-owner", task.id(), first.nextCursor()))
         .isInstanceOf(BusinessException.class);
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "调整目标", List.of());
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "调整目标");
     assertThatThrownBy(() -> streams.messagePage(owner, task.id(), first.nextCursor()))
         .isInstanceOf(BusinessException.class);
     var newer =
@@ -1141,7 +1140,7 @@ class AgentPersistenceAcceptanceIT {
             1,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "旧目标已提交"))));
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标", List.of());
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标");
     var steered =
         conversations.snapshot(owner, conversation).tasks().stream()
             .filter(item -> item.id().equals(task.id()))
@@ -1240,7 +1239,7 @@ class AgentPersistenceAcceptanceIT {
             1,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "旧目标内容"))));
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标", List.of());
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标");
     tasks.finish(old, null, "execution_interrupted");
     var revised = tasks.claim().orElseThrow();
     tasks.finish(revised, null, "execution_interrupted");
@@ -1847,9 +1846,9 @@ class AgentPersistenceAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
     String operation = UUID.randomUUID().toString();
-    var steered = tasks.steer(session, original.id(), operation, 1, "只分析风险", List.of());
+    var steered = tasks.steer(session, original.id(), operation, 1, "只分析风险");
     assertThat(steered.goalRevision()).isEqualTo(2);
-    assertThat(tasks.steer(session, original.id(), operation, 1, "只分析风险", List.of()).goalRevision())
+    assertThat(tasks.steer(session, original.id(), operation, 1, "只分析风险").goalRevision())
         .isEqualTo(2);
     assertThatThrownBy(() -> streams.delta(lease, "旧目标输出")).isInstanceOf(BusinessException.class);
     finishAssessed(lease, "旧目标结果");
@@ -1866,9 +1865,80 @@ class AgentPersistenceAcceptanceIT {
     String completedTaskId = original.id();
     String lateSteeringOperation = UUID.randomUUID().toString();
     assertThatThrownBy(
-            () ->
-                tasks.steer(session, completedTaskId, lateSteeringOperation, 2, "迟到引导", List.of()))
+            () -> tasks.steer(session, completedTaskId, lateSteeringOperation, 2, "迟到引导"))
         .isInstanceOf(BusinessException.class);
+  }
+
+  private String publishTestReport(String c, RunLease lease) {
+    String assetId = UUID.randomUUID().toString();
+    String outputId = UUID.randomUUID().toString();
+    jdbc.update(
+        "INSERT INTO assets(id,owner_id,object_key,file_name,content_type,size_bytes,sha256,state,created_at) "
+            + "VALUES(?,?,?,?,?,?,?,'stored',now())",
+        assetId,
+        owner,
+        "agent/" + owner + "/partial/report.png",
+        "report.png",
+        "image/png",
+        256L,
+        "c".repeat(64));
+    Instant now = Instant.now();
+    workspaceOutputs.upsert(
+        owner,
+        c,
+        lease.taskId(),
+        lease.goalRevision(),
+        UUID.randomUUID().toString(),
+        WorkspaceOutputView.builder()
+            .id(outputId)
+            .relativePath("outputs/report.png")
+            .workspacePath("outputs/report.png")
+            .fileName("report.png")
+            .role("output")
+            .contentType("image/png")
+            .size(256L)
+            .sha256("c".repeat(64))
+            .assetId(assetId)
+            .sourceKind("explicit")
+            .version(1)
+            .createdAt(now)
+            .updatedAt(now)
+            .build());
+    return outputId;
+  }
+
+  @Test
+  void steeringKeepsPublishedFileWithoutAdoptingUnrelatedResults() {
+    String c = conversation();
+    var target = new DeliveryTarget("output", null, null, "report.png");
+    var original =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(UUID.randomUUID().toString())
+                .goal("完成图表")
+                .executionInputs(new ExecutionInputs(List.of(), null, false, List.of(target)))
+                .build());
+    var lease = tasks.claim().orElseThrow();
+    var id = publishTestReport(c, lease);
+    tasks.steer(session, original.id(), UUID.randomUUID().toString(), 1, "回答用中文");
+    finishAssessed(lease, "旧回答");
+    var next = tasks.claim().orElseThrow();
+    finishAssessed(next, "图表已发布");
+    var saved = tasks.findView(owner, original.id()).orElseThrow();
+    assertThat(saved.status()).isEqualTo("completed");
+    assertThat(saved.deliveries().stream().filter(d -> d.kind().equals("output")))
+        .singleElement()
+        .satisfies(
+            d -> {
+              assertThat(d.deliveryId())
+                  .isEqualTo(target.requirement(original.id(), 1).deliveryId());
+              assertThat(((OutputRef) d.ref()).outputId()).isEqualTo(id);
+            });
+    assertThat(
+            workspaceOutputs.publishedBefore(owner, original.id(), 2, List.of("outputs/other.png")))
+        .isEmpty();
   }
 
   @Test
@@ -1881,23 +1951,32 @@ class AgentPersistenceAcceptanceIT {
                 .conversationId(c)
                 .operationId(UUID.randomUUID().toString())
                 .goal("把周报整理成我能带走的版本")
-                .requestedOutputs(List.of(new RequestedOutput("reports/weekly.custom", null)))
+                .executionInputs(
+                    new ExecutionInputs(
+                        List.of(),
+                        null,
+                        false,
+                        List.of(
+                            new DeliveryTarget("output", null, null, "reports/weekly.custom"),
+                            new DeliveryTarget("output", null, null, "sales.csv"))))
                 .build());
     assertThat(original.deliveries())
         .extracting(DeliveryItem::label)
-        .contains("reports/weekly.custom");
+        .contains("outputs/reports/weekly.custom");
     var lease = tasks.claim().orElseThrow();
-    var steered =
-        tasks.steer(
-            session,
-            original.id(),
-            UUID.randomUUID().toString(),
-            1,
-            "也把统计明细给我",
-            List.of(new RequestedOutput("sales.csv", null)));
+    var steered = tasks.steer(session, original.id(), UUID.randomUUID().toString(), 1, "结论精简成一句话");
     assertThat(steered.deliveries())
         .extracting(DeliveryItem::label)
-        .contains("reports/weekly.custom", "sales.csv");
+        .contains("outputs/reports/weekly.custom", "outputs/sales.csv");
+    assertThat(
+            steered.deliveries().stream()
+                .filter(d -> d.kind().equals("output"))
+                .map(DeliveryItem::deliveryId))
+        .containsExactlyElementsOf(
+            original.deliveries().stream()
+                .filter(d -> d.kind().equals("output"))
+                .map(DeliveryItem::deliveryId)
+                .toList());
     finishAssessed(lease, "旧目标的回答");
     var next = tasks.claim().orElseThrow();
     assertThat(next.goalRevision()).isEqualTo(2L);
@@ -2135,8 +2214,7 @@ class AgentPersistenceAcceptanceIT {
     var running = submit(c, UUID.randomUUID().toString(), "原目标");
     var activeLease = tasks.claim().orElseThrow();
     var queued = submit(c, UUID.randomUUID().toString(), "排队的补充");
-    var revised =
-        tasks.steer(session, running.id(), UUID.randomUUID().toString(), 1, "先补充", List.of());
+    var revised = tasks.steer(session, running.id(), UUID.randomUUID().toString(), 1, "先补充");
     String operation = UUID.randomUUID().toString();
 
     long before = conversations.currentSequence(owner, c);
@@ -2707,7 +2785,7 @@ class AgentPersistenceAcceptanceIT {
     budgets.reserveModel(old, java.util.UUID.randomUUID().toString(), 1);
     var oldStore = new FencedAgentStateStore(framework, fence, old);
     oldStore.save(owner, old.runId(), "intent", new TextState("过时的编辑工具调用"));
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新的明确修改要求", List.of());
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新的明确修改要求");
     tasks.finish(old, null, "execution_stopped");
     var next = tasks.claim().orElseThrow();
     assertThat(next.goalRevision()).isEqualTo(2);
@@ -2865,7 +2943,7 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task = submit(c, UUID.randomUUID().toString(), "并发围栏初始目标");
     var staleLease = tasks.claim().orElseThrow();
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "并发围栏新版目标", List.of());
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "并发围栏新版目标");
     // 1. steer 推进 goalRevision 后旧租约写入即被围栏拒绝；旧运行收尾应丢弃旧答复并重新入队。
     assertThatThrownBy(() -> fence.fenced(staleLease, () -> true))
         .isInstanceOfSatisfying(
@@ -3041,40 +3119,7 @@ class AgentPersistenceAcceptanceIT {
                 .build());
     var lease = tasks.claim().orElseThrow();
 
-    String assetId = UUID.randomUUID().toString();
-    String outputId = UUID.randomUUID().toString();
-    jdbc.update(
-        "INSERT INTO assets(id,owner_id,object_key,file_name,content_type,size_bytes,sha256,state,created_at) "
-            + "VALUES(?,?,?,?,?,?,?,'stored',now())",
-        assetId,
-        owner,
-        "agent/" + owner + "/partial/report.png",
-        "report.png",
-        "image/png",
-        256L,
-        "c".repeat(64));
-    Instant now = Instant.now();
-    workspaceOutputs.upsert(
-        owner,
-        c,
-        task.id(),
-        lease.goalRevision(),
-        UUID.randomUUID().toString(),
-        WorkspaceOutputView.builder()
-            .id(outputId)
-            .relativePath("outputs/report.png")
-            .workspacePath("outputs/report.png")
-            .fileName("report.png")
-            .role("output")
-            .contentType("image/png")
-            .size(256L)
-            .sha256("c".repeat(64))
-            .assetId(assetId)
-            .sourceKind("explicit")
-            .version(1)
-            .createdAt(now)
-            .updatedAt(now)
-            .build());
+    String outputId = publishTestReport(c, lease);
 
     DeliveryAssessment assessment =
         taskDelivery.assess(

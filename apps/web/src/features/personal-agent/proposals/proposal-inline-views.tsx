@@ -334,9 +334,11 @@ export function ProposalInlineDocumentCard({
                 {status === 'executing' && <Spinner className="me-1.5 align-middle" />}
                 {status === 'expired'
                   ? '提案已过期'
-                  : status === 'rejected' || status === 'cancelled'
-                    ? '提案已拒绝'
-                    : '正在处理'}
+                  : status === 'cancelled'
+                    ? '提案已取消'
+                    : status === 'rejected'
+                      ? '提案已拒绝'
+                      : '正在处理'}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -359,11 +361,13 @@ export function ProposalInlineDocumentCard({
                       aria-hidden
                       className="inline-block size-1.5 rounded-full bg-kb-amber motion-safe:animate-pulse"
                     />
-                    正在右侧审阅
+                    正在审阅
                   </>
                 ) : status === 'pending' ? (
                   workflow?.type === 'replace_article_diagram' ? (
                     '审阅图表'
+                  ) : current.kind === 'document_create' ? (
+                    '预览文章'
                   ) : (
                     '查看差异'
                   )

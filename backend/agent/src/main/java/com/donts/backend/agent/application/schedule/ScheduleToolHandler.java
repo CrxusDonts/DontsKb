@@ -100,7 +100,7 @@ public class ScheduleToolHandler implements ToolHandler<ScheduleToolHandler.Inpu
   }
 
   @Override
-  public ToolInputSchema<Input> schema(boolean sandboxEnabled) {
+  public ToolInputSchema<Input> inputSchema(boolean readOnly) {
     return SCHEMA;
   }
 

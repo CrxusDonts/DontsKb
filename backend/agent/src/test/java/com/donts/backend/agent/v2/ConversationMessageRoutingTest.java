@@ -442,8 +442,7 @@ class ConversationMessageRoutingTest {
             .build();
     TaskView steeredV2 = running.toBuilder().goalRevision(2L).build();
     when(tasks.findView(OWNER_ID, RUNNING_TASK_ID)).thenReturn(Optional.of(running));
-    when(tasks.steer(session, RUNNING_TASK_ID, OP_ONE, 1L, "加上回滚方案", List.of()))
-        .thenReturn(steeredV2);
+    when(tasks.steer(session, RUNNING_TASK_ID, OP_ONE, 1L, "加上回滚方案")).thenReturn(steeredV2);
 
     PostMessageCommand steer =
         PostMessageCommand.builder()
@@ -461,7 +460,7 @@ class ConversationMessageRoutingTest {
     assertThat(explicitSteer.userMessage().linkedTaskId()).isEqualTo(RUNNING_TASK_ID);
     when(tasks.findView(OWNER_ID, RUNNING_TASK_ID)).thenReturn(Optional.of(steeredV2));
     assertThat(service.postMessage(steer)).isEqualTo(explicitSteer);
-    verify(tasks).steer(session, RUNNING_TASK_ID, OP_ONE, 1L, "加上回滚方案", List.of());
+    verify(tasks).steer(session, RUNNING_TASK_ID, OP_ONE, 1L, "加上回滚方案");
     verify(tasks, never()).enqueue(any());
   }
 

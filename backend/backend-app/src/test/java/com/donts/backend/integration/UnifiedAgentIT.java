@@ -137,8 +137,8 @@ class UnifiedAgentIT extends BackendTestSupport {
                 stream,
                 "fc-capture",
                 "capture-call",
-                "create_capture",
-                "{\"title\":\"待确认的收集\",\"text\":\"确认后才生效\"}");
+                "capture",
+                "{\"action\":\"create\",\"title\":\"待确认的收集\",\"rawText\":\"确认后才生效\"}");
             stream.append(completedResponse(List.of()));
           } else if (create && toolResults == 0) {
             appendFunctionCall(
@@ -1265,7 +1265,10 @@ class UnifiedAgentIT extends BackendTestSupport {
               "edit_doc",
               "search",
               "read_ref",
-              "create_capture",
+              "capture",
+              "manage_doc",
+              "manage_blog",
+              "workspace",
               "ask_user",
               "delegate_tasks",
               "manage_schedule",

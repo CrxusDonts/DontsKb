@@ -278,7 +278,7 @@ void main() {
       },
     );
 
-    test('unknown future SSE event kind advances sequence cleanly without throwing ResyncRequired', () {
+    test('unknown event requires a snapshot before advancing the cursor', () {
       final initial = AgentSnapshot.fromJson({
         'conversation': {'id': 'conv-1', 'title': '会话'},
         'sequence': 10,
@@ -287,7 +287,7 @@ void main() {
         'references': const [],
       });
 
-      final futureEvent = AgentEvent.fromJson({
+      expect(() => AgentEvent.fromJson({
         'schemaVersion': 2,
         'eventId': 'e11',
         'conversationId': 'conv-1',
@@ -295,12 +295,8 @@ void main() {
         'sequence': 11,
         'kind': 'future_telemetry_ping',
         'payload': {'extra': true},
-      }, 'conv-1');
-
-      expect(futureEvent.isKnown, isFalse);
-      final next = initial.apply(futureEvent);
-      expect(next.sequence, 11);
-      expect(next.conversation['sequence'], 11);
+      }, 'conv-1'), throwsA(isA<ResyncRequired>()));
+      expect(initial.sequence, 10);
     });
   });
 
@@ -330,8 +326,12 @@ void main() {
       expect(agentExecutionFilePath(serverItem), 'work/report.md');
       expect(agentExecutionToolLabel('manage_schedule'), '管理定时计划');
 
-      // Authoritative 21 Harness v3 tools cover label + category + batchable sets cleanly.
+      // All 24 current tools cover label + category + batchable sets cleanly.
       const expectedTools = <String, String>{
+        'capture': 'capture',
+        'manage_doc': 'document',
+        'manage_blog': 'blog',
+        'workspace': 'workspace',
         'read_doc': 'read',
         'write_doc': 'write',
         'edit_doc': 'write',
@@ -343,7 +343,6 @@ void main() {
         'publish_output': 'write',
         'search': 'search',
         'read_ref': 'read',
-        'create_capture': 'write',
         'web_search': 'search',
         'web_fetch': 'read',
         'ask_user': 'other',

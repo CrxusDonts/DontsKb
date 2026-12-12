@@ -103,6 +103,7 @@ record ConversationMessageRequest(
             : ApprovalMode.fromCode(raw.expectedApprovalMode().strip()).getCode();
     DocumentWorkflowInput workflow = raw.workflow() == null ? null : raw.workflow().normalized();
     validateWorkflowCompatibility(workflow, action, raw, executionInputs, skillIds);
+    validateConstraints(raw, action, executionInputs, workflow);
     String replaceTaskId = optionalUuid(raw.replaceTaskId());
     Long replaceTaskRevision = raw.replaceTaskRevision();
     validateReplaceRequest(
@@ -260,5 +261,21 @@ record ConversationMessageRequest(
       payload.put("replaceTaskRevision", replaceTaskRevision);
     }
     return ContentDigests.sha256(JsonUtils.toCanonicalJson(payload));
+  }
+
+  private static void validateConstraints(
+      PostMessageCommand raw,
+      ConversationMessageAction action,
+      ExecutionInputs executionInputs,
+      DocumentWorkflowInput workflow) {
+    if (executionInputs.constrained()
+        && (workflow != null
+            || raw.documentDraft() != null
+            || raw.rework()
+            || (action != ConversationMessageAction.AUTO
+                && action != ConversationMessageAction.NEW_TASK
+                && !(action == ConversationMessageAction.STEER && executionInputs.readOnly())))) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
   }
 }

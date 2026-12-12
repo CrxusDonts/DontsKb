@@ -427,7 +427,9 @@ final class DeliveryVerdictResolver {
                         hasDelivered
                             ? TaskBlockerCode.PARTIAL_DELIVERY.getCode()
                             : TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode());
-    String preservedAnswer = hasDelivered && facts.nextEdit().isEmpty() ? candidateAnswer : null;
+    // 缺少必选回执时仅呈现已核验的交付项，不能把“都完成了”作为部分成功答复。
+    String preservedAnswer =
+        allRequiredDelivered && hasDelivered && facts.nextEdit().isEmpty() ? candidateAnswer : null;
     return new DeliveryAssessment(verdict, items, requirements, preservedAnswer, null, blocker);
   }
 

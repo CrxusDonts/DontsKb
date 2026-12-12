@@ -41,7 +41,6 @@ class ContextInjectionTest {
         fixture.mcpCall,
         fixture.authoringTools,
         fixture.diagramRenderTool,
-        fixture.createCapture,
         fixture.tavily,
         new ApprovalResumption(mock(ApprovalStore.class)),
         checkpoint,

@@ -24,7 +24,7 @@ class HistoryEntrypointTest(unittest.TestCase):
         handler.send_response.assert_called_once_with(204)
 
     def memory_handler(self, role, content):
-        payload = {'tools': [{'function': {'name': 'prepare_document_create'}}], 'messages': [
+        payload = {'tools': [{'function': {'name': 'read_doc'}}], 'messages': [
             {'role': role, 'content': content},
             {'role': 'user', 'content': '写一份周报。'},
         ]}
@@ -40,8 +40,7 @@ class HistoryEntrypointTest(unittest.TestCase):
         return handler
 
     def test_only_request_scoped_memory_reaches_the_synthetic_weekly_report(self):
-        from scripts.acceptance.agent.layered_memory import PREFIX
-        projection = PREFIX + '\n' + json.dumps({'contextKind': 'memory', 'data': '周报使用中文'})
+        projection = '可变的提示词文案' + '\n' + json.dumps({'contextKind': 'memory', 'data': '周报使用中文'})
         for role, expected in [('user', '周报使用中文'), ('system', '本轮没有长期偏好。')]:
             with self.subTest(role=role):
                 handler = self.memory_handler(role, projection)
@@ -49,11 +48,18 @@ class HistoryEntrypointTest(unittest.TestCase):
                 handler.do_POST()
                 handler.emit.assert_called_once_with(expected)
 
+    def test_missing_memory_tool_is_observable_without_attempting_a_call(self):
+        from scripts.acceptance.agent.layered_memory import RECALL, UNAVAILABLE, model
+        handler = Mock()
+        payload = {'tools': [{'function': {'name': 'read_doc'}}], 'messages': [{'role': 'user', 'content': RECALL}]}
+        self.assertTrue(model(handler, payload, RECALL))
+        handler.emit.assert_called_once_with(UNAVAILABLE)
+
     def test_current_workset_goal_uses_history_provider_from_unified_dispatcher(self):
         for goal in ['HISTORY_APPROVALS old flow', 'WORKSET_FIRST:00000000-0000-4000-8000-000000000001', 'WORKSET_FOLLOWUP 精简刚才那篇']:
             with self.subTest(goal=goal):
                 payload = {
-                    'tools': [{'function': {'name': 'prepare_document_create'}}],
+                    'tools': [{'function': {'name': 'read_doc'}}],
                     'messages': [{'role': 'user', 'content': goal}],
                 }
                 raw = json.dumps(payload).encode()

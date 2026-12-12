@@ -64,6 +64,8 @@ class AgentComposerCard extends StatefulWidget {
     required this.onPasteImage,
     required this.onOrganizeCapture,
     required this.onPickContext,
+    this.readOnly = false,
+    this.onToggleReadOnly,
     required this.onSelectQuickItem,
     this.approvalControl,
     required this.modelControl,
@@ -123,6 +125,8 @@ class AgentComposerCard extends StatefulWidget {
   final VoidCallback onPasteImage;
   final VoidCallback? onOrganizeCapture;
   final ValueChanged<String> onPickContext;
+  final bool readOnly;
+  final VoidCallback? onToggleReadOnly;
   final ValueChanged<QuickItem> onSelectQuickItem;
   final Widget? approvalControl;
   final Widget modelControl;
@@ -311,6 +315,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                if (widget.readOnly)
+                  AgentReadOnlyBanner(onCancel: widget.onToggleReadOnly),
                 if (widget.replaceTask case final target?)
                   AgentComposerReplaceBanner(
                     target: target,
@@ -469,6 +475,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                               canAttachContext: widget.canAttachContext,
                               onPickFiles: widget.onPickFiles,
                               onPickContext: widget.onPickContext,
+                              readOnly: widget.readOnly,
+                              onToggleReadOnly: widget.onToggleReadOnly,
                               onOrganizeCapture: widget.captureId == null
                                   ? null
                                   : widget.onOrganizeCapture,
@@ -536,6 +544,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                       onPasteImage: widget.onPasteImage,
                       onOrganizeCapture: widget.onOrganizeCapture,
                       onPickContext: widget.onPickContext,
+                      readOnly: widget.readOnly,
+                      onToggleReadOnly: widget.onToggleReadOnly,
                       approvalControl: widget.approvalControl,
                       modelControl: widget.modelControl,
                       contextMeterControl: widget.contextMeterControl,

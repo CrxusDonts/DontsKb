@@ -39,7 +39,7 @@ export const blockerReasons: Record<string, string> = {
   approval_required: '需要你确认后继续执行。',
   revision_conflict: '文章已更新，原提案未应用。',
   proposal_expired: '提案已过期。',
-  proposal_rejected: '提案已拒绝。',
+  proposal_rejected: '已放弃这份提案。',
   tavily_not_configured: '连接网页读取服务后，可以重新抓取并读取该网页。',
   capture_source_unavailable: '这次未能取得网页正文。',
   diagram_preview_unavailable: '图表预览暂不可用。',
@@ -109,9 +109,13 @@ export function TaskBanner({
   const blocked = status === 'blocked';
   const cancelled = status === 'cancelled';
   if (!queued && !blocked && !cancelled && status !== 'completed') return null;
-  const unfulfilled = (deliveries ?? []).filter(
-    item => item.required && item.status !== 'delivered' && item.status !== 'pending_approval',
-  );
+  const declined = blocked && blocker === 'proposal_rejected';
+  const interruptedReview = declined || (blocked && blocker === 'revision_conflict');
+  const unfulfilled = (deliveries ?? []).filter(item => {
+    // An interrupted review already explains why the task has no final answer.
+    if (interruptedReview && item.kind === 'answer' && item.status === 'incomplete') return false;
+    return item.required && item.status !== 'delivered' && item.status !== 'pending_approval';
+  });
   const hasDeliveryGap = unfulfilled.length > 0;
   if (!queued && !blocked && !cancelled && !hasDeliveryGap) return null;
 
@@ -137,7 +141,7 @@ export function TaskBanner({
           visual_review: '重新检查图',
           prepare_review: '重试准备审阅',
         }[workflow.step];
-  const warning = limit || ((blocked || hasDeliveryGap) && !stopped);
+  const warning = limit || (((blocked && !declined) || hasDeliveryGap || requiresVerification) && !stopped);
   const headline = queued
     ? '排队中'
     : limit

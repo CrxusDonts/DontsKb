@@ -185,6 +185,9 @@ public class TaskRow {
   /** 提交时确认的会话审批模式，缺省表示未显式指定。 */
   private String expectedApprovalMode;
 
+  /** 当前目标冻结的只读限制。 */
+  private boolean readOnly;
+
   /** 当前已派发模型请求的安全身份 JSON。 */
   private String inFlightModelRequest;
 
@@ -260,7 +263,7 @@ public class TaskRow {
   }
 
   public boolean canApplyQueuedText() {
-    return canManageQueuedTask() && queueTextOnly;
+    return canManageQueuedTask() && queueTextOnly && !readOnly;
   }
 
   /**
@@ -383,6 +386,7 @@ public class TaskRow {
                 delegatedTasksJson == null ? EMPTY_JSON_ARRAY : delegatedTasksJson,
                 DelegatedTaskView[].class));
     return TaskView.builder()
+        .readOnly(readOnly)
         .id(id)
         .conversationId(conversationId)
         .goal(goal)

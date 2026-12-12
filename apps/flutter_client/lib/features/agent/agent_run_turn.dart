@@ -185,9 +185,7 @@ class AgentRunView extends StatelessWidget {
     final autoCompacting = isAgentTaskAutoCompacting(task);
     final currentAction =
         workflowProgress ??
-        (rawAction is String &&
-                rawAction.isNotEmpty &&
-                rawAction != 'model'
+        (rawAction is String && rawAction.isNotEmpty && rawAction != 'model'
             ? rawAction.startsWith('preparing:')
                   ? '正在准备：${agentExecutionToolLabel(rawAction)}'
                   : rawAction == 'context_compaction'
@@ -242,6 +240,14 @@ class AgentRunView extends StatelessWidget {
     }
 
     final children = <Widget>[
+      if (task['readOnly'] == true)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 2),
+          child: Text(
+            '任务只读',
+            style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+          ),
+        ),
       if (task['id'] case final String taskId)
         for (final issue in controller.taskRequests.failuresFor(taskId))
           KbBanner(

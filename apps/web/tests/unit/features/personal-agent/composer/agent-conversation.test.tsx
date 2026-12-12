@@ -114,6 +114,74 @@ it('shows switching inside the model control while allowing a message to be queu
   expect(screen.queryByText(/尚未确认|核实模型切换/)).not.toBeInTheDocument();
 });
 
+function articleChat() {
+  const send = vi.fn().mockResolvedValue(true);
+  const agent = {
+    origin: 'http://localhost:5174',
+    owner: 'owner',
+    selectionReady: true,
+    conversationId: null,
+    snapshot: null,
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'model',
+        items: [{ id: 'model', name: '已配置模型', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    create: vi.fn(createReceipt('created')),
+    send,
+    busy: false,
+  };
+  const scope = JSON.stringify([agent.origin, agent.owner, '__new__']);
+  return { agent: agent as unknown as ReturnType<typeof usePersonalAgent>, scope, send };
+}
+
+const articleA = { id: 'a', title: '商城', revision: 2 };
+const articleB = { id: 'b', title: '外卖', revision: 4 };
+
+it('follows the page before typing, then sends only the visible article and keeps the goal verbatim', async () => {
+  const { agent, scope, send } = articleChat();
+  const view = render(<AgentConversation agent={agent} currentDocument={articleA} />);
+  expect(screen.getByRole('button', { name: '移除上下文 商城' })).toBeVisible();
+  expect(readAgentDraft(scope)).toEqual({ text: '' });
+  view.rerender(<AgentConversation agent={agent} currentDocument={articleB} />);
+  expect(screen.getByRole('button', { name: '移除上下文 外卖' })).toBeVisible();
+  const question = '这篇笔记说失败后重试几次？';
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: question } });
+  view.rerender(<AgentConversation agent={agent} currentDocument={articleA} />);
+  expect(screen.queryByRole('button', { name: '移除上下文 商城' })).toBeNull();
+  expect(screen.getByRole('button', { name: '移除上下文 外卖' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]?.[1]).toBe(question);
+  expect(send.mock.calls[0]?.[2]?.contexts).toEqual([articleB]);
+});
+
+it('keeps the page detached across a reload and when using a suggestion', async () => {
+  const { agent, send } = articleChat();
+  const first = render(<AgentConversation agent={agent} currentDocument={articleA} />);
+  fireEvent.click(screen.getByRole('button', { name: '移除上下文 商城' }));
+  first.unmount();
+  render(<AgentConversation agent={agent} currentDocument={articleA} />);
+  expect(screen.getByRole('button', { name: '附加当前文章' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '总结当前页面' }));
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]?.[2]?.contexts).toEqual([]);
+});
+
+it('does not reinterpret a restored generic draft as an article request', () => {
+  const { agent, scope } = articleChat();
+  writeAgentDraft(scope, { text: '介绍一下退避算法' });
+  render(<AgentConversation agent={agent} currentDocument={articleA} />);
+  expect(screen.getByRole('textbox')).toHaveValue('介绍一下退避算法');
+  expect(screen.getByRole('button', { name: '附加当前文章' })).toBeVisible();
+  expect(readAgentDraft(scope)).toEqual({ text: '介绍一下退避算法' });
+});
+
 it('keeps the selection source across page navigation and creates the conversation lazily on send', async () => {
   let finish!: (id: string) => void;
   const create = vi.fn<Create>(

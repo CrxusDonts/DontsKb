@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckIcon, CopyIcon, WrapTextIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, DownloadIcon, WrapTextIcon } from 'lucide-react';
 import * as React from 'react';
 
 import { cn } from './utils';
@@ -15,6 +15,7 @@ type CodeBlockProps = Omit<React.ComponentProps<'div'>, 'children'> & {
   highlight?: number[];
   showLineNumbers?: boolean;
   defaultWrap?: boolean;
+  onDownloadText?: (() => void) | undefined;
 };
 
 /**
@@ -30,6 +31,7 @@ function CodeBlock({
   highlight = [],
   showLineNumbers = true,
   defaultWrap = false,
+  onDownloadText,
   className,
   ...props
 }: CodeBlockProps) {
@@ -66,6 +68,11 @@ function CodeBlock({
           >
             <WrapTextIcon />
           </button>
+          {onDownloadText && (
+            <button type="button" aria-label="下载到本地" title="下载到本地" onClick={onDownloadText} className={btn}>
+              <DownloadIcon aria-hidden />
+            </button>
+          )}
           <button
             type="button"
             aria-label={copied ? '已复制' : '复制代码'}

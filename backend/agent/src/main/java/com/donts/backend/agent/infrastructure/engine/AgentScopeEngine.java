@@ -24,7 +24,6 @@ import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
-import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
@@ -90,9 +89,6 @@ public class AgentScopeEngine implements AgentEngine {
 
   /** E2B 离线图表与 HTML 渲染自检工具（render_diagram）。 */
   private final DiagramRenderTool diagramRenderTool;
-
-  /** 纯文字收集箱创建工具（create_capture）。 */
-  private final CreateCaptureTool createCaptureTool;
 
   /** 按配置装配的精简联网工具（web_search / web_fetch）。 */
   private final TavilyTools tavilyTools;
@@ -346,7 +342,6 @@ public class AgentScopeEngine implements AgentEngine {
             mcpCallTool,
             documentAuthoringTools,
             diagramRenderTool,
-            createCaptureTool,
             tavilyTools,
             approvalResumption,
             fence,

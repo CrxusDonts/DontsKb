@@ -141,6 +141,42 @@ it.each(['q3.csv', 'missing.csv'])('keeps an unresolved workspace path %s out of
 });
 
 describe('WorkspacePane v2 canvas and external ReviewHost', () => {
+  it('distinguishes a replacement proposal from a rejected one with the same article title', () => {
+    const pending = {
+      id: 'latest',
+      taskId: sampleTask.taskId,
+      kind: 'document_edit',
+      status: 'pending',
+      targetId: 'checklist',
+      summary: '修改文章：回调上线清单',
+      baseRevision: 1,
+      goalRevision: 2,
+      digest: 'a'.repeat(64),
+      expiresAt: '2099-01-01T00:00:00Z',
+    } as const;
+    const rejected = { ...pending, id: 'old', status: 'rejected', goalRevision: 1 } as const;
+    const open = vi.fn();
+    render(
+      <WorkspacePane
+        tasks={[{ ...sampleTask, outputs: [], proposals: [rejected, pending] }]}
+        selectedTaskId={sampleTask.taskId}
+        selection={{ kind: 'proposal', id: rejected.id }}
+        activeTab="outputs"
+        onSelectTask={vi.fn()}
+        onLocateTask={vi.fn()}
+        onTabChange={vi.fn()}
+        onSelectItem={vi.fn()}
+        activeReviewProposalId={rejected.id}
+        reviewPortalRef={vi.fn()}
+        onOpenProposalReview={open}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: /已拒绝 · 修改文章/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /待确认 · 修改文章/ }));
+    expect(open).toHaveBeenCalledWith(pending.id);
+  });
+
   it('renders 2-level header with Preview/Source toggle, folds inputs into Files, splits Terminal tab, and retires 工作台', () => {
     const onArticleAction = vi.fn();
     const onClose = vi.fn();

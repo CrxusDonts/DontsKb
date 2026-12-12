@@ -184,7 +184,7 @@ export function resolveToolIcon(toolName: string, serverCategory?: ServerExecuti
     fallbackCategory = 'terminal';
   } else if (normalized === 'render_diagram') {
     fallbackCategory = 'image';
-  } else if (normalized === 'write_doc' || normalized === 'edit_doc' || normalized === 'create_capture') {
+  } else if (normalized === 'write_doc' || normalized === 'edit_doc') {
     fallbackCategory = 'file-pen';
   } else if (normalized === 'mcp_discover' || normalized === 'mcp_call') {
     fallbackCategory = 'plug';

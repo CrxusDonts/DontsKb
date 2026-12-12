@@ -58,6 +58,22 @@ describe('TaskRow and TaskMessage streaming memoization', () => {
     markdownSpy.mockClear();
   });
 
+  it.each(['proposal_rejected', 'revision_conflict'])('keeps real delivery gaps visible after %s', blocker => {
+    const task = createTask({
+      status: 'blocked',
+      blocker,
+      deliveries: [
+        { deliveryId: 'answer', kind: 'answer', label: '回答用户问题', required: true, status: 'incomplete' },
+        { deliveryId: 'file', kind: 'output', label: '交接报告', required: true, status: 'unknown' },
+      ],
+    });
+    const props = { busy: false, pending: null, save: vi.fn(), read: vi.fn(), isLatest: true };
+    render(<TaskMessage {...props} task={task} />);
+    expect(screen.queryByText('回答用户问题')).toBeNull();
+    expect(screen.getByRole('list', { name: '未完成交付项' })).toHaveTextContent('交接报告待核实');
+    expect(screen.queryByRole('button', { name: '继续任务' })).toBeNull();
+  });
+
   it('removes the delivery warning when a task retries with an approved proposal in its snapshot', () => {
     const task = createTask({
       status: 'blocked',

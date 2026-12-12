@@ -18,6 +18,7 @@ import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.ProposalRef;
+import com.donts.backend.agent.domain.task.model.ReadOnlyPolicy;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
@@ -215,7 +216,8 @@ public class ToolDispatcher {
     if (handler == null
         || snapshot == null
         || snapshot.toolNames() == null
-        || !snapshot.toolNames().contains(toolName)) {
+        || !snapshot.toolNames().contains(toolName)
+        || (snapshot.readOnly() && !ReadOnlyPolicy.allows(toolName, rawArguments))) {
       return new ToolOutcome.Failed<>(
           ToolFailureCategory.PERMISSION_DENIED,
           "tool_not_authorized",
@@ -243,7 +245,7 @@ public class ToolDispatcher {
     TraceSession traceSession = tracer.begin(lease, handler, normalizedCallId, safeArgs);
     Object decoded;
     try {
-      decoded = handler.schema(snapshot.sandboxEnabled()).decode(safeArgs);
+      decoded = handler.inputSchema(snapshot.readOnly()).decode(safeArgs);
     } catch (BusinessException | IllegalArgumentException invalid) {
       ToolOutcome<?> failed =
           new ToolOutcome.Failed<>(

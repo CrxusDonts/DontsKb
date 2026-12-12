@@ -31,7 +31,7 @@
 1. [从第一次提问到一次真实写入](internal-agent.md)讲模型配置、工具调用、人工确认，以及一份改稿经过哪些代码。
 2. **[一次 Agent 改稿，前后端怎样配合](agent-protocol.md)** 用通信时序图、任务状态机和[一组报文](examples/agent-edit.json)，讲清为什么文章保存后任务还在排队、断线后怎样接着读。
 3. [客户端交互](agent-frontend.md)讲草稿、排队、执行记录和产物预览。需要查路径、字段和事件时，打开[接口与事件速查](agent-runtime.md#公开-http-api-与-sse-事件协议)。
-4. [服务端执行](../backend/docs/agent-runtime.md)讲后台任务、模型循环、租约、预算和持久化。[系统提示词](../backend/agent/src/main/resources/agent-prompts/personal-agent-v3.md)和[工具目录](../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentTool.java)可以直接对照代码阅读。
+4. [服务端执行](../backend/docs/agent-runtime.md)讲后台任务、模型循环、租约、预算和持久化。[系统提示词](../backend/agent/src/main/resources/agent-prompts/core.md)和[工具目录](../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentTool.java)可以直接对照代码阅读。
 
 | 专题 | 重点 |
 | --- | --- |

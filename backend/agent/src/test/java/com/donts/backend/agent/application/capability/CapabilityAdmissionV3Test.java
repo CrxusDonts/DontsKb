@@ -36,9 +36,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
-/** Task 7 TDD：验证 21 原语工具目录、按需条件挂载及零旧 48 工具名残留。 */
+/** Task 7 TDD：验证原语工具目录、按需条件挂载及零旧 48 工具名残留。 */
 class CapabilityAdmissionV3Test {
-  private static final Set<String> CORE_NINE =
+  private static final Set<String> CHAT_TOOLS =
       Set.of(
           "read_doc",
           "write_doc",
@@ -53,7 +53,7 @@ class CapabilityAdmissionV3Test {
           "delegate_tasks",
           "manage_schedule");
 
-  private static final Set<String> ALL_TWENTY_ONE =
+  private static final Set<String> ALL_TOOLS =
       Set.of(
           "read_doc",
           "write_doc",
@@ -154,11 +154,11 @@ class CapabilityAdmissionV3Test {
     verify(store).insert(eq("owner"), captor.capture());
     CapabilitySnapshot snapshot = captor.getValue();
 
-    assertThat(snapshot.toolNames()).containsExactlyInAnyOrderElementsOf(CORE_NINE);
+    assertThat(snapshot.toolNames()).containsExactlyInAnyOrderElementsOf(CHAT_TOOLS);
     assertThat(snapshot.askToolNames())
         .containsExactlyInAnyOrder(
             "write_doc", "edit_doc", "capture", "manage_doc", "manage_blog", "workspace");
-    assertThat(TaskToolCatalog.expected(snapshot)).containsExactlyInAnyOrderElementsOf(CORE_NINE);
+    assertThat(TaskToolCatalog.expected(snapshot)).containsExactlyInAnyOrderElementsOf(CHAT_TOOLS);
   }
 
   @Test
@@ -245,7 +245,7 @@ class CapabilityAdmissionV3Test {
     verify(store).insert(eq("owner"), captor.capture());
     CapabilitySnapshot snapshot = captor.getValue();
 
-    assertThat(snapshot.toolNames()).containsExactlyInAnyOrderElementsOf(ALL_TWENTY_ONE);
+    assertThat(snapshot.toolNames()).containsExactlyInAnyOrderElementsOf(ALL_TOOLS);
     assertThat(snapshot.askToolNames())
         .containsExactlyInAnyOrder(
             "write_doc",
@@ -259,8 +259,7 @@ class CapabilityAdmissionV3Test {
         .hasSize(1)
         .extracting(McpScope::toolName)
         .containsExactly("list_issues");
-    assertThat(TaskToolCatalog.expected(snapshot))
-        .containsExactlyInAnyOrderElementsOf(ALL_TWENTY_ONE);
+    assertThat(TaskToolCatalog.expected(snapshot)).containsExactlyInAnyOrderElementsOf(ALL_TOOLS);
 
     // 定时任务不暴露 manage_schedule。
     when(store.frozenScopes("owner", "task-sched", "session")).thenReturn(List.of());
@@ -290,10 +289,10 @@ class CapabilityAdmissionV3Test {
   @Test
   void catalogCoversEveryToolNameWithChineseLabel() {
     Map<String, AgentToolMetadata> all = AgentToolCatalog.all();
-    assertThat(all.keySet()).containsAll(ALL_TWENTY_ONE);
+    assertThat(all.keySet()).containsAll(ALL_TOOLS);
     assertThat(all.keySet()).contains(AgentToolCatalog.CONTEXT_COMPACTION);
     assertThat(all.keySet()).doesNotContainAnyElementsOf(LEGACY_NAMES);
-    for (String name : ALL_TWENTY_ONE) {
+    for (String name : ALL_TOOLS) {
       AgentToolMetadata meta = all.get(name);
       assertThat(meta).as("目录必须包含 %s", name).isNotNull();
       assertThat(meta.displayLabel()).as("标签非空 %s", name).isNotBlank();

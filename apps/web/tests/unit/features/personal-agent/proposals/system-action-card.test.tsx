@@ -279,12 +279,11 @@ describe('SystemActionCard and ProposalViewer integration', () => {
 });
 
 describe('Domain system tools execution semantics and overview summary', () => {
-  it('provides Chinese labels and semantic icons for capture, manage_doc, manage_blog, workspace and legacy create_capture', () => {
+  it('provides Chinese labels and semantic icons for capture, manage_doc, manage_blog and workspace', () => {
     expect(TOOL_DISPLAY_LABELS.capture).toBe('管理收集箱');
     expect(TOOL_DISPLAY_LABELS.manage_doc).toBe('管理文档');
     expect(TOOL_DISPLAY_LABELS.manage_blog).toBe('管理博客与分享');
     expect(TOOL_DISPLAY_LABELS.workspace).toBe('工作区管理');
-    expect(TOOL_DISPLAY_LABELS.create_capture).toBe('整理收集条目');
 
     expect(toolDisplayLabel('capture')).toBe('管理收集箱');
     expect(formatTaskActionLabel('preparing:manage_blog')).toBe('正在准备：管理博客与分享');
@@ -294,7 +293,6 @@ describe('Domain system tools execution semantics and overview summary', () => {
     expect(resolveToolIcon('manage_doc', 'write').category).toBe('folder-cog');
     expect(resolveToolIcon('manage_blog', 'write').category).toBe('globe');
     expect(resolveToolIcon('workspace', 'read').category).toBe('sliders');
-    expect(resolveToolIcon('create_capture').category).toBe('file-pen');
   });
 
   it('counts pending system_action proposals in conversation overview summary', () => {

@@ -138,6 +138,7 @@ export function useAgentTaskActions({
               action: 'steer',
               targetTaskId: options.steer.id,
               expectedGoalRevision: options.steer.goalRevision,
+              ...(options.executionInputs?.readOnly ? { executionInputs: { readOnly: true } } : {}),
               expectedApprovalMode,
               rework: false,
             }

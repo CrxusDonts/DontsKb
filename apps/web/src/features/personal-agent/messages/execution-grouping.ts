@@ -87,5 +87,5 @@ export function groupExecutionItems(items: readonly ExecutionItem[]): ExecutionT
 }
 
 export function isExecutionFailure(status: ExecutionItem['status']) {
-  return status === 'failed' || status === 'needs_correction' || status === 'rejected';
+  return status === 'failed' || status === 'needs_correction';
 }

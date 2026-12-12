@@ -216,6 +216,7 @@ class AgentOutboxCoordinator {
     bool rework = false,
     List<String> skillIds = const [],
     List<String> inputAssetIds = const [],
+    bool readOnly = false,
     String? timeZone,
     AgentWorkflow? workflow,
     AgentReplaceTaskTarget? replaceTask,
@@ -254,6 +255,7 @@ class AgentOutboxCoordinator {
       rework: rework,
       skillIds: skillIds,
       inputAssetIds: inputAssetIds,
+      readOnly: readOnly,
       workflow: workflow,
       replaceTask: replaceTask,
     );
@@ -275,6 +277,7 @@ class AgentOutboxCoordinator {
     }
     final selectedApprovalMode = readApprovalMode();
     final body = buildAgentSubmissionBody(
+      readOnly: readOnly,
       operationId: nextOperationId(),
       trimmed: trimmed,
       localSentReferences: localSentReferences,
@@ -506,7 +509,9 @@ class AgentOutboxCoordinator {
             approvalModeMismatch: conflict.mismatch,
           );
           if (replaceConflict && pending.onReplaceConflict != null) {
-            writeSnapshot(readSnapshot()?.removeLocalMessage(pending.operation));
+            writeSnapshot(
+              readSnapshot()?.removeLocalMessage(pending.operation),
+            );
             feedback.set(AgentFeedbackSource.submission, null);
             pending.onReplaceConflict!(failure.reason);
           } else {

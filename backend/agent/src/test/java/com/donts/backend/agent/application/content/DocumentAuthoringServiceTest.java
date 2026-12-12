@@ -290,6 +290,39 @@ class DocumentAuthoringServiceTest {
   }
 
   @Test
+  void renamingDoesNotRequireAChangeToTheBody() {
+    var snapshot =
+        KnowledgeApi.DocumentSnapshot.builder()
+            .id(DOC_ID)
+            .title("旧文")
+            .content(simpleParse("原文").content())
+            .revision(5)
+            .updatedAt(Instant.now())
+            .tags(List.of())
+            .build();
+    when(knowledge.readSnapshot("owner-1", DOC_ID)).thenReturn(snapshot);
+    // A title-only request should preview an empty operation list without touching the body.
+    var rename =
+        DocumentEditCommand.builder()
+            .documentId(DOC_ID)
+            .baseRevision(5)
+            .title("新标题")
+            .operations(List.of())
+            .build();
+    when(edits.preview(eq("owner-1"), eq(DOC_ID), any()))
+        .thenThrow(
+            new com.donts.backend.common.error.BusinessException(
+                com.donts.backend.common.error.ErrorCode.PREVIEW_MISMATCH));
+    service.edit(LEASE, "rename", rename, ApprovalMode.DEFAULT, null);
+    verify(edits)
+        .preview(
+            eq("owner-1"),
+            eq(DOC_ID),
+            org.mockito.ArgumentMatchers.argThat(
+                plan -> "新标题".equals(plan.title()) && plan.operations().isEmpty()));
+  }
+
+  @Test
   void editDocRejectsAmbiguousReplaceTextAndStaleBaseRevision() {
     DocumentContent currentDoc =
         new DocumentContent(

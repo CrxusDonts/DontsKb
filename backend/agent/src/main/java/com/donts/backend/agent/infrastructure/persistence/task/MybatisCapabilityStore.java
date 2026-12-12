@@ -19,6 +19,17 @@ public class MybatisCapabilityStore implements CapabilityStore {
   private final CapabilityMapper mapper;
 
   @Override
+  public void restrictToReadOnly(String ownerId, String taskId, long revision) {
+    CapabilitySnapshot snapshot =
+        find(ownerId, taskId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (mapper.restrictToReadOnly(
+            ownerId, taskId, revision, JsonUtils.toJson(snapshot.restrictToReadOnly()))
+        != 1) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+  }
+
+  @Override
   public void insert(String ownerId, CapabilitySnapshot snapshot) {
     mapper.insert(ownerId, snapshot.taskId(), JsonUtils.toJson(snapshot));
     if (!find(ownerId, snapshot.taskId()).filter(snapshot::equals).isPresent()) {

@@ -40,11 +40,12 @@ public interface ToolHandler<I, O> {
   String description();
 
   /**
-   * 返回当前工具的参数 Schema 及一次性解码器。
+   * 参数定义和调用解码共用同一视图。
    *
-   * @return 参数模式定义
+   * @param readOnly 当前任务是否只允许查询
+   * @return 工具可用的参数定义
    */
-  ToolInputSchema<I> schema(boolean sandboxEnabled);
+  ToolInputSchema<I> inputSchema(boolean readOnly);
 
   /**
    * 返回当前工具的副作用与权限边界类别，用于指导调度器的审批重放、预算和恢复策略。

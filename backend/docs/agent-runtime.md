@@ -28,7 +28,7 @@
 - **依赖**由 [Maven 配置](../pom.xml)固定版本。模型适配支持无状态 OpenAI Responses 与原生 Gemini，框架使用 AgentScope Java 2.0.5 的 Harness、JDBC、模型和 E2B 扩展。
 
 - **序列化与日志隔离**：框架、OpenAI 与 MCP SDK 使用的 Jackson 2 留在 `agent` 基础设施层；产品 HTTP 与 JSONB 保持统一 Jackson 3（`common.json.JsonUtils`）。`application.yaml` 将 `io.agentscope`、`io.modelcontextprotocol` 与 `org.apache.hc.client5.http.{wire,headers}` 日志级别固定为 `OFF`，避免原始上游错误正文或凭据进入日志。
-- **提示词**在[资源目录](../agent/src/main/resources/agent-prompts/)。先读[主提示词](../agent/src/main/resources/agent-prompts/personal-agent-v3.md)，再按场景读能力片段、交付检查与固定工作流。资源在启动时加载，见[维护与验证](features/agent-prompts.md)。
+- **提示词**在[资源目录](../agent/src/main/resources/agent-prompts/)。先读[主提示词](../agent/src/main/resources/agent-prompts/core.md)，再按场景读能力片段、交付检查与固定工作流。资源在启动时加载，见[维护与验证](features/agent-prompts.md)。
 - **Langfuse 可观测性**：`infrastructure.engine.observability` 维护独立受管的 `OpenTelemetrySdk`（`LangfuseSdkHandle`，不注册全局 OTel）、`AgentTracer` 与最外层中间件 `LangfuseAgentMiddleware`（`order = 20000`），覆盖主对话、L2 自动压缩、派生子 Agent、固定文档工作流与 4 类后台/辅助模型入口；通过 `MeasuredAgentTools` 按 Reactor `ContextView` 与 `callId` 在工具 Span 精准记录 `dontskb.tool.actual_duration_ms`（并行批次不污染父 Agent Span），`ToolSuspendException` 挂起记为 `LEVEL_DEFAULT` + `awaiting_approval`（不误报错误），按互斥分桶拆分缓存与推理 Token，异常与凭据安全剥离，未配置或导出失败自动降级。
 
 ## 后台调度、租约、并发与数据库事务
@@ -105,22 +105,26 @@ SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: 
 
 模型流在零输出前遇到 HTTP `524`/`502`/`503`/`429` 或瞬态连接超时时，由 `SelectedTaskModel` 释放旧请求并以全新 `requestId` 与独立 Langfuse `GENERATION` Span 最多重试 2 次；一旦已发射任意有效分片即禁止自动重试（避免重复流输出）。超时或流中断时保留既有进度，且只要沙箱无致命故障仍热保活 `parkIdle`（3 分钟），方便用户点击「继续任务」秒级复用原沙箱。
 
-## 24 原语工具目录、无状态文档直写与单跳审批
+## 工具目录、无状态文档直写与单跳审批
 
-### 条件挂载的 24 原语工具目录
+### 按任务限制工具和动作
 
-任务受理时由 `CapabilityAdmission` 按账号实际配置冻结工具目录、审批角色、作品能力、MCP 范围与可用技能版本，后续恢复沿用同一快照，不隐式扩权（零 `reset_equipped_tools`，保持 Prompt Cache 前缀稳定）。全栈统一收敛为 24 个高组合原语（定义在 `AgentToolNames` / `AgentToolCatalog` / `TaskToolCatalog`，并保留历史 `create_capture` 轨迹兼容）：
+任务受理时由 `CapabilityAdmission` 按账号实际配置冻结工具目录、审批角色、作品能力、MCP 范围与可用技能版本，后续恢复沿用同一快照，不隐式扩权。工具名、显示信息和准入校验分别由 `AgentToolNames`、`AgentToolCatalog` 和 `TaskToolCatalog` 维护。
+
+[ModelToolCatalog](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/ModelToolCatalog.java) 在模型调用前给已准入的工具和嵌套字段固定顺序，减少不同进程生成的[请求前缀差异](features/agent-prompts.md#同一个任务为什么工具定义要保持稳定)。它保留整个工具集、字段约束与数组顺序，不修改注册表。
+
+`executionInputs.readOnly` 优先于 Bypass。准入时或收紧权限时，`CapabilitySnapshot` 只保留 `ReadOnlyPolicy` 允许的查询。[ToolActionSchema](../agent/src/main/java/com/donts/backend/agent/application/execution/tool/ToolActionSchema.java) 从允许的查询动作生成混合工具的只读参数表，`AgentScopeToolBridge` 发布该视图，`ToolDispatcher` 在执行前独立复核参数。只读限制随任务持久化，提案存储层再检查任务状态，记忆回顾也排除这些任务。以下目录描述普通任务。
 
 - **常驻核心（12 个，定时触发任务移除 `manage_schedule` 剩 11 个）**：
   - 文档读写：`read_doc`（`markdown`/`outline`/`block` 三视图 16 KiB 分页）、`write_doc`（无状态一步建文）、`edit_doc`（6 种局部编辑原语 `replace_text`/`replace_block`/`insert_after`/`insert_before`/`delete_block`/`edit_table`）。
   - 知识与引用：`search`（统一检索文档/收集/工作集引用，返回 `sourceUrl`）、`read_ref`（按 `handle`/`captureId`/`documentId` 32 KiB 分页读取并透传 `sourceUrl`）。
   - 领域系统工具（4 个）：
-    - `capture`：收集箱只读查询（`list`/`stats`/`get`/`list_tags`）与 11 项可逆写操作（`create`/`update`/`add_entry`/`update_entry`/`delete_entry`/`add_tag`/`remove_tag`/`trash`/`restore`/`promote`/`refresh_snapshot`），在活跃目录中替代 `create_capture`。
+    - `capture`：收集箱只读查询（`list`/`stats`/`get`/`list_tags`）与 11 项可逆写操作（`create`/`update`/`add_entry`/`update_entry`/`delete_entry`/`add_tag`/`remove_tag`/`trash`/`restore`/`promote`/`refresh_snapshot`）。
     - `manage_doc`：文档树/标签/双向链接/版本/回收站/附件只读查询（`tree`/`tags_list`/`doc_tags`/`links`/`versions`/`version_detail`/`attachments_list`/`trash_list`）与 11 项可逆写操作（`move`/`create_tag`/`rename_tag`/`set_tags`/`checkpoint`/`restore_version`/`favorite`/`trash`/`restore`/`attach_asset`/`detach_asset`）。
     - `manage_blog`：博客与分享只读查询（`list`/`get`/`tags_list`/`share_list`）、3 项可逆内部写操作（`unpublish`/`update_meta`/`share_revoke`）与 2 项高敏对外操作（`publish`/`share_create`，强制人工显式确认）。
     - `workspace`：工作区只读查询（`activity`/`navigation`/`preferences_get`/`skills_list`/`conversations_list`/`schedules_list`）与 2 项可逆写操作（`preferences_update`/`skill_save`）；`activity` 经由 `WorkspaceActivityPort` 与 `backend-app` 适配器解耦，严禁暴露认证/会话/凭据/审批模式切换。
   - 控制编排：`ask_user`、`delegate_tasks`、`manage_schedule`。
-- **条件挂载（最多 12 个）**：
+- **条件挂载（最多 12 个）**
   - `render_diagram`：仅账号配置 E2B 且 `AssetUploadApi` 可用时挂载；离线渲染 Mermaid / draw.io / HTML 并优先复用任务当前活跃沙箱，返回 `ImageDownscaler` 缩放预览图（长边 ≤ 1280px，≤ 150 KB）与永久私有资产 ID（不再作为写文强制前置闸门）。
   - 沙箱工作区（5 个，仅 `sandboxEnabled=true` 挂载）：`read_file`（自动识别图片并缩放为 `ImageBlock`，文本 16 KiB 分页）、`write_file`、`edit_file`、`execute`（头 4 KiB + 尾 12 KiB 截断，兼顾目录/文本检索）、`publish_output`。
   - 联网检索（2 个，仅账号配置 Tavily 挂载）：`web_search`、`web_fetch`（批量最多 3 URL，单份材料返回至多 32 KiB并冻结带 `sourceUrl` 的任务材料；已彻底下线 `tavily_crawl` 与异步 `tavily_research`）。
@@ -128,11 +132,14 @@ SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: 
   - `memory`：仅账号开启个人记忆时挂载；单工具按 `action`（`save`/`correct`/`forget`/`list`/`recall`）统一路由。
   - `mcp_discover`、`mcp_call`：仅账号存在活跃 MCP 连接或任务授权时挂载。
 
+普通对话按实际操作记录交付。指定[交付清单](../../docs/agent-protocol.md#同一份调研两种不同的要求)时，恢复执行前会核对同任务、同目标的历史证据。只读模式下，混合工具从同一组动作规则生成查询参数和解码器，派发前再校验权限。
+
 ### 无状态 `DocumentAuthoringService` 与统一 `ALLOW` + `ToolSuspendException` 审批
 
 Harness v3 彻底废除 `document_candidates` / `document_artifacts` 多步草稿状态机与 `PermissionBehavior.ASK` 双跳恢复，全量工具统一配置 `PermissionBehavior.ALLOW`，需要人工确认时在业务层完成编译校验与不可变提案落库后统一抛出 `ToolSuspendException("awaiting_approval")` 单跳挂起：
 
 - **无状态文档直写与编辑（`DocumentAuthoringService`）**：`write_doc` / `edit_doc` 自动将 `[文字](dontskb-material:<id>)` 替换为已核验材料 `sourceUrl`，引用已发布 `outputs/` 图片零沙箱直读 `WorkspaceOutputStore` 的 `assetId`，保留原生 `diagram` / `htmlEmbed` 节点，经 `CjkEmphasisNormalizer` + CommonMark 编译为 `schemaVersion=4` Tiptap JSON，校验新增 Mermaid（语法错误硬拒绝带行号，E2B 未配/不可用软降级带告警）与 `dontskb-*` 扩展块；`edit_doc` 校验唯一匹配（多处命中零写入返回 `ambiguous_match`）与 `baseRevision` CAS（过期返回 `revision_conflict` + `currentRevision`）。固定工作流 `CaptureArticleWorkflow` 与 `ArticleDiagramWorkflow` 复用同一编译入口。
+- **工具入参**  [DocumentOperationSchema](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/contentedit/DocumentOperationSchema.java) 按操作选择字段。替换时漏传 `newText` 会在预览前失败，删除匹配文字需要显式传 `""`。仅改标题时传 `title` 和 `operations: []`。涉及正文的插入必须指明前后锚点、父容器或文末，避免把拼错的锚点默认为追加。
 - **审批模式分流**：账号默认审批模式由 `GET/PUT /api/v1/agent/approval-settings` 管理，单会话可通过 `PUT /api/v1/agent/conversations/{id}/approval-mode` 切换并广播 `approval_mode_changed` SSE，受理时冻结进 `CapabilitySnapshot.approvalMode`：
 
 | 写入或交互类型 | `default` 模式（单跳 `ToolSuspendException`） | `bypass` 免审批模式 |
@@ -140,7 +147,6 @@ Harness v3 彻底废除 `document_candidates` / `document_artifacts` 多步草�
 | 文档新建 / 编辑（`write_doc`、`edit_doc`） | 冻结不可变 `document_create` / `document_edit` 提案后抛 `ToolSuspendException` 挂起，等待用户确认 | 单事务调用 `ApprovalService.createAutoApprovedCreate/Edit` 自动落库，标记 `auto_approved=true` 并直接返回 `{status:"applied", documentId, revision, ...}`；仍严格执行 `baseRevision` CAS，冲突零写入 |
 | 通用系统可逆写操作（`capture`、`manage_doc`、`workspace` 及 `manage_blog` 撤回/元信息/撤销分享） | 冻结 `system_action` 提案并抛 `ToolSuspendException` 挂起，经 `SystemActionExecutorRegistry` 确认后原子落库 | 单事务调用 `ApprovalService.createAutoApprovedSystemAction` 自动执行落库，标记 `auto_approved=true` 并返回权威 `OperationReceipt` |
 | 高敏对外系统操作（`manage_blog` 的 `publish` 与 `share_create`） | 冻结 `system_action` 提案（`riskLevel=high`、`requiresExplicitApproval=true`）并挂起等待确认 | **保持挂起**，`ProposalDecisions.createAutoApprovedSystemAction` 服务端硬校验拒绝自动批准，永不绕过人工确认 |
-| 收集条目新建（历史 `create_capture`） | 保留历史任务与 `capture_note` 提案兼容 | 兼容路径保留 |
 | 受控 MCP 写操作（`mcp_call(mode="action")`） | 冻结 `mcp_action` 提案并挂起，确认后入队后台执行 | 标记 `auto_approved=true` 并挂起交由任务切换事务自动入队 `agent_external_operations`，由 `ExternalActionWorker` 执行 |
 | 向用户提问（`ask_user`）与 MCP 权限申请（`mcp_call(mode="request_access")`） | 抛 `ToolSuspendException` 挂起等待用户回复或授权 | **保持挂起**，永不绕过人工决定 |
 
@@ -242,7 +248,7 @@ OAuth 使用一次性 `state`（`agent_mcp_connections.oauth_state` 与 `oauth_s
 
 ```bash
 ./mvnw -pl agent -am test
-python3 scripts/test_agent.py --client-root "$(cd .. && pwd)" --scenario all --skip-browser
+python3 scripts/test_agent.py --client-root "$(cd .. && pwd)" --scenario delivery
 ```
 
 所有数据库验收均创建本次专用 PostgreSQL / Redis / S3 并显式注入 `TEST_DATABASE_URL`，不读取日常 `.env` 或生产凭据。

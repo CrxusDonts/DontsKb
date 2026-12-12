@@ -76,8 +76,8 @@ async function call(target, path, body) {
     { path, body },
   );
 }
-async function openReview(row) {
-  await row.getByRole('button', { name: '查看差异', exact: true }).click();
+async function openReview(row, name = '预览文章') {
+  await row.getByRole('button', { name, exact: true }).click();
   const review = page.getByRole('region', { name: '审阅文章', exact: true });
   await expect(review).toBeVisible();
   return review;
@@ -173,7 +173,7 @@ try {
   await page.goto(origin + '/agent?c=' + artifactFixture.conversationId);
   const artifactRow = page.getByRole('log').locator(`[data-row-key="${artifactFixture.taskId}"]`);
   await expect(artifactRow).toHaveAttribute('data-state', 'waiting_confirmation');
-  const artifactReview = await openReview(artifactRow);
+  const artifactReview = await openReview(artifactRow, '查看差异');
   await expect(artifactReview.getByRole('region', { name: '候选正文预览' })).toContainText('独立正文');
   await expect(artifactReview.locator('iframe')).toHaveCount(0);
   await artifactReview.getByRole('tab', { name: '查看差异', exact: true }).click();

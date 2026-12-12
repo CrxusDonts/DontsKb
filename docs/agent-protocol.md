@@ -91,13 +91,13 @@ Worker 领取任务后，Agent 读文章、定位段落，生成一份 `document
 | --- | --- | --- |
 | 41 → 42 | `message` → `task` | 显示用户消息，关联排队任务 03 |
 | 43 → 44 | `task` → `approval` | 任务开始执行，随后展示提案 04，等待决定 |
-| 45 | `result` | **这次的任务状态是 `queued`。** 已经保存，等待继续回答 |
+| 45 | `approval` | 提案变成 `applied`，文章已保存。任务回到 `queued`，等待继续回答 |
 | 46 | `task` | 同一任务再次进入 `running` |
 | 47 → 48 | `message_delta` | 两段文字属于同一条流式消息 05，按顺序追加 |
 | 49 | `message_closed` | 消息 05 不再追加文字，任务仍为 `running` |
 | 50 | `result` | **这次的任务状态是 `completed`。** 显示最终回答 |
 
-所以，看到 `result` 要读 `payload.task.status`。第 45 和第 50 条事件同名，用户看到的状态却完全不同。
+第 45 条的回执足以展示“已保存第 8 版”。第 50 条才表示整个任务完成。客户端始终按 `payload.task.status` 更新任务，回放旧版本发出的 `result + queued` 时也遵循这一点。
 
 <details>
 <summary>展开第 47 条 SSE 原始帧，看看一小段文字怎样到达前端</summary>
@@ -114,6 +114,20 @@ data:{"schemaVersion":2,"eventId":"00000000-0000-4000-8000-000000000047","conver
 服务端把正文增量写入流式消息记录，同时写入事件。前端用相同的 `messageId` 追加第 48 条的「时序图保持不变。」。正常收到 `message_closed` 后，这段文字移入已结束的消息列表。如果 `payload.discarded = true`，则撤掉这段候选文字。思考摘要走独立的 `thinking_delta`，不拼进回答正文。
 
 </details>
+
+### 读文章失败后，怎么知道重试是否成功
+
+打开任务的 `execution-items`，按时间顺序看每次工具调用。下面摘出一次隔离验收中的三个字段。第一次读取找不到可访问的文档，第二次读取成功，之后才执行编辑。
+
+```json
+[
+  { "name": "read_doc", "status": "failed", "errorCode": "not_found" },
+  { "name": "read_doc", "status": "completed" },
+  { "name": "edit_doc", "status": "completed" }
+]
+```
+
+原生工具通过[框架元数据](../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/NativeToolFailure.java)声明错误码和是否需要修正输入。[时间线](../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/trace/ToolExecutionTrace.java)按工具终态记录结果，普通失败没有专用码时记为 `tool_returned_error`。即使文件正文里有 `{"status":"needs_correction"}`，一次成功的读取仍然是 `completed`。客户端按执行项状态展示过程，按正式回执判断写入是否生效。
 
 ## 换条路径，任务会停在哪里
 
@@ -139,9 +153,62 @@ data:{"schemaVersion":2,"eventId":"00000000-0000-4000-8000-000000000047","conver
 
 - 订阅使用 Bearer 请求头。服务端空闲时约 15 秒发送 `heartbeat`，一条连接约 24 秒轮换。心跳里的 `sequence` 只报告游标，不消耗业务序号。
 - 已建连后发生异常，服务端可能发送只有 `{"code":"agent_resync_required"}` 的 `error` 控制帧。此时重新同步。带完整事件信封的业务 `error` 则按任务状态和阻塞原因展示。
-- 当前事件信封是 `schemaVersion: 2`。同版本出现未知 `kind` 时，Web 会要求重同步，Flutter 对结构有效、序号连续的未知事件会推进游标并跳过内容。新增事件时要验证两端行为。
+- 当前事件信封是 `schemaVersion: 2`。Web 和 Flutter 遇到未知 `kind` 或序号缺口时都重新取快照，不越过未理解的事件推进游标。传输层的 `heartbeat` 可跳过。新增事件要用同一份样例回放两端。
 
 </details>
+
+## 同一份调研，两种不同的要求
+
+### 写回笔记，并交付报告
+
+假设笔记现在是第 7 版。知道具体目标的客户端可以在创建任务时列出验收条件，即使用户原话没写文件名，服务端也能逐项核对。
+
+<!-- openapi POST /api/v1/agent/conversations/{id}/messages -->
+```json
+{
+  "operationId": "00000000-0000-4000-8000-000000000021",
+  "action": "new_task",
+  "content": "把 Pi Agent 的工具循环结论写回笔记，再给我一份可下载的报告。",
+  "executionInputs": {
+    "deliveries": [
+      {
+        "kind": "document_edit",
+        "documentId": "00000000-0000-4000-8000-000000000007",
+        "baseRevision": 7
+      },
+      { "kind": "output", "expectedPath": "pi-agent.md" }
+    ]
+  }
+}
+```
+
+| 服务端查到的事实 | 用户能看到的结果 |
+| --- | --- |
+| 提案待确认 | 等待审批，笔记仍是第 7 版 |
+| 修改回执匹配这篇笔记和基准版本，文件只在沙箱中 | 笔记已修改。报告尚未发布，不能宣称全部完成 |
+| 工作区又收到 `outputs/pi-agent.md` 的正式发布记录 | 两项都有证据，回答通过核验后可以完成 |
+
+`deliveries` 可省略，提供后每项都必须核验，最多 10 项。创建文章用 `{"kind":"document_create"}`。同一篇文章、同一规范化路径或重复的新建项会被拒绝。清单不增加工具或写权限。
+
+普通聊天省略清单，服务端只根据实际操作记录成果。指定清单后，`steer` 不能替换清单。补充要求时，未变的目标保留 `deliveryId`，新修订可沿用匹配的已应用回执或正式发布记录，旧待审提案失效。改为只读会取消后续写入要求。详见[跨修订核验示例](superpowers/specs/2026-12-12-general-agent-design.md#怎样确认用户拿到了结果)。
+
+### 先停下，只给评审意见
+
+新任务在输入框的「＋」里选「本次只读」，发送的 `executionInputs` 只需设置 `readOnly: true`。如果尾号 03 的任务已经在等审批，选择「补充并改为只读」，向同一个消息接口提交下面的请求。这里的目标修订号是任务的版本，与笔记的第 7 版无关。
+
+<!-- openapi POST /api/v1/agent/conversations/{id}/messages -->
+```json
+{
+  "operationId": "00000000-0000-4000-8000-000000000022",
+  "action": "steer",
+  "targetTaskId": "00000000-0000-4000-8000-000000000003",
+  "expectedGoalRevision": 1,
+  "content": "先停下，只给评审意见。",
+  "executionInputs": { "readOnly": true }
+}
+```
+
+等服务端快照中的 `task.readOnly` 为 `true`，再显示「任务只读」。收紧成功后，任务修订推进到 2，旧提案无法再获批。已生效的写入不会被撤销。有外部操作在途或目标修订已变化时，先刷新任务核实结果。另发一条新消息不会中断前面的任务。
 
 ## 对照报文与源码
 

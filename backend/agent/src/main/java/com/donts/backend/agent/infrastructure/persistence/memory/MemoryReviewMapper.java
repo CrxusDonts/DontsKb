@@ -34,6 +34,7 @@ public interface MemoryReviewMapper {
         AND m.kind = 'user_input'
         AND m.request_fingerprint IS NOT NULL
         AND m.operation_id IS NOT NULL
+        AND t.attributes->'capabilities'->'executionInputs'->>'readOnly' IS DISTINCT FROM 'true'
         AND t.parent_task_id IS NULL
         AND t.rework_of_task_id IS NULL
         AND t.source_ref_json IS NULL

@@ -28,7 +28,7 @@ class ScheduleToolTest {
 
   @Test
   void createsThroughTheCurrentRunAndReturnsTheServerTimeForRelativeRequests() {
-    var schema = tool.schema(false);
+    var schema = tool.inputSchema(false);
     tool.invoke(
         schema.decode(
             Map.of(
@@ -53,7 +53,7 @@ class ScheduleToolTest {
 
   @Test
   void validatesChangeIdentityAndKeepsExistingMessagesReplayable() {
-    var schema = tool.schema(false);
+    var schema = tool.inputSchema(false);
     assertThatThrownBy(() -> schema.decode(Map.of("action", "pause", "scheduleId", "x")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(

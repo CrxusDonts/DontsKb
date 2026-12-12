@@ -13,6 +13,7 @@ import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
+import com.donts.backend.agent.application.execution.tool.ToolActionSchema;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
@@ -29,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,33 +83,63 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
   /** 写操作：刷新网页快照。 */
   static final String ACTION_REFRESH_SNAPSHOT = "refresh_snapshot";
 
-  /** 全部合法动作有序清单。 */
-  private static final List<String> ALL_ACTIONS =
-      List.of(
-          ACTION_LIST,
-          ACTION_STATS,
-          ACTION_GET,
-          ACTION_LIST_TAGS,
-          ACTION_CREATE,
-          ACTION_UPDATE,
-          ACTION_ADD_ENTRY,
-          ACTION_UPDATE_ENTRY,
-          ACTION_DELETE_ENTRY,
-          ACTION_ADD_TAG,
-          ACTION_REMOVE_TAG,
-          ACTION_TRASH,
-          ACTION_RESTORE,
-          ACTION_PROMOTE,
-          ACTION_REFRESH_SNAPSHOT);
-
-  /** 合法动作白名单集合。 */
-  private static final Set<String> VALID_ACTIONS = Set.copyOf(ALL_ACTIONS);
-
-  /** 工具 JSON Schema 属性映射。 */
-  private static final Map<String, Object> FIELDS = buildFields();
-
-  /** 参数解码与校验 Schema。 */
-  private static final ToolInputSchema<Map<String, Object>> SCHEMA = new CaptureInputSchema();
+  /** 动作参数表同时生成模型说明和执行前校验。 */
+  private static final ToolActionSchema.Views SCHEMA =
+      new ToolActionSchema()
+          .action(
+              ACTION_LIST,
+              List.of(),
+              SystemActionFields.VIEW,
+              SystemActionFields.KIND,
+              SystemActionFields.TAG,
+              SystemActionFields.QUERY,
+              SystemActionFields.CURSOR,
+              SystemActionFields.LIMIT)
+          .action(ACTION_STATS, List.of())
+          .action(ACTION_GET, List.of(SystemActionFields.CAPTURE_ID))
+          .action(ACTION_LIST_TAGS, List.of())
+          .action(
+              ACTION_CREATE,
+              List.of(),
+              SystemActionFields.RAW_TEXT,
+              SystemActionFields.SOURCE_URL,
+              SystemActionFields.TITLE,
+              SystemActionFields.ENTRY,
+              SystemActionFields.TAGS,
+              SystemActionFields.ASSET_IDS)
+          .action(
+              ACTION_UPDATE,
+              List.of(SystemActionFields.CAPTURE_ID),
+              SystemActionFields.CLEAR_TITLE,
+              SystemActionFields.TITLE,
+              SystemActionFields.PINNED,
+              SystemActionFields.ARCHIVED,
+              SystemActionFields.BASE_REVISION)
+          .action(ACTION_ADD_ENTRY, List.of(SystemActionFields.CAPTURE_ID, SystemActionFields.BODY))
+          .action(
+              ACTION_UPDATE_ENTRY,
+              List.of(
+                  SystemActionFields.CAPTURE_ID,
+                  SystemActionFields.ENTRY_ID,
+                  SystemActionFields.BODY))
+          .action(
+              ACTION_DELETE_ENTRY,
+              List.of(SystemActionFields.CAPTURE_ID, SystemActionFields.ENTRY_ID))
+          .action(
+              ACTION_ADD_TAG, List.of(SystemActionFields.CAPTURE_ID, SystemActionFields.TAG_NAME))
+          .action(
+              ACTION_REMOVE_TAG,
+              List.of(SystemActionFields.CAPTURE_ID, SystemActionFields.TAG_NAME))
+          .action(ACTION_TRASH, List.of(SystemActionFields.CAPTURE_ID))
+          .action(ACTION_RESTORE, List.of(SystemActionFields.CAPTURE_ID))
+          .action(
+              ACTION_PROMOTE,
+              List.of(SystemActionFields.CAPTURE_ID),
+              SystemActionFields.TITLE,
+              SystemActionFields.PARENT_ID,
+              SystemActionFields.POSITION)
+          .action(ACTION_REFRESH_SNAPSHOT, List.of(SystemActionFields.CAPTURE_ID))
+          .build(AgentToolNames.CAPTURE, buildFields());
 
   /** 收集箱跨模块管理公开接口。 */
   private final CaptureManageApi captures;
@@ -141,12 +171,12 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
 
   @Override
   public String description() {
-    return "管理收集箱卡片：只读查询 list/stats/get/list_tags 直接返回；可逆写操作 create/update/add_entry/update_entry/delete_entry/add_tag/remove_tag/trash/restore/promote/refresh_snapshot 生成系统操作提案（默认模式需用户确认，Bypass 模式自动执行）。不支持永久物理删除。";
+    return "查询和管理收集箱。create 至少提供 rawText 或 sourceUrl。不能永久删除。";
   }
 
   @Override
-  public ToolInputSchema<Map<String, Object>> schema(boolean sandboxEnabled) {
-    return SCHEMA;
+  public ToolInputSchema<Map<String, Object>> inputSchema(boolean readOnly) {
+    return SCHEMA.select(readOnly);
   }
 
   @Override
@@ -288,81 +318,34 @@ public class CaptureToolHandler implements ToolHandler<Map<String, Object>, Obje
   }
 
   private static Map<String, Object> buildFields() {
-    Map<String, Object> map = new LinkedHashMap<>();
-    map.put(SystemActionFields.ACTION, ToolSchemas.stringEnum(ALL_ACTIONS));
-    map.put(SystemActionFields.CAPTURE_ID, ToolSchemas.described(ToolSchemas.string(), "收集卡片 ID"));
-    map.put(
-        SystemActionFields.VIEW,
-        ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of("inbox", "pinned", "archived", "trashed", "all")),
-            "list 视图过滤"));
-    map.put(
-        SystemActionFields.KIND,
-        ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of("note", "link", "quote", "image")), "list 类型过滤"));
-    map.put(SystemActionFields.TAG, ToolSchemas.described(ToolSchemas.string(), "list 标签名过滤"));
-    map.put(SystemActionFields.QUERY, ToolSchemas.described(ToolSchemas.string(), "list 关键字过滤"));
-    map.put(SystemActionFields.CURSOR, ToolSchemas.described(ToolSchemas.string(), "list 游标"));
-    map.put(
-        SystemActionFields.LIMIT,
-        ToolSchemas.described(ToolSchemas.integerRange(1, 50), "list 返回条数"));
-    map.put(
-        SystemActionFields.RAW_TEXT, ToolSchemas.described(ToolSchemas.string(), "create 原始正文"));
-    map.put(
-        SystemActionFields.SOURCE_URL,
-        ToolSchemas.described(ToolSchemas.string(), "create 来源网页 URL"));
-    map.put(
-        SystemActionFields.TITLE,
-        ToolSchemas.described(ToolSchemas.string(), "create/update/promote 标题"));
-    map.put(
-        SystemActionFields.CLEAR_TITLE,
-        ToolSchemas.described(ToolSchemas.bool(), "update 是否清空自定义标题"));
-    map.put(SystemActionFields.ENTRY, ToolSchemas.described(ToolSchemas.string(), "create 初始追记"));
-    map.put(
-        SystemActionFields.TAGS,
-        ToolSchemas.described(ToolSchemas.array(ToolSchemas.string(), 20), "create 标签列表"));
-    map.put(
-        SystemActionFields.ASSET_IDS,
-        ToolSchemas.described(ToolSchemas.array(ToolSchemas.string(), 10), "create 附件 ID 列表"));
-    map.put(SystemActionFields.PINNED, ToolSchemas.described(ToolSchemas.bool(), "update 置顶状态"));
-    map.put(SystemActionFields.ARCHIVED, ToolSchemas.described(ToolSchemas.bool(), "update 归档状态"));
-    map.put(
-        SystemActionFields.BASE_REVISION,
-        ToolSchemas.described(ToolSchemas.integerMin(0), "update 可选乐观锁修订号"));
-    map.put(
-        SystemActionFields.ENTRY_ID,
-        ToolSchemas.described(ToolSchemas.string(), "update_entry/delete_entry 追记 ID"));
-    map.put(
-        SystemActionFields.BODY,
-        ToolSchemas.described(ToolSchemas.string(), "add_entry/update_entry 追记正文"));
-    map.put(
-        SystemActionFields.TAG_NAME,
-        ToolSchemas.described(ToolSchemas.string(), "add_tag/remove_tag 标签名"));
-    map.put(
-        SystemActionFields.PARENT_ID,
-        ToolSchemas.described(ToolSchemas.string(), "promote 目标父文档 ID"));
-    map.put(
-        SystemActionFields.POSITION,
-        ToolSchemas.described(ToolSchemas.integerMin(0), "promote 目标位置"));
-    return Map.copyOf(map);
-  }
-
-  private static final class CaptureInputSchema implements ToolInputSchema<Map<String, Object>> {
-    @Override
-    public Map<String, Object> jsonSchema() {
-      return ToolSchemas.object(FIELDS, List.of(SystemActionFields.ACTION));
-    }
-
-    @Override
-    public Map<String, Object> decode(Map<String, Object> args) {
-      if (args == null || !FIELDS.keySet().containsAll(args.keySet())) {
-        throw new IllegalArgumentException("capture 参数包含未知字段");
-      }
-      String action = reqString(args, SystemActionFields.ACTION);
-      if (!VALID_ACTIONS.contains(action)) {
-        throw new IllegalArgumentException("无效的 capture 操作：" + action);
-      }
-      return args;
-    }
+    return Map.ofEntries(
+        Map.entry(SystemActionFields.CAPTURE_ID, ToolSchemas.string()),
+        Map.entry(
+            SystemActionFields.VIEW,
+            ToolSchemas.stringEnum(List.of("inbox", "pinned", "archived", "trashed", "all"))),
+        Map.entry(
+            SystemActionFields.KIND,
+            ToolSchemas.stringEnum(List.of("note", "link", "quote", "image"))),
+        Map.entry(SystemActionFields.TAG, ToolSchemas.string()),
+        Map.entry(SystemActionFields.QUERY, ToolSchemas.string()),
+        Map.entry(SystemActionFields.CURSOR, ToolSchemas.string()),
+        Map.entry(SystemActionFields.LIMIT, ToolSchemas.integerRange(1, 50)),
+        Map.entry(SystemActionFields.RAW_TEXT, ToolSchemas.string()),
+        Map.entry(SystemActionFields.SOURCE_URL, ToolSchemas.string()),
+        Map.entry(SystemActionFields.TITLE, ToolSchemas.string()),
+        Map.entry(SystemActionFields.CLEAR_TITLE, ToolSchemas.bool()),
+        Map.entry(SystemActionFields.ENTRY, ToolSchemas.described(ToolSchemas.string(), "初始追记")),
+        Map.entry(SystemActionFields.TAGS, ToolSchemas.array(ToolSchemas.string(), 20)),
+        Map.entry(SystemActionFields.ASSET_IDS, ToolSchemas.array(ToolSchemas.string(), 10)),
+        Map.entry(SystemActionFields.PINNED, ToolSchemas.bool()),
+        Map.entry(SystemActionFields.ARCHIVED, ToolSchemas.bool()),
+        Map.entry(SystemActionFields.BASE_REVISION, ToolSchemas.integerMin(0)),
+        Map.entry(SystemActionFields.ENTRY_ID, ToolSchemas.string()),
+        Map.entry(SystemActionFields.BODY, ToolSchemas.described(ToolSchemas.string(), "追记正文")),
+        Map.entry(SystemActionFields.TAG_NAME, ToolSchemas.string()),
+        Map.entry(
+            SystemActionFields.PARENT_ID,
+            ToolSchemas.described(ToolSchemas.string(), "转为文档时的父文档 ID")),
+        Map.entry(SystemActionFields.POSITION, ToolSchemas.integerRange(0, Integer.MAX_VALUE)));
   }
 }

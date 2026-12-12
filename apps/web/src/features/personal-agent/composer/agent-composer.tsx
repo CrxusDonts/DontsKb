@@ -47,6 +47,7 @@ export function AgentComposer({
   onSearchCaptures,
   onLoadTargetDocument,
   currentDocument,
+  startWithDocument = false,
   currentCapture,
   initialCaptures,
   modelName,
@@ -92,6 +93,7 @@ export function AgentComposer({
   onLoadTargetDocument?: ((id: string, signal: AbortSignal) => Promise<Attachment & { revision: number }>) | undefined;
   currentDocument?: (Attachment & { revision: number }) | undefined;
   currentCapture?: (Attachment & { revision: number }) | undefined;
+  startWithDocument?: boolean;
   initialCaptures?: Attachment[] | undefined;
   modelName?: string | undefined;
   selectionRevision?: number | undefined;
@@ -134,6 +136,14 @@ export function AgentComposer({
   const { draft, setDraft, draftRef, scopeRef, storageError, persist } = useComposerDraft({
     scope,
     draftSyncSeq,
+    initialDocument:
+      startWithDocument &&
+      !initialCaptures?.length &&
+      !starter?.workflow &&
+      !starter?.articleAction &&
+      !starter?.targetRef
+        ? currentDocument
+        : undefined,
     onPersist: () => draftCallbacksRef.current.onPersist(),
     onScopeReset: restoredText => draftCallbacksRef.current.onScopeReset(restoredText),
     onNewScopeTransition: (previousScope, nextScope, nextText) =>
@@ -278,7 +288,7 @@ export function AgentComposer({
     !draft.selection &&
     !hasPendingUploads &&
     contexts.length + captures.length + inputAssets.length + selectedSkills.length === 0 &&
-    !executionInputs &&
+    (!executionInputs || (!!executionInputs.readOnly && !executionInputs.inputAssetIds?.length)) &&
     !targetRef &&
     !outputContext &&
     !documentDraft &&
@@ -435,6 +445,22 @@ export function AgentComposer({
         }}
         toolbar={
           <ComposerToolbar
+            readOnly={!!executionInputs?.readOnly}
+            onToggleReadOnly={
+              !executionInputs?.readOnly &&
+              (workflow || documentDraft || isRework || executionInputs?.deliveries?.length)
+                ? undefined
+                : () =>
+                    persist(prev => {
+                      const next = { ...prev.options?.executionInputs };
+                      if (next.readOnly) delete next.readOnly;
+                      else next.readOnly = true;
+                      return {
+                        ...prev,
+                        options: { ...prev.options, executionInputs: Object.keys(next).length ? next : undefined },
+                      };
+                    })
+            }
             frozenInput={frozenInput}
             hasWorkflow={!!workflow}
             filesFull={filesFull}

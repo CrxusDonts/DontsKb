@@ -1,9 +1,11 @@
 package com.donts.backend.agent.infrastructure.engine.contentedit;
 
 import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
+import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.infrastructure.engine.NativeToolFailure;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
@@ -19,7 +21,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.media.HtmlEmbedNo
 import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.HorizontalRuleNode;
-import io.agentscope.core.message.ContentBlock;
+import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolResultState;
@@ -124,40 +126,75 @@ final class DocumentReadHandler {
   /** 错误码：文档或块不存在。 */
   private static final String CODE_NOT_FOUND = "not_found";
 
+  /** 公开给模型的字段和调用入口共用此解码器。 */
+  private static final ToolInputSchema<ReadRequest> INPUT = readSchema();
+
   private DocumentReadHandler() {}
 
   /** 构造 {@code read_doc} 工具元数据定义。 */
   static ToolBase.Builder definition() {
+    return ToolBase.builder()
+        .name(AgentToolNames.READ_DOC)
+        .description("按 ID 读取文章标题、修订号和内容。正文与块源码按 16 KiB 分页。")
+        .readOnly(true)
+        .concurrencySafe(true)
+        .inputSchema(INPUT.jsonSchema());
+  }
+
+  private static ToolInputSchema<ReadRequest> readSchema() {
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(FIELD_DOCUMENT_ID, ToolSchemas.described(ToolSchemas.string(), "要读取的知识文档 ID"));
     properties.put(
         FIELD_MODE,
         ToolSchemas.described(
             ToolSchemas.stringEnum(List.of(MODE_MARKDOWN, MODE_OUTLINE, MODE_BLOCK)),
-            "读取视图：markdown（默认，含修订与正文）、outline（顶层块或指定容器子块大纲）或 block（单块完整结构与嵌入式资产内容）"));
-    properties.put(
-        FIELD_BLOCK_ID, ToolSchemas.described(ToolSchemas.string(), "mode=block 时的目标块 ID"));
+            "markdown 默认读正文，outline 列出块及 ID，block 读单块、嵌入源码或图片预览"));
+    properties.put(FIELD_BLOCK_ID, ToolSchemas.described(ToolSchemas.string(), "仅 block 必填"));
     properties.put(
         FIELD_PARENT_BLOCK_ID,
-        ToolSchemas.described(
-            ToolSchemas.string(), "mode=outline 时可选，指定容器块 ID 以仅返回其直接子块（省略时仅返回文档顶层块）"));
+        ToolSchemas.described(ToolSchemas.string(), "仅 outline 可选，列出容器直接子块，默认列顶层"));
     properties.put(
         FIELD_OFFSET,
-        ToolSchemas.described(
-            ToolSchemas.integerMin(0),
-            "分页偏移量：mode=markdown 与 mode=block 为 UTF-16 字符偏移（续读长正文或块源码），mode=outline 为块索引偏移，默认 0"));
+        ToolSchemas.described(ToolSchemas.integerMin(0), "续读偏移，outline 按块，其余按 UTF-16 字符，默认 0"));
     properties.put(
         FIELD_LIMIT,
-        ToolSchemas.described(
-            ToolSchemas.integerRange(1, MAX_OUTLINE_LIMIT),
-            "mode=outline 时单页最多返回的块数量（1～128，默认 64）"));
-    return ToolBase.builder()
-        .name(AgentToolNames.READ_DOC)
-        .description(
-            "读取本人知识文档的当前修订号、标题与有界正文（16 KiB 分页）。支持三种视图：markdown（默认全文）、outline（默认仅顶层块，传 parentBlockId 可下钻容器子块）与 block（单块详情，自动加载 htmlEmbed/diagram/文本 attachment 源码及支持视觉时的 assetImage 预览）。")
-        .readOnly(true)
-        .concurrencySafe(true)
-        .inputSchema(ToolSchemas.object(properties, List.of(FIELD_DOCUMENT_ID)));
+        ToolSchemas.described(ToolSchemas.integerRange(1, MAX_OUTLINE_LIMIT), "仅 outline，默认 64 块"));
+    return ToolInputSchema.object(properties, List.of(FIELD_DOCUMENT_ID), ReadRequest::decode);
+  }
+
+  /**
+   * 校验后的单次读取请求。
+   *
+   * @param documentId 文档标识
+   * @param mode 读取视图
+   * @param targetId 目标块或大纲父块标识
+   * @param offset 读取偏移
+   * @param limit 大纲分页大小
+   */
+  private record ReadRequest(
+      String documentId, String mode, String targetId, int offset, int limit) {
+    static ReadRequest decode(Map<String, Object> args) {
+      String id = ToolInputSchema.text(args, FIELD_DOCUMENT_ID);
+      String mode =
+          StringUtils.defaultIfBlank(ToolInputSchema.text(args, FIELD_MODE), MODE_MARKDOWN);
+      if (!List.of(MODE_MARKDOWN, MODE_OUTLINE, MODE_BLOCK).contains(mode)) {
+        throw new IllegalArgumentException("mode 仅支持 markdown / outline / block。");
+      }
+      if (!MODE_OUTLINE.equals(mode)
+          && (args.containsKey(FIELD_LIMIT) || args.containsKey(FIELD_PARENT_BLOCK_ID))) {
+        throw new IllegalArgumentException("parentBlockId 和 limit 仅用于 outline。");
+      }
+      String block = ToolInputSchema.text(args, FIELD_BLOCK_ID);
+      if (MODE_BLOCK.equals(mode) != (block != null)) {
+        throw new IllegalArgumentException("仅 mode=block 时必须提供 blockId。");
+      }
+      String target =
+          MODE_BLOCK.equals(mode) ? block : ToolInputSchema.text(args, FIELD_PARENT_BLOCK_ID);
+      int offset = ToolInputSchema.integer(args, FIELD_OFFSET, 0, 0, Integer.MAX_VALUE);
+      int limit =
+          ToolInputSchema.integer(args, FIELD_LIMIT, DEFAULT_OUTLINE_LIMIT, 1, MAX_OUTLINE_LIMIT);
+      return new ReadRequest(id, mode, target, offset, limit);
+    }
   }
 
   /** 执行 {@code read_doc} 并返回 16 KiB 有界结构化 JSON 结果（视觉图片块可附带 {@code ImageBlock}）。 */
@@ -169,75 +206,67 @@ final class DocumentReadHandler {
       boolean visionSupported,
       ToolCallParam param) {
     String callId = param.getToolUseBlock().getId();
-    Map<String, Object> input = param.getInput() == null ? Map.of() : param.getInput();
-    String documentId = optionalString(input, FIELD_DOCUMENT_ID);
-    if (StringUtils.isBlank(documentId)) {
-      return errorBlock(callId, CODE_INVALID_ARGUMENT, "documentId 不能为空。");
+    // 1. 参数错误不能触发读取、登记文档或生成引用。
+    ReadRequest request;
+    try {
+      request = INPUT.decode(param.getInput());
+    } catch (IllegalArgumentException invalid) {
+      return NativeToolFailure.ERROR.result(
+          callId, AgentToolNames.READ_DOC, CODE_INVALID_ARGUMENT, invalid.getMessage());
     }
-    String effectiveMode =
-        StringUtils.defaultIfBlank(
-            StringUtils.stripToNull(optionalString(input, FIELD_MODE)), MODE_MARKDOWN);
-    int offset = optionalInt(input, FIELD_OFFSET, 0);
-    if (offset < 0) {
-      return errorBlock(callId, CODE_INVALID_ARGUMENT, "offset 不能为负数。");
-    }
-    // 1. 按当前租约归属读取文档快照，并将已读事实登记到会话工作集。
+    String documentId = request.documentId();
     KnowledgeApi.DocumentSnapshot snapshot;
     try {
-      snapshot = knowledge.readSnapshot(lease.ownerId(), documentId.strip());
+      snapshot = knowledge.readSnapshot(lease.ownerId(), documentId);
     } catch (BusinessException failure) {
       if (failure.getCode() == ErrorCode.NOT_FOUND) {
-        return errorBlock(callId, CODE_NOT_FOUND, "文档不存在或无权访问：" + documentId);
+        return NativeToolFailure.ERROR.result(
+            callId, AgentToolNames.READ_DOC, CODE_NOT_FOUND, "文档不存在或无权访问：" + documentId);
       }
       throw failure;
     }
-    String handle =
-        documentReads == null
-            ? null
-            : documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
-    Map<String, Object> payload = new LinkedHashMap<>();
-    if (StringUtils.isNotBlank(handle)) {
-      payload.put("handle", handle);
+    // 2. 先解析目标并准备请求的视图，未命中的块不能成为已读证据。
+    EditorNode root = snapshot.content().editor();
+    EditorNode target = request.targetId() == null ? root : findBlockById(root, request.targetId());
+    if (target == null) {
+      return NativeToolFailure.ERROR.result(
+          callId, AgentToolNames.READ_DOC, CODE_NOT_FOUND, "未找到块：" + request.targetId());
     }
+    Map<String, Object> payload = new LinkedHashMap<>();
     payload.put(FIELD_DOCUMENT_ID, snapshot.id());
     payload.put(FIELD_TITLE, snapshot.title());
     payload.put("revision", snapshot.revision());
-    payload.put(FIELD_MODE, effectiveMode);
-
-    // 2. 按视图模式分派执行：markdown 渲染全文、outline 返回单层块大纲、block 返回单块与资产内容。
-    return switch (effectiveMode) {
-      case MODE_OUTLINE -> executeOutline(callId, snapshot, input, offset, payload);
+    payload.put(FIELD_MODE, request.mode());
+    ImageBlock image = null;
+    switch (request.mode()) {
+      case MODE_OUTLINE -> fillOutline(target, request, payload);
       case MODE_BLOCK ->
-          executeBlock(callId, assets, lease, visionSupported, snapshot, input, offset, payload);
-      case MODE_MARKDOWN -> executeMarkdown(callId, knowledge, snapshot, offset, payload);
-      default -> errorBlock(callId, CODE_INVALID_ARGUMENT, "mode 仅支持 markdown / outline / block。");
-    };
+          image = fillBlock(assets, lease, visionSupported, target, request.offset(), payload);
+      case MODE_MARKDOWN -> fillMarkdown(knowledge, snapshot, request.offset(), payload);
+      default -> throw new IllegalStateException("未知视图 " + request.mode());
+    }
+
+    // 3. 仅成功准备好的结果登记一次已读版本，并附带同一份短句柄。
+    if (documentReads != null) {
+      String handle =
+          documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
+      putIfNotBlank(payload, "handle", handle);
+    }
+    if (image == null) {
+      return successText(callId, payload);
+    }
+    TextBlock summary = TextBlock.builder().text(JsonUtils.toJson(payload)).build();
+    return ToolResultBlock.of(List.of(summary, image))
+        .withState(ToolResultState.SUCCESS)
+        .withIdAndName(callId, AgentToolNames.READ_DOC);
   }
 
-  private static ToolResultBlock executeOutline(
-      String callId,
-      KnowledgeApi.DocumentSnapshot snapshot,
-      Map<String, Object> input,
-      int offset,
-      Map<String, Object> payload) {
-    int rawLimit = optionalInt(input, FIELD_LIMIT, DEFAULT_OUTLINE_LIMIT);
-    if (rawLimit < 1) {
-      return errorBlock(callId, CODE_INVALID_ARGUMENT, "limit 必须大于 0。");
-    }
-    int effectiveLimit = Math.min(rawLimit, MAX_OUTLINE_LIMIT);
-    String parentBlockId = StringUtils.stripToNull(optionalString(input, FIELD_PARENT_BLOCK_ID));
-    EditorNode root = snapshot.content().editor();
-    List<EditorNode> blocks;
-    if (parentBlockId == null) {
-      blocks = directBlockChildren(root);
-    } else {
-      EditorNode parent = findBlockById(root, parentBlockId);
-      if (parent == null) {
-        return errorBlock(callId, CODE_NOT_FOUND, "未找到父块：" + parentBlockId);
-      }
-      payload.put(FIELD_PARENT_BLOCK_ID, parent.blockId());
-      blocks = directBlockChildren(parent);
-    }
+  private static void fillOutline(
+      EditorNode target, ReadRequest request, Map<String, Object> payload) {
+    putIfNotBlank(payload, FIELD_PARENT_BLOCK_ID, request.targetId());
+    List<EditorNode> blocks = directBlockChildren(target);
+    int offset = request.offset();
+    int effectiveLimit = request.limit();
     int start = Math.min(offset, blocks.size());
     int end = Math.min(start + effectiveLimit, blocks.size());
     List<Map<String, Object>> outline = new ArrayList<>(end - start);
@@ -252,27 +281,15 @@ final class DocumentReadHandler {
     if (truncated) {
       payload.put(FIELD_NEXT_OFFSET, end);
     }
-    return successText(callId, payload);
   }
 
-  private static ToolResultBlock executeBlock(
-      String callId,
+  private static ImageBlock fillBlock(
       AssetApi assets,
       RunLease lease,
       boolean visionSupported,
-      KnowledgeApi.DocumentSnapshot snapshot,
-      Map<String, Object> input,
+      EditorNode target,
       int offset,
       Map<String, Object> payload) {
-    String blockId = optionalString(input, FIELD_BLOCK_ID);
-    if (StringUtils.isBlank(blockId)) {
-      return errorBlock(callId, CODE_INVALID_ARGUMENT, "mode=block 必须提供 blockId。");
-    }
-    EditorNode target = findBlockById(snapshot.content().editor(), blockId.strip());
-    if (target == null) {
-      return errorBlock(callId, CODE_NOT_FOUND, "未找到块：" + blockId);
-    }
-    // 1. 先加载资产关联块的源码或视觉图片，再写入块自身元数据 JSON。
     DocumentBlockAssetReader.BlockAssetPayload assetPayload =
         DocumentBlockAssetReader.read(assets, lease.ownerId(), target, offset, visionSupported);
     int contentOffset = DocumentBlockAssetReader.usesOffsetForAssetSource(target) ? 0 : offset;
@@ -288,21 +305,10 @@ final class DocumentReadHandler {
     }
     payload.putAll(assetPayload.fields());
 
-    // 2. 若图片块在视觉模式下生成了压缩预览，则以 [TextBlock, ImageBlock] 复合结果返回。
-    if (assetPayload.imageBlock() != null) {
-      TextBlock summaryBlock = TextBlock.builder().text(JsonUtils.toJson(payload)).build();
-      List<ContentBlock> output = new ArrayList<>(2);
-      output.add(summaryBlock);
-      output.add(assetPayload.imageBlock());
-      return ToolResultBlock.of(output)
-          .withState(ToolResultState.SUCCESS)
-          .withIdAndName(callId, AgentToolNames.READ_DOC);
-    }
-    return successText(callId, payload);
+    return assetPayload.imageBlock();
   }
 
-  private static ToolResultBlock executeMarkdown(
-      String callId,
+  private static void fillMarkdown(
       KnowledgeApi knowledge,
       KnowledgeApi.DocumentSnapshot snapshot,
       int offset,
@@ -311,11 +317,10 @@ final class DocumentReadHandler {
     BoundedToolOutput.TextSlice slice = BoundedToolOutput.readText(markdown, offset);
     payload.put(FIELD_CONTENT, slice.text());
     payload.put(FIELD_TOTAL_CHARS, slice.totalChars());
+    payload.put(FIELD_TRUNCATED, slice.truncated());
     if (slice.truncated()) {
-      payload.put(FIELD_TRUNCATED, true);
       payload.put(FIELD_NEXT_OFFSET, slice.nextOffset());
     }
-    return successText(callId, payload);
   }
 
   private static Map<String, Object> outlineEntry(EditorNode node) {
@@ -433,23 +438,6 @@ final class DocumentReadHandler {
     return ToolResultBlock.text(JsonUtils.toJson(payload))
         .withState(ToolResultState.SUCCESS)
         .withIdAndName(callId, AgentToolNames.READ_DOC);
-  }
-
-  private static ToolResultBlock errorBlock(String callId, String code, String message) {
-    String json = JsonUtils.toJson(Map.of("status", "error", "code", code, "message", message));
-    return ToolResultBlock.text(json)
-        .withState(ToolResultState.ERROR)
-        .withIdAndName(callId, AgentToolNames.READ_DOC);
-  }
-
-  private static String optionalString(Map<String, Object> map, String key) {
-    Object val = map.get(key);
-    return val instanceof String text ? text : null;
-  }
-
-  private static int optionalInt(Map<String, Object> map, String key, int defaultValue) {
-    Object val = map.get(key);
-    return val instanceof Number num ? num.intValue() : defaultValue;
   }
 
   private static void putIfNotBlank(Map<String, Object> target, String key, String value) {

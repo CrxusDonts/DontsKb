@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConversationForkContext } from '../../../../../src/features/personal-agent/messages/conversation-fork-menu';
 import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
+import * as downloads from '../../../../../src/ui/download-file';
 
 const renderDiagram = vi.hoisted(() => vi.fn());
 vi.mock('@dontskb/editor/browser/mermaid-renderer', () => ({
@@ -111,6 +112,16 @@ it('numbers references by first appearance, repeats numbers, maps cards without 
   expect(localRead).toHaveBeenCalledTimes(1);
   expect(localRead).toHaveBeenCalledWith('prior', 'b', 0, expect.any(AbortSignal));
 });
+it('keeps the subjects of a comparison next to their citation chips and copies portable Markdown', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const answer = '> [商城设计](dontskb-material:a)最多重试 3 次，[外卖设计](dontskb-material:b)最多重试 9 次。';
+  render(<TaskMessage {...props} task={{ ...task, answer }} />);
+  expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('商城设计1最多重试 3 次，外卖设计2最多重试 9 次。');
+  fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('> 商城设计最多重试 3 次，外卖设计最多重试 9 次。'));
+});
+
 it('does not display sources without materials and copies Markdown verbatim', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -311,7 +322,6 @@ it.each([
   ['publish_output', '发布产物'],
   ['search', '搜索知识库'],
   ['read_ref', '读取引用材料'],
-  ['create_capture', '整理收集条目'],
   ['web_search', '搜索互联网'],
   ['web_fetch', '提取网页'],
   ['ask_user', '向用户确认'],
@@ -1327,6 +1337,28 @@ it('keeps interim closed prose visible as calm Markdown during waiting_confirmat
   expect(document.querySelector('[data-slot="interim-prose"]')).not.toBeInTheDocument();
 });
 
+it('only offers local text downloads after streaming and keeps the original code intact', () => {
+  const download = vi.spyOn(downloads, 'downloadFile').mockImplementation(() => {});
+  try {
+    const answer = ['```md', '# 支付值班', '', '  保留空格', '```', '', '```html', '<b>代码</b>', '```'].join('\n');
+    const view = render(
+      <TaskMessage {...props} task={{ ...task, answer, status: 'running', currentMessageId: 'm' }} />,
+    );
+    expect(screen.queryByRole('button', { name: '下载到本地' })).toBeNull();
+    view.rerender(<TaskMessage {...props} task={{ ...task, answer, status: 'completed' }} />);
+    const buttons = screen.getAllByRole('button', { name: '下载到本地' });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]!);
+    fireEvent.click(buttons[1]!);
+    expect(download.mock.calls).toEqual([
+      ['# 支付值班\n\n  保留空格', '回答.md'],
+      ['<b>代码</b>', '代码.txt'],
+    ]);
+  } finally {
+    download.mockRestore();
+  }
+});
+
 it('soft-wraps markdown and unlabelled fenced blocks by default while copying verbatim text', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -1728,4 +1760,11 @@ it('shows one-click 转为图解 menu on completed answers, sends selected follo
   await act(async () => {
     resolveFollowUp();
   });
+});
+
+it('只根据服务端任务快照标记只读', () => {
+  const view = render(<TaskMessage {...props} task={{ ...task, readOnly: true }} />);
+  expect(screen.getByText('仅本次任务只读')).toBeInTheDocument();
+  view.rerender(<TaskMessage {...props} task={{ ...task, goal: '只读' }} />);
+  expect(screen.queryByText('仅本次任务只读')).toBeNull();
 });

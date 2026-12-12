@@ -574,6 +574,7 @@ function AgentConversationContent({
             onLoadTargetDocument={loadTargetDocument}
             currentDocument={currentDocument}
             currentCapture={currentCapture}
+            startWithDocument={!agent.conversationId && !hasTimelineContent}
             initialCaptures={
               currentCaptures?.length
                 ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title, revision: item.revision }))

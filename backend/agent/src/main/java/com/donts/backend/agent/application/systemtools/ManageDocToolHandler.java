@@ -10,16 +10,15 @@ import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
+import com.donts.backend.agent.application.execution.tool.ToolActionSchema;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeManageApi;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -84,37 +83,58 @@ public class ManageDocToolHandler implements ToolHandler<Map<String, Object>, Ob
   /** 写操作：解除附件关联。 */
   static final String ACTION_DETACH_ASSET = "detach_asset";
 
-  /** 全部合法动作有序清单。 */
-  private static final List<String> ALL_ACTIONS =
-      List.of(
-          ACTION_TREE,
-          ACTION_TAGS_LIST,
-          ACTION_DOC_TAGS,
-          ACTION_LINKS,
-          ACTION_VERSIONS,
-          ACTION_VERSION_DETAIL,
-          ACTION_ATTACHMENTS_LIST,
-          ACTION_TRASH_LIST,
-          ACTION_MOVE,
-          ACTION_CREATE_TAG,
-          ACTION_RENAME_TAG,
-          ACTION_SET_TAGS,
-          ACTION_CHECKPOINT,
-          ACTION_RESTORE_VERSION,
-          ACTION_FAVORITE,
-          ACTION_TRASH,
-          ACTION_RESTORE,
-          ACTION_ATTACH_ASSET,
-          ACTION_DETACH_ASSET);
-
-  /** 合法动作白名单集合。 */
-  private static final Set<String> VALID_ACTIONS = Set.copyOf(ALL_ACTIONS);
-
-  /** 工具 JSON Schema 属性映射。 */
-  private static final Map<String, Object> FIELDS = buildFields();
-
-  /** 参数解码与校验 Schema。 */
-  private static final ToolInputSchema<Map<String, Object>> SCHEMA = new ManageDocInputSchema();
+  /** 动作参数表同时生成模型说明和执行前校验。 */
+  private static final ToolActionSchema.Views SCHEMA =
+      new ToolActionSchema()
+          .action(ACTION_TREE, List.of())
+          .action(ACTION_TAGS_LIST, List.of(), SystemActionFields.LIMIT)
+          .action(ACTION_DOC_TAGS, List.of(SystemActionFields.DOCUMENT_ID))
+          .action(ACTION_LINKS, List.of(SystemActionFields.DOCUMENT_ID), SystemActionFields.LIMIT)
+          .action(
+              ACTION_VERSIONS,
+              List.of(SystemActionFields.DOCUMENT_ID),
+              SystemActionFields.LIMIT,
+              SystemActionFields.CURSOR)
+          .action(
+              ACTION_VERSION_DETAIL,
+              List.of(SystemActionFields.DOCUMENT_ID, SystemActionFields.REVISION))
+          .action(ACTION_ATTACHMENTS_LIST, List.of(SystemActionFields.DOCUMENT_ID))
+          .action(
+              ACTION_TRASH_LIST, List.of(), SystemActionFields.PAGE, SystemActionFields.PAGE_SIZE)
+          .action(
+              ACTION_MOVE,
+              List.of(SystemActionFields.DOCUMENT_ID),
+              SystemActionFields.PARENT_ID,
+              SystemActionFields.POSITION)
+          .action(ACTION_CREATE_TAG, List.of(SystemActionFields.NAME))
+          .action(ACTION_RENAME_TAG, List.of(SystemActionFields.TAG_ID, SystemActionFields.NAME))
+          .action(
+              ACTION_SET_TAGS, List.of(SystemActionFields.DOCUMENT_ID, SystemActionFields.TAG_IDS))
+          .action(
+              ACTION_CHECKPOINT,
+              List.of(SystemActionFields.DOCUMENT_ID),
+              SystemActionFields.BASE_REVISION,
+              SystemActionFields.SUMMARY)
+          .action(
+              ACTION_RESTORE_VERSION,
+              List.of(SystemActionFields.DOCUMENT_ID, SystemActionFields.REVISION),
+              SystemActionFields.BASE_REVISION)
+          .action(
+              ACTION_FAVORITE, List.of(SystemActionFields.DOCUMENT_ID, SystemActionFields.FAVORITE))
+          .action(
+              ACTION_TRASH,
+              List.of(SystemActionFields.DOCUMENT_ID),
+              SystemActionFields.BASE_REVISION)
+          .action(
+              ACTION_RESTORE,
+              List.of(SystemActionFields.DOCUMENT_ID, SystemActionFields.BASE_REVISION))
+          .action(
+              ACTION_ATTACH_ASSET,
+              List.of(SystemActionFields.DOCUMENT_ID, SystemActionFields.ASSET_ID))
+          .action(
+              ACTION_DETACH_ASSET,
+              List.of(SystemActionFields.DOCUMENT_ID, SystemActionFields.ASSET_ID))
+          .build(AgentToolNames.MANAGE_DOC, buildFields());
 
   /** 知识库跨模块管理公开接口。 */
   private final KnowledgeManageApi knowledgeManage;
@@ -132,12 +152,12 @@ public class ManageDocToolHandler implements ToolHandler<Map<String, Object>, Ob
 
   @Override
   public String description() {
-    return "管理知识文档结构、标签、双向链接、历史版本、收藏、回收站与附件：只读查询 tree/tags_list/doc_tags/links/versions/version_detail/attachments_list/trash_list 直接返回；可逆写操作 move/create_tag/rename_tag/set_tags/checkpoint/restore_version/favorite/trash/restore/attach_asset/detach_asset 生成系统操作提案。不支持永久删除文档或清空回收站。";
+    return "管理文档结构、标签、双链、版本、收藏、回收站和附件。不能永久删除。";
   }
 
   @Override
-  public ToolInputSchema<Map<String, Object>> schema(boolean sandboxEnabled) {
-    return SCHEMA;
+  public ToolInputSchema<Map<String, Object>> inputSchema(boolean readOnly) {
+    return SCHEMA.select(readOnly);
   }
 
   @Override
@@ -226,67 +246,28 @@ public class ManageDocToolHandler implements ToolHandler<Map<String, Object>, Ob
   }
 
   private static Map<String, Object> buildFields() {
-    Map<String, Object> map = new LinkedHashMap<>();
-    map.put(SystemActionFields.ACTION, ToolSchemas.stringEnum(ALL_ACTIONS));
-    map.put(
-        SystemActionFields.DOCUMENT_ID, ToolSchemas.described(ToolSchemas.string(), "目标知识文档 ID"));
-    map.put(
-        SystemActionFields.PARENT_ID,
-        ToolSchemas.described(ToolSchemas.string(), "move 目标父文档 ID（省略移到根目录）"));
-    map.put(
-        SystemActionFields.POSITION,
-        ToolSchemas.described(ToolSchemas.integerMin(0), "move 目标排序位置"));
-    map.put(
-        SystemActionFields.TAG_ID, ToolSchemas.described(ToolSchemas.string(), "rename_tag 标签 ID"));
-    map.put(
-        SystemActionFields.NAME,
-        ToolSchemas.described(ToolSchemas.string(), "create_tag/rename_tag 标签名称"));
-    map.put(
-        SystemActionFields.TAG_IDS,
-        ToolSchemas.described(ToolSchemas.array(ToolSchemas.string(), 50), "set_tags 完整标签 ID 列表"));
-    map.put(
-        SystemActionFields.REVISION,
-        ToolSchemas.described(ToolSchemas.integerMin(1), "version_detail/restore_version 目标历史修订号"));
-    map.put(
-        SystemActionFields.BASE_REVISION,
-        ToolSchemas.described(
-            ToolSchemas.integerMin(1), "checkpoint/restore_version/trash/restore 乐观锁当前修订号"));
-    map.put(
-        SystemActionFields.SUMMARY,
-        ToolSchemas.described(ToolSchemas.string(), "checkpoint 版本里程碑说明"));
-    map.put(
-        SystemActionFields.FAVORITE, ToolSchemas.described(ToolSchemas.bool(), "favorite 是否收藏"));
-    map.put(
-        SystemActionFields.ASSET_ID,
-        ToolSchemas.described(ToolSchemas.string(), "attach_asset/detach_asset 附件 ID"));
-    map.put(
-        SystemActionFields.LIMIT,
-        ToolSchemas.described(ToolSchemas.integerRange(1, 100), "列表返回数量上限"));
-    map.put(SystemActionFields.CURSOR, ToolSchemas.described(ToolSchemas.string(), "versions 游标"));
-    map.put(
-        SystemActionFields.PAGE, ToolSchemas.described(ToolSchemas.integerMin(1), "trash_list 页码"));
-    map.put(
-        SystemActionFields.PAGE_SIZE,
-        ToolSchemas.described(ToolSchemas.integerRange(1, 100), "trash_list 每页条数"));
-    return Map.copyOf(map);
-  }
-
-  private static final class ManageDocInputSchema implements ToolInputSchema<Map<String, Object>> {
-    @Override
-    public Map<String, Object> jsonSchema() {
-      return ToolSchemas.object(FIELDS, List.of(SystemActionFields.ACTION));
-    }
-
-    @Override
-    public Map<String, Object> decode(Map<String, Object> args) {
-      if (args == null || !FIELDS.keySet().containsAll(args.keySet())) {
-        throw new IllegalArgumentException("manage_doc 参数包含未知字段");
-      }
-      String action = reqString(args, SystemActionFields.ACTION);
-      if (!VALID_ACTIONS.contains(action)) {
-        throw new IllegalArgumentException("无效的 manage_doc 操作：" + action);
-      }
-      return args;
-    }
+    return Map.ofEntries(
+        Map.entry(SystemActionFields.DOCUMENT_ID, ToolSchemas.string()),
+        Map.entry(
+            SystemActionFields.PARENT_ID, ToolSchemas.described(ToolSchemas.string(), "省略移到根目录")),
+        Map.entry(SystemActionFields.POSITION, ToolSchemas.integerRange(0, Integer.MAX_VALUE)),
+        Map.entry(SystemActionFields.TAG_ID, ToolSchemas.string()),
+        Map.entry(SystemActionFields.NAME, ToolSchemas.string()),
+        Map.entry(
+            SystemActionFields.TAG_IDS,
+            ToolSchemas.described(ToolSchemas.array(ToolSchemas.string(), 50), "全量替换，空数组清空标签")),
+        Map.entry(
+            SystemActionFields.REVISION,
+            ToolSchemas.described(ToolSchemas.integerMin(1), "目标历史版本")),
+        Map.entry(
+            SystemActionFields.BASE_REVISION,
+            ToolSchemas.described(ToolSchemas.integerMin(1), "当前版本")),
+        Map.entry(SystemActionFields.SUMMARY, ToolSchemas.string()),
+        Map.entry(SystemActionFields.FAVORITE, ToolSchemas.bool()),
+        Map.entry(SystemActionFields.ASSET_ID, ToolSchemas.string()),
+        Map.entry(SystemActionFields.LIMIT, ToolSchemas.integerRange(1, 100)),
+        Map.entry(SystemActionFields.CURSOR, ToolSchemas.string()),
+        Map.entry(SystemActionFields.PAGE, ToolSchemas.integerRange(1, Integer.MAX_VALUE)),
+        Map.entry(SystemActionFields.PAGE_SIZE, ToolSchemas.integerRange(1, 100)));
   }
 }

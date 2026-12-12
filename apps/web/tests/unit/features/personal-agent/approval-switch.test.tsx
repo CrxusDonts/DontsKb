@@ -99,8 +99,7 @@ it('never transfers an unknown decision to a different inline proposal or bypass
     const review = within(regions[1]!).getByRole('button', { name: '查看差异' });
     review.focus();
     fireEvent.click(review);
-    expect(await screen.findByText('B完整候选')).toBeVisible();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '查看差异' }), { button: 0 });
+    expect(await screen.findByRole('tab', { name: '查看差异', selected: true })).toBeVisible();
     expect(screen.getByLabelText('审阅内容')).toHaveTextContent('B完整候选');
     fireEvent.click(within(screen.getByRole('region', { name: '审阅文章' })).getByRole('button', { name: '确认保存' }));
     await screen.findByText('目标文章尚未安全保存。');

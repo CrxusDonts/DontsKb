@@ -171,6 +171,11 @@ function ProposalViewerInstance({
     [document, detail, current.kind],
   );
 
+  const adjustment =
+    status === 'conflicted' && current.kind === 'document_edit'
+      ? '请重新读取这篇文章的最新版本，保留其他改动，按原要求重新准备修改提案。'
+      : '请调整：';
+
   if (document && inline) {
     const open = reviewOpen;
     const closeReview = (restoreFocus = true) => {
@@ -209,7 +214,7 @@ function ProposalViewerInstance({
           onAdjust
             ? () => {
                 closeReview(false);
-                requestAnimationFrame(() => onAdjust('请调整：'));
+                requestAnimationFrame(() => onAdjust(adjustment));
               }
             : undefined
         }
@@ -346,7 +351,7 @@ function ProposalViewerInstance({
           busy={busy}
           onConfirm={() => void decide('confirm')}
           onReject={() => void decide('reject')}
-          onAdjust={onAdjust ? () => onAdjust('请调整：') : undefined}
+          onAdjust={onAdjust ? () => onAdjust(adjustment) : undefined}
           onVerify={() =>
             void (pending && proposal.status === 'pending' && current.status === 'pending'
               ? decide(pending.action)

@@ -236,11 +236,11 @@ class OpenReferenceTest {
     var search =
         new UnifiedSearchTool(
                 mock(KnowledgeSearchApi.class), mock(ObjectProvider.class), openReference)
-            .schema(false);
+            .inputSchema(false);
     var open =
         new UnifiedReadRefTool(
                 openReference, knowledgeMaterials, taskMaterials, knowledge, documentReads)
-            .schema(false);
+            .inputSchema(false);
     assertThat(search.decode(Map.of("scope", "references")).limit()).isEqualTo(10);
     assertThat(open.decode(Map.of("handle", HANDLE_M1)).offset()).isZero();
     assertThatThrownBy(() -> search.decode(Map.of("offset", 1)))

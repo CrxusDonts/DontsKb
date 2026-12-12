@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.OutputRef;
+import com.donts.backend.agent.domain.task.model.ReadOnlyPolicy;
 import java.util.List;
 import java.util.Set;
 import lombok.Builder;
@@ -47,7 +48,31 @@ public record CapabilitySnapshot(
    */
   public static final int CURRENT_SCHEMA_VERSION = 2;
 
+  public boolean readOnly() {
+    return executionInputs.readOnly();
+  }
+
+  public CapabilitySnapshot restrictToReadOnly() {
+    return toBuilder()
+        .executionInputs(
+            new ExecutionInputs(
+                executionInputs.inputAssetIds(), executionInputs.timeZone(), true, List.of()))
+        .documentDraft(null)
+        .build();
+  }
+
   public CapabilitySnapshot {
+    if (executionInputs != null && executionInputs.readOnly()) {
+      toolNames = ReadOnlyPolicy.restrict(toolNames);
+      askToolNames = Set.of();
+      sandboxEnabled = false;
+      artifactKinds = Set.of();
+      mcpScopes = List.of();
+      approvalMode = ApprovalMode.DEFAULT;
+      if (documentDraft != null) {
+        throw new IllegalArgumentException("Read-only task cannot create a document draft");
+      }
+    }
     toolNames = Set.copyOf(toolNames);
     askToolNames = Set.copyOf(askToolNames);
     artifactKinds = Set.copyOf(artifactKinds);

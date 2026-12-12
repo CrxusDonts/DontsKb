@@ -8,7 +8,7 @@ import 'agent_conversation_draft.dart';
 import 'agent_excerpt.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_uploads.dart';
-import 'agent_protocol.dart';
+import 'agent_draft_context.dart';
 import 'agent_replace_task_support.dart';
 import 'agent_slash_commands.dart';
 import 'agent_workflow.dart';
@@ -245,12 +245,20 @@ class AgentComposerSubmission extends ChangeNotifier {
       return;
     }
     if (!isOverride && controller.pendingSteer != null) {
-      await _steer(originalConversation, owner, controller.pendingSteer!.target);
+      await _steer(
+        originalConversation,
+        owner,
+        controller.pendingSteer!.target,
+      );
       return;
     }
 
-    final sent = isOverride ? null : draft.snapshot(originalConversation, owner);
-    final sentUploads = isOverride ? const <AgentInputUpload>[] : uploads.entries;
+    final sent = isOverride
+        ? null
+        : draft.snapshot(originalConversation, owner);
+    final sentUploads = isOverride
+        ? const <AgentInputUpload>[]
+        : uploads.entries;
     final assetIds = isOverride ? const <String>[] : uploads.assetIds;
     final target = article?.target;
     var text = (isOverride ? overrideText : sent!.input.text).trim();
@@ -438,6 +446,7 @@ class AgentComposerSubmission extends ChangeNotifier {
         captureIds: sent?.captures.keys.toList() ?? const <String>[],
         skillIds: sent?.skills.keys.toList() ?? const <String>[],
         inputAssetIds: assetIds,
+        readOnly: sent?.readOnly ?? draft.readOnly,
         timeZone: timeZone,
         onQueued: (operation) {
           if (!_isCurrent(originalConversation, owner)) return;
@@ -525,11 +534,13 @@ class AgentComposerSubmission extends ChangeNotifier {
       AgentGoalKind.steer,
       target,
       text,
+      readOnly: controller.pendingSteer?.readOnly ?? draft.readOnly,
     );
     if (result == AgentGoalOutcome.acknowledged &&
         _isCurrent(conversation, owner) &&
         draft.input.text.trim() == rawText) {
       draft.adjustmentTarget = null;
+      draft.readOnly = false;
       draft.input.clear();
       notifyListeners();
     }
@@ -564,23 +575,7 @@ class AgentComposerSubmission extends ChangeNotifier {
       draft.restoreForEdit(remembered.sent);
       uploads.restoreCompleted(remembered.uploads);
     } else {
-      final docs = <String, String>{};
-      final caps = <String, String>{};
-      for (final item in agentList(taken.body['_localSentReferences'])) {
-        if (item['purpose'] != 'context') continue;
-        final ref = agentMap(item['ref']);
-        final title = '${item['title'] ?? '未命名'}';
-        if (ref['refType'] == 'document' && ref['documentId'] is String) {
-          docs[ref['documentId'] as String] = title;
-        } else if (ref['refType'] == 'capture' && ref['captureId'] is String) {
-          caps[ref['captureId'] as String] = title;
-        }
-      }
-      draft.restoreTextForEdit(
-        '${taken.body['content'] ?? ''}',
-        documents: docs,
-        captures: caps,
-      );
+      draft.restorePendingBody(taken.body);
     }
     onReadyForInput();
     notifyListeners();

@@ -15,7 +15,7 @@ public final class PromptContextData {
           case MATERIAL_CONTEXT -> "materials";
           case EXECUTION_INPUTS -> "inputs";
           case PINNED_SKILLS -> "pinned_skills";
-          case REQUESTED_OUTPUTS -> "requested_outputs";
+          case DELIVERY_TARGETS -> "delivery_targets";
           case WORKING_SET -> "working_set";
           case HISTORY_RECAP -> "history_recap";
           case HISTORY_COMPACTION -> "history_compaction";

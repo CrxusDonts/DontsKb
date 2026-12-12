@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { downloadFile } from '../../../ui/download-file';
 import { MermaidPreview } from '../../editor/node-views/mermaid-preview';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../../rich-blocks';
 import { CodeBlock } from '../cuelark/code-block';
@@ -286,6 +287,11 @@ export function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
       data-block-variant={isProse ? 'prose' : 'code'}
       defaultWrap={isProse}
       code={rawCode}
+      onDownloadText={
+        !streaming && rawCode.trim()
+          ? () => downloadFile(rawCode, ['markdown', 'md'].includes(normalizedLanguage) ? '回答.md' : '代码.txt')
+          : undefined
+      }
       language={language || '纯文本'}
       showLineNumbers={!isProse}
     />

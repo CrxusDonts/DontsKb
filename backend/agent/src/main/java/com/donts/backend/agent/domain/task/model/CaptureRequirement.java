@@ -109,7 +109,7 @@ public record CaptureRequirement(
         .required(required)
         .status(DeliveryStatus.INCOMPLETE.getCode())
         .reason(TaskBlockerCode.COMPLETION_CHECK_FAILED.getCode())
-        .nextAction(AgentToolNames.CREATE_CAPTURE)
+        .nextAction(AgentToolNames.CAPTURE)
         .build();
   }
 }

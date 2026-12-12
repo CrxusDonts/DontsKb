@@ -1,41 +1,13 @@
 import { Bot, Clock3, FileCode2, FilePenLine, FileText, Inbox, Layers, ListTodo } from 'lucide-react';
-import { type ComponentProps, memo, useMemo } from 'react';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { readableParagraphs } from '../../../ui/readable-paragraphs';
+import { memo, useMemo } from 'react';
 import { Message, MessageActions, MessageAvatar, MessageContent } from '../cuelark/message';
 import { type ConversationMessage, type WorkRef, type WorkRefSummary, workRefKey } from '../runtime/task-stream';
 import { CompactionSummaryDivider } from './compaction-summary-divider';
 import { ConversationForkMenu } from './conversation-fork-menu';
 import { WorkRefContext } from './inline-work-ref-chip';
-import { MarkdownCodeBlock } from './markdown-code-block';
-import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 import { SentReferences } from './sent-references';
 import { CopyButton } from './task-answer-actions';
-import { AgentMarkdownLink, transformMaterialUrl } from './task-message-citations';
-
-const standaloneMarkdownComponents = {
-  a: AgentMarkdownLink,
-  pre: MarkdownCodeBlock,
-  blockquote: MarkdownBlockquote,
-  table: MarkdownTable,
-};
-const standaloneRemarkPlugins: NonNullable<ComponentProps<typeof Markdown>['remarkPlugins']> = [
-  remarkGfm,
-  readableParagraphs,
-];
-const StandaloneAnswerMarkdown = memo(function StandaloneAnswerMarkdown({ text }: { text: string }) {
-  return (
-    <Markdown
-      skipHtml
-      urlTransform={transformMaterialUrl}
-      remarkPlugins={standaloneRemarkPlugins}
-      components={standaloneMarkdownComponents}
-    >
-      {text}
-    </Markdown>
-  );
-});
+import { TaskAnswerMarkdown } from './task-message-citations';
 
 function refIcon(ref: WorkRef) {
   switch (ref.refType) {
@@ -174,7 +146,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
         >
           {message.content ? (
             <WorkRefContext.Provider value={workRefContextValue}>
-              <StandaloneAnswerMarkdown text={message.content} />
+              <TaskAnswerMarkdown text={message.content} incremental={false} />
             </WorkRefContext.Provider>
           ) : null}
         </div>

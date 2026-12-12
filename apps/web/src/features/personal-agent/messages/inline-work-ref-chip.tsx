@@ -10,8 +10,6 @@ import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
 type WorkspaceOutput = BackendComponents['schemas']['AgentWorkspaceOutput'];
 type DeliveryItem = BackendComponents['schemas']['AgentDeliveryItem'];
 
-export const WORK_REF_PREFIX = 'dontskb-ref:';
-
 export type ParsedInlineWorkRef =
   | { kind: 'output'; taskId: string; outputId: string }
   | { kind: 'document'; documentId: string }
@@ -25,12 +23,8 @@ function isSafeSegment(segment: string): boolean {
   return segment.length > 0 && segment !== '.' && segment !== '..';
 }
 
-export function isWorkRefUrl(href: string | undefined): boolean {
-  return Boolean(href && href.toLowerCase().startsWith(WORK_REF_PREFIX));
-}
-
 export function parseInlineWorkRef(href: string | undefined): ParsedInlineWorkRef | null {
-  if (!href || !href.startsWith(WORK_REF_PREFIX)) return null;
+  if (!href) return null;
 
   const outputMatch = OUTPUT_REF_RE.exec(href);
   if (outputMatch) {

@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.execution;
 
 import com.donts.backend.agent.application.approval.EditSegments;
+import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.conversation.CitationHandleResolver;
@@ -18,7 +19,9 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryEvidence;
+import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
+import com.donts.backend.agent.domain.task.model.OutputRequirement;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -126,7 +129,7 @@ public class TaskDelivery {
   public DeliveryProgress assessProgress(RunInput input, String candidateAnswer) {
     String canonical = canonicalize(input, candidateAnswer);
     Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
-    AuthoritativeFacts facts = loadFacts(input.lease(), handleToId);
+    AuthoritativeFacts facts = loadFacts(input, handleToId);
     RequirementBundle bundle =
         DeliveryEvidenceCollector.collect(input, facts, canonical, List.of());
     return DeliveryVerdictResolver.assessProgress(facts, bundle);
@@ -143,7 +146,7 @@ public class TaskDelivery {
     String candidateAnswer =
         canonicalize(input, DeliveryVerdictResolver.extractAnswer(engineResult));
     Map<String, String> handleToId = loadHandleToMaterialId(input.lease());
-    AuthoritativeFacts facts = loadFacts(input.lease(), handleToId);
+    AuthoritativeFacts facts = loadFacts(input, handleToId);
     List<DeliveryEvidence> extraEvidence =
         engineResult instanceof EngineRunResult.Completed completed
             ? completed.evidence()
@@ -194,13 +197,53 @@ public class TaskDelivery {
         answer, materialResolver, inlineRefResolver);
   }
 
-  private AuthoritativeFacts loadFacts(RunLease lease, Map<String, String> handleToId) {
+  /** 已有回执同时供模型和结算使用，未确认的历史提案不能证明交付。 */
+  List<DeliveryItem> completedTargets(RunInput input) {
+    if (input.capabilities() == null
+        || input.capabilities().executionInputs().deliveries().isEmpty()) {
+      return List.of();
+    }
+    AuthoritativeFacts facts = loadFacts(input, Map.of());
+    RequirementBundle bundle = DeliveryEvidenceCollector.collect(input, facts, null, List.of());
+    return input.deliveryRequirements().stream()
+        .map(item -> item.evaluate(bundle.evidence()))
+        .filter(DeliveryItem::isDelivered)
+        .toList();
+  }
+
+  private AuthoritativeFacts loadFacts(RunInput input, Map<String, String> handleToId) {
+    RunLease lease = input.lease();
+    // 只有显式目标的标识跨修订稳定。旧的动态操作、未决提案和旧回答都不进入本轮。
+    Set<String> targets =
+        input.deliveryRequirements().stream()
+            .map(DeliveryRequirement::deliveryId)
+            .collect(java.util.stream.Collectors.toSet());
     List<ProposalSummary> goalProposals =
         approvals.listForTask(lease.ownerId(), lease.taskId()).stream()
-            .filter(p -> p.goalRevision() == lease.goalRevision())
+            .filter(
+                p ->
+                    p.goalRevision() == lease.goalRevision()
+                        || (p.goalRevision() < lease.goalRevision()
+                            && p.deliveryId() != null
+                            && targets.contains(p.deliveryId())
+                            && ProposalStatus.APPLIED.getCode().equals(p.status())))
             .toList();
     List<WorkspaceOutputView> outputs =
         workspaceOutputs.list(lease.ownerId(), lease.taskId(), lease.goalRevision());
+    if (lease.goalRevision() > 1) {
+      List<String> paths =
+          input.deliveryRequirements().stream()
+              .filter(OutputRequirement.class::isInstance)
+              .map(OutputRequirement.class::cast)
+              .map(OutputRequirement::expectedPath)
+              .toList();
+      if (!paths.isEmpty()) {
+        List<WorkspaceOutputView> previous =
+            workspaceOutputs.publishedBefore(
+                lease.ownerId(), lease.taskId(), lease.goalRevision(), paths);
+        outputs = java.util.stream.Stream.concat(outputs.stream(), previous.stream()).toList();
+      }
+    }
     Set<String> readMaterialIds =
         materials.readMaterialIds(lease.ownerId(), lease.taskId(), lease.goalRevision());
     Optional<ProposalSummary> nextEdit =

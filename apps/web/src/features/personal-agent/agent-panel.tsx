@@ -45,15 +45,17 @@ export function AgentPanel({
   onOpenFullPage?: ((href: string) => void) | undefined;
   headerAccessory?: ReactNode | undefined;
 }) {
-  const captureSelectionContext = props.currentCapture
+  const selectionContext = props.currentCapture
     ? `capture:${props.currentCapture.id}`
     : props.currentCaptures?.length
       ? `captures:${props.currentCaptures
           .map(item => item.id)
           .sort()
           .join(',')}`
-      : undefined;
-  const agent = usePersonalAgent(undefined, undefined, captureSelectionContext);
+      : props.currentDocument
+        ? `doc:${props.currentDocument.id}`
+        : undefined;
+  const agent = usePersonalAgent(undefined, undefined, selectionContext);
   const conversation = agent.conversation;
   const title = conversation?.title ?? 'Agent';
   const navigate = useNavigate();

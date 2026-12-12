@@ -18,6 +18,7 @@ corepack pnpm verify              # 全量确定性聚合检查（含 lint/forma
 ```
 
 - `test` 与 `check` 禁用 Turbo 测试缓存，构建依赖允许缓存；默认单测不依赖模型密钥或数据库。
+- `corepack pnpm test:unit` 会先构建内嵌编辑器，再运行它的浏览器测试。页面来自 Flutter 的 `assets/editor`，在包目录之外。直接用 Playwright 单跑用例时，先执行 `corepack pnpm --filter @dontskb/editor-host build`，避免测到上次生成的界面。
 - Web Vitest 分为 `logic`（纯 TS）与 `components`（jsdom）两套项目；焦点、选区与输入事件顺序需通过真实浏览器校验。
 - `test:tooling` 同时校验平台层到应用层、共享包到应用的依赖方向，以及 `apps/web/feature-boundaries.json` 跨 feature 入口。
 - `verify` 中的 Caddy 代理测试会构建并回收本次临时 Docker 容器。若当前环境禁用 Docker，应分别运行无需 Docker 的子命令并在报告中写明未覆盖项，不将部分通过标为 `verify` 通过。
@@ -42,6 +43,7 @@ python3 backend/scripts/test_blog.py --client-root "$PWD" --caddy # 隔离博客
 
 | 验证目标 | 命令入口 | 隔离方式与覆盖要点 |
 | --- | --- | --- |
+| Agent 提示词、模型与工具 | `python3 backend/scripts/test_agent.py --scenario behavior` | [11 项行为评测](../backend/docs/features/agent-behavior.md)覆盖日志与代码分析、只读、审批、失败恢复、交付和费用对比。每题使用独立账号，默认使用脚本模拟模型。 |
 | Agent 综合体验（功能 + 历史 + 模型设置） | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario experience` | 串行跑完三个公开场景，禁止跳过 JDBC 或浏览器 |
 | 派生子 Agent（Web） | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario delegation` | 双账号隔离、并行阅读、父任务汇总、取消与分栏详情 |
 | 派生子 Agent（macOS 原生） | `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-delegation --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"` | macOS 原生界面发起分工并重进会话核对 |

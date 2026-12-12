@@ -19,7 +19,6 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine.StreamResult;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
-import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
@@ -99,9 +98,6 @@ public class LeaseStream {
 
   /** E2B 离线图表与 HTML 渲染自检工具（render_diagram）。 */
   private final DiagramRenderTool diagramRenderTool;
-
-  /** 纯文字收集箱创建工具（create_capture）。 */
-  private final CreateCaptureTool createCaptureTool;
 
   /** 按配置装配的精简联网工具（web_search / web_fetch）。 */
   private final TavilyTools tavilyTools;
@@ -358,9 +354,6 @@ public class LeaseStream {
     }
     if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
       sources.add(diagramRenderTool.toolkit(lease, active, session, vision));
-    }
-    if (createCaptureTool != null && snapshot.toolNames().contains(AgentToolNames.CREATE_CAPTURE)) {
-      sources.add(createCaptureTool.toolkit(lease, snapshot.approvalMode()));
     }
     if (mcpDiscoverTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_DISCOVER)) {
       sources.add(mcpDiscoverTool.toolkit(lease));

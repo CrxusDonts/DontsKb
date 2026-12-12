@@ -194,7 +194,7 @@ final class DelegatedReadOnlyToolset {
       String childId,
       ActiveRunHandle handle,
       ToolHandler<I, O> handler) {
-    Map<String, Object> jsonSchema = handler.schema(false).jsonSchema();
+    Map<String, Object> jsonSchema = handler.inputSchema(true).jsonSchema();
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(handler.name())
@@ -223,7 +223,7 @@ final class DelegatedReadOnlyToolset {
     Map<String, Object> safeArgs = Objects.requireNonNullElse(param.getInput(), Map.of());
     I decoded;
     try {
-      decoded = handler.schema(false).decode(safeArgs);
+      decoded = handler.inputSchema(true).decode(safeArgs);
     } catch (BusinessException | IllegalArgumentException invalid) {
       return ToolResultBlock.error("invalid_tool_arguments")
           .withIdAndName(rawCallId, handler.name());

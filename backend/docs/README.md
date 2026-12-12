@@ -76,6 +76,7 @@
 | --- | --- | --- |
 | 模型服务设置 | [个人模型服务设置](features/model-settings.md) | Responses / Gemini 服务商与个人配置、AES-256-GCM 主密钥与任务版本冻结 |
 | 工具服务设置 | [工具服务设置](features/tool-service-settings.md) | Tavily / E2B / Outbound Proxy 账号配置、凭据版本与任务绑定 |
+| Agent 行为评测 | [改完 Prompt，怎么知道 Agent 变好了](features/agent-behavior.md) | 固定任务、工具路径、回执与模型费用对比 |
 | 提示词维护 | [Agent 的提示词与工具选择](features/agent-prompts.md) | 内置提示词资源、启动期校验与模板参数 |
 | 原生作品准备 | [Agent 原生语义与作品准备](features/agent-rich-content.md) | Mermaid / draw.io / HTML 作品准备、E2B 渲染校验与提案绑定 |
 | E2B 代码沙箱 | [E2B 代码执行与可复用作品](features/agent-sandbox.md) | 按需远端执行、标准 `SKILL.md` 技能、工作区检查点与发布产物 |

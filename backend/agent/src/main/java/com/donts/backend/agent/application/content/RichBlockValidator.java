@@ -28,7 +28,7 @@ final class RichBlockValidator {
   private static final Set<String> TIMELINE_STATUSES = Set.of("done", "active", "upcoming");
 
   /** 允许的思维导图布局取值集合。 */
-  private static final Set<String> MINDMAP_LAYOUTS = Set.of("right", "both");
+  private static final Set<String> MINDMAP_LAYOUTS = Set.of("right", "left", "both");
 
   /** 受控图表块语言名。 */
   private static final String LANG_CHART = "dontskb-chart";
@@ -104,8 +104,8 @@ final class RichBlockValidator {
     }
     boolean hasData = root.containsKey("data");
     boolean hasSeries = root.containsKey("categories") || root.containsKey("series");
-    if (!hasData && !hasSeries) {
-      return error(LANG_CHART, "/data", "dontskb-chart 必须提供 data 或 categories+series。");
+    if (hasData == hasSeries) {
+      return error(LANG_CHART, "/data", "dontskb-chart 必须且只能提供 data 或 categories+series 之一。");
     }
     if (hasData) {
       return validateChartData(root.get("data"));
@@ -117,8 +117,8 @@ final class RichBlockValidator {
   }
 
   private static ValidationError validateChartData(Object rawData) {
-    if (!(rawData instanceof List<?> list) || list.isEmpty()) {
-      return error(LANG_CHART, "/data", "dontskb-chart 的 data 必须为非空数组。");
+    if (!(rawData instanceof List<?> list) || list.isEmpty() || list.size() > 24) {
+      return error(LANG_CHART, "/data", "dontskb-chart 的 data 必须为非空数组（1–24 项）。");
     }
     for (int i = 0; i < list.size(); i++) {
       if (!(list.get(i) instanceof Map<?, ?> item)
@@ -132,11 +132,16 @@ final class RichBlockValidator {
   }
 
   private static ValidationError validateChartSeries(Object rawCategories, Object rawSeries) {
-    if (!(rawCategories instanceof List<?> categories) || categories.isEmpty()) {
-      return error(LANG_CHART, "/categories", "dontskb-chart 的 categories 必须为非空数组。");
+    if (!(rawCategories instanceof List<?> categories)
+        || categories.isEmpty()
+        || categories.size() > 24) {
+      return error(LANG_CHART, "/categories", "dontskb-chart 的 categories 必须为非空数组（1–24 项）。");
     }
-    if (!(rawSeries instanceof List<?> series) || series.isEmpty()) {
-      return error(LANG_CHART, "/series", "dontskb-chart 的 series 必须为非空数组。");
+    if (categories.stream().anyMatch(v -> !isNonBlankString(v))) {
+      return error(LANG_CHART, "/categories", "分类必须是非空字符串。");
+    }
+    if (!(rawSeries instanceof List<?> series) || series.isEmpty() || series.size() > 6) {
+      return error(LANG_CHART, "/series", "dontskb-chart 的 series 必须为非空数组（1–6 项）。");
     }
     for (int i = 0; i < series.size(); i++) {
       if (!(series.get(i) instanceof Map<?, ?> entry)
@@ -160,17 +165,18 @@ final class RichBlockValidator {
     }
     if (root.containsKey("columns")
         && (!(root.get("columns") instanceof Number num)
+            || num.doubleValue() != num.intValue()
             || !METRIC_COLUMNS.contains(num.intValue()))) {
       return error(LANG_METRICS, "/columns", "dontskb-metrics 的 columns 仅支持 2 / 3 / 4。");
     }
-    if (!(root.get(FIELD_ITEMS) instanceof List<?> items) || items.isEmpty()) {
-      return error(LANG_METRICS, "/items", "dontskb-metrics 必须提供非空 items 数组。");
+    if (!(root.get(FIELD_ITEMS) instanceof List<?> items) || items.isEmpty() || items.size() > 12) {
+      return error(LANG_METRICS, "/items", "dontskb-metrics 必须提供非空 items 数组（1–12 项）。");
     }
     for (int i = 0; i < items.size(); i++) {
       if (!(items.get(i) instanceof Map<?, ?> item)
           || !isNonBlankString(item.get(FIELD_LABEL))
-          || item.get(FIELD_VALUE) == null
-          || String.valueOf(item.get(FIELD_VALUE)).isBlank()) {
+          || (!(item.get(FIELD_VALUE) instanceof Number)
+              && !isNonBlankString(item.get(FIELD_VALUE)))) {
         return error(
             LANG_METRICS,
             PATH_ITEMS_PREFIX + i,
@@ -192,8 +198,8 @@ final class RichBlockValidator {
     if (root == null) {
       return error(LANG_TIMELINE, "/", "dontskb-timeline 必须是严格 JSON 对象。");
     }
-    if (!(root.get(FIELD_ITEMS) instanceof List<?> items) || items.isEmpty()) {
-      return error(LANG_TIMELINE, "/items", "dontskb-timeline 必须提供非空 items 数组。");
+    if (!(root.get(FIELD_ITEMS) instanceof List<?> items) || items.isEmpty() || items.size() > 20) {
+      return error(LANG_TIMELINE, "/items", "dontskb-timeline 必须提供非空 items 数组（1–20 项）。");
     }
     for (int i = 0; i < items.size(); i++) {
       if (!(items.get(i) instanceof Map<?, ?> item) || !isNonBlankString(item.get(FIELD_TITLE))) {
@@ -219,8 +225,8 @@ final class RichBlockValidator {
     if (root == null) {
       return error(LANG_TABS, "/", "dontskb-tabs 必须是严格 JSON 对象。");
     }
-    if (!(root.get("tabs") instanceof List<?> tabs) || tabs.isEmpty()) {
-      return error(LANG_TABS, "/tabs", "dontskb-tabs 必须提供非空 tabs 数组。");
+    if (!(root.get("tabs") instanceof List<?> tabs) || tabs.isEmpty() || tabs.size() > 8) {
+      return error(LANG_TABS, "/tabs", "dontskb-tabs 必须提供非空 tabs 数组（1–8 项）。");
     }
     for (int i = 0; i < tabs.size(); i++) {
       if (!(tabs.get(i) instanceof Map<?, ?> tab) || !isNonBlankString(tab.get(FIELD_LABEL))) {
@@ -294,7 +300,9 @@ final class RichBlockValidator {
         String layout = trimmed.substring("layout:".length()).strip();
         if (!MINDMAP_LAYOUTS.contains(layout)) {
           return error(
-              LANG_MINDMAP, LOC_LINE_PREFIX + (i + 1), "dontskb-mindmap layout 仅支持 right 或 both。");
+              LANG_MINDMAP,
+              LOC_LINE_PREFIX + (i + 1),
+              "dontskb-mindmap layout 仅支持 right、left 或 both。");
         }
       }
     }

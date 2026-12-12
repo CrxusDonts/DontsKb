@@ -271,6 +271,7 @@ class AgentController extends ChangeNotifier {
     bool rework = false,
     List<String> skillIds = const [],
     List<String> inputAssetIds = const [],
+    bool readOnly = false,
     String? timeZone,
     AgentWorkflow? workflow,
     AgentReplaceTaskTarget? replaceTask,
@@ -296,6 +297,7 @@ class AgentController extends ChangeNotifier {
     rework: rework,
     skillIds: skillIds,
     inputAssetIds: inputAssetIds,
+    readOnly: readOnly,
     timeZone: timeZone,
     workflow: workflow,
     replaceTask: replaceTask,
@@ -342,8 +344,9 @@ class AgentController extends ChangeNotifier {
   Future<AgentGoalOutcome> changeGoal(
     AgentGoalKind kind,
     AgentGoalTarget target,
-    String rawInstruction,
-  ) => _goals.changeGoal(kind, target, rawInstruction);
+    String rawInstruction, {
+    bool readOnly = false,
+  }) => _goals.changeGoal(kind, target, rawInstruction, readOnly: readOnly);
 
   AgentConversationScopeCheck _conversationScope(String? conversationId) {
     final generation = _generation;

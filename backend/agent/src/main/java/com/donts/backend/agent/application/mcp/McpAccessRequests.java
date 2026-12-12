@@ -129,7 +129,7 @@ public class McpAccessRequests {
         session.ownerId(),
         proposal.taskId(),
         proposal.goalRevision(),
-        ConversationEventKind.RESULT);
+        ConversationEventKind.APPROVAL);
     return approvals.inspect(session.ownerId(), proposal.id());
   }
 

@@ -421,7 +421,13 @@ class ApprovalResumptionAuditTest {
 
   private ProposalResolution resolution(
       String callId, long revision, String status, OperationReceipt receipt) {
-    return new ProposalResolution(callId, revision, status, receipt);
+    return ProposalResolution.builder()
+        .proposalId("p-" + callId)
+        .callId(callId)
+        .goalRevision(revision)
+        .status(status)
+        .receipt(receipt)
+        .build();
   }
 
   private OperationReceipt receipt() {

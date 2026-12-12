@@ -16,6 +16,7 @@ import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
+import com.donts.backend.agent.application.execution.tool.ToolActionSchema;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
@@ -29,7 +30,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -64,27 +64,62 @@ public class ManageBlogToolHandler implements ToolHandler<Map<String, Object>, O
   /** 可逆内部写操作：撤销文章私密分享链接。 */
   static final String ACTION_SHARE_REVOKE = "share_revoke";
 
-  /** 全部合法动作有序清单。 */
-  private static final List<String> ALL_ACTIONS =
-      List.of(
-          ACTION_LIST,
-          ACTION_GET,
-          ACTION_TAGS_LIST,
-          ACTION_SHARE_LIST,
-          ACTION_PUBLISH,
-          ACTION_UNPUBLISH,
-          ACTION_UPDATE_META,
-          ACTION_SHARE_CREATE,
-          ACTION_SHARE_REVOKE);
-
-  /** 合法动作白名单集合。 */
-  private static final Set<String> VALID_ACTIONS = Set.copyOf(ALL_ACTIONS);
-
-  /** 工具 JSON Schema 属性映射。 */
-  private static final Map<String, Object> FIELDS = buildFields();
-
-  /** 参数解码与校验 Schema。 */
-  private static final ToolInputSchema<Map<String, Object>> SCHEMA = new ManageBlogInputSchema();
+  /** 动作参数表同时生成模型说明和执行前校验。 */
+  private static final ToolActionSchema.Views SCHEMA =
+      new ToolActionSchema()
+          .action(
+              ACTION_LIST,
+              List.of(),
+              SystemActionFields.QUERY,
+              SystemActionFields.STATUS,
+              SystemActionFields.TAG,
+              SystemActionFields.PAGE,
+              SystemActionFields.PAGE_SIZE)
+          .action(ACTION_GET, List.of(SystemActionFields.DOCUMENT_ID))
+          .action(
+              ACTION_TAGS_LIST,
+              List.of(),
+              SystemActionFields.QUERY,
+              SystemActionFields.PAGE,
+              SystemActionFields.PAGE_SIZE)
+          .action(ACTION_SHARE_LIST, List.of(), SystemActionFields.DOCUMENT_ID)
+          .action(
+              ACTION_PUBLISH,
+              List.of(SystemActionFields.DOCUMENT_ID),
+              SystemActionFields.TITLE,
+              SystemActionFields.SLUG,
+              SystemActionFields.SUMMARY,
+              SystemActionFields.TAGS,
+              SystemActionFields.PINNED,
+              SystemActionFields.COVER_ASSET_ID,
+              SystemActionFields.CLEAR_COVER,
+              SystemActionFields.DOWNLOAD_ASSET_IDS,
+              SystemActionFields.BASE_REVISION)
+          .action(
+              ACTION_UNPUBLISH,
+              List.of(),
+              SystemActionFields.DOCUMENT_ID,
+              SystemActionFields.POST_ID,
+              SystemActionFields.BASE_REVISION)
+          .action(
+              ACTION_UPDATE_META,
+              List.of(SystemActionFields.DOCUMENT_ID),
+              SystemActionFields.TITLE,
+              SystemActionFields.SLUG,
+              SystemActionFields.SUMMARY,
+              SystemActionFields.TAGS,
+              SystemActionFields.PINNED,
+              SystemActionFields.COVER_ASSET_ID,
+              SystemActionFields.CLEAR_COVER,
+              SystemActionFields.DOWNLOAD_ASSET_IDS,
+              SystemActionFields.BASE_REVISION)
+          .action(
+              ACTION_SHARE_CREATE,
+              List.of(SystemActionFields.DOCUMENT_ID),
+              SystemActionFields.EXPIRES_AT,
+              SystemActionFields.BASE_REVISION)
+          .action(ACTION_SHARE_REVOKE, List.of(SystemActionFields.DOCUMENT_ID))
+          .build(AgentToolNames.MANAGE_BLOG, buildFields());
 
   /** 博客跨模块管理公开接口。 */
   private final BlogManageApi blog;
@@ -99,12 +134,12 @@ public class ManageBlogToolHandler implements ToolHandler<Map<String, Object>, O
 
   @Override
   public String description() {
-    return "管理博客文章与文章只读分享：只读查询 list/get/tags_list/share_list 直接返回；update_meta/unpublish/share_revoke 为可逆内部操作；publish（公开发布博客）与 share_create（创建对外分享链接）属于高敏对外操作，即使在 Bypass 模式下也始终挂起等待人工显式确认。";
+    return "管理博客和文章分享。公开发布和创建分享链接即使在 Bypass 模式也必须由用户确认。";
   }
 
   @Override
-  public ToolInputSchema<Map<String, Object>> schema(boolean sandboxEnabled) {
-    return SCHEMA;
+  public ToolInputSchema<Map<String, Object>> inputSchema(boolean readOnly) {
+    return SCHEMA.select(readOnly);
   }
 
   @Override
@@ -431,77 +466,33 @@ public class ManageBlogToolHandler implements ToolHandler<Map<String, Object>, O
   }
 
   private static Map<String, Object> buildFields() {
-    Map<String, Object> map = new LinkedHashMap<>();
-    map.put(SystemActionFields.ACTION, ToolSchemas.stringEnum(ALL_ACTIONS));
-    map.put(
-        SystemActionFields.DOCUMENT_ID, ToolSchemas.described(ToolSchemas.string(), "来源知识文档 ID"));
-    map.put(
-        SystemActionFields.POST_ID,
-        ToolSchemas.described(ToolSchemas.string(), "unpublish 可选博客文章 ID"));
-    map.put(
-        SystemActionFields.QUERY,
-        ToolSchemas.described(ToolSchemas.string(), "list/tags_list 搜索关键词"));
-    map.put(
-        SystemActionFields.STATUS,
-        ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of("published", "unpublished", "withdrawn")),
-            "list 发布状态过滤"));
-    map.put(SystemActionFields.TAG, ToolSchemas.described(ToolSchemas.string(), "list 标签 slug 过滤"));
-    map.put(
-        SystemActionFields.TITLE,
-        ToolSchemas.described(ToolSchemas.string(), "publish/update_meta 公开标题"));
-    map.put(
-        SystemActionFields.SLUG,
-        ToolSchemas.described(ToolSchemas.string(), "publish/update_meta 公开路径 slug"));
-    map.put(
-        SystemActionFields.SUMMARY,
-        ToolSchemas.described(ToolSchemas.string(), "publish/update_meta 公开摘要"));
-    map.put(
-        SystemActionFields.TAGS,
-        ToolSchemas.described(
-            ToolSchemas.array(ToolSchemas.string(), 20), "publish/update_meta 公开标签名列表"));
-    map.put(
-        SystemActionFields.PINNED,
-        ToolSchemas.described(ToolSchemas.bool(), "publish/update_meta 是否置顶"));
-    map.put(
-        SystemActionFields.COVER_ASSET_ID,
-        ToolSchemas.described(ToolSchemas.string(), "publish/update_meta 封面附件 ID"));
-    map.put(
-        SystemActionFields.CLEAR_COVER,
-        ToolSchemas.described(ToolSchemas.bool(), "publish/update_meta 是否清空封面"));
-    map.put(
-        SystemActionFields.DOWNLOAD_ASSET_IDS,
-        ToolSchemas.described(
-            ToolSchemas.array(ToolSchemas.string(), 50), "publish/update_meta 允许公开下载的附件 ID 列表"));
-    map.put(
-        SystemActionFields.EXPIRES_AT,
-        ToolSchemas.described(ToolSchemas.string(), "share_create 可选过期时间（ISO-8601 UTC，省略表示永久有效）"));
-    map.put(
-        SystemActionFields.BASE_REVISION,
-        ToolSchemas.described(ToolSchemas.integerMin(0), "可选 CAS 基线修订号"));
-    map.put(SystemActionFields.PAGE, ToolSchemas.described(ToolSchemas.integerMin(1), "页码"));
-    map.put(
-        SystemActionFields.PAGE_SIZE,
-        ToolSchemas.described(ToolSchemas.integerRange(1, 100), "每页条数"));
-    return Map.copyOf(map);
-  }
-
-  private static final class ManageBlogInputSchema implements ToolInputSchema<Map<String, Object>> {
-    @Override
-    public Map<String, Object> jsonSchema() {
-      return ToolSchemas.object(FIELDS, List.of(SystemActionFields.ACTION));
-    }
-
-    @Override
-    public Map<String, Object> decode(Map<String, Object> args) {
-      if (args == null || !FIELDS.keySet().containsAll(args.keySet())) {
-        throw new IllegalArgumentException("manage_blog 参数包含未知字段");
-      }
-      String action = reqString(args, SystemActionFields.ACTION);
-      if (!VALID_ACTIONS.contains(action)) {
-        throw new IllegalArgumentException("无效的 manage_blog 操作：" + action);
-      }
-      return args;
-    }
+    return Map.ofEntries(
+        Map.entry(SystemActionFields.DOCUMENT_ID, ToolSchemas.string()),
+        Map.entry(
+            SystemActionFields.POST_ID,
+            ToolSchemas.described(ToolSchemas.string(), "下架时至少提供 documentId 或 postId")),
+        Map.entry(SystemActionFields.QUERY, ToolSchemas.string()),
+        Map.entry(
+            SystemActionFields.STATUS,
+            ToolSchemas.stringEnum(List.of("published", "unpublished", "withdrawn"))),
+        Map.entry(SystemActionFields.TAG, ToolSchemas.described(ToolSchemas.string(), "标签 slug")),
+        Map.entry(SystemActionFields.TITLE, ToolSchemas.string()),
+        Map.entry(SystemActionFields.SLUG, ToolSchemas.string()),
+        Map.entry(SystemActionFields.SUMMARY, ToolSchemas.string()),
+        Map.entry(
+            SystemActionFields.TAGS,
+            ToolSchemas.described(ToolSchemas.array(ToolSchemas.string(), 20), "公开标签名")),
+        Map.entry(SystemActionFields.PINNED, ToolSchemas.bool()),
+        Map.entry(SystemActionFields.COVER_ASSET_ID, ToolSchemas.string()),
+        Map.entry(SystemActionFields.CLEAR_COVER, ToolSchemas.bool()),
+        Map.entry(
+            SystemActionFields.DOWNLOAD_ASSET_IDS,
+            ToolSchemas.described(ToolSchemas.array(ToolSchemas.string(), 50), "允许公开下载的附件")),
+        Map.entry(
+            SystemActionFields.EXPIRES_AT,
+            ToolSchemas.described(ToolSchemas.string(), "UTC ISO-8601，省略表示永久有效")),
+        Map.entry(SystemActionFields.BASE_REVISION, ToolSchemas.integerMin(0)),
+        Map.entry(SystemActionFields.PAGE, ToolSchemas.integerRange(1, Integer.MAX_VALUE)),
+        Map.entry(SystemActionFields.PAGE_SIZE, ToolSchemas.integerRange(1, 100)));
   }
 }

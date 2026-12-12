@@ -41,7 +41,8 @@ export function OutputsTab({
     !showingReview && selectedOutput ? JSON.stringify([selectedOutput.id, viewMode]) : null,
   );
   const fallbackFileCount = sourceFileCount > 0 ? sourceFileCount : workspaceFileCount;
-  const firstProposal = docProposals.find(item => item.status === 'pending') ?? docProposals[0];
+  const firstProposal = docProposals.find(item => item.status === 'pending') ?? docProposals.at(-1);
+  const pending = firstProposal?.status === 'pending';
 
   return (
     <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
@@ -84,7 +85,9 @@ export function OutputsTab({
             <div className="kb-reading-sheet max-w-72 rounded-kb-panel p-6">
               <FilePenLine aria-hidden className="mx-auto mb-2.5 size-6 text-kb-amber" />
               <p className="m-0 text-[13.5px] font-semibold text-kb-ink">{firstProposal.summary || '文章变更提案'}</p>
-              <p className="m-0 mt-1.5 text-xs leading-5 text-kb-ink-2">在右侧审阅完整差异与原生排版后再确认保存。</p>
+              <p className="m-0 mt-1.5 text-xs leading-5 text-kb-ink-2">
+                {pending ? '请先检查内容，再决定是否保存。' : '此提案已结束，可回看当时的内容。'}
+              </p>
               {onOpenProposalReview && (
                 <Button
                   size="sm"
@@ -92,7 +95,7 @@ export function OutputsTab({
                   className="mt-3.5"
                   onClick={() => onOpenProposalReview(firstProposal.id)}
                 >
-                  开始审阅
+                  {pending ? '开始审阅' : '回看提案'}
                 </Button>
               )}
             </div>

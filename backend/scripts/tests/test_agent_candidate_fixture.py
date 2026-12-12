@@ -71,12 +71,17 @@ class CandidateFixtureContractTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             handler.agent(self.payload({**results, 'agent-approve': receipt['receipt']}, goal))
 
+    def semantic_read(self):
+        # Mirror the paragraph, table and untouched paragraph seeded by semantics.exercise.
+        nodes = [{'attrs': {'blockId': key}} for key in ('paragraph', 'table', 'untouched')]
+        return {'revision': 1, 'node': {'content': nodes}}
+
     def test_semantic_and_artifact_approval_consume_current_receipt_envelope(self):
         handler = self.handler()
         handler.emit = lambda text=None, **values: text if text is not None else values.get('tool')
         document = '00000000-0000-4000-8000-000000000001'
         receipt = lambda action: {'status': 'applied', 'receipt': {'action': action, 'targetId': document, 'resultHash': 'hash'}}
-        read = {'revision': 1, 'node': {'content': [{'attrs': {'blockId': 'p'}}, {'attrs': {'blockId': 't'}}]}}
+        read = self.semantic_read()
         semantic = {'semantic-read': read, 'semantic-bad': {'issues': [{'code': 'TEXT_MATCH_MISMATCH'}], 'candidateRef': 'old'},
                     'semantic-fix': {'status': 'ready', 'candidateRef': 'new'},
                     'semantic-inspect': {'candidate': {'candidateVersion': 2}}, 'semantic-ask': receipt('document_edit')}
@@ -120,7 +125,7 @@ class CandidateFixtureContractTest(unittest.TestCase):
 
     def test_v2_semantic_correction_keeps_the_candidate_reference(self):
         document = '00000000-0000-4000-8000-000000000001'
-        read = {'revision': 1, 'node': {'content': [{'attrs': {'blockId': 'paragraph'}}, {'attrs': {'blockId': 'table'}}]}}
+        read = self.semantic_read()
         invalid = {'status': 'needs_correction', 'candidateRef': 'bad-ref', 'issues': [{'code': 'TEXT_MATCH_MISMATCH'}]}
         call = semantic_model(self.handler(), self.payload({'semantic-read': read, 'semantic-bad': invalid}, 'SEMANTIC_CONTENT:' + document))
         self.assertEqual(call[1], 'revise_document_candidate')
@@ -128,8 +133,10 @@ class CandidateFixtureContractTest(unittest.TestCase):
         self.assertNotIn('documentId', call[2])
 
     def test_v2_mcp_action_sends_the_advertised_object_input(self):
-        payload = self.payload({'action-directory': [{'connectionId': 'connection', 'toolName': 'update_note'}]}, 'MCP_ACTION:resource')
+        payload = self.payload({'action-catalog': [{'connectionId': 'connection', 'toolName': 'update_note'}]}, 'MCP_ACTION:resource')
         payload['tools'] = [{'function': {'name': 'prepare_connection_action', 'parameters': {'type': 'object', 'properties': {'args': {'type': 'object'}}}}}]
         call = self.handler().action(payload)
-        self.assertEqual(call[2]['args'], {'resourceId': 'resource', 'baseRevision': 1, 'text': '合成服务的已批准新正文'})
+        # SyntheticMcp advertises exactly one text argument on /action-mcp.
+        self.assertEqual(call, ('action-prepare', 'prepare_connection_action', {
+            'connectionId': 'connection', 'tool': 'update_note', 'args': {'text': '合成服务的已批准新正文'}}))
         self.assertNotIn('argsJson', call[2])

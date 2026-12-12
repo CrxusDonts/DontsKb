@@ -76,7 +76,7 @@ export function ConversationEmptyState({
       </h2>
       {(currentCapture || currentDocument) && (
         <p className="max-w-full break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">
-          {currentCapture ? `已关联收集卡片「${currentCapture.title}」` : `已关联页面「${currentDocument?.title}」`}
+          {currentCapture ? `已关联收集卡片「${currentCapture.title}」` : `当前页面「${currentDocument?.title}」`}
         </p>
       )}
       <Suggestions aria-label="开始一个任务" className="max-w-full flex-wrap justify-center mask-none">

@@ -87,6 +87,7 @@ class EditHarnessTest {
               List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
             assertThat(tools)
                 .extracting(ToolSchema::getName)
+                .isSorted()
                 .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
             if (messages.stream()
                 .anyMatch(

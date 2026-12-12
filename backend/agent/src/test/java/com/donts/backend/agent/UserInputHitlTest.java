@@ -51,7 +51,6 @@ import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
-import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
@@ -249,12 +248,14 @@ class UserInputHitlTest {
                 return List.of();
               }
               return List.of(
-                  new ProposalResolution(
-                      row.getCallId(),
-                      row.getGoalRevision(),
-                      row.getStatus(),
-                      row.view().receipt(),
-                      row.getResponse()));
+                  ProposalResolution.builder()
+                      .proposalId(row.getId())
+                      .callId(row.getCallId())
+                      .goalRevision(row.getGoalRevision())
+                      .status(row.getStatus())
+                      .receipt(row.view().receipt())
+                      .response(row.getResponse())
+                      .build());
             });
 
     ApprovalService approvalService =
@@ -464,8 +465,6 @@ class UserInputHitlTest {
                 null,
                 fence,
                 Schedulers.immediate()),
-            new CreateCaptureTool(
-                mock(CaptureAgentApi.class), approvalService, Schedulers.immediate()),
             tavily,
             new ApprovalResumption(approvalStore),
             new InMemoryAgentStateStore(),
@@ -681,7 +680,7 @@ class UserInputHitlTest {
     assertThat(skippedSummary.receipt().action()).isEqualTo("user_input");
     verify(tasks).requeue("task-hitl");
     verify(queueSignal).afterCommitWake();
-    verify(events).appendTask(task, ConversationEventKind.RESULT);
+    verify(events).appendTask(task, ConversationEventKind.APPROVAL);
 
     // 6. Idempotent retry with same operationId & payload returns existing summary
     when(mapper.operation("owner", "op-skip")).thenReturn(row);

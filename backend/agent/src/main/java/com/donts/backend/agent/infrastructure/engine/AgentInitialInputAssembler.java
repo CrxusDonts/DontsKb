@@ -16,11 +16,9 @@ import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
-import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.domain.task.model.OutputRef;
-import com.donts.backend.agent.domain.task.model.OutputRequirement;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
@@ -110,7 +108,22 @@ class AgentInitialInputAssembler {
               .build();
       input.add(pinned);
     }
-    addRequestedFiles(input, runInput.deliveryRequirements());
+    if (runInput.capabilities() != null
+        && !runInput.capabilities().executionInputs().deliveries().isEmpty()) {
+      Msg targets =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(
+                  PromptContextData.render(
+                      AgentPrompt.DELIVERY_TARGETS,
+                      Map.of(
+                          "targets",
+                          runInput.capabilities().executionInputs().deliveries(),
+                          "completed",
+                          runInput.completedTargets())))
+              .build();
+      input.add(targets);
+    }
     addRequestedDraft(input, snapshot.documentDraft());
     addTruncationContext(input, lease);
     Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
@@ -314,23 +327,5 @@ class AgentInitialInputAssembler {
                 + "）。保留原正文，直接调用 edit_doc 的 insert_after / insert_before 插入内容。";
     Msg request = Msg.builder().role(MsgRole.USER).textContent(instruction).build();
     input.add(request);
-  }
-
-  private static void addRequestedFiles(List<Msg> input, List<DeliveryRequirement> requirements) {
-    List<String> requestedFiles =
-        requirements.stream()
-            .filter(OutputRequirement.class::isInstance)
-            .map(OutputRequirement.class::cast)
-            .filter(DeliveryRequirement::required)
-            .map(output -> output.expectedPath() == null ? output.label() : output.expectedPath())
-            .toList();
-    if (!requestedFiles.isEmpty()) {
-      Msg requestedOutputs =
-          Msg.builder()
-              .role(MsgRole.USER)
-              .textContent(PromptContextData.render(AgentPrompt.REQUESTED_OUTPUTS, requestedFiles))
-              .build();
-      input.add(requestedOutputs);
-    }
   }
 }

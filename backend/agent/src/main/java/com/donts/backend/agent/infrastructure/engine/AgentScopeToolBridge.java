@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.ReadOnlyPolicy;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.common.json.JsonUtils;
@@ -71,12 +72,13 @@ public class AgentScopeToolBridge {
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> unknownOutcome) {
     List<ToolHandler<?, ?>> handlers = dispatcher.handlersFor(snapshot);
     for (ToolHandler<?, ?> handler : handlers) {
-      Map<String, Object> schema = handler.schema(snapshot.sandboxEnabled()).jsonSchema();
-      boolean readOnly = handler.accessMode() == ToolAccessMode.READ_ONLY;
+      boolean limited = snapshot.readOnly() && !ReadOnlyPolicy.actions(handler.name()).isEmpty();
+      Map<String, Object> schema = handler.inputSchema(snapshot.readOnly()).jsonSchema();
+      boolean readOnly = limited || handler.accessMode() == ToolAccessMode.READ_ONLY;
       ToolBase.Builder definition =
           ToolBase.builder()
               .name(handler.name())
-              .description(handler.description())
+              .description(limited ? "仅查询，支持的动作及参数见 action。" : handler.description())
               .readOnly(readOnly)
               .concurrencySafe(handler.concurrencySafe())
               .inputSchema(schema);

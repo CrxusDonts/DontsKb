@@ -41,7 +41,6 @@ import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
-import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
@@ -54,7 +53,6 @@ import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
-import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.knowledge.api.*;
 import io.agentscope.core.agent.RuntimeContext;
@@ -118,8 +116,6 @@ class UnifiedHarnessTest {
           null,
           fence,
           Schedulers.immediate());
-  final CreateCaptureTool createCapture =
-      new CreateCaptureTool(mock(CaptureAgentApi.class), approvals, Schedulers.immediate());
   final McpDiscoverToolHandler mcpDiscover =
       new McpDiscoverToolHandler(connections, fence, Schedulers.immediate());
   final McpCallToolHandler mcpCall =
@@ -294,7 +290,6 @@ class UnifiedHarnessTest {
         mcpCall,
         authoringTools,
         diagramRenderTool,
-        createCapture,
         tavily,
         new ApprovalResumption(approvalStore),
         checkpoint,
@@ -491,6 +486,7 @@ class UnifiedHarnessTest {
                 (messages, tools) -> {
                   assertThat(tools)
                       .extracting(ToolSchema::getName)
+                      .isSorted()
                       .containsExactlyInAnyOrderElementsOf(frozen)
                       .doesNotContain("delegate_tasks");
                   assertThat(messages.getFirst().getTextContent()).doesNotContain("只有远端工作区");
@@ -641,10 +637,10 @@ class UnifiedHarnessTest {
     var model =
         model(
             (messages, tools) -> {
-              assertThat(messages.getFirst().getTextContent())
-                  .contains(AgentPrompt.PERSONAL_AGENT_V3.text());
+              assertThat(messages.getFirst().getTextContent()).contains(AgentPrompt.CORE.text());
               assertThat(tools)
                   .extracting(ToolSchema::getName)
+                  .isSorted()
                   .containsExactlyInAnyOrderElementsOf(currentNames());
               return text();
             });
@@ -940,6 +936,7 @@ class UnifiedHarnessTest {
                   count.incrementAndGet();
                   assertThat(tools)
                       .extracting(ToolSchema::getName)
+                      .isSorted()
                       .containsExactlyInAnyOrderElementsOf(currentNames());
                   return text();
                 }));

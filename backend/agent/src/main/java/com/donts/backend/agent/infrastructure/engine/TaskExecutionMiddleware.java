@@ -32,6 +32,7 @@ import io.agentscope.core.middleware.ReasoningInput;
 import io.agentscope.core.model.ChatUsage;
 import io.agentscope.core.model.ExecutionConfig;
 import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.core.model.ToolSchema;
 import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.time.Duration;
@@ -164,14 +165,12 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                 return Flux.error(new IllegalStateException("Missing current execution policy"));
               }
               PersonalMemoryContext memory = new PersonalMemoryContext(memories, lease);
-              // 1. SelectedTaskModel 内部自行完成按请求模型选择、预留与结算，此处仅注入实时个人记忆。
+              List<Msg> messages = memory.messages(input.messages());
+              List<ToolSchema> tools = ModelToolCatalog.schemas(input.tools());
+              // 1. SelectedTaskModel 内部按请求选择模型、预留预算并结算。
               if (input.model() instanceof SelectedTaskModel) {
-                List<Msg> messages = memory.messages(input.messages());
                 ModelCallInput request =
-                    messages == input.messages()
-                        ? input
-                        : new ModelCallInput(
-                            messages, input.tools(), input.options(), input.model());
+                    new ModelCallInput(messages, tools, input.options(), input.model());
                 return next.apply(request).publishOn(blocking, 1);
               }
               // 2. 直连模型路径按策略限额计算超时并预留模型预算，随后在 ModelCallEndEvent 结算真实用量。
@@ -193,11 +192,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                   GenerateOptions.mergeOptions(requestOptions, input.options());
               String operation = UUID.randomUUID().toString();
               budgets.reserveModel(lease, operation, selected.maxOutputTokens());
-              List<Msg> messages = memory.messages(input.messages());
-              ModelCallInput request =
-                  messages == input.messages() && options == input.options()
-                      ? input
-                      : new ModelCallInput(messages, input.tools(), options, input.model());
+              ModelCallInput request = new ModelCallInput(messages, tools, options, input.model());
               Flux<AgentEvent> events = next.apply(request).publishOn(blocking, 1);
               if (!(input.model() instanceof OpenAIResponsesChatModel)
                   && !(input.model() instanceof GeminiChatModel)) {

@@ -29,11 +29,15 @@ import com.donts.backend.agent.application.conversation.dto.ConversationEventKin
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
+import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
+import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskDeliveryRow;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.asset.api.AssetApi;
@@ -135,6 +139,10 @@ public class MybatisApprovalStore implements ApprovalStore {
   }
 
   private ProposalSummary prepareFenced(PrepareProposalCommand command, RunLease lease) {
+    TaskRow task = tasks.task(lease.ownerId(), lease.taskId());
+    if (task == null || task.isReadOnly() || task.getGoalRevision() != lease.goalRevision()) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     String callId = command.callId();
     if (StringUtils.isBlank(callId) || callId.length() > 200) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -163,8 +171,33 @@ public class MybatisApprovalStore implements ApprovalStore {
     }
     // 3. 写入不可变提案行（附带可选 deliveryId 与附件卸载引用）。
     ProposalRow row = buildProposalRow(command, lease, proposalId, kind, targetId, digest, body);
+    if (kind == ProposalKind.DOCUMENT_EDIT || kind == ProposalKind.DOCUMENT_CREATE) {
+      bindDocumentDelivery(lease, row, kind);
+    }
     persistProposalRow(row, kind, staged);
     return require(lease.ownerId(), row.getId()).view();
+  }
+
+  private void bindDocumentDelivery(RunLease lease, ProposalRow row, ProposalKind kind) {
+    for (TaskDeliveryRow item :
+        tasks.listDeliveries(lease.ownerId(), lease.taskId(), lease.goalRevision())) {
+      if (!item.kind().equals(kind.getCode())) {
+        continue;
+      }
+      DeliveryRequirement requirement = item.requirement();
+      boolean matches =
+          requirement instanceof CreateDocumentRequirement
+              || requirement instanceof EditRequirement edit
+                  && edit.documentId().equals(row.getTargetId())
+                  && edit.baseRevision() == row.getBaseRevision();
+      if (matches && (row.getDeliveryId() == null || row.getDeliveryId().equals(item.id()))) {
+        row.setDeliveryId(item.id());
+        return;
+      }
+    }
+    if (row.getDeliveryId() != null) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
   }
 
   private static void verifyMatchingPrevious(
@@ -308,8 +341,14 @@ public class MybatisApprovalStore implements ApprovalStore {
           mapper.mcpAccessResponse(
               lease.ownerId(), lease.taskId(), lease.goalRevision(), receipt.targetId());
     }
-    return new ProposalResolution(
-        row.getCallId(), row.getGoalRevision(), row.getStatus(), receipt, response);
+    return ProposalResolution.builder()
+        .proposalId(row.getId())
+        .callId(row.getCallId())
+        .goalRevision(row.getGoalRevision())
+        .status(row.getStatus())
+        .receipt(receipt)
+        .response(response)
+        .build();
   }
 
   @Override
@@ -334,6 +373,9 @@ public class MybatisApprovalStore implements ApprovalStore {
     TaskRow lockedTask = tasks.task(ownerId, lockedProposal.getTaskId());
     if (lockedTask == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    if (lockedTask.isReadOnly() && "pending".equals(lockedProposal.getStatus())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     String rawBody = loadVerifiedBody(ownerId, lockedProposal);
     ProposalContent content =

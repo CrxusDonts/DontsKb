@@ -59,7 +59,6 @@ class AgentToolPolicyTest {
     expected.add("memory");
     expected.addAll(Set.of("mcp_discover", "mcp_call"));
     expected.addAll(List.of("read_file", "write_file", "edit_file", "execute", "publish_output"));
-    expected.add("create_capture");
     assertThat(AgentTool.values())
         .extracting(AgentTool::getCode)
         .doesNotHaveDuplicates()
@@ -186,14 +185,12 @@ class AgentToolPolicyTest {
     assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).containsExactlyInAnyOrderElementsOf(v3);
     Set<String> implemented = new HashSet<>(v3);
     implemented.addAll(AgentToolNames.SANDBOX_NAMES);
-    implemented.add("create_capture");
     assertThat(Arrays.stream(AgentTool.values()).map(AgentTool::getCode))
         .containsExactlyInAnyOrderElementsOf(implemented);
     assertThat(AgentToolNames.WRITES)
         .containsExactlyInAnyOrder(
             "write_doc",
             "edit_doc",
-            "create_capture",
             "capture",
             "manage_doc",
             "manage_blog",

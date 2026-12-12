@@ -10,7 +10,6 @@ import com.donts.backend.agent.domain.task.model.AgentTask;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
-import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.model.TaskTransition;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
@@ -20,6 +19,9 @@ import java.util.Optional;
  * 任务聚合、准入、调度领取、租约心跳与逐项交付的单一职责持久化端口。
  */
 public interface TaskStore {
+  /** 在会话锁内与本次引导同事务收紧权限。 */
+  void restrictToReadOnly(String ownerId, String taskId, long goalRevision);
+
   /**
    * 在不触发重准备副作用前核对同一幂等操作键是否已完成准入；输入不一致时抛出 OPERATION_CONFLICT。
    *
@@ -84,7 +86,6 @@ public interface TaskStore {
    * @param operationId 幂等操作标识
    * @param expectedRevision 预期目标修订号
    * @param instruction 用户引导正文
-   * @param requestedOutputs 会话首轮从这次引导识别的文件交付要求
    * @return 更新后的任务公开快照
    */
   TaskView steer(
@@ -92,8 +93,7 @@ public interface TaskStore {
       String taskId,
       String operationId,
       long expectedRevision,
-      String instruction,
-      List<RequestedOutput> requestedOutputs);
+      String instruction);
 
   /**
    * 修改排队中任务的目标并递增目标修订（按 operationId 幂等）。

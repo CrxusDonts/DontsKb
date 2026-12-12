@@ -187,13 +187,8 @@ class TaskAdmissionRepository {
     freezeTaskDependencies(command, row.getId(), model, selections, approvalMode, connections);
     persistInitialMaterials(
         session.ownerId(), command.conversationId(), row.getId(), command.contextMaterials());
-    deliveryStore.declareInitialDeliveries(
-        session.ownerId(),
-        row.getId(),
-        1L,
-        command.goal(),
-        command.initialDeliveries(),
-        command.requestedOutputs());
+    deliveryStore.initialize(
+        session.ownerId(), row.getId(), 1L, command.executionInputs(), command.initialDeliveries());
     // 4. 关联触发消息、登记会话任务引用、更新标题并同事务追加 TASK 事件后唤醒队列。
     if (command.triggerMessageId() != null && !command.triggerMessageId().isBlank()) {
       int linked =
@@ -258,10 +253,10 @@ class TaskAdmissionRepository {
         || command.reworkOfTaskId() != null
         || command.documentDraft() != null
         || !command.contextMaterials().isEmpty()
+        || command.executionInputs().constrained()
         || !command.executionInputs().inputAssetIds().isEmpty()
         || !command.inputOutputs().isEmpty()
         || !command.skillIds().isEmpty()
-        || !command.requestedOutputs().isEmpty()
         || !command.initialDeliveries().isEmpty()) {
       return false;
     }

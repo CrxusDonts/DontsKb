@@ -105,10 +105,10 @@ export function useProposalActions({
   }, [api, proposal.id, proposal.status, shouldFetchDetail]);
 
   function acknowledged(value: Proposal, reviewSession: number | undefined, decision = pending) {
-    const settled =
-      ['rejected', 'expired', 'cancelled', 'conflicted'].includes(value.status) ||
-      (value.status === 'applied' && !!value.receipt);
-    if (document && value.status === 'applied' && value.receipt) {
+    const saved = value.status === 'applied' && !!value.receipt;
+    const settled = saved || ['rejected', 'expired', 'cancelled', 'conflicted'].includes(value.status);
+    const declined = decision?.action === 'reject' && value.status === 'rejected';
+    if (document && (saved || declined)) {
       if (reviewHost && reviewSession !== undefined) reviewHost.closeIfCurrent(proposal.id, reviewSession);
       else if (!reviewHost) {
         setLocalReview(false);
@@ -203,18 +203,7 @@ export function useProposalActions({
       dispatched = record;
       const result = await api.decide(current.id, action, record.operationId, record.digest);
       if (!isCurrent()) return;
-      if (
-        document &&
-        action === 'confirm' &&
-        owner &&
-        (['rejected', 'expired', 'cancelled', 'conflicted'].includes(result.status) ||
-          (result.status === 'applied' && !!result.receipt))
-      )
-        publishAgentWrite(origin, owner, result.receipt?.targetId ?? result.targetId, {
-          operationId: result.id,
-          status: result.status === 'applied' ? 'applied' : 'finished',
-        });
-      acknowledged(result, reviewSession);
+      acknowledged(result, reviewSession, record);
       setDetail(value =>
         value?.proposal.receipt && !result.receipt ? value : value ? { ...value, proposal: result } : value,
       );

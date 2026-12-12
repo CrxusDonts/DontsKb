@@ -143,7 +143,6 @@ class TavilyHarnessTest {
         CurrentEngineFixtures.mcpCall(lease),
         authoring,
         CurrentEngineFixtures.diagramRenderTool(lease),
-        CurrentEngineFixtures.createCaptureTool(lease),
         tavily,
         approval,
         new InMemoryAgentStateStore(),

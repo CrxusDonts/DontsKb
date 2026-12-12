@@ -13,6 +13,7 @@ import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.infrastructure.engine.NativeToolFailure;
 import com.donts.backend.agent.infrastructure.engine.context.ImageDownscaler;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -347,16 +348,12 @@ public class DiagramRenderTool {
 
   private static ToolResultBlock errorResult(
       String callId, String code, String message, Map<String, Object> details) {
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put(FIELD_STATUS, "error");
-    body.put("code", code);
-    body.put("message", message);
-    if (!CollectionUtils.isEmpty(details)) {
-      body.put("details", details);
-    }
-    return ToolResultBlock.text(JsonUtils.toJson(body))
-        .withState(ToolResultState.ERROR)
-        .withIdAndName(callId, AgentToolNames.RENDER_DIAGRAM);
+    return NativeToolFailure.ERROR.result(
+        callId,
+        AgentToolNames.RENDER_DIAGRAM,
+        code,
+        message,
+        CollectionUtils.isEmpty(details) ? Map.of() : Map.of("details", details));
   }
 
   private static String defaultTitle(ArtifactKind kind) {

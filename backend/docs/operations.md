@@ -51,6 +51,7 @@ docker build -t donts-backend:local .
 | [V4](../backend-app/src/main/resources/db/migration/V4__agent_task_superseded_by.sql) | 记录被新一轮替换的 Agent 任务 |
 | [V5](../backend-app/src/main/resources/db/migration/V5__add_asset_reference_indexes.sql) | 增加附件引用查询索引 |
 | [V5.1](../backend-app/src/main/resources/db/migration/V5_1__index_pending_temporary_uploads.sql) | 将待处理上传索引扩展到运行文件和检查点，排除已结算历史 |
+| [V6](../backend-app/src/main/resources/db/migration/V6__agent_delivery_revision_identity.sql) | 按任务、目标修订和交付项 ID 保存各轮状态，允许同一目标跨修订复用标识 |
 
 旧迁移链和当前基线可能出现相同版本号。判断是否兼容要核对实际迁移历史、文件名与校验和。不要改已应用文件、手工修改历史表、启用自动基线、执行 `repair` 或清库绕过错误。
 

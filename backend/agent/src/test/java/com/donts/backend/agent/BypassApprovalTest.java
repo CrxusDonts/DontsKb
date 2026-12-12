@@ -138,7 +138,7 @@ class BypassApprovalTest {
     assertThat(decisions.autoApplyDocument(LEASE, "prop-create"))
         .isEqualTo(AutoApplyDocumentResult.APPLIED);
     verify(approvals).markAutoApplied(eq("prop-create"), any(OperationReceipt.class));
-    verify(approvals).appendTaskEvent("owner-1", "task-1", ConversationEventKind.RESULT);
+    verify(approvals).appendTaskEvent("owner-1", "task-1", ConversationEventKind.APPROVAL);
 
     // 2. 编辑文档自动应用（匹配 baseRevision）
     ProposalSummary editSummary =
@@ -263,7 +263,7 @@ class BypassApprovalTest {
         List.of(
             AgentToolNames.WRITE_DOC,
             AgentToolNames.EDIT_DOC,
-            AgentToolNames.CREATE_CAPTURE,
+            AgentToolNames.CAPTURE,
             AgentToolNames.MCP_CALL,
             AgentToolNames.ASK_USER)) {
       ExecutionItem toolItem = base.toBuilder().name(proposalTool).build();

@@ -112,6 +112,7 @@ class PromptSnapshotHarnessTest {
                   .doesNotContain("## 图形检查", "## 可用技能", "query_connection");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
+                  .isSorted()
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
               ToolSchema writeDoc =
                   tools.stream()
@@ -164,6 +165,7 @@ class PromptSnapshotHarnessTest {
                   .contains("## 沙箱工作区");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
+                  .isSorted()
                   .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
               if (skills) {
                 assertThat(prompt).contains("## 可用技能", "<available_skills>", "fixture skill");

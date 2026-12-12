@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { InlineCitation } from '../../../../../src/features/personal-agent/cuelark/inline-citation';
-import { normalizeAgentCitationMarkdown } from '../../../../../src/features/personal-agent/messages/citation-markdown';
+import { prepareAgentCitations } from '../../../../../src/features/personal-agent/messages/citation-markdown';
 import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
@@ -167,29 +167,77 @@ describe('InlineCitation', () => {
     ]);
 
     expect(
-      normalizeAgentCitationMarkdown(
+      prepareAgentCitations(
         '结论见正文[来源](dontskb-material:mat-1)。\n\n**参考依据:**\n\n- [Google DeepMind Blog](dontskb-material:mat-1)\n- [Gemini API Docs](dontskb-material:mat-2)',
         verifiedTitles,
-      ),
+      ).displayText,
     ).toBe('结论见正文[来源](dontskb-material:mat-1)。');
 
     expect(
-      normalizeAgentCitationMarkdown(
+      prepareAgentCitations(
         '结论见正文。\n\n**参考依据：**\n\n- [Google DeepMind 官方博客](dontskb-material:mat-1)：公布三档模型定位\n- [2](dontskb-material:mat-2)：说明 thinking_level',
         verifiedTitles,
-      ),
+      ).displayText,
     ).toBe(
-      '结论见正文。\n\n**参考依据：**\n\n- Google DeepMind 官方博客[Google DeepMind 官方博客](dontskb-material:mat-1)：公布三档模型定位\n- Gemini API Docs[2](dontskb-material:mat-2)：说明 thinking_level',
+      '结论见正文。\n\n**参考依据：**\n\n- [Google DeepMind 官方博客](dontskb-material:mat-1)：公布三档模型定位\n- Gemini API Docs[2](dontskb-material:mat-2)：说明 thinking_level',
     );
 
     expect(
-      normalizeAgentCitationMarkdown(
+      prepareAgentCitations(
         '推荐阅读：\n- [Google DeepMind Blog](dontskb-material:mat-1)\n- [2](dontskb-material:mat-2)',
         verifiedTitles,
-      ),
+      ).displayText,
     ).toBe(
-      '推荐阅读：\n- Google DeepMind Blog[Google DeepMind Blog](dontskb-material:mat-1)\n- Gemini API Docs[2](dontskb-material:mat-2)',
+      '推荐阅读：\n- [Google DeepMind Blog](dontskb-material:mat-1)\n- Gemini API Docs[2](dontskb-material:mat-2)',
     );
+  });
+
+  it('copies document and file names without exposing internal references or numbering them as sources', () => {
+    const answer = '已保存[回调上线清单](dontskb-ref:doc:doc-1)，另附[报告](dontskb-ref:output:task/report)。';
+    const { displayText, copyText, numbers } = prepareAgentCitations(answer, new Map());
+    expect(displayText).toBe(answer);
+    expect(copyText).toBe('已保存回调上线清单，另附报告。');
+    expect(numbers.size).toBe(0);
+  });
+
+  it('keeps code, reference links and external URLs intact while removing private citations from copied prose', () => {
+    const text = [
+      '评审见[**商城**][m]和[外卖](dontskb-material:b)。[官网](https://example.org)',
+      '',
+      '`[示例](dontskb-material:x)`',
+      '',
+      '~~~md',
+      '[代码](dontskb-material:b)',
+      '~~~',
+      '',
+      '## 参考资料',
+      '- [商城][m]',
+      '',
+      '[m]: dontskb-material:a',
+    ].join('\n');
+    const titles = new Map([
+      ['a', '商城'],
+      ['b', '外卖'],
+    ]);
+    const { displayText, copyText, numbers } = prepareAgentCitations(text, titles);
+    expect([...numbers.keys()]).toEqual(['a', 'b']);
+    expect(displayText).toContain('[m]: dontskb-material:a');
+    expect(displayText).not.toContain('参考资料');
+    expect(copyText).toBe(
+      [
+        '评审见**商城**和外卖。[官网](https://example.org)',
+        '',
+        '`[示例](dontskb-material:x)`',
+        '',
+        '~~~md',
+        '[代码](dontskb-material:b)',
+        '~~~',
+        '',
+        '## 参考资料',
+        '- 商城',
+      ].join('\n'),
+    );
+    expect(prepareAgentCitations(text, titles, true).displayText).toBe(text);
   });
 
   it('deduplicates trailing reference bullets in rendered TaskMessage while preserving Sources ordering', () => {

@@ -63,23 +63,19 @@ public class UnifiedReadRefTool
       ToolInputSchema.object(
           Map.of(
               FIELD_HANDLE,
-              ToolSchemas.described(
-                  ToolSchemas.string(),
-                  "会话短句柄（如 m1、d2、o3，支持直接传入 web_search / web_fetch / 工作集返回的 handle）"),
+              ToolSchemas.string(),
               FIELD_CAPTURE_ID,
-              ToolSchemas.described(ToolSchemas.string(), "本人收集卡片 UUID（直接冻结并分页读取卡片富上下文）"),
+              ToolSchemas.string(),
               FIELD_DOCUMENT_ID,
-              ToolSchemas.described(
-                  ToolSchemas.string(), "本人知识文档 UUID（透明按当前修订分页读取；如需块大纲请用 read_doc）"),
+              ToolSchemas.string(),
               FIELD_OFFSET,
               ToolSchemas.described(
-                  ToolSchemas.integerRange(0, Integer.MAX_VALUE),
-                  "起始 UTF-16 字符偏移（首次省略，续读传 nextOffset）"),
+                  ToolSchemas.integerRange(0, Integer.MAX_VALUE), "续读传 nextOffset（UTF-16）"),
               FIELD_LIMIT,
               ToolSchemas.described(
                   ToolSchemas.integerRange(
                       OpenReference.MIN_PAGE_CHARS, BoundedToolOutput.MAX_MATERIAL_READ_BYTES),
-                  "单页最大 UTF-8 字节预算（默认与上限 32768）")),
+                  "每页 UTF-8 字节数，默认取上限")),
           List.of(),
           UnifiedReadRefTool::decodeInput);
 
@@ -133,11 +129,11 @@ public class UnifiedReadRefTool
 
   @Override
   public String description() {
-    return "按会话短句柄 handle、captureId 或 documentId 分页读取材料、收集卡片、文档、产物或提案内容；单页上限 32 KiB UTF-8，返回元数据包含 handle 与 sourceUrl（若有），hasMore 时用 nextOffset 续读。";
+    return "分页读材料、卡片、文档、产物或提案。会话句柄 handle、captureId、documentId 三选一。需块大纲用 read_doc。";
   }
 
   @Override
-  public ToolInputSchema<Input> schema(boolean sandboxEnabled) {
+  public ToolInputSchema<Input> inputSchema(boolean readOnly) {
     return SCHEMA;
   }
 

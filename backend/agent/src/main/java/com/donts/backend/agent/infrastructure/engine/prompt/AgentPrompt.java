@@ -7,8 +7,16 @@ import lombok.Getter;
 /** 固定产品提示词目录与具名参数；正文在同版本 Markdown 资源中维护。 */
 @Getter
 public enum AgentPrompt {
-  /** personal-agent-v3.md 主提示词（≤ 1,000 字）。 */
-  PERSONAL_AGENT_V3("personal-agent-v3.md"),
+  /** 通用目标、授权与核验原则，独立于宿主和工具目录。 */
+  CORE("core.md"),
+  /** 会话中展示已核验结果与已读引用的产品协议。 */
+  INTERACTION("interaction.md"),
+  /** 在给定材料与检索之间选择阅读路径。 */
+  KNOWLEDGE("capabilities/knowledge.md"),
+  /** 文档新建和编辑之间的写入边界。 */
+  DOCUMENT_WRITING("capabilities/document-writing.md"),
+  /** 只读任务的执行边界。 */
+  READ_ONLY("capabilities/read-only.md"),
   /** 核对单条用户原话与已有偏好。 */
   PREFERENCE_ANALYSIS("preference-analysis.md"),
   /** 只读生成博客发布资料。 */
@@ -23,6 +31,8 @@ public enum AgentPrompt {
   CAPTURE_ENRICHMENT("capture-enrichment.md"),
   /** 卡片理解启用网页查询时追加的规则。 */
   CAPTURE_ENRICHMENT_WEB("capabilities/capture-enrichment-web.md"),
+  /** 仅在公开检索与网页读取工具可用时说明调研方法。 */
+  WEB_RESEARCH("capabilities/web-research.md"),
   /** 会话定时任务与时区解释（≤ 150 字）。 */
   SCHEDULE("capabilities/schedule.md", "device_zone"),
   /** 并行只读子 Agent 系统提示词。 */
@@ -49,8 +59,8 @@ public enum AgentPrompt {
   EXECUTION_INPUTS("context/execution-inputs.md", "inputs"),
   /** context/pinned-skills.md。 */
   PINNED_SKILLS("context/pinned-skills.md", "pinned_skills"),
-  /** context/requested-outputs.md。 */
-  REQUESTED_OUTPUTS("context/requested-outputs.md", "requested_outputs"),
+  /** 以已验证对象为准的交付清单。 */
+  DELIVERY_TARGETS("context/delivery-targets.md", "delivery_targets"),
   /** context/history-recap.md。 */
   HISTORY_RECAP("context/history-recap.md", "history_recap"),
   /** 会话级压缩摘要注入模板。 */

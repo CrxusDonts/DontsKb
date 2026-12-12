@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Agent acceptance: real Java/PG/Redis/SSE with an explicitly synthetic model transport.
+"""Agent acceptance: real Java/PG/Redis/SSE with a scripted model by default.
 
-Creates only this run's containers. Never reads .env or uses a real model key.
+Creates only this run's containers. The behavior suite supports an explicit private test model file.
 The explicit TEST_DATABASE_URL is shared with JDBC acceptance; no daily DB fallback.
 """
 import argparse
@@ -435,6 +435,12 @@ class SyntheticModel(BaseHTTPRequestHandler):
             self.server.model_settings_request(self.headers.get('Authorization'), payload)
         self.sequence = 0
         payload = self.task_payload(payload)
+        if hasattr(self.server, 'behavior'):
+            from scripts.acceptance.agent.behavior.model import respond
+            return respond(self, payload)
+        if getattr(self.server, 'delivery_scenario', False):
+            from scripts.acceptance.agent.delivery import respond
+            return respond(self, payload)
         from scripts.acceptance.agent.memory_consolidation import model as review_model
         if review_model(self, payload):
             return
@@ -479,9 +485,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
         from scripts.acceptance.agent.delegation import model as delegation_model
         if delegation_model(self, payload):
             return
-        if 'prepare_document_create' in catalog:
-            # Unified tasks expose all tools. Route from the current user goal, never catalog order.
-            goal = next(str(m.get('content')) for m in reversed(payload['messages']) if m.get('role') == 'user')
+        goal = next((str(m['content']) for m in reversed(payload['messages']) if m.get('role') == 'user'), '')
+        if catalog:
+            # A fixture is selected by its test goal, independently of unrelated tool names.
             from scripts.acceptance.agent.layered_memory import model as memory_model
             from scripts.acceptance.agent.github_mcp import model as github_model
             if github_model(self, payload):
@@ -515,14 +521,7 @@ class SyntheticModel(BaseHTTPRequestHandler):
             if 'RESEARCH_KNOWLEDGE' in goal or 'MCP_QUERY' in goal:
                 return self.research(payload)
             # Ordinary answers still exercise streaming, failures, memory, steering and cancellation.
-        elif payload.get('tools'):
-            if any(t['function']['name']=='prepare_connection_action' for t in payload['tools']):return self.action(payload)
-            if any(t['function']['name'] == 'create_capture_note' for t in payload['tools']): return self.collect(payload)
-            if any(tool['function']['name'] == 'prepare_document_edit' for tool in payload['tools']):
-                return self.edit(payload)
-            return self.research(payload)
-        question = next((str(message['content']) for message in reversed(payload['messages'])
-                         if message.get('role') == 'user'), '')
+        question = goal
         if 'FAIL' in question:
             self.send_response(503)
             self.end_headers()
@@ -593,6 +592,27 @@ class AgentRuntime(ClientRuntime):
         })
         assert provider['hasApiKey'] and 'apiKey' not in provider
         return provider['id']
+
+    def configure_test_model(self, token, model):
+        catalog = self.call('GET', '/api/v1/agent/model-profiles', token)
+        assert not catalog['items'] and catalog.get('defaultSource') is None
+        assert 'deployment' not in catalog
+        isolated_configuration = getattr(self, 'sandbox_environment', {})
+        provider_id = self.create_responses_provider(token, '隔离验收端点',
+            isolated_configuration['TEST_MODEL_BASE_URL'] if getattr(self, 'real_model', False) else f'http://127.0.0.1:{model.server_port}/v1',
+            isolated_configuration['TEST_MODEL_API_KEY'] if getattr(self, 'real_model', False) else 'synthetic-contract-only')
+        model_profile = self.call('POST', '/api/v1/agent/model-profiles', token, {
+            'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': '隔离验收模型',
+            'providerId': provider_id,
+            'modelName': isolated_configuration['TEST_MODEL_NAME'] if getattr(self, 'real_model', False) else 'contract-only',
+            'enabled': True, 'supportsVision': True,
+        })
+        catalog = self.call('GET', '/api/v1/agent/model-profiles', token)
+        selection = {'source': 'personal', 'profileId': model_profile['id'],
+                     'expectedModelVersion': model_profile['configurationVersionId'],
+                     'expectedRevision': model_profile['revision'], 'catalogRevision': catalog['revision']}
+        self.call('PUT', '/api/v1/agent/model-profiles/default', token, {
+            'operationId': str(uuid.uuid4()), 'catalogRevision': catalog['revision'], 'selection': selection})
 
     def login(self, name):
         return self.call('POST', '/api/v1/auth/login', body={'username': name, 'password': self.password})['token']
@@ -751,7 +771,7 @@ class AgentRuntime(ClientRuntime):
                         continue
                     assert event['schemaVersion'] == 2, event
                     events.append(event)
-                    # Confirmation also emits result; keep reading until the task itself completes.
+                    # The approval can requeue the task. Only a completed result ends the replay.
                     if event['kind'] == 'result' and event['payload']['task']['status'] == 'completed':
                         break
             else:
@@ -844,6 +864,10 @@ class AgentRuntime(ClientRuntime):
                 command.insert(1, '-Djdk.net.hosts.file=' + str(hosts.resolve()))
             for name in ['agent-test', 'agent-outsider']:
                 self.run([*command, '--backend.initialize-user=' + name], {**env, 'BACKEND_INITIAL_PASSWORD': self.password}, ROOT, 'init-' + name, 90)
+            if self.scenario in ('behavior', 'delivery'):
+                from scripts.acceptance.agent.behavior.runner import sandbox_command
+                env['BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY'] = base64.b64encode(secrets.token_bytes(32)).decode()
+                command = sandbox_command(ROOT, self.directory, frozen, java)
             app = self.launch_backend(env, command)
             token = self.login('agent-test')
             other = self.login('agent-outsider')
@@ -910,25 +934,16 @@ class AgentRuntime(ClientRuntime):
                 (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realModelVerified':False,'apiStyle':'responses'},ensure_ascii=False,indent=2))
                 return
             self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '外部请求不允许携带未定义字段', 'unknownField': 'agent'}, status=400)
-            catalog = self.call('GET', '/api/v1/agent/model-profiles', token)
-            assert not catalog['items'] and catalog.get('defaultSource') is None
-            assert 'deployment' not in catalog
-            isolated_configuration = getattr(self, 'sandbox_environment', {})
-            provider_id = self.create_responses_provider(token, '隔离验收端点',
-                isolated_configuration['TEST_MODEL_BASE_URL'] if getattr(self, 'real_model', False) else f'http://127.0.0.1:{model.server_port}/v1',
-                isolated_configuration['TEST_MODEL_API_KEY'] if getattr(self, 'real_model', False) else 'synthetic-contract-only')
-            model_profile = self.call('POST', '/api/v1/agent/model-profiles', token, {
-                'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': '隔离验收模型',
-                'providerId': provider_id,
-                'modelName': isolated_configuration['TEST_MODEL_NAME'] if getattr(self, 'real_model', False) else 'contract-only',
-                'enabled': True, 'supportsVision': True,
-            })
-            catalog = self.call('GET', '/api/v1/agent/model-profiles', token)
-            selection = {'source': 'personal', 'profileId': model_profile['id'],
-                         'expectedModelVersion': model_profile['configurationVersionId'],
-                         'expectedRevision': model_profile['revision'], 'catalogRevision': catalog['revision']}
-            self.call('PUT', '/api/v1/agent/model-profiles/default', token, {
-                'operationId': str(uuid.uuid4()), 'catalogRevision': catalog['revision'], 'selection': selection})
+            if self.scenario == 'behavior':
+                from scripts.acceptance.agent.behavior.runner import exercise
+                exercise(self, model, pg)
+                return
+            self.configure_test_model(token, model)
+            if self.scenario == 'delivery':
+                from scripts.acceptance.agent.delivery import exercise
+                model.delivery_scenario = True
+                exercise(self, token, checks, model)
+                return
             if self.scenario == 'queue':
                 from scripts.acceptance.agent.queue import exercise, new_chat, start_active
                 model.queue_gate = threading.Event()
@@ -1530,13 +1545,17 @@ class AgentRuntime(ClientRuntime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, default=ROOT.parent)
-    parser.add_argument('--scenario', choices=['all', 'queue', 'gemini-stream', 'delegation', 'github-mcp', 'memory', 'memory-consolidation', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
+    parser.add_argument('--scenario', choices=['all', 'behavior', 'delivery', 'queue', 'gemini-stream', 'delegation', 'github-mcp', 'memory', 'memory-consolidation', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
                         help='Explicit synthetic reasoning replay mode; summary-only exercises safe outgoing reasoning projection')
     parser.add_argument('--skip-format-check', action='store_true', help='Skip only Spotless for known unrelated worktree formatting; still run all unit and JDBC tests')
     parser.add_argument('--skip-jdbc', action='store_true', help='Only while rerunning HTTP/browser against an already verified build')
     parser.add_argument('--skip-browser', action='store_true')
+    parser.add_argument('--eval-model-file', type=Path, help='Opt in to real Responses requests with a private fixture file')
+    parser.add_argument('--eval-rates', type=float, nargs=3, metavar=('INPUT', 'CACHED', 'OUTPUT'),
+                        help='USD per million uncached input, cached input and output tokens')
+    parser.add_argument('--eval-baseline', type=Path, help='Compare against a behavior report from the same mode')
     args = parser.parse_args()
     if args.scenario == 'github-mcp' and not all(os.environ.get(k) for k in ['TEST_GITHUB_MCP_REPOSITORY','TEST_GITHUB_MCP_TOKEN']):
         parser.error('github-mcp requires an explicitly approved repository and test credential')
@@ -1559,12 +1578,15 @@ def main():
     runtime.api_style = args.api_style
     runtime.scenario = args.scenario
     try:
+        from scripts.acceptance.agent.behavior.options import configure
+        configure(parser, args, runtime)
         if args.scenario == 'experience':
             from scripts.acceptance.agent.experience import exercise
             exercise(args, AgentRuntime, directory)
         else:
             runtime.exercise_agent(not args.skip_jdbc, not args.skip_browser)
-        print(f'Agent deterministic transport acceptance passed. Evidence: {directory}')
+        label = 'behavior' if args.scenario == 'behavior' else 'deterministic transport acceptance'
+        print(f'Agent {label} passed. Evidence: {directory}')
         return 0
     except (OSError, RuntimeError, AssertionError, subprocess.SubprocessError) as error:
         frames = ' -> '.join(f'{Path(frame.filename).name}:{frame.lineno}' for frame in traceback.extract_tb(error.__traceback__))

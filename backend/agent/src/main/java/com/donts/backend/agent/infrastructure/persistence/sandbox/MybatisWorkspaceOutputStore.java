@@ -51,6 +51,14 @@ public class MybatisWorkspaceOutputStore implements WorkspaceOutputStore {
   }
 
   @Override
+  public List<WorkspaceOutputView> publishedBefore(
+      String ownerId, String taskId, long revision, List<String> paths) {
+    return paths.isEmpty()
+        ? List.of()
+        : List.copyOf(mapper.publishedBefore(ownerId, taskId, revision, paths));
+  }
+
+  @Override
   public Optional<WorkspaceOutputView> findByPath(
       String ownerId, String taskId, long goalRevision, String relativePath) {
     return Optional.ofNullable(mapper.findByPath(ownerId, taskId, goalRevision, relativePath));

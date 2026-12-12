@@ -9,16 +9,22 @@ FORGET = '忘记我的周报偏好。'
 RECALL = '找回上次关于青梅采摘的任务。'
 EPISODE = '记录本周的青梅采摘结果。'
 CHECK = '写一份周报。'
+UNAVAILABLE = '当前未提供个人记忆工具。'
 SECRET = '记住我的密码：secret-value-123'
-PREFIX = '本次请求实时读取的个人偏好和事实'
 
 
 def preference_projection(messages):
-    for message in messages:
-        content = message.get('content')
-        if message.get('role') == 'user' and isinstance(content, str) and content.startswith(PREFIX):
-            envelope = json.loads(content.split('\n', 1)[1])
-            assert envelope['contextKind'] == 'memory'
+    for message in reversed(messages):
+        if message.get('role') != 'user':
+            continue
+        _, _, data = message['content'].partition('\n')
+        if not data.startswith('{'):
+            continue
+        try:
+            envelope = json.loads(data)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(envelope, dict) and envelope.get('contextKind') == 'memory':
             return envelope['data']
     return ''
 
@@ -35,6 +41,10 @@ def model(handler, payload, goal):
         handler.emit('本周采摘了七筐青梅。')
         return True
     messages = payload['messages']
+    if not any(t['function']['name'] == 'memory' for t in payload['tools']):
+        assert not preference_projection(messages)
+        handler.emit(UNAVAILABLE)
+        return True
     call_id = 'mem-' + {SAVE: 'weekly', CORRECT: 'correct', FORGET: 'forget', RECALL: 'recall', SECRET: 'secret'}[goal]
     for item in reversed(messages):
         if item.get('role') == 'tool' and item.get('tool_call_id') == call_id:
@@ -96,8 +106,9 @@ def exercise(runtime, token, other, checks):
     disabled = runtime.call('PUT', path, token, {'operationId': str(uuid.uuid4()),
                             'baseRevision': setting['revision'], 'enabled': False})
     assert disabled['enabled'] is False
-    assert history['id'] not in ask(new_chat(), RECALL)['answer']
-    ask(new_chat(), SAVE)
+    for goal in (RECALL, SAVE):
+        task = ask(new_chat(), goal)
+        assert task['answer'] == UNAVAILABLE and task['toolCalls'] == 0
     assert memories() == []
     runtime.call('DELETE', '/api/v1/agent/memories', token, {'operationId': str(uuid.uuid4())})
     runtime.call('PUT', path, token, {'operationId': str(uuid.uuid4()),

@@ -158,6 +158,8 @@ class AgentComposerToolbar extends StatelessWidget {
     required this.onPasteImage,
     required this.onOrganizeCapture,
     required this.onPickContext,
+    this.readOnly = false,
+    this.onToggleReadOnly,
     required this.approvalControl,
     required this.modelControl,
     required this.contextMeterControl,
@@ -184,6 +186,8 @@ class AgentComposerToolbar extends StatelessWidget {
   final VoidCallback onPasteImage;
   final VoidCallback? onOrganizeCapture;
   final ValueChanged<String> onPickContext;
+  final bool readOnly;
+  final VoidCallback? onToggleReadOnly;
   final Widget? approvalControl;
   final Widget modelControl;
   final Widget? contextMeterControl;
@@ -301,6 +305,8 @@ class AgentComposerToolbar extends StatelessWidget {
                 onPickFiles: onPickFiles,
                 onPasteImage: onPasteImage,
                 onPickContext: onPickContext,
+                readOnly: readOnly,
+                onToggleReadOnly: onToggleReadOnly,
               ),
               const SizedBox(width: 4),
               if (ultraNarrow)
@@ -379,4 +385,20 @@ class AgentComposerToolbar extends StatelessWidget {
           : toolbarRow,
     );
   }
+}
+
+class AgentReadOnlyBanner extends StatelessWidget {
+  const AgentReadOnlyBanner({super.key, required this.onCancel});
+
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      icon: const Icon(LucideIcons.eye, size: 15),
+      onPressed: onCancel,
+      label: const Text('本次只读 · 仅查询和回答　×'),
+    ),
+  );
 }

@@ -150,6 +150,7 @@ AgentValidatedSubmissionInput validateAgentSubmissionInput({
   required bool rework,
   required List<String> skillIds,
   required List<String> inputAssetIds,
+  bool readOnly = false,
   required AgentWorkflow? workflow,
   AgentReplaceTaskTarget? replaceTask,
 }) {
@@ -219,6 +220,17 @@ AgentValidatedSubmissionInput validateAgentSubmissionInput({
   }
   final skills = skillIds.toSet().toList();
   final assets = inputAssetIds.toSet().toList();
+  if (readOnly && (workflow != null || documentDraft != null || rework)) {
+    return (
+      error: '只读任务不能执行写入流程。请先移除写入目标或取消本次只读。',
+      fingerprint: null,
+      refs: const [],
+      skills: const [],
+      assets: const [],
+      workflowPayload: null,
+      documentDraftPayload: null,
+    );
+  }
   if (workflow != null &&
       (refs.isNotEmpty ||
           targetRef != null ||
@@ -260,6 +272,7 @@ AgentValidatedSubmissionInput validateAgentSubmissionInput({
     rework,
     skills,
     assets,
+    readOnly,
     workflowPayload,
     documentDraftPayload,
     if (replaceTask != null) [replaceTask.taskId, replaceTask.goalRevision],
@@ -290,6 +303,7 @@ Map<String, dynamic> buildAgentSubmissionBody({
   required List<String> skills,
   required List<String> assets,
   required String? timeZone,
+  bool readOnly = false,
   AgentReplaceTaskTarget? replaceTask,
 }) => <String, dynamic>{
   'operationId': operationId,
@@ -313,8 +327,9 @@ Map<String, dynamic> buildAgentSubmissionBody({
     if (rework) 'rework': true,
   },
   if (skills.isNotEmpty) 'skillIds': skills,
-  if (assets.isNotEmpty || timeZone != null)
+  if (assets.isNotEmpty || timeZone != null || readOnly)
     'executionInputs': {
+      if (readOnly) 'readOnly': true,
       if (assets.isNotEmpty) 'inputAssetIds': assets,
       'timeZone': ?timeZone,
     },

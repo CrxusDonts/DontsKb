@@ -18,6 +18,10 @@ public interface WorkspaceOutputStore {
    */
   List<WorkspaceOutputView> list(String ownerId, String taskId, long goalRevision);
 
+  /** 查找同一任务较早修订中已明确发布、与当前显式目标路径相符的最近版本。 */
+  List<WorkspaceOutputView> publishedBefore(
+      String ownerId, String taskId, long revision, List<String> paths);
+
   /**
    * 按相对路径查找当前任务目标修订下的产物视图。
    *

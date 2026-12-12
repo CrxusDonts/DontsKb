@@ -10,7 +10,6 @@ import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
-import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import io.agentscope.core.message.ToolResultBlock;
@@ -150,12 +149,6 @@ final class CurrentEngineFixtures {
   static DiagramRenderTool diagramRenderTool(RunLease lease) {
     var tool = mock(DiagramRenderTool.class);
     when(tool.toolkit(eq(lease), any(), any(), any())).thenReturn(new Toolkit());
-    return tool;
-  }
-
-  static CreateCaptureTool createCaptureTool(RunLease lease) {
-    var tool = mock(CreateCaptureTool.class);
-    when(tool.toolkit(eq(lease), any())).thenReturn(new Toolkit());
     return tool;
   }
 

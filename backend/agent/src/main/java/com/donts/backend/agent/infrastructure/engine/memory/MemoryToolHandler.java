@@ -4,14 +4,13 @@ import static com.donts.backend.agent.application.execution.tool.ToolSchemas.arr
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.described;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.integerMin;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.integerRange;
-import static com.donts.backend.agent.application.execution.tool.ToolSchemas.object;
-import static com.donts.backend.agent.application.execution.tool.ToolSchemas.stringEnum;
 import static com.donts.backend.agent.application.execution.tool.ToolSchemas.stringRange;
 
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
+import com.donts.backend.agent.application.execution.tool.ToolActionSchema;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.memory.EpisodeMemorySearch;
@@ -26,7 +25,6 @@ import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import lombok.Builder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -118,6 +117,9 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
   /** list 动作单页最大条数。 */
   private static final int MAX_LIST_LIMIT = 100;
 
+  /** 个人记忆列表最大偏移。 */
+  private static final int MAX_LIST_OFFSET = 10_000;
+
   /** 统一记忆工具入参模式。 */
   private static final ToolInputSchema<Input> SCHEMA = buildSchema();
 
@@ -163,11 +165,11 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
 
   @Override
   public String description() {
-    return "管理用户长期个人记忆与跨会话任务召回：action=save（保存长期偏好或稳定事实并立即生效，不存一次性指令或密码密钥）、correct（按 id+revision 修正）、forget（按 id+revision 撤回）、list（按需语义/关键词检索或分页查阅全部生效个人记忆）、recall（按 query / queries[1..4] / recentDays[1..365] 混合检索或按时间窗口浏览其他会话历史任务，最多返回 8 条）。";
+    return "list 查长期记忆，recall 查其他会话的任务。仅保存稳定事实和长期偏好，写入立即生效。不要保存一次性指令或凭据。";
   }
 
   @Override
-  public ToolInputSchema<Input> schema(boolean sandboxEnabled) {
+  public ToolInputSchema<Input> inputSchema(boolean readOnly) {
     return SCHEMA;
   }
 
@@ -299,245 +301,85 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
 
   private static ToolInputSchema<Input> buildSchema() {
     Map<String, Object> properties = new LinkedHashMap<>();
-    properties.put(
-        FIELD_ACTION,
-        described(
-            stringEnum(
-                List.of(ACTION_SAVE, ACTION_CORRECT, ACTION_FORGET, ACTION_LIST, ACTION_RECALL)),
-            "记忆操作类型：save | correct | forget | list | recall"));
-    properties.put(
-        FIELD_TOPIC,
-        described(stringRange(2, TOPIC_LIMIT), "简洁主题标签（2–80 字，save 必填，correct 可选、省略则沿用原主题）"));
-    properties.put(
-        FIELD_SCOPE,
-        described(stringRange(1, SCOPE_LIMIT), "可选适用场景标签（如‘周报’‘技术博客’，仅作提示给后续对话参考；全局偏好直接省略）"));
-    properties.put(
-        FIELD_ASSERTION,
-        described(
-            stringRange(1, ASSERTION_LIMIT),
-            "实际写入长期记忆并展示给用户的清晰规则正文（1–1000 字，须完整陈述可复用的规则或事实；save/correct 必填）"));
-    properties.put(FIELD_ID, described(stringRange(36, 36), "既有记忆 UUID（correct/forget 必填）"));
-    properties.put(FIELD_REVISION, described(integerMin(1), "既有记忆修订号（correct/forget 必填）"));
+    properties.put(FIELD_TOPIC, stringRange(2, TOPIC_LIMIT));
+    properties.put(FIELD_SCOPE, described(stringRange(1, SCOPE_LIMIT), "适用场景，全局偏好省略"));
+    properties.put(FIELD_ASSERTION, described(stringRange(1, ASSERTION_LIMIT), "向用户展示的完整规则或事实"));
+    properties.put(FIELD_ID, stringRange(36, 36));
+    properties.put(FIELD_REVISION, integerMin(1));
     properties.put(
         FIELD_QUERY,
-        described(
-            stringRange(1, QUERY_LIMIT),
-            "单组检索关键词（1–256 字；recall 与 queries/recentDays 至少提供其一；list 可选，省略则按最近更新时间分页列出）"));
+        described(stringRange(1, QUERY_LIMIT), "recall 至少传 query、queries、recentDays 之一"));
     properties.put(
         FIELD_QUERIES,
         described(
             arrayRange(stringRange(1, QUERY_LIMIT), 1, MAX_RECALL_QUERIES),
-            "recall 多角度或近义检索词数组（1–4 条，每条 1–256 字，可与 query 合并去重最多 4 组，可选）"));
+            "与 query 合并去重后取前 " + MAX_RECALL_QUERIES + " 组"));
+    properties.put(FIELD_RECENT_DAYS, integerRange(MIN_RECENT_DAYS, MAX_RECENT_DAYS));
+    properties.put(FIELD_OFFSET, integerRange(0, MAX_LIST_OFFSET));
     properties.put(
-        FIELD_RECENT_DAYS,
-        described(
-            integerRange(MIN_RECENT_DAYS, MAX_RECENT_DAYS),
-            "recall 时间窗口天数（1–365，可选；仅传 recentDays 可按最近结束时间浏览其他会话近况）"));
-    properties.put(FIELD_OFFSET, described(integerMin(0), "list 分页偏移量（可选，默认 0）"));
-    properties.put(FIELD_LIMIT, described(integerMin(1), "list 单页返回条数（可选，默认 50，最大 100）"));
-    Map<String, Object> jsonSchema = object(properties, List.of(FIELD_ACTION));
-    return new ToolInputSchema<>() {
-      @Override
-      public Map<String, Object> jsonSchema() {
-        return jsonSchema;
-      }
-
-      @Override
-      public Input decode(Map<String, Object> arguments) {
-        Map<String, Object> safe = arguments == null ? Map.of() : arguments;
-        if (!properties.keySet().containsAll(safe.keySet())) {
-          throw new IllegalArgumentException("存在未声明的工具参数");
-        }
-        return decodeInput(safe);
-      }
-    };
+        FIELD_LIMIT, described(integerRange(1, MAX_LIST_LIMIT), "默认 " + DEFAULT_LIST_LIMIT));
+    return new ToolActionSchema()
+        .action(ACTION_SAVE, List.of(FIELD_TOPIC, FIELD_ASSERTION), FIELD_SCOPE)
+        .action(
+            ACTION_CORRECT,
+            List.of(FIELD_ID, FIELD_REVISION, FIELD_ASSERTION),
+            FIELD_TOPIC,
+            FIELD_SCOPE)
+        .action(ACTION_FORGET, List.of(FIELD_ID, FIELD_REVISION))
+        .action(ACTION_LIST, List.of(), FIELD_QUERY, FIELD_OFFSET, FIELD_LIMIT)
+        .action(ACTION_RECALL, List.of(), FIELD_QUERY, FIELD_QUERIES, FIELD_RECENT_DAYS)
+        .compile(properties, Set.of(ACTION_LIST, ACTION_RECALL), MemoryToolHandler::decodeInput);
   }
 
   private static Input decodeInput(Map<String, Object> raw) {
-    String action = requiredText(raw, FIELD_ACTION, 20);
-    return switch (action) {
-      case ACTION_SAVE ->
-          new Input(
-              action,
-              null,
-              0L,
-              parseSaveEvidence(raw),
-              null,
-              List.of(),
-              null,
-              0,
-              DEFAULT_LIST_LIMIT);
-      case ACTION_CORRECT ->
-          new Input(
-              action,
-              parseUuid(raw),
-              parseRevision(raw),
-              parseCorrectEvidence(raw),
-              null,
-              List.of(),
-              null,
-              0,
-              DEFAULT_LIST_LIMIT);
-      case ACTION_FORGET ->
-          new Input(
-              action,
-              parseUuid(raw),
-              parseRevision(raw),
-              null,
-              null,
-              List.of(),
-              null,
-              0,
-              DEFAULT_LIST_LIMIT);
-      case ACTION_LIST ->
-          new Input(
-              action,
-              null,
-              0L,
-              null,
-              optionalText(raw, FIELD_QUERY, QUERY_LIMIT),
-              List.of(),
-              null,
-              optionalInt(raw, FIELD_OFFSET, 0, 0, 10_000),
-              optionalInt(raw, FIELD_LIMIT, DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT));
-      case ACTION_RECALL -> decodeRecallInput(raw);
-      default -> throw new IllegalArgumentException("action 仅支持 save/correct/forget/list/recall");
-    };
+    String action = ToolInputSchema.text(raw, FIELD_ACTION);
+    String id = ToolInputSchema.text(raw, FIELD_ID);
+    String assertion = ToolInputSchema.text(raw, FIELD_ASSERTION);
+    PreferenceEvidence evidence =
+        assertion == null
+            ? null
+            : new PreferenceEvidence(
+                ToolInputSchema.text(raw, FIELD_TOPIC),
+                ToolInputSchema.text(raw, FIELD_SCOPE),
+                assertion,
+                null);
+    String query = ToolInputSchema.text(raw, FIELD_QUERY);
+    List<String> queries = List.of();
+    Number days = (Number) raw.get(FIELD_RECENT_DAYS);
+    if (ACTION_RECALL.equals(action)) {
+      queries = recallQueries(query, raw.get(FIELD_QUERIES));
+      if (queries.isEmpty() && days == null) {
+        throw new IllegalArgumentException("recall 至少需提供 query、queries 或 recentDays 之一");
+      }
+      query = queries.isEmpty() ? null : queries.getFirst();
+    }
+    return Input.builder()
+        .action(action)
+        .id(id == null ? null : UuidStrings.require(id))
+        .revision(((Number) raw.getOrDefault(FIELD_REVISION, 0L)).longValue())
+        .evidence(evidence)
+        .query(query)
+        .queries(queries)
+        .recentDays(days == null ? null : days.intValue())
+        .offset(((Number) raw.getOrDefault(FIELD_OFFSET, 0)).intValue())
+        .limit(((Number) raw.getOrDefault(FIELD_LIMIT, DEFAULT_LIST_LIMIT)).intValue())
+        .build();
   }
 
-  private static Input decodeRecallInput(Map<String, Object> raw) {
-    String singleQuery = optionalText(raw, FIELD_QUERY, QUERY_LIMIT);
-    List<String> extraQueries = parseRecallQueries(raw);
+  private static List<String> recallQueries(String query, Object extra) {
     Set<String> merged = new LinkedHashSet<>();
-    if (singleQuery != null) {
-      merged.add(singleQuery);
+    if (query != null) {
+      merged.add(query);
     }
-    for (String item : extraQueries) {
-      if (merged.size() >= MAX_RECALL_QUERIES) {
-        break;
+    if (extra instanceof List<?> queries) {
+      for (Object item : queries) {
+        if (merged.size() >= MAX_RECALL_QUERIES) {
+          break;
+        }
+        merged.add(((String) item).strip());
       }
-      merged.add(item);
     }
-    List<String> queries = List.copyOf(merged);
-    Integer recentDays =
-        optionalNullableInt(raw, FIELD_RECENT_DAYS, MIN_RECENT_DAYS, MAX_RECENT_DAYS);
-    if (queries.isEmpty() && recentDays == null) {
-      throw new IllegalArgumentException("recall 至少需提供 query、queries 或 recentDays 之一");
-    }
-    return new Input(
-        ACTION_RECALL,
-        null,
-        0L,
-        null,
-        queries.isEmpty() ? null : queries.getFirst(),
-        queries,
-        recentDays,
-        0,
-        DEFAULT_LIST_LIMIT);
-  }
-
-  private static List<String> parseRecallQueries(Map<String, Object> raw) {
-    Object value = raw.get(FIELD_QUERIES);
-    if (value == null) {
-      return List.of();
-    }
-    if (!(value instanceof List<?> list)) {
-      throw new IllegalArgumentException("queries 必须为字符串数组");
-    }
-    if (list.isEmpty() || list.size() > MAX_RECALL_QUERIES) {
-      throw new IllegalArgumentException("queries 必须包含 1 至 4 条检索词");
-    }
-    List<String> parsed = new ArrayList<>(list.size());
-    for (Object item : list) {
-      if (!(item instanceof String text)
-          || StringUtils.isBlank(text)
-          || text.codePointCount(0, text.length()) > QUERY_LIMIT) {
-        throw new IllegalArgumentException("queries 中存在空字符串或超长检索词");
-      }
-      parsed.add(text.strip());
-    }
-    return List.copyOf(parsed);
-  }
-
-  private static PreferenceEvidence parseSaveEvidence(Map<String, Object> raw) {
-    String topic = requiredText(raw, FIELD_TOPIC, TOPIC_LIMIT);
-    if (topic.codePointCount(0, topic.length()) < 2) {
-      throw new IllegalArgumentException("topic 至少需要 2 个字符");
-    }
-    String scope = optionalText(raw, FIELD_SCOPE, SCOPE_LIMIT);
-    String assertion = requiredText(raw, FIELD_ASSERTION, ASSERTION_LIMIT);
-    return new PreferenceEvidence(topic, scope, assertion, null);
-  }
-
-  private static PreferenceEvidence parseCorrectEvidence(Map<String, Object> raw) {
-    String topic = optionalText(raw, FIELD_TOPIC, TOPIC_LIMIT);
-    if (topic != null && topic.codePointCount(0, topic.length()) < 2) {
-      throw new IllegalArgumentException("topic 至少需要 2 个字符");
-    }
-    String scope = optionalText(raw, FIELD_SCOPE, SCOPE_LIMIT);
-    String assertion = requiredText(raw, FIELD_ASSERTION, ASSERTION_LIMIT);
-    return new PreferenceEvidence(topic, scope, assertion, null);
-  }
-
-  private static String parseUuid(Map<String, Object> raw) {
-    return UuidStrings.require(requiredText(raw, FIELD_ID, 36));
-  }
-
-  private static long parseRevision(Map<String, Object> raw) {
-    Object version = raw.get(FIELD_REVISION);
-    if (!(version instanceof Integer || version instanceof Long)
-        || ((Number) version).longValue() < 1) {
-      throw new IllegalArgumentException("revision 必须为正整数");
-    }
-    return ((Number) version).longValue();
-  }
-
-  private static int optionalInt(
-      Map<String, Object> raw, String key, int defaultValue, int min, int max) {
-    Integer parsed = optionalNullableInt(raw, key, min, max);
-    return parsed == null ? defaultValue : parsed;
-  }
-
-  private static Integer optionalNullableInt(
-      Map<String, Object> raw, String key, int min, int max) {
-    Object value = raw.get(key);
-    if (value == null) {
-      return null;
-    }
-    if (!(value instanceof Integer || value instanceof Long)) {
-      throw new IllegalArgumentException(key + " 必须为整数");
-    }
-    long number = ((Number) value).longValue();
-    if (number < min || number > max) {
-      throw new IllegalArgumentException(key + " 超出允许范围");
-    }
-    return (int) number;
-  }
-
-  private static String optionalText(Map<String, Object> raw, String key, int limit) {
-    Object value = raw.get(key);
-    if (value == null) {
-      return null;
-    }
-    if (!(value instanceof String text)) {
-      throw new IllegalArgumentException(key + " 必须为字符串");
-    }
-    if (StringUtils.isBlank(text)) {
-      return null;
-    }
-    if (text.codePointCount(0, text.length()) > limit) {
-      throw new IllegalArgumentException(key + " 超出允许长度");
-    }
-    return text.strip();
-  }
-
-  private static String requiredText(Map<String, Object> raw, String key, int limit) {
-    if (!(raw.get(key) instanceof String value)
-        || StringUtils.isBlank(value)
-        || value.codePointCount(0, value.length()) > limit) {
-      throw new IllegalArgumentException(key + " 缺失或超出允许长度");
-    }
-    return value.strip();
+    return List.copyOf(merged);
   }
 
   /**
@@ -553,6 +395,7 @@ public class MemoryToolHandler implements ToolHandler<MemoryToolHandler.Input, O
    * @param offset list 分页偏移量
    * @param limit list 单页最大条数
    */
+  @Builder
   public record Input(
       String action,
       String id,

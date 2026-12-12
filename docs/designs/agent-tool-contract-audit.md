@@ -34,9 +34,9 @@
 | `blocks get` | 读取一个已知原生块及编辑依据，避免为局部修改取整篇。 |
 | `changes prepare` | 输入操作或计划文件，得到绑定修订的预览与摘要。 |
 | `changes preview` | 可在提交前单独核对已准备文件，保持只读。 |
-| `changes commit` | 消费原 prepared 文件；未知结果返回原操作号，同一份文件可重试。 |
+| `changes commit` | 用冻结的计划与预览核对生效修订、哈希和变化清单。无法核验的成功响应按结果未知处理，保留原操作号。 |
 | `media prepare` | 媒体资源有专门的校验规则，生成同格式的编辑计划，复用已有提交入口。 |
-| `schema edits` | 本地读取服务端导出的操作 schema，便于构造合法结构。 |
+| `schema edits` | 按需离线查看单项操作及引用组件。字段校验失败时，CLI 返回字段路径与对应的查询命令。 |
 | `docs save` | 全文替换必须携带基础修订。冲突后重新读取；断线后先核对修订。 |
 | `docs create` | 原生输入与 Markdown 文件互斥。创建结果未知时保留原操作号及输入。 |
 | `docs move` | 位置与父级是树操作，成功后可由树读取验证。 |
@@ -92,7 +92,7 @@
 
 ## 内置 Agent 工具逐项决定
 
-服务端的[工具枚举](../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentTool.java)还包含兼容旧任务的 `create_capture`。新任务通过 [CapabilityAdmission](../../backend/agent/src/main/java/com/donts/backend/agent/application/capability/CapabilityAdmission.java) 和 [TaskToolCatalog](../../backend/agent/src/main/java/com/donts/backend/agent/application/capability/TaskToolCatalog.java) 确定能使用下面哪些工具。改工具时要同时检查模型看到的参数、调用时的业务校验和恢复时的回执。
+服务端的[工具枚举](../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentTool.java)定义当前 24 个工具，收集卡片通过 `capture(action=create)` 创建。每个任务通过 [CapabilityAdmission](../../backend/agent/src/main/java/com/donts/backend/agent/application/capability/CapabilityAdmission.java) 和 [TaskToolCatalog](../../backend/agent/src/main/java/com/donts/backend/agent/application/capability/TaskToolCatalog.java) 确定能使用下面哪些工具。改工具时要同时检查模型看到的参数、调用时的业务校验和恢复时的回执。
 
 ### 查询、写作和任务控制
 

@@ -231,7 +231,7 @@ it.each(['applied', 'rejected'] as const)(
       </QueryClientProvider>
     );
     const view = render(node(create));
-    fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+    fireEvent.click(await screen.findByRole('button', { name: '预览文章' }));
     const save = await screen.findByRole('button', { name: '确认保存' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
@@ -279,7 +279,7 @@ it('keeps an unknown intent when SSE says applied without a receipt and checks w
     </QueryClientProvider>
   );
   const view = render(node(create));
-  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  fireEvent.click(await screen.findByRole('button', { name: '预览文章' }));
   const save = await screen.findByRole('button', { name: '确认保存' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
@@ -311,7 +311,7 @@ it('keeps the original operation while the server reports executing and checks w
       />
     </QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  fireEvent.click(await screen.findByRole('button', { name: '预览文章' }));
   const save = await screen.findByRole('button', { name: '确认保存' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);

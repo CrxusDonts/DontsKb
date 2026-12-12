@@ -11,10 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
-import com.donts.backend.agent.application.approval.dto.OperationReceipt;
-import com.donts.backend.agent.application.approval.dto.ProposalKind;
-import com.donts.backend.agent.application.approval.dto.ProposalStatus;
-import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
@@ -36,14 +32,12 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
-import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
 import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
-import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.capture.api.CaptureSearchApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -53,7 +47,6 @@ import com.google.common.base.Utf8;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.tool.ToolCallParam;
-import io.agentscope.core.tool.ToolSuspendException;
 import io.agentscope.core.tool.Toolkit;
 import java.time.Instant;
 import java.util.List;
@@ -64,7 +57,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.scheduler.Schedulers;
 
-/** Task 7 统一高组合原语工具（search / read_ref / create_capture / mcp_discover / mcp_call）核心契约单测。 */
+/** Task 7 统一高组合原语工具（search / read_ref / mcp_discover / mcp_call）核心契约单测。 */
 class UnifiedToolsV3Test {
   private static final RunLease LEASE =
       RunLease.builder()
@@ -124,7 +117,7 @@ class UnifiedToolsV3Test {
                     .build()));
 
     UnifiedSearchTool tool = new UnifiedSearchTool(knowledgeSearch, captureProvider, openReference);
-    UnifiedSearchTool.Input input = tool.schema(false).decode(Map.of("query", "架构"));
+    UnifiedSearchTool.Input input = tool.inputSchema(false).decode(Map.of("query", "架构"));
     ToolCall call =
         ToolCall.builder()
             .lease(LEASE)
@@ -172,7 +165,7 @@ class UnifiedToolsV3Test {
 
     UnifiedReadRefTool tool =
         new UnifiedReadRefTool(openReference, materials, materialStore, knowledge, documentReads);
-    UnifiedReadRefTool.Input input = tool.schema(false).decode(Map.of("captureId", captureId));
+    UnifiedReadRefTool.Input input = tool.inputSchema(false).decode(Map.of("captureId", captureId));
     ToolCall call =
         ToolCall.builder()
             .lease(LEASE)
@@ -191,81 +184,6 @@ class UnifiedToolsV3Test {
     assertThat(data.nextOffset()).isPositive();
     assertThat(data.sourceUrl()).isEqualTo("https://example.org/long-article");
     verify(materialStore).recordRead(eq(LEASE), eq(materialId), eq(0), anyInt());
-  }
-
-  @Test
-  void createCaptureWritesDirectlyInBypassAndSuspendsInDefaultMode() {
-    CaptureAgentApi captures = mock(CaptureAgentApi.class);
-    ApprovalService approvals = mock(ApprovalService.class);
-    CreateCaptureTool tool = new CreateCaptureTool(captures, approvals, Schedulers.immediate());
-
-    OperationReceipt receipt =
-        OperationReceipt.builder()
-            .action("capture_note")
-            .targetId("cap-1")
-            .operationId("op-1")
-            .revision(1L)
-            .resultHash("hash")
-            .changedBlockIds(List.of())
-            .build();
-    ProposalSummary appliedSummary =
-        ProposalSummary.builder()
-            .id("prop-1")
-            .taskId(LEASE.taskId())
-            .kind(ProposalKind.CAPTURE_NOTE.getCode())
-            .targetId("cap-1")
-            .baseRevision(0L)
-            .goalRevision(1L)
-            .summary("收集")
-            .digest("dig")
-            .status(ProposalStatus.APPLIED.getCode())
-            .receipt(receipt)
-            .build();
-    CaptureAgentApi.Note note = new CaptureAgentApi.Note("灵感", "一条纯文字灵感");
-    when(captures.validateNote("灵感", "一条纯文字灵感")).thenReturn(note);
-    ProposalSummary pendingSummary =
-        appliedSummary.toBuilder().status(ProposalStatus.PENDING.getCode()).receipt(null).build();
-    when(approvals.prepareCapture(LEASE, "call-bypass", note)).thenReturn(pendingSummary);
-    when(approvals.tryAutoCapture(LEASE, "prop-1", true)).thenReturn(true);
-    when(approvals.inspect("owner-1", "prop-1")).thenReturn(appliedSummary);
-
-    Toolkit bypassKit = tool.toolkit(LEASE, ApprovalMode.BYPASS);
-    Map<String, Object> args = Map.of("title", "灵感", "text", "一条纯文字灵感");
-    ToolResultBlock direct =
-        bypassKit
-            .getTool(AgentToolNames.CREATE_CAPTURE)
-            .callAsync(
-                ToolCallParam.builder()
-                    .toolUseBlock(
-                        ToolUseBlock.builder()
-                            .id("call-bypass")
-                            .name(AgentToolNames.CREATE_CAPTURE)
-                            .input(args)
-                            .build())
-                    .input(args)
-                    .build())
-            .block();
-    assertThat(direct.getOutput().toString()).contains("\"status\":\"applied\"", "cap-1");
-
-    when(approvals.prepareCapture(LEASE, "call-default", note)).thenReturn(pendingSummary);
-    when(approvals.tryAutoCapture(LEASE, "prop-1", false)).thenReturn(false);
-    Toolkit defaultKit = tool.toolkit(LEASE, ApprovalMode.DEFAULT);
-    assertThatThrownBy(
-            () ->
-                defaultKit
-                    .getTool(AgentToolNames.CREATE_CAPTURE)
-                    .callAsync(
-                        ToolCallParam.builder()
-                            .toolUseBlock(
-                                ToolUseBlock.builder()
-                                    .id("call-default")
-                                    .name(AgentToolNames.CREATE_CAPTURE)
-                                    .input(args)
-                                    .build())
-                            .input(args)
-                            .build())
-                    .block())
-        .isInstanceOf(ToolSuspendException.class);
   }
 
   @Test

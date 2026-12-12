@@ -27,6 +27,7 @@ typedef AgentArticleDraft = ({
 });
 
 typedef AgentDraftSnapshot = ({
+  bool readOnly,
   TextEditingValue input,
   List<AgentInputUpload> files,
   Map<String, String> documents,
@@ -75,6 +76,7 @@ class AgentConversationDraft {
   final String _origin;
   final VoidCallback? onRestored;
   final Duration persistDebounce;
+  bool readOnly = false;
   final input = TextEditingController();
   final documents = <String, String>{};
   final captures = <String, String>{};
@@ -157,16 +159,18 @@ class AgentConversationDraft {
     final key = _storageKeyFor(conversation, owner);
     if (prefs == null || key == null) return;
     final snap = matches(conversation, owner)
-        ? (replaceTask != null
-              ? _replaceBackup
-              : snapshot(conversation, owner))
+        ? (replaceTask != null ? _replaceBackup : snapshot(conversation, owner))
         : _saved[(owner: owner, conversation: conversation)];
     final text = snap?.input.text ?? '';
     final docs = snap?.documents ?? const <String, String>{};
     final caps = snap?.captures ?? const <String, String>{};
     final sk = snap?.skills ?? const <String, String>{};
     try {
-      if (text.isEmpty && docs.isEmpty && caps.isEmpty && sk.isEmpty) {
+      if (text.isEmpty &&
+          docs.isEmpty &&
+          caps.isEmpty &&
+          sk.isEmpty &&
+          snap?.readOnly != true) {
         await prefs.remove(key);
       } else {
         await prefs.setString(
@@ -176,6 +180,7 @@ class AgentConversationDraft {
             'documents': docs,
             'captures': caps,
             'skills': sk,
+            'readOnly': snap?.readOnly ?? false,
           }),
         );
       }
@@ -238,7 +243,14 @@ class AgentConversationDraft {
       final docs = readStringMap(map['documents']);
       final caps = readStringMap(map['captures']);
       final sk = readStringMap(map['skills']);
-      if (text.isEmpty && docs.isEmpty && caps.isEmpty && sk.isEmpty) return;
+      if (text.isEmpty &&
+          docs.isEmpty &&
+          caps.isEmpty &&
+          sk.isEmpty &&
+          map['readOnly'] != true) {
+        return;
+      }
+      readOnly = map['readOnly'] == true;
 
       _restoring = true;
       try {
@@ -282,6 +294,7 @@ class AgentConversationDraft {
     files: files,
     documents: Map.of(documents),
     captures: Map.of(captures),
+    readOnly: readOnly,
     skills: Map.of(skills),
     excerpt: excerpt,
     workflow: workflow,
@@ -355,6 +368,7 @@ class AgentConversationDraft {
     }
     excerpt = saved?.excerpt;
     workflow = saved?.workflow;
+    readOnly = saved?.readOnly ?? false;
     adjustmentTarget = saved?.adjustmentTarget;
     target = saved?.target;
     article = saved?.article;
@@ -373,6 +387,7 @@ class AgentConversationDraft {
       _restoring = false;
     }
     if (identical(excerpt, sent.excerpt)) excerpt = null;
+    if (sent.readOnly) readOnly = false;
     if (identical(workflow, sent.workflow)) workflow = null;
     if (adjustmentTarget == sent.adjustmentTarget) adjustmentTarget = null;
     if (identical(target, sent.target)) target = null;
@@ -393,6 +408,7 @@ class AgentConversationDraft {
   void restoreRejected(AgentDraftSnapshot sent) {
     final emptyInput = input.text.isEmpty;
     if (emptyInput) {
+      if (sent.readOnly) readOnly = true;
       adjustmentTarget ??= sent.adjustmentTarget;
       _restoring = true;
       try {
@@ -438,6 +454,7 @@ class AgentConversationDraft {
     }
     excerpt = sent.excerpt;
     workflow = sent.workflow;
+    readOnly = sent.readOnly;
     target = sent.target;
     article = workflow == null && target == null ? sent.article : null;
     schedulePersist();

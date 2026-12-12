@@ -1,7 +1,6 @@
 package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.dto.EditSegment;
@@ -20,9 +19,6 @@ import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.*;
-import com.donts.backend.agent.domain.task.model.RequestedOutput;
-import com.donts.backend.agent.domain.task.service.RequestedOutputs;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -114,7 +110,10 @@ class FileDeliveryTest {
         RunInput.builder()
             .lease(lease)
             .goal("请生成可下载的 sales.csv，里面放一行示例。")
-            .deliveryRequirements(List.of(existingAnswer))
+            .deliveryRequirements(
+                List.of(
+                    existingAnswer,
+                    new OutputRequirement("report", 1, "sales.csv", "outputs/sales.csv", true)))
             .build();
     var requirements = delivery.ensureRequirements(input);
     assertThat(requirements).contains(existingAnswer);
@@ -136,7 +135,7 @@ class FileDeliveryTest {
 
   @Test
   void explicitPathsAndNamesNeedSeparatePublishedOutputsAndKeepSuccessAfterFailure() {
-    var run = run("请基于 input.csv，分别生成 `charts/一 季.figdata` 和 sales.csv。");
+    var run = run("分别导出两份数据。", "charts/一 季.figdata", "outputs/sales.csv");
     when(outputs.list("owner", "task", 1))
         .thenReturn(
             List.of(
@@ -158,28 +157,6 @@ class FileDeliveryTest {
     assertThat(failed.items().stream().filter(DeliveryItem::isDelivered)).hasSize(2);
   }
 
-  @Test
-  void unnamedFileFormatMustMatchAndCannotReuseAnAlreadyAssignedFile() {
-    var run = run("请生成 report.parquet 和一个可下载的 Parquet 文件。");
-    when(outputs.list("owner", "task", 1))
-        .thenReturn(List.of(file("outputs/report.parquet", true), file("outputs/other.csv", true)));
-    assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.PARTIAL_DELIVERED);
-    when(outputs.list("owner", "task", 1))
-        .thenReturn(
-            List.of(file("outputs/report.parquet", true), file("outputs/data.PARQUET", true)));
-    assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {"请生成一个可下载的文件。", "Please export the results as a downloadable file."})
-  void explicitlyRequestedUnnamedFileAlsoNeedsPublication(String goal) {
-    var run = run(goal);
-    assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.BLOCKED);
-    when(outputs.list("owner", "task", 1))
-        .thenReturn(List.of(file("outputs/arbitrary.custom", true)));
-    assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
-  }
-
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -194,68 +171,29 @@ class FileDeliveryTest {
         "Create PDF metadata documentation."
       })
   void discussingFilesOnlyRequiresAnAnswer(String goal) {
-    assertThat(RequestedOutputs.isRequested(goal)).isFalse();
     assertThat(run(goal).deliveryRequirements())
         .singleElement()
         .isInstanceOf(AnswerRequirement.class);
   }
 
   @Test
-  void mergingModelDeclarationsKeepsExplicitNamesFormatsAndCounts() {
-    String goal = "请导出为两份 CSV 文件和 `results/chart.plotdata`。";
-    var initial = new AnswerRequirement("answer", 1L, "答复", true);
-    var model =
-        List.of(
-            new RequestedOutput("exports/one.csv", null),
-            new RequestedOutput("exports/one.csv", null),
-            new RequestedOutput("../outside.csv", null),
-            new RequestedOutput("/tmp/sales.csv", null),
-            new RequestedOutput(null, "../bad"));
-    var requirements = RequestedOutputs.declare("task", 1L, goal, List.of(initial), model);
-    assertThat(requirements).hasSize(4).contains(initial);
-    assertThat(
-            requirements.stream()
-                .filter(OutputRequirement.class::isInstance)
-                .map(OutputRequirement.class::cast))
-        .extracting(OutputRequirement::expectedPath, OutputRequirement::expectedExtension)
-        .containsExactlyInAnyOrder(
-            tuple("exports/one.csv", null),
-            tuple(null, "csv"),
-            tuple("results/chart.plotdata", null));
-    assertThat(RequestedOutputs.declare("task", 1L, goal, requirements)).isEqualTo(requirements);
-    var revised = RequestedOutputs.declare("task", 2L, goal, List.of(), model);
-    assertThat(revised.stream().map(DeliveryRequirement::deliveryId))
-        .doesNotContainAnyElementsOf(
-            requirements.stream().map(DeliveryRequirement::deliveryId).toList());
+  void oneExplicitlyPublishedFileProducesExactlyOneItemRegardlessOfWording() {
+    var input = run("再生成一个可下载的 Markdown 变更说明 pi-report.md。");
+    when(outputs.list("owner", "task", 1)).thenReturn(List.of(file("outputs/pi-report.md", true)));
+    var result = delivery.assess(input, answer);
+    assertThat(result.verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
+    assertThat(result.items()).extracting(DeliveryItem::kind).containsExactly("answer", "output");
   }
 
   @Test
-  void eachOfTwoSameFormatTargetsNeedsItsOwnPublishedFile() {
-    var run = run("Please export to two `.customdata` files.");
-    when(outputs.list("owner", "task", 1)).thenReturn(List.of(file("a.customdata", true)));
+  void eachNamedFileNeedsItsOwnPublication() {
+    var run = run("请导出两份报表", "outputs/a.csv", "outputs/b.csv");
+    when(outputs.list("owner", "task", 1))
+        .thenReturn(List.of(file("outputs/a.csv", true), file("wrong/b.csv", true)));
     assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.PARTIAL_DELIVERED);
     when(outputs.list("owner", "task", 1))
-        .thenReturn(List.of(file("a.customdata", true), file("b.CUSTOMDATA", true)));
+        .thenReturn(List.of(file("outputs/a.csv", true), file("outputs/b.csv", true)));
     assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
-  }
-
-  @Test
-  void steeringFromAnAnswerToAFileAddsARequiredOutput() {
-    var run = run("请解释表格中各列的含义。\n\n用户引导：再另存为 sales.csv。");
-    assertThat(delivery.assess(run, answer).verdict()).isEqualTo(DeliveryVerdict.BLOCKED);
-    assertThat(delivery.assessProgress(run, null).retryInstruction())
-        .contains("sales.csv", "publish_output");
-  }
-
-  @Test
-  void steeringCarriesModelDeclaredFilesWithoutCarryingExtraPublishedOutputs() {
-    var declared = new RequestedOutput("exports/report.md", null);
-    var requirements =
-        new ArrayList<>(
-            RequestedOutputs.declare("task", 1L, "把结果整理好，我要带走。", List.of(), List.of(declared)));
-    requirements.add(new OutputRequirement("additional", 1L, "脚本", "extras/script.py", true));
-    assertThat(RequestedOutputs.carryForward("task", 1L, requirements)).containsExactly(declared);
-    assertThat(RequestedOutputs.carryForward("task", 2L, requirements)).isEmpty();
   }
 
   @Test
@@ -329,7 +267,13 @@ class FileDeliveryTest {
         .build();
   }
 
-  private RunInput run(String goal) {
+  private RunInput run(String goal, String... paths) {
+    if (paths.length > 0) {
+      List<DeliveryRequirement> targets = new java.util.ArrayList<>();
+      targets.add(new AnswerRequirement("answer", 1, "答复", true));
+      for (String path : paths) targets.add(new OutputRequirement(path, 1, path, path, true));
+      return RunInput.builder().lease(lease).goal(goal).deliveryRequirements(targets).build();
+    }
     var input = RunInput.builder().lease(lease).goal(goal).build();
     var requirements = delivery.ensureRequirements(input);
     verify(tasks).saveInitialDeliveries("owner", "task", 1, requirements);

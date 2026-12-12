@@ -6,8 +6,11 @@ import {
   mergeMessageReceipt,
   parseTaskEvents,
   type TaskEvent,
+  TaskResyncRequired,
   type TaskSnapshot,
 } from '../../../../src/features/personal-agent/runtime/task-stream';
+
+import { parseRichBlock } from '../../../../src/features/rich-blocks';
 
 // Reuse the published example so the guide and the actual Web client exercise the same conversation.
 const example: {
@@ -35,12 +38,16 @@ it.each([40, 43, 50])('replays the documented edit with a send receipt after seq
     state = applyTaskEvent(state, event);
     if (receiptAt === event.sequence) state = mergeMessageReceipt(state, receipt);
     const task = state.tasks[0];
-    if (event.kind === 'approval') {
+    if (event.sequence === 44) {
       expect(task).toMatchObject({
         id: taskId,
         status: 'waiting_confirmation',
         proposals: [{ id, status: 'pending', digest: example.confirm.request.digest }],
       });
+    }
+    if (event.sequence === 45) {
+      expect(event.kind).toBe('approval');
+      expect(task).toMatchObject({ status: 'queued', proposals: [example.confirm.response.data] });
     }
     if (event.kind === 'result') {
       expect(task).toMatchObject({ id: taskId, proposals: [example.confirm.response.data] });
@@ -48,10 +55,30 @@ it.each([40, 43, 50])('replays the documented edit with a send receipt after seq
     }
     if (event.kind === 'message_closed') expect(task?.status).toBe('running');
   }
-  expect(results).toEqual([
-    [45, 'queued'],
-    [50, 'completed'],
-  ]);
+  expect(results).toEqual([[50, 'completed']]);
   expect(state.messages).toHaveLength(1);
   expect(state.tasks).toMatchObject([{ answer: '已保存第 8 版，时序图保持不变。' }]);
+});
+
+it('requires a snapshot for unknown events or sequence gaps, and ignores duplicates', async () => {
+  const initial = example.snapshot.data;
+  const [first, second] = example.events;
+  const next = applyTaskEvent(initial, first!);
+  expect(applyTaskEvent(next, first!)).toEqual(next);
+  expect(() => applyTaskEvent(initial, second!)).toThrow(TaskResyncRequired);
+  const unknown = { ...first, kind: 'future_event' };
+  async function* stream() {
+    yield new TextEncoder().encode(`data:${JSON.stringify(unknown)}\n\n`);
+  }
+  await expect(parseTaskEvents(stream(), initial.conversation.id).next()).rejects.toThrow(TaskResyncRequired);
+});
+
+const limits: { language: string; field: string; max: number; base: object; item: object }[] = JSON.parse(
+  readFileSync(new URL('../../../../../../contracts/agent/rich-blocks.json', import.meta.url), 'utf8'),
+);
+it.each(limits)('shares $language.$field limits with Java and Flutter', ({ language, field, max, base, item }) => {
+  for (const count of [0, 1, max, max + 1]) {
+    const body = JSON.stringify({ ...base, [field]: Array(count).fill(item) });
+    expect(parseRichBlock(language, body).ok).toBe(count > 0 && count <= max);
+  }
 });

@@ -51,7 +51,7 @@ class UnifiedSuspendApprovalTest {
             AgentToolNames.READ_DOC,
             AgentToolNames.WRITE_DOC,
             AgentToolNames.EDIT_DOC,
-            AgentToolNames.CREATE_CAPTURE,
+            AgentToolNames.CAPTURE,
             AgentToolNames.MCP_CALL,
             AgentToolNames.ASK_USER);
     CapabilitySnapshot snapshot =
@@ -76,7 +76,7 @@ class UnifiedSuspendApprovalTest {
       assertThat(permissions.getAllowRules().get(name)).isNotEmpty();
     }
 
-    // Resume suspended write_doc, edit_doc, create_capture_note, prepare_connection_action,
+    // Resume suspended write_doc, edit_doc, capture, mcp_call,
     // ask_user in one hop
     ApprovalStore approvals = mock(ApprovalStore.class);
     UserInputQuestion question =
@@ -99,7 +99,7 @@ class UnifiedSuspendApprovalTest {
         List.of(
             resolution("call-write", ProposalKind.DOCUMENT_CREATE, "doc-1", 1L, null),
             resolution("call-edit", ProposalKind.DOCUMENT_EDIT, "doc-2", 2L, null),
-            resolution("call-cap", ProposalKind.CAPTURE_NOTE, "cap-1", 1L, null),
+            resolution("call-cap", ProposalKind.SYSTEM_ACTION, "cap-1", 1L, null),
             resolution("call-mcp", ProposalKind.MCP_ACTION, "act-1", 1L, null),
             resolution(
                 "call-ask", ProposalKind.USER_INPUT, "prop-ask", 1L, JsonUtils.toJson(userResp)));
@@ -109,7 +109,7 @@ class UnifiedSuspendApprovalTest {
         List.of(
             suspendedCall("call-write", AgentToolNames.WRITE_DOC),
             suspendedCall("call-edit", AgentToolNames.EDIT_DOC),
-            suspendedCall("call-cap", AgentToolNames.CREATE_CAPTURE),
+            suspendedCall("call-cap", AgentToolNames.CAPTURE),
             suspendedCall("call-mcp", AgentToolNames.MCP_CALL),
             suspendedCall("call-ask", AgentToolNames.ASK_USER));
     Msg assistant =
@@ -155,6 +155,13 @@ class UnifiedSuspendApprovalTest {
             .resultHash("hash-" + callId)
             .changedBlockIds(List.of())
             .build();
-    return new ProposalResolution(callId, 1L, ProposalStatus.APPLIED.getCode(), receipt, response);
+    return ProposalResolution.builder()
+        .proposalId("p-" + callId)
+        .callId(callId)
+        .goalRevision(1L)
+        .status(ProposalStatus.APPLIED.getCode())
+        .receipt(receipt)
+        .response(response)
+        .build();
   }
 }

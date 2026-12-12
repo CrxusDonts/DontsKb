@@ -1131,6 +1131,25 @@ it('prioritizes the outstanding delivery over already delivered items and preser
   expect(getTrigger('已交付 · 汇总表 · 7 分 18 秒')).toBeVisible();
 });
 
+it('keeps a declined proposal out of the error view and allows manual inspection', async () => {
+  const rejected = { ...historyItem, name: 'write_doc', status: 'rejected' };
+  const paused = {
+    ...task,
+    status: 'blocked',
+    blocker: 'proposal_rejected',
+    activityEvents: [{ kind: 'activity', eventId: 'decision', payload: { executionItem: rejected } }],
+  } as PersonalTask;
+  render(<TaskProgress task={paused} hasText={false} />);
+  const trigger = getTrigger('已放弃本次提案');
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(trigger);
+  const call = await screen.findByRole('button', { name: /写入文章/ });
+  expect(call).toHaveAccessibleDescription('写入文章 · 已拒绝');
+  expect(call).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(call);
+  expect(call).toHaveAttribute('aria-expanded', 'true');
+});
+
 it('names a blocked step only when its recorded error matches the task blocker', () => {
   const failure = { ...historyItem, name: 'execute', status: 'failed', errorCode: 'execution_failed' };
   const blocked = {
@@ -1261,12 +1280,11 @@ it('batches 3x read_doc and 9x read_ref into 2 ChainOfThoughtStep rows without m
   expect(executionItem).toHaveBeenCalledWith('t', 'ref-4', expect.any(AbortSignal));
 });
 
-it('covers the 24 authoritative system/Harness tool names plus legacy create_capture and context_compaction, and prioritizes server displayLabel', () => {
+it('covers the 24 authoritative system/Harness tool names plus context_compaction, and prioritizes server displayLabel', () => {
   const authoritative = [
     'ask_user',
     'capture',
     'context_compaction',
-    'create_capture',
     'delegate_tasks',
     'edit_doc',
     'edit_file',

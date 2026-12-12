@@ -26,7 +26,7 @@ class PromptContextDataTest {
         JsonUtils.fromJson(rendered.substring(rendered.lastIndexOf('\n') + 1), Map.class);
     assertThat(envelope.get("contextKind")).isEqualTo("working_set");
     assertThat(envelope.get("data")).isEqualTo(data);
-    assertThatThrownBy(() -> PromptContextData.render(AgentPrompt.PERSONAL_AGENT_V3, data))
+    assertThatThrownBy(() -> PromptContextData.render(AgentPrompt.CORE, data))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

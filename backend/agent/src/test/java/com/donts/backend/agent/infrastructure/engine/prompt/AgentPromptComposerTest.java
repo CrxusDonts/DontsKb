@@ -12,10 +12,18 @@ import org.junit.jupiter.api.Test;
 
 class AgentPromptComposerTest {
   @Test
+  void sourceGuidanceDependsOnActualSearchTools() {
+    String local = AgentPromptComposer.compose(snapshot(Set.of(), false, false, false));
+    String web = AgentPromptComposer.compose(snapshot(Set.of(), false, false, true));
+    assertThat(web).contains("web_search", "web_fetch").doesNotContain("每轮1–2块");
+    assertThat(local).doesNotContain("web_search", "web_fetch", "outputs/", "每轮1–2块");
+  }
+
+  @Test
   void minimumCatalogOnlyDescribesAvailableCapabilities() {
     String prompt = AgentPromptComposer.compose(snapshot(Set.of(), false, false, false));
     assertThat(prompt)
-        .contains("DontsKb 个人助手", "write_doc", "edit_doc", "read_doc")
+        .contains("通用 AI Agent", "write_doc", "edit_doc", "read_doc")
         .doesNotContain(
             "## 收集",
             "## 结果恢复",

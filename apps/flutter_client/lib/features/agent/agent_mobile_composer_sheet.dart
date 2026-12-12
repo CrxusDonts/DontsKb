@@ -45,6 +45,8 @@ Future<void> showAgentMobileComposerSheet(
   BuildContext context, {
   required AgentMobileComposerConfig config,
   required bool canAttachContext,
+  bool readOnly = false,
+  VoidCallback? onToggleReadOnly,
   required VoidCallback onPickFiles,
   required ValueChanged<String> onPickContext,
   VoidCallback? onOrganizeCapture,
@@ -60,68 +62,71 @@ Future<void> showAgentMobileComposerSheet(
         action();
       }
 
-      final actions = <({
-        Key key,
-        IconData icon,
-        String label,
-        bool accent,
-        bool enabled,
-        VoidCallback onTap,
-      })>[
-        (
-          key: const ValueKey('agent-composer-sheet-quick-capture'),
-          icon: LucideIcons.sparkles,
-          label: '随手记卡片',
-          accent: true,
-          enabled:
-              config.onOpenQuickCapture != null ||
-              config.onFillQuickCapturePrompt != null,
-          onTap: () => runAfterClose(
-            config.onOpenQuickCapture ?? config.onFillQuickCapturePrompt!,
-          ),
-        ),
-        (
-          key: const ValueKey('agent-composer-sheet-files'),
-          icon: LucideIcons.imagePlus,
-          label: '选择图片/文件',
-          accent: false,
-          enabled: canAttachContext,
-          onTap: () => runAfterClose(onPickFiles),
-        ),
-        (
-          key: const ValueKey('agent-composer-sheet-document'),
-          icon: LucideIcons.fileText,
-          label: '引用文档 (@)',
-          accent: false,
-          enabled: canAttachContext,
-          onTap: () => runAfterClose(() => onPickContext('document')),
-        ),
-        (
-          key: const ValueKey('agent-composer-sheet-capture'),
-          icon: LucideIcons.inbox,
-          label: '引用收集卡片',
-          accent: false,
-          enabled: canAttachContext,
-          onTap: () => runAfterClose(() => onPickContext('capture')),
-        ),
-        (
-          key: const ValueKey('agent-composer-sheet-skill'),
-          icon: LucideIcons.wandSparkles,
-          label: '应用技能 (/)',
-          accent: false,
-          enabled: canAttachContext,
-          onTap: () => runAfterClose(config.onApplySkill),
-        ),
-        if (onOrganizeCapture != null)
-          (
-            key: const ValueKey('agent-composer-sheet-organize'),
-            icon: LucideIcons.filePenLine,
-            label: '按卡片生成文章',
-            accent: false,
-            enabled: canAttachContext,
-            onTap: () => runAfterClose(onOrganizeCapture),
-          ),
-      ];
+      final actions =
+          <
+            ({
+              Key key,
+              IconData icon,
+              String label,
+              bool accent,
+              bool enabled,
+              VoidCallback onTap,
+            })
+          >[
+            (
+              key: const ValueKey('agent-composer-sheet-quick-capture'),
+              icon: LucideIcons.sparkles,
+              label: '随手记卡片',
+              accent: true,
+              enabled:
+                  config.onOpenQuickCapture != null ||
+                  config.onFillQuickCapturePrompt != null,
+              onTap: () => runAfterClose(
+                config.onOpenQuickCapture ?? config.onFillQuickCapturePrompt!,
+              ),
+            ),
+            (
+              key: const ValueKey('agent-composer-sheet-files'),
+              icon: LucideIcons.imagePlus,
+              label: '选择图片/文件',
+              accent: false,
+              enabled: canAttachContext,
+              onTap: () => runAfterClose(onPickFiles),
+            ),
+            (
+              key: const ValueKey('agent-composer-sheet-document'),
+              icon: LucideIcons.fileText,
+              label: '引用文档 (@)',
+              accent: false,
+              enabled: canAttachContext,
+              onTap: () => runAfterClose(() => onPickContext('document')),
+            ),
+            (
+              key: const ValueKey('agent-composer-sheet-capture'),
+              icon: LucideIcons.inbox,
+              label: '引用收集卡片',
+              accent: false,
+              enabled: canAttachContext,
+              onTap: () => runAfterClose(() => onPickContext('capture')),
+            ),
+            (
+              key: const ValueKey('agent-composer-sheet-skill'),
+              icon: LucideIcons.wandSparkles,
+              label: '应用技能 (/)',
+              accent: false,
+              enabled: canAttachContext,
+              onTap: () => runAfterClose(config.onApplySkill),
+            ),
+            if (onOrganizeCapture != null)
+              (
+                key: const ValueKey('agent-composer-sheet-organize'),
+                icon: LucideIcons.filePenLine,
+                label: '按卡片生成文章',
+                accent: false,
+                enabled: canAttachContext,
+                onTap: () => runAfterClose(onOrganizeCapture),
+              ),
+          ];
 
       final pctLabel = config.hasContextSnapshot
           ? '${(config.contextPct * 100).round()}%'
@@ -184,17 +189,28 @@ Future<void> showAgentMobileComposerSheet(
                       indent: 48,
                       color: kb.hairline,
                     ),
-                    _SheetSettingRow(
-                      key: const ValueKey('agent-composer-sheet-approval'),
-                      icon: config.bypassApproval
-                          ? LucideIcons.zap
-                          : LucideIcons.shieldCheck,
-                      iconColor: config.bypassApproval ? kb.amber : kb.ink2,
-                      label: '审批模式',
-                      value: config.bypassApproval ? 'Bypass 免审批' : '默认审批',
-                      valueColor: config.bypassApproval ? kb.amber : kb.ink2,
-                      onTap: () => runAfterClose(config.onOpenApprovalSheet),
-                    ),
+                    if (onToggleReadOnly != null)
+                      _SheetSettingRow(
+                        key: const ValueKey('agent-composer-sheet-readonly'),
+                        icon: LucideIcons.eye,
+                        iconColor: kb.ink2,
+                        label: '本次只读',
+                        value: readOnly ? '已开启' : '关闭',
+                        valueColor: kb.ink2,
+                        onTap: () => runAfterClose(onToggleReadOnly),
+                      ),
+                    if (!readOnly)
+                      _SheetSettingRow(
+                        key: const ValueKey('agent-composer-sheet-approval'),
+                        icon: config.bypassApproval
+                            ? LucideIcons.zap
+                            : LucideIcons.shieldCheck,
+                        iconColor: config.bypassApproval ? kb.amber : kb.ink2,
+                        label: '审批模式',
+                        value: config.bypassApproval ? 'Bypass 免审批' : '默认审批',
+                        valueColor: config.bypassApproval ? kb.amber : kb.ink2,
+                        onTap: () => runAfterClose(config.onOpenApprovalSheet),
+                      ),
                     Divider(
                       height: 0.5,
                       thickness: 0.5,

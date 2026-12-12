@@ -179,7 +179,7 @@ class AgentExecutionPolicyAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     budgets.reserveTool(lease, "write_doc", "call-1", "a".repeat(64), true, false);
     assertThatThrownBy(
-            () -> budgets.reserveTool(lease, "create_capture", "call-2", "not-sha256", true, false))
+            () -> budgets.reserveTool(lease, "capture", "call-2", "not-sha256", true, false))
         .isInstanceOf(RuntimeException.class);
     jdbc.update("UPDATE agent_runs SET status='blocked' WHERE id=?", lease.runId());
     jdbc.update("UPDATE agent_tasks SET status='queued' WHERE id=?", task.id());

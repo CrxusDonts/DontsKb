@@ -159,7 +159,6 @@ class AgentWorkerReactorCancellationTest {
                 CurrentEngineFixtures.mcpCall(lease),
                 authoring,
                 CurrentEngineFixtures.diagramRenderTool(lease),
-                CurrentEngineFixtures.createCaptureTool(lease),
                 fixture.tavily,
                 new ApprovalResumption(
                     mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),

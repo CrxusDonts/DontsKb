@@ -344,7 +344,6 @@ it.each([
   ['publish_output', 'file-code'],
   ['search', 'search'],
   ['read_ref', 'file-text'],
-  ['create_capture', 'file-pen'],
   ['web_search', 'globe'],
   ['web_fetch', 'globe'],
   ['ask_user', 'question'],

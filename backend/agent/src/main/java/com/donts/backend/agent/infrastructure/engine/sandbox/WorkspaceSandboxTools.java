@@ -11,6 +11,7 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
+import com.donts.backend.agent.infrastructure.engine.NativeToolFailure;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
@@ -18,7 +19,6 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;
-import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
@@ -264,11 +264,7 @@ public class WorkspaceSandboxTools {
   }
 
   private static ToolResultBlock problem(ToolCallParam call, String code) {
-    String json =
-        JsonUtils.toJson(
-            Map.of("status", "needs_correction", "code", code, "message", "请检查沙箱路径后重试。"));
-    return ToolResultBlock.text(json)
-        .withState(ToolResultState.ERROR)
-        .withIdAndName(call.getToolUseBlock().getId(), call.getToolUseBlock().getName());
+    return NativeToolFailure.NEEDS_CORRECTION.result(
+        call.getToolUseBlock().getId(), call.getToolUseBlock().getName(), code, "请检查沙箱路径后重试。");
   }
 }

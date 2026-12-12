@@ -620,3 +620,28 @@ it('auto-submits immediately when composer is empty on create articleAction and 
   expect(await screen.findByText('新建文章')).toBeVisible();
   expect(onSendDraft).not.toHaveBeenCalled();
 });
+
+it('keeps a read-only draft across remount, narrows a steer and resets for the next send', async () => {
+  const send = vi.fn().mockResolvedValue(true);
+  const props = {
+    ...defaults,
+    running: true,
+    activeTask: { id: 't1', goalRevision: 4 },
+    onSend: send,
+    onStop: vi.fn(),
+  };
+  const view = render(<AgentComposer {...props} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '只看当前状态' } });
+  fireEvent.pointerDown(screen.getByRole('button', { name: '添加附件' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByText('本次只读'));
+  expect(await screen.findByRole('button', { name: '取消本次只读' })).toBeEnabled();
+  view.unmount();
+  render(<AgentComposer {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '补充并将当前任务改为只读' }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(send.mock.calls[0]?.[2]).toMatchObject({
+    executionInputs: { readOnly: true },
+    steer: { id: 't1', goalRevision: 4 },
+  });
+  await waitFor(() => expect(screen.queryByRole('button', { name: '取消本次只读' })).toBeNull());
+});

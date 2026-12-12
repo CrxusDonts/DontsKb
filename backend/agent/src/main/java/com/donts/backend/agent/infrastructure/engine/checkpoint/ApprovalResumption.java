@@ -1,6 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine.checkpoint;
 
+import com.donts.backend.agent.application.approval.dto.DocumentEditContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
+import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
@@ -8,6 +10,7 @@ import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
 import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.content.dto.DocumentEditSummary;
 import com.donts.backend.agent.application.conversation.MaterialCitationCanonicalizer;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
@@ -143,6 +146,13 @@ public class ApprovalResumption {
     body.put(STATUS, status.getCode());
     if (resolution.receipt() != null) {
       if (status == ProposalStatus.APPLIED) {
+        if (AgentToolNames.EDIT_DOC.equals(call.getName())
+            && ProposalKind.DOCUMENT_EDIT.getCode().equals(resolution.receipt().action())) {
+          DocumentEditSummary edit = savedEdit(lease, resolution);
+          if (edit != null) {
+            body.put("edit", edit);
+          }
+        }
         String handle = registerReceiptHandle(lease, call, resolution.receipt());
         if (StringUtils.isNotBlank(handle)) {
           body.put("handle", handle);
@@ -154,6 +164,21 @@ public class ApprovalResumption {
     return ToolResultBlock.text(JsonUtils.toJson(body))
         .withState(ToolResultState.SUCCESS)
         .withIdAndName(call.getId(), call.getName());
+  }
+
+  /** 只核对本次恢复的已生效编辑。提案原文不可用时保留正式回执，避免重试已完成的写入。 */
+  private DocumentEditSummary savedEdit(RunLease lease, ProposalResolution resolution) {
+    try {
+      ProposalContent content = approvals.readContent(lease.ownerId(), resolution.proposalId());
+      if (content instanceof DocumentEditContent edit
+          && edit.documentId().equals(resolution.receipt().targetId())) {
+        return DocumentEditSummary.verified(edit.payload().prepared(), resolution.receipt());
+      }
+    } catch (BusinessException unavailable) {
+      // 原文可能存放在暂不可用的附件服务中。仅省略补充的片段。
+      return null;
+    }
+    return null;
   }
 
   private String registerReceiptHandle(

@@ -22,8 +22,8 @@ import com.donts.backend.agent.application.memory.port.MemoryReviewSubmissions;
 import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.DeliveryTarget;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowAdmission;
-import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -229,14 +229,16 @@ public class ConversationMessageService {
             }
             case Plan.Steer steer -> {
               requireConversationTask(owner, req.conversationId(), steer.taskId());
+              if (req.executionInputs().readOnly()) {
+                tasks.restrictToReadOnly(owner, steer.taskId(), steer.expectedGoalRevision());
+              }
               TaskView task =
                   tasks.steer(
                       session,
                       steer.taskId(),
                       req.operationId(),
                       steer.expectedGoalRevision(),
-                      req.content(),
-                      List.of());
+                      req.content());
               yield appendTaskAction(
                   owner,
                   req,
@@ -290,7 +292,7 @@ public class ConversationMessageService {
     ConversationMessageView user =
         appendUserMessage(
             owner, req, req.action(), req.targetTaskId(), expectedRevision, task.id());
-    if (resolution == PostMessageResolution.TASK_STEERED) {
+    if (resolution == PostMessageResolution.TASK_STEERED && !Boolean.TRUE.equals(task.readOnly())) {
       reviews.enqueue(owner, user.id());
     }
     long sequence = conversations.currentSequence(owner, req.conversationId());
@@ -339,7 +341,9 @@ public class ConversationMessageService {
             .initialDeliveries(DocumentDraftRequest.deliveries(req.documentDraft(), 1))
             .build();
     TaskView created = tasks.enqueue(enqueue);
-    reviews.enqueue(ownerId, user.id());
+    if (!req.executionInputs().readOnly()) {
+      reviews.enqueue(ownerId, user.id());
+    }
     referenceService.recordAll(ownerId, req.conversationId(), prepared.referencesToIndex());
     ConversationMessageView linked = user.toBuilder().linkedTaskId(created.id()).build();
     long sequence = conversations.currentSequence(ownerId, req.conversationId());
@@ -392,6 +396,15 @@ public class ConversationMessageService {
       verified.add(target);
       sent.add(SentReference.atSend(SentReference.EDIT_TARGET, target));
     }
+    for (DeliveryTarget delivery : req.executionInputs().deliveries()) {
+      if (delivery.documentId() != null) {
+        WorkRefSummary target =
+            referenceService.verifyDraftTarget(
+                owner, new DocumentRef(delivery.documentId(), delivery.baseRevision()));
+        verified.add(target);
+        sent.add(SentReference.atSend(SentReference.EDIT_TARGET, target));
+      }
+    }
     DocumentRef document = req.documentDraft() == null ? null : req.documentDraft().target();
     if (document != null) {
       WorkRefSummary target = referenceService.verifyDraftTarget(owner, document);
@@ -439,7 +452,11 @@ public class ConversationMessageService {
               .assetId());
     }
     ExecutionInputs executionInputs =
-        new ExecutionInputs(List.copyOf(inputAssetIds), req.executionInputs().timeZone());
+        new ExecutionInputs(
+            List.copyOf(inputAssetIds),
+            req.executionInputs().timeZone(),
+            req.executionInputs().readOnly(),
+            req.executionInputs().deliveries());
     sandboxes.validate(ownerId, executionInputs);
     if (freezeSources.size() > MAX_FROZEN_MATERIALS) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -571,24 +588,4 @@ public class ConversationMessageService {
     return UUID.nameUUIDFromBytes(("reply:" + userMessageId).getBytes(StandardCharsets.UTF_8))
         .toString();
   }
-
-  /**
-   * 事务外准备完成的新建任务输入包。
-   *
-   * @param effectiveGoal 合并来源版本信息后的有效任务目标
-   * @param materials 冻结完成的初始材料列表
-   * @param workflowSource 显式工作流源
-   * @param sourceRef 核验后的来源对象引用摘要
-   * @param referencesToIndex 事务内一并登记到会话引用索引的摘要列表
-   * @param executionInputs 已验证的工作区输入附件
-   * @param inputOutputs 本轮选中的精确产物版本
-   */
-  private record PreparedNewTask(
-      String effectiveGoal,
-      List<MaterialContent> materials,
-      DocumentWorkflowSource workflowSource,
-      WorkRefSummary sourceRef,
-      List<WorkRefSummary> referencesToIndex,
-      ExecutionInputs executionInputs,
-      List<OutputRef> inputOutputs) {}
 }

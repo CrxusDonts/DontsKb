@@ -102,7 +102,6 @@ class LeaseStreamVisionTest {
             docTools,
             diagramTools,
             null,
-            null,
             mock(ApprovalResumption.class),
             mock(TaskFence.class),
             mock(TaskBudgetStore.class),

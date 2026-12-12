@@ -10,7 +10,13 @@ import { Plan } from '../cuelark/plan';
 import { Reasoning } from '../cuelark/reasoning';
 import { TextShimmer } from '../cuelark/text-shimmer';
 import type { PersonalTask } from '../runtime/task-stream';
-import { type ExecutionApi, ExecutionBatchView, ExecutionItemView, isExecutionFailure } from './execution-item';
+import {
+  type ExecutionApi,
+  ExecutionBatchView,
+  type ExecutionItem,
+  ExecutionItemView,
+  isExecutionFailure,
+} from './execution-item';
 import { MessageHistory } from './message-history';
 import { deriveTaskProgressHeader, findCompletedAutoCompactions, TOOL_DISPLAY_LABELS } from './task-progress-meta';
 import { useTaskExecutionHistory } from './use-task-execution-history';
@@ -26,6 +32,13 @@ export {
 } from './task-progress-meta';
 
 const tools = TOOL_DISPLAY_LABELS;
+
+function stepStatus(item: ExecutionItem) {
+  if (item.status === 'running') return 'active';
+  if (item.kind === 'compaction' || item.status === 'completed') return 'complete';
+  if (item.status === 'rejected') return 'recorded';
+  return isExecutionFailure(item.status) ? 'error' : 'pending';
+}
 
 export function TaskProgress({
   task,
@@ -222,22 +235,10 @@ export function TaskProgress({
                 </ChainOfThoughtStep>
               );
             }
-            const stepStatus =
-              item.kind === 'compaction'
-                ? item.status === 'running'
-                  ? 'active'
-                  : 'complete'
-                : isExecutionFailure(item.status)
-                  ? 'error'
-                  : item.status === 'running'
-                    ? 'active'
-                    : item.status === 'completed'
-                      ? 'complete'
-                      : 'pending';
             return (
               <ChainOfThoughtStep
                 key={item.id}
-                status={stepStatus}
+                status={stepStatus(item)}
                 className="pb-1.5 last:pb-0"
                 data-execution-record={item.id}
                 data-execution-kind={item.kind}

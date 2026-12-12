@@ -247,9 +247,11 @@ describe('buildConversationOverview', () => {
       proposalId: 'prop-pending-doc',
     });
 
-    // Outputs & files: 1 primary deliverable + 1 scratch script + 2 deduplicated materials = 3 other files
+    // Outputs & files: 1 primary deliverable + 1 scratch script + 2 deduplicated materials
     expect(summary.outputsAndFiles.deliverablesCount).toBe(1);
-    expect(summary.outputsAndFiles.otherFilesCount).toBe(3);
+    expect(summary.outputsAndFiles.otherFilesCount).toBe(1);
+    expect(summary.outputsAndFiles.materialsCount).toBe(2);
+    expect(summary.outputsAndFiles.trailingLabel).toBe('1 项产物 · 1 份文件 · 2 份资料');
     expect(summary.outputsAndFiles.target).toEqual({ kind: 'open-outputs', taskId: 'task-2' });
 
     // Trace aggregates executionUsage.toolAttempts (14) + task1.toolCalls (4) = 18, activeMillis 42300ms

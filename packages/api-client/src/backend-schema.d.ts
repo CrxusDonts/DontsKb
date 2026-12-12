@@ -5276,7 +5276,20 @@ export interface components {
             apiStyle: "responses" | "gemini";
             available: boolean;
         };
+        /** @description 修改已有文档时必须同时提供 documentId 与 baseRevision。文件必须指定 outputs 下的相对路径。新建文档不接受其他参数。 */
+        AgentDeliveryTarget: {
+            /** @enum {string} */
+            kind: "document_edit" | "document_create" | "output";
+            /** Format: uuid */
+            documentId?: string;
+            baseRevision?: number;
+            expectedPath?: string;
+        };
         AgentExecutionInputs: {
+            /** @description 限制本任务仅可查询。可在新建任务或 steer 时开启，只能收紧。与交付清单、草稿及工作流互斥。 */
+            readOnly?: boolean;
+            /** @description 新任务的必选交付项，按目标去重，不能用于授予权限。 */
+            deliveries?: components["schemas"]["AgentDeliveryTarget"][];
             /** @description 发起本次请求时的 IANA 设备时区，用于解释自然语言日期。 */
             timeZone?: string;
             inputAssetIds?: string[];
@@ -5783,6 +5796,8 @@ export interface components {
             documentId?: string | null;
         };
         AgentTask: {
+            /** @description 按任务冻结的只读限制，开启后免审批模式不能放宽。 */
+            readOnly?: boolean;
             /** @description 由投递账本关联到本次任务的定时触发。普通任务及无关联历史为空。 */
             scheduleTrigger?: components["schemas"]["AgentScheduleTrigger"] | null;
             workflow?: components["schemas"]["AgentDocumentWorkflowView"] | null;

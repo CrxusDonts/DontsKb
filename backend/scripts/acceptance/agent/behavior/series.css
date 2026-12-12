@@ -1,0 +1,108 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #1a3139;
+  background: #f5f7f6;
+  font:
+    15px / 1.65 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 1120px;
+  margin: auto;
+  padding: 5vw 3vw;
+}
+h1 {
+  margin: 10px 0 24px;
+  font-size: clamp(28px, 5vw, 44px);
+  letter-spacing: -0.04em;
+}
+h2 {
+  margin: 3rem 0 0;
+}
+small,
+p {
+  color: #556b70;
+  overflow-wrap: anywhere;
+}
+table,
+.task {
+  background: white;
+  border: 1px solid #dce3e1;
+  font-variant-numeric: tabular-nums;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+td,
+th {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid #eef0ef;
+  overflow-wrap: anywhere;
+}
+thead {
+  background: #164c46;
+  color: white;
+}
+td:last-child,
+b {
+  color: #036755;
+  font-weight: 650;
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.task {
+  border-radius: 8px;
+  margin-top: 8px;
+  padding: 14px 18px;
+}
+summary span {
+  float: right;
+  color: #036755;
+}
+.alert summary span,
+.error {
+  color: #a14214;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+section:before {
+  content: "基线　";
+  color: #64757c;
+}
+section + section:before {
+  content: "候选　";
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.goal,
+section details {
+  background: #f4f7f6;
+  padding: 12px;
+}
+@media (max-width: 700px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  th,
+  td {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .task {
+    padding: 10px;
+  }
+}

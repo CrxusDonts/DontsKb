@@ -54,7 +54,7 @@ function mergeExecutionInputs(
 ): ExecutionInputs | undefined {
   const next: ExecutionInputs = { ...current, ...patch };
   if (!next.inputAssetIds?.length) delete next.inputAssetIds;
-  return next.inputAssetIds?.length ? next : undefined;
+  return Object.keys(next).length ? next : undefined;
 }
 
 function extractClipboardFiles(data: DataTransfer | null | undefined): File[] {

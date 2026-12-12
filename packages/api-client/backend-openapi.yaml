@@ -12829,10 +12829,38 @@ components:
           enum: [responses, gemini]
         available:
           type: boolean
+    AgentDeliveryTarget:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: 修改已有文档时必须同时提供 documentId 与 baseRevision。文件必须指定 outputs 下的相对路径。新建文档不接受其他参数。
+      properties:
+        kind:
+          type: string
+          enum: [document_edit, document_create, output]
+        documentId:
+          type: string
+          format: uuid
+        baseRevision:
+          type: integer
+          minimum: 1
+        expectedPath:
+          type: string
+          maxLength: 256
     AgentExecutionInputs:
       type: object
       additionalProperties: false
       properties:
+        readOnly:
+          type: boolean
+          description: 限制本任务仅可查询。可在新建任务或 steer 时开启，只能收紧。与交付清单、草稿及工作流互斥。
+        deliveries:
+          type: array
+          description: 新任务的必选交付项，按目标去重，不能用于授予权限。
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AgentDeliveryTarget'
         timeZone:
           type: string
           description: 发起本次请求时的 IANA 设备时区，用于解释自然语言日期。
@@ -13939,6 +13967,9 @@ components:
         - proposals
         - deliveries
       properties:
+        readOnly:
+          type: boolean
+          description: 按任务冻结的只读限制，开启后免审批模式不能放宽。
         scheduleTrigger:
           description: 由投递账本关联到本次任务的定时触发。普通任务及无关联历史为空。
           oneOf:

@@ -7,9 +7,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.content.DocumentAuthoringService;
+import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
@@ -71,6 +73,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,6 +119,61 @@ class DocumentReadHandlerTest {
     Map<String, Object> properties = (Map<String, Object>) tool.getParameters().get("properties");
     assertThat(properties)
         .containsKeys("documentId", "mode", "blockId", "parentBlockId", "offset", "limit");
+  }
+
+  @Test
+  void invalidArgumentsDoNotLoadOrRegisterADocument() {
+    var knowledge = mock(KnowledgeApi.class);
+    var reads = mock(ConversationDocumentReads.class);
+    for (Map<String, Object> args :
+        List.<Map<String, Object>>of(
+            Map.of("mode", "preview"),
+            Map.of("mode", "block"),
+            Map.of("mode", "outline", "limit", 129),
+            Map.of("mode", "outline", "blockId", "b"),
+            Map.of("limit", 1),
+            Map.of("offset", 0.75),
+            Map.of("offset", 1L << 32),
+            Map.of("offset", "0"),
+            Map.of("typo", "ignored"))) {
+      var input = new HashMap<>(args);
+      input.put("documentId", DOC_ID);
+      var result =
+          DocumentReadHandler.execute(knowledge, reads, null, LEASE, false, callParam(input));
+      assertThat(result.getState()).as("%s", args).isEqualTo(ToolResultState.ERROR);
+      assertThat(parseJson(result).get("code")).isEqualTo("invalid_argument");
+    }
+    verifyNoInteractions(knowledge, reads);
+  }
+
+  @Test
+  void onlyASuccessfulViewCanCreateAReadReference() {
+    var knowledge = mockKnowledge(richDocument());
+    var reads = mock(ConversationDocumentReads.class);
+    for (String mode : List.of("block", "outline")) {
+      String field = mode.equals("block") ? "blockId" : "parentBlockId";
+      var failed =
+          DocumentReadHandler.execute(
+              knowledge,
+              reads,
+              null,
+              LEASE,
+              false,
+              callParam(Map.of("documentId", DOC_ID, "mode", mode, field, "missing")));
+      assertThat(parseJson(failed).get("code")).isEqualTo("not_found");
+    }
+    verifyNoInteractions(reads);
+    when(reads.record(LEASE, DOC_ID, "综合文档", 5L)).thenReturn("d1");
+    var success =
+        DocumentReadHandler.execute(
+            knowledge,
+            reads,
+            null,
+            LEASE,
+            false,
+            callParam(Map.of("documentId", DOC_ID, "mode", "outline")));
+    assertThat(parseJson(success)).containsEntry("handle", "d1");
+    verify(reads).record(LEASE, DOC_ID, "综合文档", 5L);
   }
 
   @Test

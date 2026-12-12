@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Agent 全部 24 个原语工具（含历史 create_capture 兼容项）与内置执行项的单一服务端权威元数据目录。
+ * Agent 工具与内置执行项共用的服务端元数据目录。
  *
  * <p>集中维护每个工具的中文展示标签、语义分类与只读批处理折叠标记，避免 Web、Flutter 与后端各自漂移。
  */
@@ -100,11 +100,10 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.EXECUTE, "运行代码", ToolCategory.TERMINAL, false);
     register(map, AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", ToolCategory.WRITE, false);
 
-    // 3. 文档直写、局部编辑、图表渲染与系统领域管理工具（8 个，含历史 create_capture 兼容项）。
+    // 3. 文档直写、局部编辑、图表渲染与系统领域管理工具（7 个）。
     register(map, AgentToolNames.WRITE_DOC, "创建文档", ToolCategory.WRITE, false);
     register(map, AgentToolNames.EDIT_DOC, "编辑文档", ToolCategory.WRITE, false);
     register(map, AgentToolNames.RENDER_DIAGRAM, "渲染图表", ToolCategory.WRITE, false);
-    register(map, AgentToolNames.CREATE_CAPTURE, "整理收集条目", ToolCategory.WRITE, false);
     register(map, AgentToolNames.CAPTURE, "管理收集箱", ToolCategory.WRITE, false);
     register(map, AgentToolNames.MANAGE_DOC, "管理文档", ToolCategory.WRITE, false);
     register(map, AgentToolNames.MANAGE_BLOG, "管理博客与分享", ToolCategory.WRITE, false);

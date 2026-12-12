@@ -1,6 +1,7 @@
 package com.donts.backend.agent.application.task.dto;
 
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
+import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import java.util.List;
@@ -21,6 +22,7 @@ import lombok.Builder;
  * @param capabilities 准入时冻结的工具、技能与沙箱能力快照
  * @param workflow 显式选择的固定文档工作流源，非工作流任务为 null
  * @param deliveryRequirements 当前目标修订的逐项交付要求列表
+ * @param completedTargets 当前目标已经核验通过的结果，供恢复时避免重复执行
  * @param activatedSkills 本任务已激活并持久化的技能名称集合，用于沙箱重启或续跑时自动重挂
  */
 @Builder(toBuilder = true)
@@ -36,8 +38,10 @@ public record RunInput(
     CapabilitySnapshot capabilities,
     DocumentWorkflowSource workflow,
     List<DeliveryRequirement> deliveryRequirements,
+    List<DeliveryItem> completedTargets,
     Set<String> activatedSkills) {
   public RunInput {
+    completedTargets = completedTargets == null ? List.of() : List.copyOf(completedTargets);
     visibleRefs = visibleRefs == null ? List.of() : List.copyOf(visibleRefs);
     deliveryRequirements =
         deliveryRequirements == null ? List.of() : List.copyOf(deliveryRequirements);

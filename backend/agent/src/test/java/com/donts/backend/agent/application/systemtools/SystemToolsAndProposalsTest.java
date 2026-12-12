@@ -105,7 +105,7 @@ class SystemToolsAndProposalsTest {
   }
 
   @Test
-  void toolCatalogMaintainsFixed24PrimitivesAndLegacyCreateCaptureCompatibility() {
+  void toolCatalogExposesOnlyCurrentPrimitives() {
     assertThat(AgentToolNames.MANDATORY_CORE_NAMES)
         .hasSize(9)
         .contains(
@@ -113,14 +113,14 @@ class SystemToolsAndProposalsTest {
             AgentToolNames.MANAGE_DOC,
             AgentToolNames.MANAGE_BLOG,
             AgentToolNames.WORKSPACE)
-        .doesNotContain(AgentToolNames.CREATE_CAPTURE);
+        .doesNotContain("create_capture");
     assertThat(AgentToolNames.CORE_NAMES).hasSize(12);
     assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).hasSize(19);
     assertThat(TaskToolCatalog.allows(AgentToolNames.CAPTURE)).isTrue();
     assertThat(TaskToolCatalog.allows(AgentToolNames.MANAGE_DOC)).isTrue();
     assertThat(TaskToolCatalog.allows(AgentToolNames.MANAGE_BLOG)).isTrue();
     assertThat(TaskToolCatalog.allows(AgentToolNames.WORKSPACE)).isTrue();
-    assertThat(TaskToolCatalog.allows(AgentToolNames.CREATE_CAPTURE)).isTrue();
+    assertThat(TaskToolCatalog.allows("create_capture")).isFalse();
 
     assertThat(AgentToolCatalog.resolve(AgentToolNames.CAPTURE).displayLabel()).isEqualTo("管理收集箱");
     assertThat(AgentToolCatalog.resolve(AgentToolNames.MANAGE_DOC).displayLabel())
@@ -129,8 +129,6 @@ class SystemToolsAndProposalsTest {
         .isEqualTo("管理博客与分享");
     assertThat(AgentToolCatalog.resolve(AgentToolNames.WORKSPACE).displayLabel())
         .isEqualTo("管理工作区");
-    assertThat(AgentToolCatalog.resolve(AgentToolNames.CREATE_CAPTURE).displayLabel())
-        .isEqualTo("整理收集条目");
 
     assertThat(
             ToolTracePreview.inputPreview(
@@ -194,6 +192,16 @@ class SystemToolsAndProposalsTest {
         .thenReturn(appliedReceipt("doc-1"));
 
     ManageBlogToolHandler handler = new ManageBlogToolHandler(blog, approvals);
+    assertThatThrownBy(
+            () ->
+                handler.inputSchema(false).decode(Map.of("action", "share_create", "postId", "p")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                handler
+                    .inputSchema(false)
+                    .decode(Map.of("action", "publish", "documentId", "d", "baseRevision", 1.9)))
+        .isInstanceOf(IllegalArgumentException.class);
 
     // 1. publish in BYPASS mode MUST still suspend for explicit human approval!
     ToolOutcome<Object> publishOutcome =
@@ -277,6 +285,11 @@ class SystemToolsAndProposalsTest {
     verify(approvals, never()).prepareSystemAction(any(), any(), any());
 
     // Reversible writes suspend in DEFAULT and auto-approve in BYPASS
+    var create = Map.<String, Object>of("action", "create", "rawText", "一条纯文字灵感");
+    assertThat(captureTool.invoke(create, call("capture", ApprovalMode.DEFAULT)))
+        .isInstanceOf(ToolOutcome.AwaitingDecision.class);
+    assertThat(captureTool.invoke(create, call("capture", ApprovalMode.BYPASS)))
+        .isInstanceOf(ToolOutcome.Succeeded.class);
     assertThat(
             captureTool.invoke(
                 Map.of("action", "trash", "captureId", "cap-1"),
@@ -293,21 +306,74 @@ class SystemToolsAndProposalsTest {
                 call("workspace", ApprovalMode.BYPASS)))
         .isInstanceOf(ToolOutcome.Succeeded.class);
 
+    assertThat(captureTool.inputSchema(true).decode(Map.of("action", "get", "captureId", "c")))
+        .containsEntry("captureId", "c");
+    assertThatThrownBy(() -> captureTool.inputSchema(true).decode(create))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> docTool.inputSchema(true).decode(Map.of("action", "trash", "documentId", "d")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                workspaceTool
+                    .inputSchema(true)
+                    .decode(Map.of("action", "preferences_update", "theme", "dark")))
+        .isInstanceOf(IllegalArgumentException.class);
+
+    assertThatThrownBy(
+            () ->
+                docTool
+                    .inputSchema(true)
+                    .decode(Map.of("action", "trash_list", "page", 1L + Integer.MAX_VALUE)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(
+            docTool
+                .inputSchema(true)
+                .decode(
+                    Map.of(
+                        "action", "version_detail", "documentId", "d", "revision", Long.MAX_VALUE)))
+        .containsEntry("revision", Long.MAX_VALUE);
+
+    // 校验须发生在分派前，不允许字段串用到其他动作。
+    assertThatThrownBy(
+            () ->
+                captureTool
+                    .inputSchema(false)
+                    .decode(Map.of("action", "trash", "captureId", "c", "title", "ignored")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                docTool.inputSchema(false).decode(Map.of("action", "set_tags", "documentId", "d")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                workspaceTool
+                    .inputSchema(false)
+                    .decode(Map.of("action", "skill_save", "theme", "light")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(
+            docTool
+                .inputSchema(false)
+                .decode(Map.of("action", "set_tags", "documentId", "d", "tagIds", List.of())))
+        .containsEntry("tagIds", List.of());
+
     // Security red lines: permanent deletes, auth/sessions, API keys, approval-mode toggling
     // rejected
-    assertThatThrownBy(() -> captureTool.schema(false).decode(Map.of("action", "permanent_delete")))
+    assertThatThrownBy(
+            () -> captureTool.inputSchema(false).decode(Map.of("action", "permanent_delete")))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> docTool.schema(false).decode(Map.of("action", "empty_trash")))
+    assertThatThrownBy(() -> docTool.inputSchema(false).decode(Map.of("action", "empty_trash")))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> docTool.schema(false).decode(Map.of("action", "delete_tag")))
+    assertThatThrownBy(() -> docTool.inputSchema(false).decode(Map.of("action", "delete_tag")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
-            () -> workspaceTool.schema(false).decode(Map.of("action", "set_approval_mode")))
+            () -> workspaceTool.inputSchema(false).decode(Map.of("action", "set_approval_mode")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
-            () -> workspaceTool.schema(false).decode(Map.of("action", "change_password")))
+            () -> workspaceTool.inputSchema(false).decode(Map.of("action", "change_password")))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> workspaceTool.schema(false).decode(Map.of("action", "list_api_keys")))
+    assertThatThrownBy(
+            () -> workspaceTool.inputSchema(false).decode(Map.of("action", "list_api_keys")))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

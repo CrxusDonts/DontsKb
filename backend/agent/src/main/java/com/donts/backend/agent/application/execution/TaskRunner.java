@@ -127,7 +127,11 @@ public class TaskRunner {
       // 1. 按当前租约装载不可变 RunInput，并确保本目标修订已初始化交付要求。
       RunInput loaded = tasks.loadRunInput(lease);
       List<DeliveryRequirement> requirements = delivery.ensureRequirements(loaded);
-      effectiveInput = loaded.toBuilder().deliveryRequirements(requirements).build();
+      effectiveInput =
+          loaded.toBuilder()
+              .deliveryRequirements(requirements)
+              .completedTargets(delivery.completedTargets(loaded))
+              .build();
       RunInput executionInput = effectiveInput;
 
       // 2. 按是否携带固定文档工作流路由执行；通用任务通过流式边界装饰器展开短句柄并回调交付缺口核验。

@@ -12,7 +12,6 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
-import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
@@ -36,13 +35,11 @@ import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.OutputRef;
-import com.donts.backend.agent.infrastructure.engine.capture.CreateCaptureTool;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
-import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.capture.api.CaptureManageApi;
 import com.donts.backend.capture.api.dto.CaptureDetail;
 import com.donts.backend.common.json.JsonUtils;
@@ -69,7 +66,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.scheduler.Schedulers;
 
-/** 验证 publish_output / write_doc / create_capture / capture 返回会话短句柄并立即可被 dontskb-ref 实时解析。 */
+/** 验证 publish_output / write_doc / capture 返回会话短句柄并立即可被 dontskb-ref 实时解析。 */
 class WorkspaceSandboxToolsPublishHandleTest {
   private static final String OWNER = "owner-1";
   private static final String CONV = "conv-1";
@@ -219,7 +216,12 @@ class WorkspaceSandboxToolsPublishHandleTest {
     ConversationDocumentReads docReads = mock(ConversationDocumentReads.class);
     when(authoring.write(eq(lease), eq("call-w1"), any(), eq(ApprovalMode.BYPASS), eq(null)))
         .thenReturn(
-            new DocumentWriteResult.Applied("doc-100", 1L, "设计稿", List.of("b1"), List.of()));
+            DocumentWriteResult.Applied.builder()
+                .documentId("doc-100")
+                .revision(1L)
+                .title("设计稿")
+                .changedBlockIds(List.of("b1"))
+                .build());
     when(docReads.record(lease, "doc-100", "设计稿", 1L)).thenReturn("d4");
 
     DocumentAuthoringTools docTools =
@@ -241,62 +243,44 @@ class WorkspaceSandboxToolsPublishHandleTest {
     String writeJson = ((TextBlock) writeResult.getOutput().getFirst()).getText();
     assertThat(writeJson).contains("\"handle\":\"d4\"", "\"refLink\":\"dontskb-ref:d4\"");
 
-    // 2. create_capture 直写返回 c2 句柄。
-    CaptureAgentApi captureApi = mock(CaptureAgentApi.class);
+    // capture 的新建与回读必须提供同一个短句柄。
     ApprovalService approvals = mock(ApprovalService.class);
     ConversationStore conversations = mock(ConversationStore.class);
-    CaptureAgentApi.Note note = new CaptureAgentApi.Note("灵感", "正文");
-    when(captureApi.validateNote("灵感", "正文")).thenReturn(note);
-    ProposalSummary pending =
-        ProposalSummary.builder()
-            .id("prop-c2")
-            .taskId(TASK)
-            .kind(ProposalKind.CAPTURE_NOTE.getCode())
-            .status("pending")
-            .goalRevision(1L)
-            .build();
     OperationReceipt capReceipt =
         OperationReceipt.builder()
-            .action(ProposalKind.CAPTURE_NOTE.getCode())
+            .action(ProposalKind.SYSTEM_ACTION.getCode())
             .targetId("cap-200")
             .operationId("prop-c2")
             .revision(1L)
             .changedBlockIds(List.of())
             .build();
-    ProposalSummary appliedCap = pending.toBuilder().status("applied").receipt(capReceipt).build();
-    when(approvals.prepareCapture(lease, "call-c2", note)).thenReturn(pending);
-    when(approvals.tryAutoCapture(lease, "prop-c2", true)).thenReturn(true);
-    when(approvals.inspect(OWNER, "prop-c2")).thenReturn(appliedCap);
+    when(approvals.createAutoApprovedSystemAction(eq(lease), eq("call-c2"), any()))
+        .thenReturn(capReceipt);
     when(conversations.findReferenceHandle(
             OWNER, CONV, "capture", new CaptureRef("cap-200", 1L).objectKey()))
         .thenReturn(Optional.of("c2"));
 
-    CreateCaptureTool captureTool =
-        new CreateCaptureTool(
-            captureApi, approvals, Schedulers.immediate(), providerOf(conversations));
-    Toolkit capToolkit = captureTool.toolkit(lease, ApprovalMode.BYPASS);
-    ToolUseBlock capCall =
-        ToolUseBlock.builder()
-            .id("call-c2")
-            .name(AgentToolNames.CREATE_CAPTURE)
-            .input(Map.of("title", "灵感", "text", "正文"))
-            .build();
-    ToolResultBlock capResult =
-        capToolkit
-            .getTool(AgentToolNames.CREATE_CAPTURE)
-            .callAsync(
-                ToolCallParam.builder().toolUseBlock(capCall).input(capCall.getInput()).build())
-            .block();
-    String capJson = ((TextBlock) capResult.getOutput().getFirst()).getText();
-    assertThat(capJson).contains("\"handle\":\"c2\"", "\"refLink\":\"dontskb-ref:c2\"");
-
-    // 3. capture(action=get) 返回 metadata.handle = c2。
     CaptureManageApi captureManage = mock(CaptureManageApi.class);
     CaptureDetail detail =
         CaptureDetail.builder().id("cap-200").title("灵感").displayTitle("灵感").revision(1L).build();
     when(captureManage.get(OWNER, "cap-200")).thenReturn(detail);
     CaptureToolHandler handler =
         new CaptureToolHandler(captureManage, approvals, providerOf(conversations));
+    ToolCall create =
+        ToolCall.builder()
+            .lease(lease)
+            .callId("call-c2")
+            .toolName(AgentToolNames.CAPTURE)
+            .inputHash("hash-c2")
+            .active(() -> true)
+            .approvalMode(ApprovalMode.BYPASS)
+            .build();
+    var result = handler.invoke(Map.of("action", "create", "title", "灵感", "rawText", "正文"), create);
+    assertThat(result).isInstanceOf(ToolOutcome.Succeeded.class);
+    @SuppressWarnings("unchecked")
+    var body = (Map<String, Object>) ((ToolOutcome.Succeeded<?>) result).value();
+    assertThat(body).containsEntry("handle", "c2").containsEntry("refLink", "dontskb-ref:c2");
+
     ToolCall call =
         new ToolCall(
             lease,
@@ -450,8 +434,20 @@ class WorkspaceSandboxToolsPublishHandleTest {
     when(approvalStore.resolutions(lease))
         .thenReturn(
             List.of(
-                new ProposalResolution("call-edit-res", 1L, "applied", editReceipt, null),
-                new ProposalResolution("call-create-res", 1L, "applied", createReceipt, null)));
+                ProposalResolution.builder()
+                    .proposalId("p-edit")
+                    .callId("call-edit-res")
+                    .goalRevision(1L)
+                    .status("applied")
+                    .receipt(editReceipt)
+                    .build(),
+                ProposalResolution.builder()
+                    .proposalId("p-create")
+                    .callId("call-create-res")
+                    .goalRevision(1L)
+                    .status("applied")
+                    .receipt(createReceipt)
+                    .build()));
     when(resumeConv.findReferenceHandle(
             OWNER, CONV, "document", new DocumentRef("doc-existing", 5L).objectKey()))
         .thenReturn(Optional.of("d1"));

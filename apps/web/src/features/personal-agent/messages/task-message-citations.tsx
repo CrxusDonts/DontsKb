@@ -1,17 +1,18 @@
 import { type ComponentProps, createContext, memo, useContext } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import { InlineCitation } from '../cuelark/inline-citation';
 import type { SourceKind } from '../cuelark/sources';
 import type { PersonalTask } from '../runtime/task-stream';
-import { InlineWorkRefChip, isWorkRefUrl, parseInlineWorkRef } from './inline-work-ref-chip';
+import { answerSyntax, isGenericCitationLabel, isWorkRefUrl, MATERIAL_PREFIX } from './citation-markdown';
+import { InlineWorkRefChip, parseInlineWorkRef } from './inline-work-ref-chip';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 
+import { MathSpan } from './math-span';
+
 export type TaskMaterial = PersonalTask['materials'][number];
 
-const MATERIAL_PREFIX = 'dontskb-material:';
 const GENERIC_SOURCE_TITLES = new Set(['网络搜索', '网页正文', '同站资料', '研究报告', '网页正文提取']);
 
 function stripVendorPrefix(title: string): string {
@@ -99,18 +100,21 @@ export function AgentMarkdownLink({ href, children }: ComponentProps<'a'>) {
     const excerpt = material.card?.summary?.trim() || undefined;
     const url = material.card?.url?.trim() || undefined;
     return (
-      <InlineCitation
-        index={number}
-        ariaLabel={`引用 ${number}：${material.title}`}
-        source={{
-          title: primary,
-          kind,
-          detail: secondary,
-          excerpt,
-          url,
-        }}
-        onSelect={() => citations.open(id)}
-      />
+      <>
+        {typeof children === 'string' && isGenericCitationLabel(children) ? null : children}
+        <InlineCitation
+          index={number}
+          ariaLabel={`引用 ${number}：${material.title}`}
+          source={{
+            title: primary,
+            kind,
+            detail: secondary,
+            excerpt,
+            url,
+          }}
+          onSelect={() => citations.open(id)}
+        />
+      </>
     );
   }
   return <span>{children}（来源未核实）</span>;
@@ -126,6 +130,7 @@ export function transformMaterialUrl(url: string) {
 
 const markdownComponents = {
   img: MaterialImage,
+  span: MathSpan,
   a: AgentMarkdownLink,
   pre: MarkdownCodeBlock,
   blockquote: MarkdownBlockquote,
@@ -133,106 +138,26 @@ const markdownComponents = {
 };
 
 const taskRemarkPlugins: NonNullable<ComponentProps<typeof Markdown>['remarkPlugins']> = [
-  remarkGfm,
+  ...answerSyntax,
   [readableParagraphs, { incremental: true }],
 ];
 
-function stripFencedCodeBlocks(markdown: string): string {
-  const lines = markdown.split(/\r?\n/);
-  const kept: string[] = [];
-  let fenceChar = '';
-  let fenceLen = 0;
-  for (const line of lines) {
-    const match = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line);
-    if (!fenceChar) {
-      if (match) {
-        const marker = match[1]!;
-        if (marker[0] === '`' && line.slice(match[0].length).includes('`')) {
-          kept.push(line);
-        } else {
-          fenceChar = marker[0]!;
-          fenceLen = marker.length;
-        }
-      } else {
-        kept.push(line);
-      }
-    } else {
-      const closeMatch = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-      if (closeMatch && closeMatch[1]![0] === fenceChar && closeMatch[1]!.length >= fenceLen) {
-        fenceChar = '';
-        fenceLen = 0;
-      }
-    }
-  }
-  return kept.join('\n');
-}
+const standaloneRemarkPlugins: NonNullable<ComponentProps<typeof Markdown>['remarkPlugins']> = [
+  ...answerSyntax,
+  readableParagraphs,
+];
 
-function stripInlineCodeSpans(text: string): string {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] === '`') {
-      let ticks = 1;
-      while (i + ticks < text.length && text[i + ticks] === '`') ticks++;
-      const closing = text.indexOf('`'.repeat(ticks), i + ticks);
-      if (closing >= 0) {
-        i = closing + ticks;
-        continue;
-      }
-      out += '`'.repeat(ticks);
-      i += ticks;
-      continue;
-    }
-    out += text[i];
-    i++;
-  }
-  return out;
-}
-
-export function collectCitedMaterialNumbers(markdown: string, materialIds: ReadonlySet<string>): Map<string, number> {
-  const numbers = new Map<string, number>();
-  if (!markdown || materialIds.size === 0) return numbers;
-  const withoutFences = stripFencedCodeBlocks(markdown);
-  const definitions = new Map<string, string>();
-  const defPattern = /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?(dontskb-material:[^\s>]+)>?/gm;
-  for (let match = defPattern.exec(withoutFences); match !== null; match = defPattern.exec(withoutFences)) {
-    const label = match[1]!.trim().replace(/\s+/g, ' ').toLowerCase();
-    const url = match[2]!;
-    if (!definitions.has(label)) definitions.set(label, url);
-  }
-  const prose = stripInlineCodeSpans(withoutFences.replace(defPattern, ''));
-  const tokenPattern = /\[((?:[^\]\\]|\\.)*)\](?:\(\s*<?(dontskb-material:[^\s)>]+)>?[^)]*\)|\[([^\]]*)\])?/g;
-  for (let match = tokenPattern.exec(prose); match !== null; match = tokenPattern.exec(prose)) {
-    const labelText = match[1] ?? '';
-    const inlineUrl = match[2];
-    const refLabel = match[3];
-    let url: string | undefined;
-    if (inlineUrl) {
-      url = inlineUrl;
-    } else if (refLabel !== undefined) {
-      const lookup = (refLabel.trim() || labelText.trim()).replace(/\s+/g, ' ').toLowerCase();
-      url = definitions.get(lookup);
-    } else if (definitions.size > 0) {
-      const nextChar = prose[tokenPattern.lastIndex];
-      if (nextChar !== '(' && nextChar !== '[' && nextChar !== ':') {
-        const lookup = labelText.trim().replace(/\s+/g, ' ').toLowerCase();
-        url = definitions.get(lookup);
-      }
-    }
-    if (!url?.startsWith(MATERIAL_PREFIX)) continue;
-    const id = url.slice(MATERIAL_PREFIX.length);
-    if (materialIds.has(id) && !numbers.has(id)) {
-      numbers.set(id, numbers.size + 1);
-    }
-  }
-  return numbers;
-}
-
-export const TaskAnswerMarkdown = memo(function TaskAnswerMarkdown({ text }: { text: string }) {
+export const TaskAnswerMarkdown = memo(function TaskAnswerMarkdown({
+  text,
+  incremental = true,
+}: {
+  text: string;
+  incremental?: boolean;
+}) {
   return (
     <Markdown
       skipHtml
-      remarkPlugins={taskRemarkPlugins}
+      remarkPlugins={incremental ? taskRemarkPlugins : standaloneRemarkPlugins}
       urlTransform={transformMaterialUrl}
       components={markdownComponents}
     >

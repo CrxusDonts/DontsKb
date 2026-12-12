@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -40,6 +41,76 @@ class MemoryToolAndConsolidationTest {
   private static final String TASK = UUID.randomUUID().toString();
 
   @Test
+  void memoryRejectsParametersFromAnotherAction() {
+    var schema =
+        new MemoryToolHandler(mock(PersonalMemoryStore.class), mock(EpisodeMemorySearch.class))
+            .inputSchema(false);
+    assertThatThrownBy(() -> schema.decode(Map.of("action", "list", "assertion", "不能混用写入参数")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("assertion");
+    assertThatThrownBy(
+            () ->
+                schema.decode(
+                    Map.of("action", "forget", "id", OWNER, "revision", 1, "assertion", "保留这条")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("assertion");
+    assertThatThrownBy(
+            () ->
+                schema.decode(
+                    Map.of("action", "save", "topic", "周报", "assertion", "先写风险", "id", OWNER)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("id");
+    assertThatThrownBy(
+            () -> schema.decode(Map.of("action", "correct", "id", OWNER, "assertion", "先写风险")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("revision");
+  }
+
+  @Test
+  void memoryKeepsExactRevisionsAndChecksUnicodeAndPaginationBounds() {
+    var schema =
+        new MemoryToolHandler(mock(PersonalMemoryStore.class), mock(EpisodeMemorySearch.class))
+            .inputSchema(false);
+    var correction =
+        schema.decode(
+            Map.of(
+                "action",
+                "correct",
+                "id",
+                OWNER,
+                "revision",
+                Long.MAX_VALUE,
+                "assertion",
+                "先写风险",
+                "topic",
+                "📋报"));
+    assertThat(correction.evidence().topic()).isEqualTo("📋报");
+    assertThat(correction.revision()).isEqualTo(Long.MAX_VALUE);
+    var forget = schema.decode(Map.of("action", "forget", "id", OWNER, "revision", 2));
+    assertThat(forget.id()).isEqualTo(OWNER);
+    assertThat(forget.evidence()).isNull();
+    assertThatThrownBy(
+            () -> schema.decode(Map.of("action", "forget", "id", OWNER, "revision", 1.2)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> schema.decode(Map.of("action", "save", "topic", " 📋 ", "assertion", "每周复盘")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                schema.decode(
+                    Map.of("action", "recall", "queries", List.of("权衡", "x".repeat(257)))))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> schema.decode(Map.of("action", "recall", "queries", List.of(), "recentDays", 7)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> schema.decode(Map.of("action", "list", "offset", 10_001)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> schema.decode(Map.of("action", "list", "limit", 101)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(schema.decode(Map.of("action", "list")).limit()).isEqualTo(50);
+  }
+
+  @Test
   void foregroundSaveRejectsSemanticNearDuplicateWithExistingIdRevisionTopicAndExcerpt() {
     PersonalMemoryStore store = mock(PersonalMemoryStore.class);
     EpisodeMemorySearch episodes = mock(EpisodeMemorySearch.class);
@@ -67,7 +138,7 @@ class MemoryToolAndConsolidationTest {
 
     MemoryToolHandler.Input input =
         handler
-            .schema(false)
+            .inputSchema(false)
             .decode(
                 Map.of("action", "save", "topic", "技术博客文风", "assertion", "技术博客开头直接给结论，不要堆叠背景废话。"));
     String existingId = UUID.randomUUID().toString();
@@ -116,7 +187,7 @@ class MemoryToolAndConsolidationTest {
 
     MemoryToolHandler.Input input =
         handler
-            .schema(false)
+            .inputSchema(false)
             .decode(Map.of("action", "save", "topic", "周报", "assertion", "周报先列风险再列进展。"));
     String newId = UUID.randomUUID().toString();
     when(semanticGuard.findNearDuplicate(OWNER, input.evidence())).thenReturn(Optional.empty());

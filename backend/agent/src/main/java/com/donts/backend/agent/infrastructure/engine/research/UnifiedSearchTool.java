@@ -74,21 +74,19 @@ public class UnifiedSearchTool
           Map.of(
               FIELD_QUERY,
               ToolSchemas.described(
-                  ToolSchemas.stringRange(1, MAX_QUERY_CODE_POINTS),
-                  "检索关键词（scope=references 时可省略以列举最近工作对象）"),
+                  ToolSchemas.stringRange(1, MAX_QUERY_CODE_POINTS), "仅 references 可省略以列出最近引用"),
               FIELD_SCOPE,
               ToolSchemas.described(
                   ToolSchemas.stringEnum(
                       List.of(SCOPE_ALL, SCOPE_KNOWLEDGE, SCOPE_CAPTURES, SCOPE_REFERENCES)),
-                  "检索范围：all（默认，同时检索知识/收集/引用）、knowledge、captures 或 references"),
+                  "默认 all"),
               FIELD_REF_TYPE,
               ToolSchemas.described(
                   ToolSchemas.stringEnum(
                       Arrays.stream(WorkRefType.values()).map(WorkRefType::getCode).toList()),
-                  "仅在检索会话引用时按类型过滤（material/document/capture/output/proposal/task）"),
+                  "只过滤会话引用"),
               FIELD_LIMIT,
-              ToolSchemas.described(
-                  ToolSchemas.integerRange(1, MAX_LIMIT), "最多返回候选条数（1..20，默认 10）")),
+              ToolSchemas.described(ToolSchemas.integerRange(1, MAX_LIMIT), "默认 10")),
           List.of(),
           UnifiedSearchTool::decodeInput);
 
@@ -108,11 +106,11 @@ public class UnifiedSearchTool
 
   @Override
   public String description() {
-    return "统一检索本人知识库文章、收集卡片与本会话工作集引用，返回含 id/handle、kind、title、sourceUrl 与 snippet 的紧凑候选列表；读取全文请继续调用 read_doc 或 read_ref。";
+    return "检索知识库文章、收集卡片或本会话引用。返回 ID、句柄与摘要，全文用 read_doc 或 read_ref。";
   }
 
   @Override
-  public ToolInputSchema<Input> schema(boolean sandboxEnabled) {
+  public ToolInputSchema<Input> inputSchema(boolean readOnly) {
     return SCHEMA;
   }
 

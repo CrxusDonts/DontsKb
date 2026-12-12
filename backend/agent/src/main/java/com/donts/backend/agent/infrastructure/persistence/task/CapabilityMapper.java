@@ -11,6 +11,14 @@ public interface CapabilityMapper {
       "UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{capabilities}',CAST(#{snapshot} AS jsonb),true) WHERE owner_id=#{ownerId} AND id=#{taskId} AND NOT jsonb_exists(attributes,'capabilities')")
   int insert(String ownerId, String taskId, String snapshot);
 
+  @Update(
+      """
+      UPDATE agent_tasks SET attributes=jsonb_set(attributes,'{capabilities}',CAST(#{snapshot} AS jsonb),true)
+      WHERE owner_id=#{ownerId} AND id=#{taskId} AND goal_revision=#{revision}
+        AND workflow_input IS NULL AND jsonb_exists(attributes,'capabilities')
+      """)
+  int restrictToReadOnly(String ownerId, String taskId, long revision, String snapshot);
+
   @Select(
       "SELECT (attributes->'capabilities')::text FROM agent_tasks WHERE owner_id=#{ownerId} AND id=#{taskId} AND jsonb_exists(attributes,'capabilities')")
   String find(String ownerId, String taskId);

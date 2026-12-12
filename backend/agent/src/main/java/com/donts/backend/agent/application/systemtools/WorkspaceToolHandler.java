@@ -19,6 +19,7 @@ import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
+import com.donts.backend.agent.application.execution.tool.ToolActionSchema;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
@@ -35,7 +36,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -68,26 +68,39 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
   /** 只读操作：分页列出账号定时计划。 */
   static final String ACTION_SCHEDULES_LIST = "schedules_list";
 
-  /** 全部合法动作有序清单。 */
-  private static final List<String> ALL_ACTIONS =
-      List.of(
-          ACTION_ACTIVITY,
-          ACTION_NAVIGATION,
-          ACTION_PREFERENCES_GET,
-          ACTION_PREFERENCES_UPDATE,
-          ACTION_SKILLS_LIST,
-          ACTION_SKILL_SAVE,
-          ACTION_CONVERSATIONS_LIST,
-          ACTION_SCHEDULES_LIST);
-
-  /** 合法动作白名单集合。 */
-  private static final Set<String> VALID_ACTIONS = Set.copyOf(ALL_ACTIONS);
-
-  /** 工具 JSON Schema 属性映射。 */
-  private static final Map<String, Object> FIELDS = buildFields();
-
-  /** 参数解码与校验 Schema。 */
-  private static final ToolInputSchema<Map<String, Object>> SCHEMA = new WorkspaceInputSchema();
+  /** 动作参数表同时生成模型说明和执行前校验。 */
+  private static final ToolActionSchema.Views SCHEMA =
+      new ToolActionSchema()
+          .action(
+              ACTION_ACTIVITY,
+              List.of(),
+              SystemActionFields.RANGE,
+              SystemActionFields.DATE,
+              SystemActionFields.TIME_ZONE,
+              SystemActionFields.PAGE)
+          .action(ACTION_NAVIGATION, List.of())
+          .action(ACTION_PREFERENCES_GET, List.of())
+          .action(
+              ACTION_PREFERENCES_UPDATE,
+              List.of(),
+              SystemActionFields.THEME,
+              SystemActionFields.DOCUMENT_FONT,
+              SystemActionFields.DOCUMENT_WIDTH)
+          .action(
+              ACTION_SKILLS_LIST, List.of(), SystemActionFields.ENABLED, SystemActionFields.QUERY)
+          .action(
+              ACTION_SKILL_SAVE,
+              List.of(SystemActionFields.SKILL_MD),
+              SystemActionFields.SKILL_ID,
+              SystemActionFields.BASE_REVISION,
+              SystemActionFields.ENABLED)
+          .action(ACTION_CONVERSATIONS_LIST, List.of(), SystemActionFields.LIMIT)
+          .action(
+              ACTION_SCHEDULES_LIST,
+              List.of(),
+              SystemActionFields.PAGE,
+              SystemActionFields.PAGE_SIZE)
+          .build(AgentToolNames.WORKSPACE, buildFields());
 
   /** 工作区活动只读端口（由 backend-app 适配提供）。 */
   private final ObjectProvider<WorkspaceActivityPort> activityPort;
@@ -117,12 +130,12 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
 
   @Override
   public String description() {
-    return "查询或管理工作区状态与外观偏好：只读查询 activity/navigation/preferences_get/skills_list/conversations_list/schedules_list 直接返回；可逆写操作 preferences_update（仅外观主题/字体/宽度）与 skill_save（保存个人自定义技能）生成系统操作提案。不支持修改认证、密钥、模型配置或审批模式。";
+    return "查询工作区活动、导航、会话和计划，管理外观偏好与个人技能。";
   }
 
   @Override
-  public ToolInputSchema<Map<String, Object>> schema(boolean sandboxEnabled) {
-    return SCHEMA;
+  public ToolInputSchema<Map<String, Object>> inputSchema(boolean readOnly) {
+    return SCHEMA.select(readOnly);
   }
 
   @Override
@@ -286,72 +299,30 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
   }
 
   private static Map<String, Object> buildFields() {
-    Map<String, Object> map = new LinkedHashMap<>();
-    map.put(SystemActionFields.ACTION, ToolSchemas.stringEnum(ALL_ACTIONS));
-    map.put(
-        SystemActionFields.RANGE,
-        ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of("7d", "30d", "all")), "activity 汇总时间范围"));
-    map.put(
-        SystemActionFields.DATE,
-        ToolSchemas.described(ToolSchemas.string(), "activity 按日明细日期（YYYY-MM-DD）"));
-    map.put(
-        SystemActionFields.TIME_ZONE,
-        ToolSchemas.described(ToolSchemas.string(), "activity IANA 时区（默认 Asia/Shanghai）"));
-    map.put(
-        SystemActionFields.THEME,
-        ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of("system", "light", "dark")), "preferences_update 外观主题"));
-    map.put(
-        SystemActionFields.DOCUMENT_FONT,
-        ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of("sans", "serif")), "preferences_update 正文字体"));
-    map.put(
-        SystemActionFields.DOCUMENT_WIDTH,
-        ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of("standard", "wide")), "preferences_update 正文宽度"));
-    map.put(
-        SystemActionFields.SKILL_ID,
-        ToolSchemas.described(ToolSchemas.string(), "skill_save 更新已有自定义技能时的技能 ID（新建留空）"));
-    map.put(
-        SystemActionFields.BASE_REVISION,
-        ToolSchemas.described(ToolSchemas.integerMin(1), "skill_save 更新已有技能时的乐观锁修订号"));
-    map.put(
-        SystemActionFields.SKILL_MD,
-        ToolSchemas.described(ToolSchemas.string(), "skill_save 完整 SKILL.md 文本"));
-    map.put(
-        SystemActionFields.ENABLED,
-        ToolSchemas.described(ToolSchemas.bool(), "skills_list 启用过滤或 skill_save 启用开关"));
-    map.put(
-        SystemActionFields.QUERY, ToolSchemas.described(ToolSchemas.string(), "skills_list 关键词过滤"));
-    map.put(
-        SystemActionFields.LIMIT,
-        ToolSchemas.described(ToolSchemas.integerRange(1, 100), "conversations_list 返回条数"));
-    map.put(
-        SystemActionFields.PAGE,
-        ToolSchemas.described(ToolSchemas.integerMin(1), "activity/schedules_list 页码"));
-    map.put(
-        SystemActionFields.PAGE_SIZE,
-        ToolSchemas.described(ToolSchemas.integerRange(1, 100), "schedules_list 每页条数"));
-    return Map.copyOf(map);
-  }
-
-  private static final class WorkspaceInputSchema implements ToolInputSchema<Map<String, Object>> {
-    @Override
-    public Map<String, Object> jsonSchema() {
-      return ToolSchemas.object(FIELDS, List.of(SystemActionFields.ACTION));
-    }
-
-    @Override
-    public Map<String, Object> decode(Map<String, Object> args) {
-      if (args == null || !FIELDS.keySet().containsAll(args.keySet())) {
-        throw new IllegalArgumentException("workspace 参数包含未知字段");
-      }
-      String action = reqString(args, SystemActionFields.ACTION);
-      if (!VALID_ACTIONS.contains(action)) {
-        throw new IllegalArgumentException("无效的 workspace 操作：" + action);
-      }
-      return args;
-    }
+    return Map.ofEntries(
+        Map.entry(SystemActionFields.RANGE, ToolSchemas.stringEnum(List.of("7d", "30d", "all"))),
+        Map.entry(
+            SystemActionFields.DATE, ToolSchemas.described(ToolSchemas.string(), "YYYY-MM-DD")),
+        Map.entry(
+            SystemActionFields.TIME_ZONE,
+            ToolSchemas.described(ToolSchemas.string(), "IANA 时区，默认 Asia/Shanghai")),
+        Map.entry(
+            SystemActionFields.THEME, ToolSchemas.stringEnum(List.of("system", "light", "dark"))),
+        Map.entry(
+            SystemActionFields.DOCUMENT_FONT, ToolSchemas.stringEnum(List.of("sans", "serif"))),
+        Map.entry(
+            SystemActionFields.DOCUMENT_WIDTH, ToolSchemas.stringEnum(List.of("standard", "wide"))),
+        Map.entry(
+            SystemActionFields.SKILL_ID,
+            ToolSchemas.described(ToolSchemas.string(), "更新技能时与 baseRevision 一起传，新建省略")),
+        Map.entry(SystemActionFields.BASE_REVISION, ToolSchemas.integerMin(1)),
+        Map.entry(
+            SystemActionFields.SKILL_MD,
+            ToolSchemas.described(ToolSchemas.string(), "完整 SKILL.md")),
+        Map.entry(SystemActionFields.ENABLED, ToolSchemas.bool()),
+        Map.entry(SystemActionFields.QUERY, ToolSchemas.string()),
+        Map.entry(SystemActionFields.LIMIT, ToolSchemas.integerRange(1, 100)),
+        Map.entry(SystemActionFields.PAGE, ToolSchemas.integerRange(1, Integer.MAX_VALUE)),
+        Map.entry(SystemActionFields.PAGE_SIZE, ToolSchemas.integerRange(1, 100)));
   }
 }

@@ -70,8 +70,8 @@ class LangfuseToolSpanTest {
       ToolUseBlock captureCall =
           ToolUseBlock.builder()
               .id("call-cap-2")
-              .name("create_capture")
-              .input(Map.of("text", "重要笔记"))
+              .name("capture")
+              .input(Map.of("action", "create", "rawText", "重要笔记"))
               .build();
       assertThatThrownBy(
               () ->

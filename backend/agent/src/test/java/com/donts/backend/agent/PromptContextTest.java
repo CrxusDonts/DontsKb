@@ -79,8 +79,9 @@ class PromptContextTest {
 
   @Test
   void personalAgentExplainsUserResultsWithoutTurningTheReplyIntoAnAuditLog() {
-    assertThat(AgentPrompt.PERSONAL_AGENT_V3.text())
-        .contains("结果与入口", "写入以正式回执为准", "结果未知先核实", "未完成如实说明缺口")
+    assertThat(AgentPrompt.CORE.text()).contains("操作结果不明时先核实", "还有哪些缺口");
+    assertThat(AgentPrompt.INTERACTION.text())
+        .contains("以正式回执为准", "尚未生效", "不编造链接")
         .doesNotContain("candidateRef", "artifactRef");
   }
 

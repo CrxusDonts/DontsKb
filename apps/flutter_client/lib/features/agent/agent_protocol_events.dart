@@ -412,15 +412,13 @@ class AgentEvent {
     final v = agentMap(raw), payload = agentMap(v['payload']);
     final kind = v['kind'];
     final taskId = v['taskId'];
-    final isKnownKind = kind is String && knownKinds.contains(kind);
     final isMessage = kind == 'message';
     if (v['schemaVersion'] != 2 ||
         v['conversationId'] != conversationId ||
         kind is! String ||
-        kind.isEmpty ||
+        !knownKinds.contains(kind) ||
         (taskId != null && taskId is! String) ||
-        (isKnownKind &&
-            !nullableTaskIdKinds.contains(kind) &&
+        (!nullableTaskIdKinds.contains(kind) &&
             (taskId is! String || taskId.isEmpty)) ||
         v['eventId'] is! String ||
         v['sequence'] is! int ||

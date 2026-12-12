@@ -66,8 +66,13 @@ const proposalStatusLabels: Record<string, string> = {
   conflicted: '冲突',
   executing: '执行中',
   unknown: '待核实',
-  cancelled: '已拒绝',
+  cancelled: '已取消',
 };
+
+export function proposalTabLabel(proposal: AgentProposal, count: number) {
+  const title = proposal.summary || '文章提案';
+  return count > 1 ? `${proposalStatusLabels[proposal.status] ?? proposal.status} · ${title}` : title;
+}
 
 export function itemIconForFile(fileName: string, contentType?: string | null) {
   const kind = detectPreviewKind(fileName, contentType);
@@ -393,7 +398,7 @@ export function WorkspacePaneCompactBar({
                 {docProposals.map(proposal => (
                   <DropdownMenuItem key={proposal.id} onSelect={() => onOpenProposalReview?.(proposal.id)}>
                     <FilePenLine aria-hidden />
-                    {proposal.summary || '文章提案'}
+                    {proposalTabLabel(proposal, docProposals.length)}
                   </DropdownMenuItem>
                 ))}
               </>

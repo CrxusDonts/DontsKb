@@ -183,7 +183,6 @@ class SandboxFatalToolTest {
             CurrentEngineFixtures.mcpCall(fixture.lease),
             authoring,
             CurrentEngineFixtures.diagramRenderTool(fixture.lease),
-            CurrentEngineFixtures.createCaptureTool(fixture.lease),
             fixture.tavily,
             new ApprovalResumption(mock(ApprovalStore.class)),
             state,

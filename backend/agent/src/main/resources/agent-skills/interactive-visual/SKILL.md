@@ -10,14 +10,14 @@ description: 制作交互式聊天微件（dontskb-widget）、可视化图解�
 ## 1. 分层表达选型（先选最轻，严禁超载内联）
 
 1. **静态与精炼结构化表达 → 原生内联块**
-   - 直接在聊天回复或文章中输出 `dontskb-chart`、`dontskb-metrics`、`dontskb-timeline`（**≤ 25 节点**）、`dontskb-tabs`、`dontskb-mindmap`、`mermaid` 或 `> [!NOTE|TIP|WARNING]`。
-   - 渲染秒出、风格与宿主完全一致，且可原样存入知识库文章。能用原生块精炼表达时，不要退回手写 HTML。
+   - 直接在聊天回复或文章中输出 `dontskb-chart`、`dontskb-metrics`、`dontskb-timeline`（**≤ 20 节点**）、`dontskb-tabs`、`dontskb-mindmap`、`mermaid` 或 `> [!NOTE|TIP|WARNING]`。
+   - 图表、指标卡、时间线和标签页使用严格 JSON。图表最多 24 个数据项或分类，多系列图最多 6 个系列。指标卡最多 12 项，时间线最多 20 项，标签页最多 8 栏。能用原生块清楚表达时优先使用。
 2. **Mode A：轻量单屏交互微件 → 聊天内联 `dontskb-widget`**
    - 适用于参数滑块、交互模拟器、公式计算器、状态/步骤演示、可点击的自定义 SVG 图解等原生块无法表达的单屏轻量交互。
    - 直接在聊天回复中输出 ```` ```dontskb-widget ```` 自包含 HTML+CSS+JS 代码块，前端会在安全沙箱内无缝内联渲染并自动测高。
    - 适用边界：总高度 **`<= 420px`**（硬上限 `450px`），单屏聚焦 1 个交互主题，不塞多面板或长表格。
 3. **Mode B：大数据集 / 全量明细 / 复杂多面板交互页 → 沙箱脚本生成 `outputs/*.html`**
-   - 何时必须走 Mode B：超过 `25` 条的逐条时间线/清单、全量明细对照、多 Tab/搜索/筛选/排序联动、总高度超过 `450px` 的仪表盘或完整交互图解页。
+   - 何时必须走 Mode B：超过 `20` 条的逐条时间线/清单、全量明细对照、多 Tab/搜索/筛选/排序联动、总高度超过 `450px` 的仪表盘或完整交互图解页。
    - **严禁**在聊天正文中硬写超大 JSON 或超长内联 HTML（极易触及单次输出上限导致截断）。
    - 标准流程：在沙箱工作区用脚本（如 Python/Node）从已读材料整理数据并生成自包含单文件 `outputs/<name>.html` → 用 `execute` 验证结构与脚本无语法错误（需要视觉复核或嵌入文章时配合 `render_diagram` / `read_file` 截图自检）→ 调用 `publish_output` 交付 → 聊天正文只提供精炼摘要与产物入口。
 

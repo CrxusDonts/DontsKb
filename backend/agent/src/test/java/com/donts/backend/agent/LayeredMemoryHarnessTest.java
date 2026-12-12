@@ -265,7 +265,7 @@ class LayeredMemoryHarnessTest {
     var preferences = mock(PersonalMemoryStore.class);
     var episodes = mock(EpisodeMemorySearch.class);
     var handler = new MemoryToolHandler(preferences, episodes);
-    var schema = handler.schema(false);
+    var schema = handler.inputSchema(false);
     Map<?, ?> properties = (Map<?, ?>) schema.jsonSchema().get("properties");
     assertThat(properties.containsKey("queries")).isTrue();
     assertThat(properties.containsKey("recentDays")).isTrue();

@@ -19,8 +19,10 @@ class AgentGoalOperation {
     required this.target,
     required this.operationId,
     required this.instruction,
+    this.readOnly = false,
   });
 
+  final bool readOnly;
   final AgentGoalKind kind;
   final AgentGoalTarget target;
   final String operationId, instruction;
@@ -36,6 +38,7 @@ class AgentGoalOperation {
   Map<String, Object> toSteerMessageRequest() => {
     'operationId': operationId,
     'action': 'steer',
+    if (readOnly) 'executionInputs': {'readOnly': true},
     'content': instruction,
     'targetTaskId': target.taskId,
     'expectedGoalRevision': target.revision,

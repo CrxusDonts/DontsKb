@@ -13,7 +13,7 @@ import type { ConversationMessage, PersonalTask, WorkRef, WorkRefSummary } from 
 import { ScheduleRunEvent } from '../schedules/schedule-run-event';
 import { partitionChatDeliverableOutputs } from '../workspace/workspace-state';
 import type { WorkspaceOutputSelection } from '../workspace/workspace-types';
-import { normalizeAgentCitationMarkdown } from './citation-markdown';
+import { prepareAgentCitations } from './citation-markdown';
 import { ConversationForkMenu } from './conversation-fork-menu';
 import type { ExecutionApi } from './execution-item';
 import { WorkRefContext } from './inline-work-ref-chip';
@@ -24,12 +24,7 @@ import { SentReferences } from './sent-references';
 import { AnswerReflowActions, CopyButton, QuickVisualFollowUpMenu } from './task-answer-actions';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskFiles } from './task-files';
-import {
-  CitationContext,
-  collectCitedMaterialNumbers,
-  describeSource,
-  TaskAnswerMarkdown,
-} from './task-message-citations';
+import { CitationContext, describeSource, TaskAnswerMarkdown } from './task-message-citations';
 import { TaskMessageAttachments, TaskMessageDeliveryLinks } from './task-message-deliveries';
 import { TaskProgress } from './task-progress';
 
@@ -141,33 +136,22 @@ export const TaskMessage = memo(function TaskMessage({
       ? task.currentText
       : '';
   const usedMaterials = useMemo(() => task.usedSources?.map(item => item.material) ?? [], [task.usedSources]);
-  const { numbers, ordered } = useMemo(() => {
-    const materialIds = new Set(usedMaterials.map(m => m.id));
-    const nextNumbers = collectCitedMaterialNumbers(text, materialIds);
+  const { numbers, ordered, displayText, copyText } = useMemo(() => {
+    const titles = new Map(usedMaterials.map(material => [material.id, describeSource(material).primary]));
+    const citations = prepareAgentCitations(text, titles, active);
+    const nextNumbers = citations.numbers;
     const nextOrdered = [...usedMaterials].sort(
       (a, b) => (nextNumbers.get(a.id) ?? Infinity) - (nextNumbers.get(b.id) ?? Infinity),
     );
     for (const material of nextOrdered) {
       if (!nextNumbers.has(material.id)) nextNumbers.set(material.id, nextNumbers.size + 1);
     }
-    return { numbers: nextNumbers, ordered: nextOrdered };
-  }, [text, usedMaterials]);
+    return { ...citations, ordered: nextOrdered };
+  }, [text, usedMaterials, active]);
   const citationContextValue = useMemo(
     () => ({ numbers, materials: usedMaterials, open: openSource }),
     [numbers, usedMaterials, openSource],
   );
-  const displayText = useMemo(() => {
-    if (!text || usedMaterials.length === 0) return text;
-    const verifiedTitles = new Map<string, string>();
-    for (const material of usedMaterials) {
-      if (!verifiedTitles.has(material.id)) {
-        verifiedTitles.set(material.id, describeSource(material).primary);
-      }
-    }
-    return normalizeAgentCitationMarkdown(text, verifiedTitles, {
-      stripTrailingReferenceSection: !active,
-    });
-  }, [text, usedMaterials, active]);
   const deliveries = task.deliveries ?? [];
   const { primaryOutputs: deliverableOutputs, secondaryOutputs } = useMemo(
     () => partitionChatDeliverableOutputs(task.id, task.workspaceOutputs ?? [], deliveries),
@@ -242,6 +226,7 @@ export const TaskMessage = memo(function TaskMessage({
             {triggerMessage?.content ?? task.goal}
           </MessageContent>
         )}
+        {task.readOnly && <span className="text-xs text-muted-foreground">仅本次任务只读</span>}
         <SentReferences references={triggerMessage?.sentReferences} open={onOpenWorkRef} />
         {task.status === 'queued' && !task.workflow && (
           <div hidden={!editing} className="w-full">
@@ -397,7 +382,7 @@ export const TaskMessage = memo(function TaskMessage({
                         : undefined
                     }
                   >
-                    {text && <CopyButton text={text} label="复制回答" />}
+                    {text && <CopyButton text={copyText} label="复制回答" />}
                     {!active && task.answer?.trim() && (
                       <ConversationForkMenu
                         anchor={{ kind: 'task_answer', id: task.id, goalRevision: task.goalRevision }}

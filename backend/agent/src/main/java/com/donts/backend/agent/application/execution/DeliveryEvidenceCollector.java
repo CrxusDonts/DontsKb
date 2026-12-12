@@ -35,11 +35,9 @@ import com.donts.backend.agent.domain.task.model.SavedCaptureEvidence;
 import com.donts.backend.agent.domain.task.model.SavedEditEvidence;
 import com.donts.backend.agent.domain.task.model.SystemActionRequirement;
 import com.donts.backend.agent.domain.task.model.UnknownActionEvidence;
-import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -58,7 +56,7 @@ import org.apache.commons.lang3.StringUtils;
 final class DeliveryEvidenceCollector {
 
   /**
-   * 推导当前目标修订生效的交付要求列表（优先复用已持久化要求，再补充目标声明的产物要求）。
+   * 使用已登记的目标。没有显式目标时只要求回答或专用工作流结果。
    *
    * @param input 不可变运行输入
    * @return 生效的交付要求列表
@@ -66,10 +64,7 @@ final class DeliveryEvidenceCollector {
   static List<DeliveryRequirement> requirementsFor(RunInput input) {
     RunLease lease = input.lease();
     List<DeliveryRequirement> initial = input.deliveryRequirements();
-    if (initial.isEmpty()) {
-      initial = defaultRequirements(input);
-    }
-    return RequestedOutputs.declare(lease.taskId(), lease.goalRevision(), input.goal(), initial);
+    return initial.isEmpty() ? defaultRequirements(input) : initial;
   }
 
   /**
@@ -90,7 +85,9 @@ final class DeliveryEvidenceCollector {
     List<DeliveryRequirement> requirements = new ArrayList<>(requirementsFor(input));
     List<DeliveryEvidence> evidence = new ArrayList<>();
     for (DeliveryEvidence item : extraEvidence) {
-      if (!(item instanceof AnswerEvidence)
+      if (!(item instanceof SavedEditEvidence)
+          && !(item instanceof CreatedDocumentEvidence)
+          && !(item instanceof AnswerEvidence)
           && !(item instanceof PublishedOutputEvidence)
           && !(item instanceof DraftOutputEvidence)) {
         evidence.add(item);
@@ -152,67 +149,33 @@ final class DeliveryEvidenceCollector {
       List<WorkspaceOutputView> outputs,
       List<DeliveryRequirement> requirements,
       List<DeliveryEvidence> evidence) {
-    List<OutputRequirement> expected =
-        requirements.stream()
-            .filter(OutputRequirement.class::isInstance)
-            .map(OutputRequirement.class::cast)
-            .sorted(
-                Comparator.comparing(OutputRequirement::required)
-                    .reversed()
-                    .thenComparingInt(DeliveryEvidenceCollector::outputMatchOrder))
-            .toList();
-    Set<String> assigned = new LinkedHashSet<>();
-    for (OutputRequirement requirement : expected) {
-      Optional<WorkspaceOutputView> published =
-          outputs.stream()
-              .filter(DeliveryEvidenceCollector::isPublished)
-              .filter(
-                  out ->
-                      !assigned.contains(out.id()) && requirement.matchesPath(out.relativePath()))
-              .min(
-                  Comparator.comparing(
-                      out -> !out.relativePath().equals(requirement.expectedPath())));
-      if (published.isPresent()) {
-        WorkspaceOutputView out = published.get();
-        assigned.add(out.id());
-        evidence.add(
-            new PublishedOutputEvidence(
-                requirement.deliveryId(), outputRef(lease, out), out.fileName()));
-        continue;
+    Map<String, OutputRequirement> byPath = new LinkedHashMap<>();
+    for (DeliveryRequirement item : requirements) {
+      if (item instanceof OutputRequirement output) {
+        byPath.put(output.expectedPath(), output);
       }
-      outputs.stream()
-          .filter(out -> !isPublished(out) && !assigned.contains(out.id()))
-          .filter(
-              out ->
-                  (requirement.expectedPath() != null
-                          || requirement.expectedExtension() != null
-                          || WorkspaceOutputs.ROLE_OUTPUT.equals(out.role()))
-                      && requirement.matchesPath(out.relativePath()))
-          .findFirst()
-          .ifPresent(
-              out -> {
-                assigned.add(out.id());
-                evidence.add(
-                    new DraftOutputEvidence(requirement.deliveryId(), outputRef(lease, out)));
-              });
     }
     for (WorkspaceOutputView out : outputs) {
-      if (!isPublished(out) || assigned.contains(out.id())) {
-        continue;
+      OutputRequirement target = byPath.get(out.relativePath());
+      if (isPublished(out)) {
+        if (target == null) {
+          target =
+              new OutputRequirement(
+                  deterministicId(lease, "output:" + out.relativePath()),
+                  lease.goalRevision(),
+                  out.fileName(),
+                  out.relativePath(),
+                  true);
+          requirements.add(target);
+          byPath.put(out.relativePath(), target);
+        }
+        evidence.add(
+            new PublishedOutputEvidence(
+                target.deliveryId(), outputRef(lease, out), out.fileName()));
+      } else if (target != null) {
+        evidence.add(new DraftOutputEvidence(target.deliveryId(), outputRef(lease, out)));
       }
-      String deliveryId = deterministicId(lease, "output:" + out.relativePath());
-      requirements.add(
-          new OutputRequirement(
-              deliveryId, lease.goalRevision(), out.fileName(), out.relativePath(), true));
-      evidence.add(new PublishedOutputEvidence(deliveryId, outputRef(lease, out), out.fileName()));
     }
-  }
-
-  private static int outputMatchOrder(OutputRequirement requirement) {
-    if (requirement.expectedPath() != null) {
-      return requirement.expectedPath().contains("/") ? 0 : 1;
-    }
-    return requirement.expectedExtension() != null ? 2 : 3;
   }
 
   private static boolean isPublished(WorkspaceOutputView output) {
@@ -237,7 +200,11 @@ final class DeliveryEvidenceCollector {
     for (DeliveryRequirement req : requirements) {
       byId.put(req.deliveryId(), req);
     }
+    Set<String> receipts = new LinkedHashSet<>();
     for (ProposalSummary proposal : proposals) {
+      if (proposal.receipt() != null && !receipts.add(proposal.receipt().operationId())) {
+        continue;
+      }
       ProposalKind kind = ProposalKind.fromCode(proposal.kind());
       ProposalStatus status = ProposalStatus.fromCode(proposal.status());
       if (kind == ProposalKind.USER_INPUT
@@ -264,12 +231,20 @@ final class DeliveryEvidenceCollector {
       List<DeliveryRequirement> requirements,
       Map<String, DeliveryRequirement> byId) {
     if (proposal.deliveryId() != null && byId.containsKey(proposal.deliveryId())) {
-      return byId.get(proposal.deliveryId());
+      DeliveryRequirement bound = byId.get(proposal.deliveryId());
+      if (!bound.deliveryKind().getCode().equals(proposal.kind())
+          || (bound instanceof EditRequirement edit
+              && (!edit.documentId().equals(proposal.targetId())
+                  || edit.baseRevision() != proposal.baseRevision()))) {
+        return null;
+      }
+      return bound;
     }
     for (DeliveryRequirement req : requirements) {
       if (kind == ProposalKind.DOCUMENT_EDIT
           && req instanceof EditRequirement editReq
-          && editReq.documentId().equals(proposal.targetId())) {
+          && editReq.documentId().equals(proposal.targetId())
+          && editReq.baseRevision() == proposal.baseRevision()) {
         return editReq;
       }
       if (kind == ProposalKind.DOCUMENT_CREATE && req instanceof CreateDocumentRequirement) {
@@ -325,6 +300,10 @@ final class DeliveryEvidenceCollector {
     return dynamic;
   }
 
+  private static boolean verifiedReceipt(OperationReceipt receipt) {
+    return receipt != null && StringUtils.isNotBlank(receipt.operationId());
+  }
+
   private static void appendEvidenceForProposal(
       DeliveryRequirement matched,
       ProposalSummary proposal,
@@ -332,9 +311,11 @@ final class DeliveryEvidenceCollector {
       ProposalStatus status,
       List<DeliveryEvidence> evidence) {
     OperationReceipt receipt = proposal.receipt();
-    boolean applied = status == ProposalStatus.APPLIED && receipt != null;
+    boolean applied = status == ProposalStatus.APPLIED && verifiedReceipt(receipt);
     if (kind == ProposalKind.DOCUMENT_EDIT && matched instanceof EditRequirement editReq) {
-      if (applied && receipt.revision() > editReq.baseRevision()) {
+      if (applied
+          && editReq.documentId().equals(receipt.targetId())
+          && receipt.revision() > Math.max(editReq.baseRevision(), proposal.baseRevision())) {
         evidence.add(new SavedEditEvidence(editReq, receipt.revision(), receipt.operationId()));
       } else {
         evidence.add(
@@ -344,7 +325,7 @@ final class DeliveryEvidenceCollector {
       return;
     }
     if (kind == ProposalKind.DOCUMENT_CREATE) {
-      if (applied) {
+      if (applied && receipt.revision() > 0) {
         DocumentRef ref = new DocumentRef(receipt.targetId(), Math.max(0L, receipt.revision()));
         evidence.add(new CreatedDocumentEvidence(matched.deliveryId(), ref, receipt.operationId()));
       } else {

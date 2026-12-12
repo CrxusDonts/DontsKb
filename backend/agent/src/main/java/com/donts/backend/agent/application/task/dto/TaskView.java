@@ -21,6 +21,7 @@ import lombok.Builder;
 /**
  * 任务详情与事件共享的公开状态快照；使用逐项交付列表替代旧版 AgentExecutionOutcome 与单值 TaskKind。
  *
+ * @param readOnly 本任务是否只允许查询
  * @param id 任务稳定标识
  * @param conversationId 所属会话标识
  * @param goal 当前执行目标
@@ -69,6 +70,7 @@ import lombok.Builder;
 @Builder(toBuilder = true)
 public record TaskView(
     String id,
+    Boolean readOnly,
     String conversationId,
     String goal,
     long goalRevision,

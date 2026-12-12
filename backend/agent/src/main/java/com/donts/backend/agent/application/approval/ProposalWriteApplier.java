@@ -103,7 +103,7 @@ final class ProposalWriteApplier {
       approvals.markResolved(proposalId, ProposalStatus.APPLIED, receipt, null);
       approvals.recordUsedGrant(proposalId, grantId);
     }
-    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.APPROVAL);
     return true;
   }
 
@@ -147,7 +147,7 @@ final class ProposalWriteApplier {
       return AutoApplyDocumentResult.CONFLICTED;
     }
     approvals.markAutoApplied(proposalId, receipt);
-    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.APPROVAL);
     return AutoApplyDocumentResult.APPLIED;
   }
 
@@ -170,7 +170,7 @@ final class ProposalWriteApplier {
     }
     OperationReceipt receipt = applyDocumentCreate(lease.ownerId(), content);
     approvals.markAutoApplied(proposal.id(), receipt);
-    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.APPROVAL);
     return receipt;
   }
 
@@ -196,7 +196,7 @@ final class ProposalWriteApplier {
     }
     OperationReceipt receipt = applyDocumentEdit(lease.ownerId(), documentId, content);
     approvals.markAutoApplied(proposal.id(), receipt);
-    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.APPROVAL);
     return Optional.of(receipt);
   }
 
@@ -276,7 +276,7 @@ final class ProposalWriteApplier {
     }
     OperationReceipt receipt = systemActions.execute(lease.ownerId(), proposal.id(), payload);
     approvals.markAutoApplied(proposal.id(), receipt);
-    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.RESULT);
+    approvals.appendTaskEvent(lease.ownerId(), lease.taskId(), ConversationEventKind.APPROVAL);
     return receipt;
   }
 

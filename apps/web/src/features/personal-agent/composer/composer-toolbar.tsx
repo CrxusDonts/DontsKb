@@ -1,5 +1,5 @@
 import { cn } from '@dontskb/ui/kit/cn';
-import { FileText, Inbox, Paperclip, Plus } from 'lucide-react';
+import { Eye, FileText, Inbox, Paperclip, Plus } from 'lucide-react';
 import {
   ConversationCompactionPopover,
   type ConversationCompactionPopoverProps,
@@ -21,6 +21,8 @@ export type ComposerCompactionControl = Omit<
 
 export function ComposerToolbar({
   frozenInput,
+  readOnly,
+  onToggleReadOnly,
   hasWorkflow,
   filesFull,
   canUpload,
@@ -44,6 +46,8 @@ export function ComposerToolbar({
   onSupplement,
 }: {
   frozenInput: boolean;
+  readOnly?: boolean;
+  onToggleReadOnly?: (() => void) | undefined;
   hasWorkflow: boolean;
   filesFull: boolean;
   canUpload: boolean;
@@ -116,8 +120,30 @@ export function ComposerToolbar({
               <Inbox aria-hidden />
               添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
             </DropdownMenuItem>
+            {onToggleReadOnly && (
+              <DropdownMenuItem disabled={frozenInput} onSelect={onToggleReadOnly}>
+                <Eye aria-hidden />
+                {readOnly ? '取消本次只读' : '本次只读'}
+                <small className="ml-auto pl-3 text-kb-fg-muted">仅查询和回答</small>
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {readOnly && (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-pressed
+            aria-label="取消本次只读"
+            title="本次只读，不能修改、发布或执行命令。补充到当前任务后，该任务将保持只读。"
+            disabled={frozenInput}
+            onClick={onToggleReadOnly}
+          >
+            <Eye aria-hidden />
+            只读
+          </Button>
+        )}
       </div>
       <div className="ml-auto flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1">
         {canSupplement && (
@@ -125,20 +151,20 @@ export function ComposerToolbar({
             type="button"
             variant="ghost"
             size="xs"
-            aria-label="补充到当前任务"
+            aria-label={readOnly ? '补充并将当前任务改为只读' : '补充到当前任务'}
             className="h-7 shrink-0 px-2"
             disabled={sendDisabled}
             onClick={onSupplement}
           >
             <span className="@min-[420px]:hidden" aria-hidden>
-              补充当前
+              {readOnly ? '改为只读' : '补充当前'}
             </span>
             <span className="hidden @min-[420px]:inline" aria-hidden>
-              补充到当前任务
+              {readOnly ? '补充并改为只读' : '补充到当前任务'}
             </span>
           </Button>
         )}
-        {approvalControl && (
+        {approvalControl && !readOnly && (
           <AgentApprovalControl
             mode={approvalControl.mode}
             onChange={approvalControl.onChange}

@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.content.dto.DocumentEditCommand;
 import com.donts.backend.agent.application.content.dto.DocumentEditOp;
+import com.donts.backend.agent.application.content.dto.DocumentEditSummary;
 import com.donts.backend.agent.application.content.dto.DocumentWriteCommand;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
@@ -113,8 +114,13 @@ public class DocumentAuthoringService {
       if (mode == ApprovalMode.BYPASS) {
         OperationReceipt receipt =
             approvals.createAutoApprovedCreate(lease, callId, proposalContent);
-        return new DocumentWriteResult.Applied(
-            receipt.targetId(), receipt.revision(), title, receipt.changedBlockIds(), warningList);
+        return DocumentWriteResult.Applied.builder()
+            .documentId(receipt.targetId())
+            .revision(receipt.revision())
+            .title(title)
+            .changedBlockIds(receipt.changedBlockIds())
+            .warnings(warningList)
+            .build();
       }
       ProposalSummary proposal =
           fence.fenced(lease, () -> approvals.freezeCreate(lease, callId, proposalContent));
@@ -180,13 +186,15 @@ public class DocumentAuthoringService {
               warningList);
         }
         OperationReceipt receipt = applied.get();
-        String finalTitle = editProposal.prepared().candidate().title();
-        return new DocumentWriteResult.Applied(
-            receipt.targetId(),
-            receipt.revision(),
-            finalTitle,
-            receipt.changedBlockIds(),
-            warningList);
+        KnowledgeEditApi.PreparedEdit prepared = editProposal.prepared();
+        return DocumentWriteResult.Applied.builder()
+            .documentId(receipt.targetId())
+            .revision(receipt.revision())
+            .title(prepared.candidate().title())
+            .changedBlockIds(receipt.changedBlockIds())
+            .warnings(warningList)
+            .edit(DocumentEditSummary.verified(prepared, receipt))
+            .build();
       }
       ProposalSummary proposal =
           fence.fenced(lease, () -> approvals.freezeEdit(lease, callId, documentId, editProposal));
@@ -264,15 +272,17 @@ public class DocumentAuthoringService {
     DocumentEditCompiler.CompiledEdits compiled;
     try {
       compiled =
-          DocumentEditCompiler.compile(
-              lease.ownerId(),
-              operationId,
-              current.content(),
-              operations,
-              drafts,
-              (md, path) ->
-                  markdownCompiler.compileFragment(
-                      lease, operationId, md, path, sandbox, warnings));
+          title != null && operations != null && operations.isEmpty()
+              ? new DocumentEditCompiler.CompiledEdits(List.of(), List.of())
+              : DocumentEditCompiler.compile(
+                  lease.ownerId(),
+                  operationId,
+                  current.content(),
+                  operations,
+                  drafts,
+                  (md, path) ->
+                      markdownCompiler.compileFragment(
+                          lease, operationId, md, path, sandbox, warnings));
     } catch (DocumentEditCompiler.CompileFailure failure) {
       throw new AuthoringRejection(
           failure.code(), failure.getMessage(), null, failure.details(), List.copyOf(warnings));

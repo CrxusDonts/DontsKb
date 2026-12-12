@@ -130,7 +130,7 @@ class AgentSystemToolsAcceptanceIT {
             AgentToolNames.MANAGE_DOC,
             AgentToolNames.MANAGE_BLOG,
             AgentToolNames.WORKSPACE)
-        .doesNotContain(AgentToolNames.CREATE_CAPTURE);
+        .doesNotContain("create_capture");
     assertThat(defaultSnap.askToolNames())
         .contains(
             AgentToolNames.CAPTURE,

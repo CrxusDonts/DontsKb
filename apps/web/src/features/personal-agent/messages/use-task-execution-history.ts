@@ -53,7 +53,13 @@ export function useTaskExecutionHistory({
       ? expansion.open
       : active ||
         (task.status === 'blocked' &&
-          !['model_output_limit', 'model_request_timeout', 'answer_citations_unverified'].includes(task.blocker ?? ''));
+          ![
+            'model_output_limit',
+            'model_request_timeout',
+            'answer_citations_unverified',
+            'proposal_rejected',
+            'revision_conflict',
+          ].includes(task.blocker ?? ''));
 
   const inlineTrace = useRef<HTMLDivElement>(null);
   const paginationButton = useRef<HTMLButtonElement>(null);

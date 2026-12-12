@@ -100,7 +100,11 @@ final class DocumentEditCompiler {
     if (op.oldText() == null || op.oldText().isEmpty()) {
       throw new CompileFailure(CODE_INVALID_ARGUMENT, "replace_text 必须提供非空 oldText。", Map.of());
     }
-    String replacement = op.newText() == null ? "" : op.newText();
+    if (op.newText() == null) {
+      throw new CompileFailure(
+          CODE_INVALID_ARGUMENT, "replace_text 必须提供 newText，删除文字请显式传空字符串。", Map.of());
+    }
+    String replacement = op.newText();
     if (op.blockId() != null && !op.blockId().isBlank()) {
       EditorNode target = findBlock(root, op.blockId().strip());
       if (target == null) {

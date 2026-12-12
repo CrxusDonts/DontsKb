@@ -46,17 +46,7 @@ ReducedAgentSnapshot? reduceAgentSnapshotEvent({
   if (event.sequence <= sequence) return null;
   if (event.sequence != sequence + 1) throw ResyncRequired();
   final nextContextUsage = _resolveLiveContextUsage(contextUsage, event);
-  if (!event.isKnown) {
-    return (
-      conversation: {...conversation, 'sequence': event.sequence},
-      tasks: tasks,
-      sequence: event.sequence,
-      messages: messages,
-      visibleRefs: visibleRefs,
-      contextUsage: nextContextUsage,
-      memoryUpdates: memoryUpdates,
-    );
-  }
+  if (!event.isKnown) throw ResyncRequired();
   if (event.kind == 'schedule_changed') {
     return (
       conversation: {...conversation, 'sequence': event.sequence},

@@ -51,6 +51,18 @@
 - **会话目录与 `attention` 提示**：`GET /api/v1/agent/conversations` 返回最近 50 个本人会话，按本地日期（今天、昨天、过去 7 天、更早）分组并支持按标题搜索。每个会话只通过 `attention` 列出具体需要留意的入口：正在排队、运行或停止中的任务，以及当前目标修订下未过期且等待用户决定的 `pending` 提案（`executing` 和 `unknown` 不算待确认）。
 - **标题生成、重命名与深链定位**：新会话首条消息会先清洗 Markdown/链接后截取不超过 36 个 Unicode 码点作为即时占位标题；非派生会话在首轮任务完成后若仍未手动命名，服务端异步触发一次性低思考轻量模型调用生成 6–18 字精炼标题，原子写入（`WHERE NOT title_manually_set`）并通过 `title_changed` SSE 事件实时同步各端侧栏与标题栏。`PUT /api/v1/agent/conversations/{id}/title` 支持把已保存会话改名为 1 至 80 个 Unicode 码点（同样推送 `title_changed`），后续自动命名或消息不会覆盖手动标题。Web 通过 `/agent?c=<conversationId>&task=<taskId>&proposal=<proposalId>` 定位到指定任务或提案；跳转后只聚焦内容区域，不会把焦点放到写入按钮上，防止误触确认。
 
+## 任务只读与交付清单
+
+在 Web 或 Flutter 输入框的「＋」中选择「本次只读」，可以先请 Agent 评审文章或查阅资料。普通发送只约束新任务。想收紧正在执行或等待审批的任务，选择补充到当前任务，并以「任务只读」标记确认生效。只读任务后续不能恢复写入，需要写入时另开任务。
+
+| 约束 | 服务端如何执行 |
+| --- | --- |
+| `executionInputs.readOnly` | 按允许名单开放查询，混合工具逐动作检查。禁止创建提案、写入、发布、命令、渲染、MCP、委派、定时任务和记忆更新。即使会话选择了 Bypass 也一样。会话、查阅材料、执行进度与审计仍然会保存 |
+| `executionInputs.deliveries` | 新任务按指定文档与基准版本、新建文章或文件路径分别核验。用户指定项必选，模型不能删除。缺项时保留已证实的结果 |
+| 普通聊天 | 模型自行决定执行步骤。服务端根据实际提案、回执和发布记录展示结果。仅提到文件名或引用一条命令不会生成验收项 |
+
+两种用户约束互斥，也不能与专用工作流、文章草稿或返工组合。仅在文字中写“别修改”依赖模型理解。需要强制限制时使用开关。参见[两组请求示例](agent-protocol.md#同一份调研两种不同的要求)。
+
 ## 审批模式、提案体系与 Bypass 恢复
 
 Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文章、收集卡片或外部服务的写入，都会先生成一份不可变的提案记录（`agent_proposals`），真正提交后才会产出权威操作回执（`OperationReceipt`）。
@@ -65,17 +77,16 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | 会话当前 | `PUT /api/v1/agent/conversations/{id}/approval-mode`（广播 `approval_mode_changed` SSE） | 只影响之后新提交或定时触发的任务；建会话时可用 `initialApprovalMode` 覆写，另开分支继承源会话模式 |
 | 任务冻结 | 入队时冻结进任务 `CapabilitySnapshot.approvalMode` | 在途任务、审批恢复与补充引导期间始终沿用该值 |
 
-- **Bypass 如何自动落库并兜底**：当任务冻结为 `bypass` 模式时，已获授权范围内的文章新建/修改（`write_doc`/`edit_doc`，含卡片整理 `organize_capture` 与改图 `replace_article_diagram`）、系统领域可逆写操作（`capture`/`manage_doc`/`workspace` 及 `manage_blog` 中的 `unpublish`/`update_meta`/`share_revoke`，以及历史 `create_capture`）以及已授权资源的外部 MCP 写入（`mcp_call(mode="action")`），都会跳过人工确认等待，在单次工具调用内直接生成带 `autoApproved: true` 标记的不可变提案，再按常规归属与修订号校验提交正式事务并返回权威 `applied` 回执。
+- **Bypass 如何自动落库并兜底**：当任务冻结为 `bypass` 模式时，已获授权范围内的文章新建/修改（`write_doc`/`edit_doc`，含卡片整理 `organize_capture` 与改图 `replace_article_diagram`）、系统领域可逆写操作（`capture`/`manage_doc`/`workspace` 及 `manage_blog` 中的 `unpublish`/`update_meta`/`share_revoke`）以及已授权资源的外部 MCP 写入（`mcp_call(mode="action")`），都会跳过人工确认等待，在单次工具调用内直接生成带 `autoApproved: true` 标记的不可变提案，再按常规归属与修订号校验提交正式事务并返回权威 `applied` 回执。
 - **改后一键恢复（Checkpoint）**：Bypass 模式下自动完成的已有文章编辑（`autoApproved && baseRevision >= 1`），在前端会显示为 Checkpoint 卡片。你可以随时点「查看变更」核对差异，或点「恢复改前」（调用 `POST /api/v1/documents/{id}/versions/{revision}/restore`，路径取改前修订，请求体带上核对过的当前修订，见[恢复示例](document-save.md#版本选错了怎么退回去)；如果文章之后又被手工改过，服务端会返回 `409` 提示冲突，不会硬覆盖新内容）。
 - **Bypass 也不会跳过的五类停顿**：`ask_user` 结构化澄清提问、`mcp_call(mode="request_access")` 首次接入或扩大外部服务范围、**高敏对外公开系统操作（`manage_blog` 的 `publish` 公开发布博客与 `share_create` 创建对外分享链接，均标记 `requiresExplicitApproval: true`）**、文档修订冲突（`conflicted`），以及已发出但结果不明的外部写入（`unknown`）。这些场景涉及对外公开、额外授权或数据分歧，必须交由人来决定。
 
-### 五类提案与确认语义
+### 提案与确认语义
 
 | 提案类型 | 触发场景与界面预览 | 决策接口与关键约束 |
 | --- | --- | --- |
 | 文章新建 / 修改 | `write_doc` / `edit_doc`（无状态直写内核编译并校验后单跳 `ToolSuspendException` 挂起）；卡片先展示最多 12 行增删差异预览，可展开全文或切换原生只读视图，并显示基准修订、转换告警和有效期。修改覆盖文字、列表、表格、内嵌 HTML/Mermaid/draw.io 作品与沙箱图片；审批中的 HTML 默认暂停，由用户手动开启隔离预览 | `POST /proposals/{id}/confirm`（传 `digest` 与 `operationId`）或 `/reject`。确认前客户端检查本机草稿并协调编辑器保存；服务端复用 `KnowledgeEditApi` 在同一事务里校验修订号、写历史和更新投影。若文章期间已有新修订，保留原提案并标出冲突，不自动合并 |
 | 通用系统操作（`system_action`） | `capture`、`manage_doc`、`manage_blog`、`workspace` 的写操作；通过 `ProposalDetail.systemAction` 展示领域标签、中文标题、风险等级（`low`/`medium`/`high`）、目标对象链接及字段级 `before -> after` 变更清单 | `POST /proposals/{id}/confirm` 或 `/reject`。可逆内部写操作支持 Bypass 自动批准执行并回传 `OperationReceipt`；高敏对外操作（`publish`、`share_create`）带 `requiresExplicitApproval: true`，任何模式下均强制暂停等待人工确认。严禁暴露永久物理删除、认证/会话、密钥/代理或审批模式切换 |
-| 收集箱文字卡片（历史 `capture_note`） | 保留对历史 `create_capture` 提案与轨迹的只读兼容；新任务统一通过 `capture` 工具的 `system_action` 提案完成 | `POST /proposals/{id}/confirm` 或 `/reject`（历史兼容路径保留） |
 | 外部 MCP 写入 / 接入授权 | `mcp_call(mode="action")` 展示连接名、工具名、风险标签与完整 JSON 参数；`mcp_call(mode="request_access")` 写明用途与建议范围（GitHub 精确到仓库，自定义服务明确说明授权整条连接） | 外部写入走 `/confirm` 或 `/reject`；接入授权走 `POST /proposals/{id}/authorize-mcp` 或 `/reject`。若请求已发往外部服务但丢失响应，提案转为 `unknown`，系统停止自动重发，请先到目标服务核对 |
 | 结构化确认提问 | `ask_user` 提出 1 至 4 个单选、多选或补充文本问题（有效期 24 小时），用于在关键分歧处先问清再做 | `POST /proposals/{id}/respond` 提交答案或点「跳过，由助手决定」，也可以用 `/reject` 取消任务；回复会注入原挂起点继续执行 |
 
@@ -204,12 +215,13 @@ Gemini 适配器按模型系列使用 `thinkingLevel` 或 `thinkingBudget`。模
 | 会话设置与记忆 | `title_changed`、`approval_mode_changed`、`reasoning_effort_changed`、`memory_updated`、`schedule_changed` |
 | 沙箱与产物 | `sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command` |
 
-- **序列与重同步**：同一会话的所有事件共享单调递增 `sequence`。客户端按 `sequence` 去重；如果出现序列缺口、协议版本不是 `2`，或收到 `409`（游标超出 7 天增量保留窗口或指向未来序列），客户端会重新拉取完整快照再续连。Flutter 端遇到尚未认识的未来事件类型会直接跳过，避免触发反复重连。
+- **序列与重同步**：同一会话的所有事件共享单调递增 `sequence`。客户端按 `sequence` 去重；如果出现序列缺口、协议版本不是 `2`，或收到 `409`（游标超出 7 天增量保留窗口或指向未来序列），客户端会重新拉取完整快照再续连。Web 与 Flutter 收到未知 `kind` 时也会恢复快照，只有传输心跳可直接忽略。
+- **审批与完成**　收到 `approval` 时按随附的任务和提案更新界面。文章已经保存，任务仍可能处于 `queued`，模型还要继续回答。成功结束对应 `result` 和 `completed`。回放旧事件时以任务的 `status` 为准，见[改稿样例](examples/agent-edit.json)。
 - **心跳与连接护栏**：服务端响应显式关闭代理缓冲（`Cache-Control: no-cache, no-transform`、`X-Accel-Buffering: no`），空闲建连时立即发出一帧心跳避免经过代理时首包卡住；随后每 15 秒发送保活并在 24 秒主动轮换连接。客户端配有 30 秒无数据看门狗和指数退避重连，遇到 `401/403/404` 立即停连。
 
 ## 前端接入与验证入口
 
 - **前端交互与代码结构**：Web 与 Flutter 的页面布局、Cuelark 组件、上下文表盘、草稿持久化与超时护栏见[Agent 工作区](agent-frontend.md)。
-- **后端集成与场景验收**：准备好 Java 构建和隔离容器环境后，在仓库根目录运行 `python3 backend/scripts/test_agent.py --client-root "$PWD"`（可按需加 `--scenario rich-content`、`memory`、`memory-consolidation`、`history`、`github-mcp` 等场景），详见[后端测试说明](../backend/docs/testing.md)。
+- **后端集成与场景验收**：准备好 Java 构建和隔离容器环境后，在仓库根目录运行 `python3 backend/scripts/test_agent.py --client-root "$PWD"`（可按需加 `--scenario delivery`、`rich-content`、`memory`、`memory-consolidation`、`history`、`github-mcp` 等场景），详见[后端测试说明](../backend/docs/testing.md)。
 - **Web 前端 E2E 回归**：`apps/web/tests/e2e/redesign/` 包含 `agent.spec.ts`、`agent-workspace.spec.ts` 和 `agent-bypass.spec.ts` 等 Playwright 隔离用例（全 Mock `/api/**`，无需真实模型或账号），按常规本地开发流（默认 `http://localhost:5173`）运行，详见[测试与环境说明](testing-and-environments.md)。
 - **跨端验收与真机边界**：Web/Flutter 联调验收脚本见[Agent 工作区](agent-frontend.md#复现跨端验收)。浏览器窄屏模拟和合成模型不能替代真机物理输入法、移动端软键盘或真实外部服务连通性验收。

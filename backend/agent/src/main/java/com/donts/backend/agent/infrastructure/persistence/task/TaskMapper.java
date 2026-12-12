@@ -41,6 +41,7 @@ public interface TaskMapper {
    */
   String TASK_SELECT =
       "SELECT t.id,t.conversation_id,t.owner_id,t.operation_id,t.session_digest,t.goal,"
+          + "COALESCE((t.attributes->'capabilities'->'executionInputs'->>'readOnly')::boolean,false) AS read_only,"
           + "t.goal_revision,t.status,t.model_id,t.model_version,t.thinking_bytes,t.answer,"
           + "t.blocker,t.fence,t.context_ids::text AS context_ids,t.original_goal,t.plan,"
           + "t.current_action,t.budget_epoch,t.expected_selection_revision,t.expected_approval_mode,"
@@ -442,7 +443,7 @@ public interface TaskMapper {
           + "#{id},#{taskId},#{ownerId},#{goalRevision},#{ordinal},#{kind},#{label},#{required},#{status},"
           + "CAST(#{requirementJson} AS jsonb),CAST(#{evidenceJson} AS jsonb),CAST(#{workRefJson} AS jsonb),"
           + "#{reason},#{nextAction},#{receiptOperationId}) "
-          + "ON CONFLICT (id) DO UPDATE SET "
+          + "ON CONFLICT (task_id,goal_revision,id) DO UPDATE SET "
           + "ordinal=EXCLUDED.ordinal,"
           + "label=EXCLUDED.label,"
           + "required=EXCLUDED.required,"

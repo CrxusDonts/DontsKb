@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.execution.tool;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.StringJoiner;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -111,6 +112,14 @@ public final class ToolSchemas {
    */
   public static Map<String, Object> string() {
     return Map.of(PROP_TYPE, TYPE_STRING);
+  }
+
+  /** 用实际字段表描述一种合法调用组合，可选参数以问号标记。 */
+  public static String signature(String name, List<String> required, List<String> optional) {
+    StringJoiner arguments = new StringJoiner(",", name + "(", ")");
+    required.forEach(arguments::add);
+    optional.forEach(key -> arguments.add(key + "?"));
+    return arguments.toString();
   }
 
   /** 在已有字段约束上补充模型填写该参数所需的业务含义。 */

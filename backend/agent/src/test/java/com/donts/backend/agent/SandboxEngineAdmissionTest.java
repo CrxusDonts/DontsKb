@@ -95,7 +95,6 @@ class SandboxEngineAdmissionTest {
         fixture.mcpCall,
         fixture.authoringTools,
         fixture.diagramRenderTool,
-        fixture.createCapture,
         fixture.tavily,
         new ApprovalResumption(approvals),
         new InMemoryAgentStateStore(),
@@ -182,6 +181,7 @@ class SandboxEngineAdmissionTest {
                   }
                   assertThat(tools)
                       .extracting(tool -> tool.getName())
+                      .isSorted()
                       .containsExactlyInAnyOrderElementsOf(frozenNames);
                   return ChatResponse.builder()
                       .content(

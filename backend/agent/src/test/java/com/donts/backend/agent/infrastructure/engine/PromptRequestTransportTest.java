@@ -36,11 +36,7 @@ class PromptRequestTransportTest {
     server.start();
     try {
       Model model = ModelTestFactory.create(ModelTestFactory.factory(base(server)));
-      Msg rules =
-          Msg.builder()
-              .role(MsgRole.SYSTEM)
-              .textContent(AgentPrompt.PERSONAL_AGENT_V3.text())
-              .build();
+      Msg rules = Msg.builder().role(MsgRole.SYSTEM).textContent(AgentPrompt.CORE.text()).build();
       Msg goal = Msg.builder().role(MsgRole.USER).textContent("修改刚才那篇").build();
       ToolUseBlock call =
           ToolUseBlock.builder()

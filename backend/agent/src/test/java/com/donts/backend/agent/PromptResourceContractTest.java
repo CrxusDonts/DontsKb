@@ -12,7 +12,9 @@ class PromptResourceContractTest {
   void rolePromptsAreEditableBundledMarkdownInsteadOfJavaLiterals() throws IOException {
     for (String path :
         List.of(
-            "personal-agent-v3.md",
+            "core.md",
+            "interaction.md",
+            "capabilities/knowledge.md",
             "sandbox.md",
             "capabilities/approval-bypass.md",
             "capabilities/agent-skills.md",

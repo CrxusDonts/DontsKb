@@ -8,14 +8,14 @@ import java.util.Optional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-/** 引擎认可的 24 个固定原语工具身份（保留历史 create_capture 兼容项）；能力工具负责 Schema 与执行，本枚举统一管理提示词挂载与协议查找。 */
+/** 引擎工具标识。能力工具负责 Schema 与执行，本枚举统一管理提示词挂载与协议查找。 */
 @Getter
 @RequiredArgsConstructor
 public enum AgentTool {
   /** 读取知识文档。 */
   READ_DOC(AgentToolNames.READ_DOC, "读取知识文档"),
   /** 一步新建知识文档。 */
-  WRITE_DOC(AgentToolNames.WRITE_DOC, "新建知识文档"),
+  WRITE_DOC(AgentToolNames.WRITE_DOC, "新建知识文档", AgentPrompt.DOCUMENT_WRITING),
   /** 局部编辑知识文档。 */
   EDIT_DOC(AgentToolNames.EDIT_DOC, "编辑知识文档"),
   /** 离线渲染图表并自检预览。 */
@@ -31,11 +31,9 @@ public enum AgentTool {
   /** 主动推送工作区文件至右侧工作台产物区。 */
   PUBLISH_OUTPUT(AgentToolNames.PUBLISH_OUTPUT, "发布工作区产物", AgentPrompt.SANDBOX),
   /** 统一检索知识、收集与会话引用。 */
-  SEARCH(AgentToolNames.SEARCH, "检索知识与引用"),
+  SEARCH(AgentToolNames.SEARCH, "检索知识与引用", AgentPrompt.KNOWLEDGE),
   /** 按短句柄、收集 ID 或文档 ID 分页读取引用材料。 */
   READ_REF(AgentToolNames.READ_REF, "读取引用材料"),
-  /** 历史纯文字收集条目工具（仅兼容历史快照）。 */
-  CREATE_CAPTURE(AgentToolNames.CREATE_CAPTURE, "创建收集条目"),
   /** 收集箱统一读写与治理。 */
   CAPTURE(AgentToolNames.CAPTURE, "管理收集箱"),
   /** 文档结构、标签、版本与附件管理。 */
@@ -45,7 +43,7 @@ public enum AgentTool {
   /** 工作区状态、偏好与助手元信息管理。 */
   WORKSPACE(AgentToolNames.WORKSPACE, "管理工作区"),
   /** 公开互联网搜索。 */
-  WEB_SEARCH(AgentToolNames.WEB_SEARCH, "搜索互联网"),
+  WEB_SEARCH(AgentToolNames.WEB_SEARCH, "搜索互联网", AgentPrompt.WEB_RESEARCH),
   /** 公开网页正文提取。 */
   WEB_FETCH(AgentToolNames.WEB_FETCH, "提取公开网页"),
   /** 向用户发起结构化确认或澄清。 */
@@ -69,7 +67,7 @@ public enum AgentTool {
   /** 固定身份的中文含义。 */
   private final String desc;
 
-  /** 仅 3 类按需条件能力向系统提示词贡献精简规则片段。 */
+  /** 按需条件能力向系统提示词贡献精简规则片段。 */
   private final AgentPrompt guidance;
 
   AgentTool(String code, String desc) {

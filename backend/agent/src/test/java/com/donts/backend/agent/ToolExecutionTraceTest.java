@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
+import com.donts.backend.agent.infrastructure.engine.NativeToolFailure;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.common.error.BusinessException;
@@ -90,11 +91,14 @@ class ToolExecutionTraceTest {
   }
 
   @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.EnumSource(
-      value = ToolResultState.class,
-      names = {"SUCCESS", "ERROR"})
-  void realFrameworkCallPersistsInputAndCorrectionOutputInsteadOfOnlyToolName(
-      ToolResultState resultState) {
+  @org.junit.jupiter.params.provider.CsvSource({
+    "SUCCESS,,completed,",
+    "ERROR,,failed,tool_returned_error",
+    "ERROR,ERROR,failed,not_found",
+    "ERROR,NEEDS_CORRECTION,needs_correction,invalid_argument"
+  })
+  void frameworkPersistsDeclaredErrorsWithoutInferringStatusFromContent(
+      ToolResultState resultState, NativeToolFailure declared, String status, String code) {
     List<String> trace = new ArrayList<>();
     TaskBudgetStore budgets = mock(TaskBudgetStore.class);
     ExecutionHistoryStore history =
@@ -146,6 +150,9 @@ class ToolExecutionTraceTest {
                 .readOnly(true)
                 .inputSchema(Map.of("type", "object", "properties", Map.of()))) {
           public Mono<ToolResultBlock> callAsync(ToolCallParam input) {
+            if (declared != null) {
+              return Mono.just(declared.result("call-1", "search", code, "更换关键词"));
+            }
             return Mono.just(
                 ToolResultBlock.text(
                         "{\"status\":\"needs_correction\",\"diagnostics\":[{\"path\":\"query\",\"message\":\"更换关键词\"}]}")
@@ -180,9 +187,12 @@ class ToolExecutionTraceTest {
     assertThat(trace.getFirst())
         .contains("MySQL", "call-1", "running")
         .doesNotContain("synthetic-secret");
-    assertThat(trace.getLast()).contains("needs_correction", "更换关键词", "durationMillis");
+    assertThat(trace.getLast())
+        .contains("更换关键词", "durationMillis")
+        .doesNotContain("dontskb.errorCode");
     Map<?, ?> item = (Map<?, ?>) JsonUtils.fromJson(trace.getLast(), Map.class).get("item");
-    assertThat(item.get("status")).isEqualTo("needs_correction");
+    assertThat(item.get("status")).isEqualTo(status);
+    assertThat(item.get("errorCode")).isEqualTo(code);
     assertThat(item.get("preview")).isEqualTo("MySQL");
     assertThat(item.get("outputPreview")).isEqualTo("更换关键词");
   }

@@ -26,7 +26,6 @@ import com.donts.backend.agent.domain.task.model.AgentTask;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
-import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.model.TaskActionKind;
 import com.donts.backend.agent.domain.task.model.TaskTransition;
 import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
@@ -214,7 +213,13 @@ public class MybatisTaskStore implements TaskStore {
   @Override
   @Transactional
   public TaskView applyTransition(AgentTask previous, TaskTransition transition) {
-    return controlRepository().applyTransition(previous, transition, List.of());
+    return controlRepository().applyTransition(previous, transition);
+  }
+
+  @Override
+  @Transactional
+  public void restrictToReadOnly(String ownerId, String taskId, long goalRevision) {
+    capabilityStore.restrictToReadOnly(ownerId, taskId, goalRevision);
   }
 
   @Override
@@ -224,17 +229,10 @@ public class MybatisTaskStore implements TaskStore {
       String taskId,
       String operationId,
       long expectedRevision,
-      String instruction,
-      List<RequestedOutput> requestedOutputs) {
+      String instruction) {
     return controlRepository()
         .executeControlAction(
-            session,
-            taskId,
-            operationId,
-            expectedRevision,
-            TaskActionKind.STEER,
-            instruction,
-            requestedOutputs);
+            session, taskId, operationId, expectedRevision, TaskActionKind.STEER, instruction);
   }
 
   @Override
@@ -247,13 +245,7 @@ public class MybatisTaskStore implements TaskStore {
       String newGoal) {
     return controlRepository()
         .executeControlAction(
-            session,
-            taskId,
-            operationId,
-            expectedRevision,
-            TaskActionKind.EDIT,
-            newGoal,
-            List.of());
+            session, taskId, operationId, expectedRevision, TaskActionKind.EDIT, newGoal);
   }
 
   @Override
@@ -268,7 +260,7 @@ public class MybatisTaskStore implements TaskStore {
       SessionReference session, String taskId, String operationId, long expectedRevision) {
     return controlRepository()
         .executeControlAction(
-            session, taskId, operationId, expectedRevision, TaskActionKind.RESUME, null, List.of());
+            session, taskId, operationId, expectedRevision, TaskActionKind.RESUME, null);
   }
 
   @Override

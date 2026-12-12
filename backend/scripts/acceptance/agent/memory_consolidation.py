@@ -23,7 +23,6 @@ EXPLICIT_PREFS = {
     DIRECT: ('读书笔记', '读书笔记先列作者。'),
     STALE_FORGET: ('读书笔记', '读书笔记先列书名。'),
     STALE_DISABLED: ('日程', '日程标注时区。'),
-    SAVE: ('周报', '写周报时先写进展。'),
 }
 IMPLICIT_PREFS = {
     REPEATED: ('月报', '月报按时间排序。'),
@@ -39,7 +38,6 @@ class ReviewFixture:
     def __init__(self):
         self.calls = Counter()
         self.gates = {}
-        self.correction_revision = None
 
     @contextmanager
     def hold(self, text):
@@ -56,22 +54,24 @@ class ReviewFixture:
         users = [m['content'] for m in payload['messages'] if m['role'] == 'user']
         assert len(users) == 1
         data = json.loads(users[0])
-        assert set(data) == {'message', 'active', 'pending'}
+        assert set(data) == {'message', 'assistantContext', 'active', 'pending'}
+        context = data['assistantContext']
+        assert context is None or (isinstance(context, str) and len(context) <= 600)
         assert isinstance(data['active'], list) and isinstance(data['pending'], list)
         sentence = data['message']
         text = sentence.removesuffix('。') + '。'
+        if text == DIRECT:
+            assert context and context.removesuffix('。') == CHAT_ANSWER.removesuffix('。')
         self.calls[text] += 1
         gate = self.gates.get(text)
         if gate:
             started, release = gate
             started.set()
             assert release.wait(20), 'Memory review was not released by its test'
-        if text in {DUPLICATE, BACKGROUND_CORRECT, CORRECT, FORGET}:
+        if text in {DUPLICATE, BACKGROUND_CORRECT, FORGET}:
             [weekly] = [item for item in data['active'] if item['scope'] == '周报']
-            action = {DUPLICATE: 'DUPLICATE', BACKGROUND_CORRECT: 'CORRECT', CORRECT: 'CORRECT', FORGET: 'FORGET'}[text]
-            assertion = {BACKGROUND_CORRECT: '写周报时先列预算。', CORRECT: '写周报时先列风险。'}.get(text, '写周报时先写进展。')
-            if text == CORRECT:
-                self.correction_revision = weekly['revision']
+            action = {DUPLICATE: 'DUPLICATE', BACKGROUND_CORRECT: 'CORRECT', FORGET: 'FORGET'}[text]
+            assertion = '写周报时先列预算。' if text == BACKGROUND_CORRECT else '写周报时先写进展。'
             evidence = None if text == FORGET else {'topic': '周报', 'scope': '周报', 'assertion': assertion, 'quote': sentence}
             return [{'action': action, 'memoryId': weekly['id'], 'revision': weekly['revision'],
                      'evidence': evidence}]
@@ -181,7 +181,8 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
     [weekly] = [p for p in preferences() if p['scope'] == '周报']
     assert (weekly['sourceTaskId'], weekly['revision'], weekly['content']) == (
         saved, 1, '写周报时先写进展。'), weekly
-    checks.append('foreground memory save and periodic review converge on one unchanged preference')
+    assert fixture.calls[SAVE] == 0
+    checks.append('the queue finishes a foreground save without a second model request or write')
 
     with fixture.hold(STALE_FORGET) as started:
         stale, _ = ask(STALE_FORGET)
@@ -227,10 +228,11 @@ def exercise(runtime, token, other, checks, pg, provider, restart, until):
         assert once['content'] == '写周报时先列风险。' and once['revision'] == changed['revision'] + 1
     reviewed(earlier)
     reviewed(both)
-    assert fixture.calls[CORRECT] == 1 and fixture.correction_revision == once['revision']
+    # MemoryReviewQueue finishes a claimed task before inference when the foreground already wrote.
+    assert fixture.calls[CORRECT] == 0
     assert runtime.sql(pg, 'SELECT attempts FROM agent_memory_reviews WHERE ' + review_where(both)) == '1'
     assert [p for p in preferences() if p['id'] == weekly['id']] == [once]
-    checks.append('foreground correction commits before background suggests the same edit at its new revision; one review attempt, one revision increase')
+    checks.append('foreground correction increases the revision once, with one queue claim and no background analysis')
     forgotten, _ = ask(FORGET)
     reviewed(forgotten)
     assert preferences() == [promoted]

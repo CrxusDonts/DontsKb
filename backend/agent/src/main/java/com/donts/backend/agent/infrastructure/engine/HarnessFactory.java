@@ -308,7 +308,7 @@ public final class HarnessFactory {
     }
     return builder
         .permissionContext(permissionContext)
-        .sysPrompt(AgentPrompt.PERSONAL_AGENT_V3.text())
+        .sysPrompt(AgentPrompt.CORE.text())
         .disableWebTools()
         .disableSubagents()
         .disableDynamicSubagents()

@@ -2,6 +2,7 @@ package com.donts.backend.agent.application.content.dto;
 
 import java.util.List;
 import java.util.Map;
+import lombok.Builder;
 
 /**
  * 文档直写/编辑执行结果：Bypass 直接落盘、Default 冻结待审批提案，或校验/冲突零写入拒绝。
@@ -15,13 +16,16 @@ public sealed interface DocumentWriteResult {
    * @param title 文档标题
    * @param changedBlockIds 本次变更块标识列表
    * @param warnings 软降级或格式告警列表
+   * @param edit 正式回执可核验的局部编辑结果，仅编辑时提供
    */
+  @Builder
   record Applied(
       String documentId,
       long revision,
       String title,
       List<String> changedBlockIds,
-      List<String> warnings)
+      List<String> warnings,
+      DocumentEditSummary edit)
       implements DocumentWriteResult {
     public Applied {
       changedBlockIds = changedBlockIds == null ? List.of() : List.copyOf(changedBlockIds);

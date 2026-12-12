@@ -29,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-/** 在任务准入事务中按 21 原语工具契约条件挂载并冻结实际可用范围，后续目标修订与恢复继续遵守同一快照。 */
+/** 受理任务时根据工具目录和账号配置冻结可用范围，后续目标修订与恢复继续遵守同一快照。 */
 @Component
 @RequiredArgsConstructor
 public class CapabilityAdmission implements TaskCapabilityAdmission {
@@ -78,7 +78,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     boolean memoryEnabled = isMemoryEnabled(ownerId);
     boolean mcpEnabled = !scopes.isEmpty() || hasActiveMcpConnections(ownerId);
 
-    // 2. 基于 21 原语工具目录按真实配置与账号开关裁剪本次允许的工具集合。
+    // 2. 从当前目录中选取本次任务可用的工具。
     Set<String> names =
         admittedTools(
             search.isPresent(),

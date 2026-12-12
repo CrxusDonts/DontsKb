@@ -1,0 +1,25 @@
+[
+  {
+    "language": "dontskb-chart",
+    "field": "data",
+    "max": 24,
+    "base": { "type": "bar" },
+    "item": { "label": "请求", "value": 1 }
+  },
+  {
+    "language": "dontskb-chart",
+    "field": "series",
+    "max": 6,
+    "base": { "type": "line", "categories": ["周一"] },
+    "item": { "name": "请求", "values": [1] }
+  },
+  { "language": "dontskb-metrics", "field": "items", "max": 12, "base": {}, "item": { "label": "耗时", "value": 1 } },
+  { "language": "dontskb-timeline", "field": "items", "max": 20, "base": {}, "item": { "title": "阅读源码" } },
+  {
+    "language": "dontskb-tabs",
+    "field": "tabs",
+    "max": 8,
+    "base": {},
+    "item": { "label": "原理", "body": "Agent Loop" }
+  }
+]

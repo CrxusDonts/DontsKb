@@ -650,8 +650,13 @@ class SelectedModelTransportTest {
       when(approvals.resolutions(lease))
           .thenReturn(
               List.of(
-                  new com.donts.backend.agent.application.approval.dto.ProposalResolution(
-                      "call-receipt", 1, "applied", receipt)));
+                  com.donts.backend.agent.application.approval.dto.ProposalResolution.builder()
+                      .proposalId("proposal")
+                      .callId("call-receipt")
+                      .goalRevision(1L)
+                      .status("applied")
+                      .receipt(receipt)
+                      .build()));
       var returned =
           new com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption(approvals)
               .input(lease, stateStore, List.of());

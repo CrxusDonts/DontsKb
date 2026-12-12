@@ -5,7 +5,7 @@ import { Button } from '../cuelark/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../cuelark/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../cuelark/tooltip';
 import { type AgentDelegatedTask, delegatedRoleLabel } from '../messages/delegated-task-meta';
-import { itemIconForFile } from './workspace-pane-header';
+import { itemIconForFile, proposalTabLabel } from './workspace-pane-header';
 import {
   selectWorkspaceOutput,
   type WorkspaceOutputItem,
@@ -87,7 +87,7 @@ export function WorkspacePaneContextStrip({
                 )}
               >
                 <FilePenLine aria-hidden className={cn('size-3 shrink-0', active && 'text-kb-amber')} />
-                <span className="max-w-36 truncate">{proposal.summary || '文章提案'}</span>
+                <span className="max-w-36 truncate">{proposalTabLabel(proposal, docProposals.length)}</span>
               </button>
             );
           })}

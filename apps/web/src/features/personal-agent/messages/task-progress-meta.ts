@@ -24,7 +24,6 @@ export const TOOL_DISPLAY_LABELS: Record<string, string> = {
   manage_doc: '管理文档',
   manage_blog: '管理博客与分享',
   workspace: '工作区管理',
-  create_capture: '整理收集条目',
   web_search: '搜索互联网',
   web_fetch: '提取网页',
   ask_user: '向用户确认',
@@ -156,6 +155,8 @@ export function deriveTaskProgressHeader({
         return pendingProposals.some(proposal => proposal.kind === 'user_input') ? '等待你回答问题' : '等待你确认操作';
       case 'blocked':
         if (task.blocker === 'external_outcome_unknown') return '操作结果待核实';
+        if (task.blocker === 'revision_conflict') return '文章版本冲突';
+        if (task.blocker === 'proposal_rejected') return '已放弃本次提案';
         if (latestIssue && latestIssue.errorCode && latestIssue.errorCode === task.blocker) {
           return `${latestIssue.displayLabel?.trim() || formatTaskActionLabel(latestIssue.name)} · ${executionStatusLabels[latestIssue.status]}`;
         }

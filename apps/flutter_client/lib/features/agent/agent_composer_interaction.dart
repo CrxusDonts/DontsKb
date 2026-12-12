@@ -12,6 +12,7 @@ import 'agent_context_meter.dart';
 import 'agent_context_picker.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
+import 'agent_draft_context.dart';
 import 'agent_conversation_navigation.dart';
 import 'agent_goal_operation.dart';
 import 'agent_input_files.dart';
@@ -193,10 +194,15 @@ class AgentComposerInteraction {
 
   Map<String, dynamic>? get _activeTask {
     final tasks = [
-      for (final task in _controller.snapshot?.tasks ?? const <Map<String, dynamic>>[])
+      for (final task
+          in _controller.snapshot?.tasks ?? const <Map<String, dynamic>>[])
         if (!isAgentTaskHiddenInLineage(task)) task,
     ];
-    for (final status in const ['running', 'stopping', 'waiting_confirmation']) {
+    for (final status in const [
+      'running',
+      'stopping',
+      'waiting_confirmation',
+    ]) {
       final hit = tasks.where((task) => task['status'] == status).firstOrNull;
       if (hit != null) return hit;
     }
@@ -234,6 +240,15 @@ class AgentComposerInteraction {
     final compactState = _resolveCompactCommandState();
 
     return AgentComposerCard(
+      readOnly: _draft.readOnly,
+      onToggleReadOnly:
+          _submission.preparing ||
+              (!_draft.readOnly &&
+                  (_draft.workflow != null ||
+                      _draft.article != null ||
+                      _draft.target != null))
+          ? null
+          : () => _change(() => _draft.readOnly = !_draft.readOnly),
       maxWidth: maxWidth,
       inputController: _draft.input,
       focusNode: focus,
@@ -265,7 +280,11 @@ class AgentComposerInteraction {
               proposalAdjustment: canSubmitAdjustment,
             )
           : null,
-      supplementLabel: canSubmitAdjustment ? '提交调整' : '补充到当前任务',
+      supplementLabel: _draft.readOnly
+          ? '补充并改为只读'
+          : canSubmitAdjustment
+          ? '提交调整'
+          : '补充到当前任务',
       canAttachContext: canAttachContext,
       canRemoveContext: _canRemoveContext,
       acceptsPageReference: _acceptsPageReference,
@@ -310,7 +329,9 @@ class AgentComposerInteraction {
       onOrganizeCapture: onOrganizeCapture,
       onPickContext: (type) => pickContext(context, type),
       onSelectQuickItem: _selectQuick,
-      approvalControl: AgentApprovalModePicker(controller: _controller),
+      approvalControl: _draft.readOnly
+          ? null
+          : AgentApprovalModePicker(controller: _controller),
       modelControl: AgentModelPicker(model: _model),
       contextMeterControl: contextMeterControl,
       mobileConfig: mobileConfig,
@@ -388,11 +409,11 @@ class AgentComposerInteraction {
     }
     if (_controller.hasUnresolvedSubmission) {
       if (event.logicalKey == LogicalKeyboardKey.escape &&
-        _draft.replaceTask != null) {
-      _submission.cancelReplaceTask();
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.enter &&
+          _draft.replaceTask != null) {
+        _submission.cancelReplaceTask();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.enter &&
           !HardwareKeyboard.instance.isShiftPressed) {
         unawaited(send());
         return KeyEventResult.handled;
@@ -512,33 +533,10 @@ class AgentComposerInteraction {
 
   bool _addContext(String type, Map<String, dynamic> chosen) {
     if (!canAttachContext || chosen['id'] is! String) return false;
-    final id = chosen['id'] as String;
-    final ids = _contextIds();
-    if ((type == 'document' && id == ids.documentId) ||
-        (type == 'capture' && id == ids.captureId)) {
-      return true;
-    }
-    final target = type == 'document'
-        ? _draft.documents
-        : type == 'capture'
-        ? _draft.captures
-        : _draft.skills;
-    final count =
-        _draft.documents.length +
-        _draft.captures.length +
-        (ids.documentId == null ? 0 : 1) +
-        (ids.captureId == null ? 0 : 1);
-    if (!target.containsKey(id) &&
-        ((type == 'skill' && target.length >= 5) ||
-            (type != 'skill' && count >= 5))) {
-      _onNotice('最多添加 5 个页面或收集，以及 5 个技能。');
-      return false;
-    }
-    _change(
-      () => target[id] =
-          '${chosen['title'] ?? chosen['displayTitle'] ?? chosen['name'] ?? '未命名'}',
-    );
-    return true;
+    final added = _draft.addContext(type, chosen, _contextIds());
+    if (!added) _onNotice('最多添加 5 个页面或收集，以及 5 个技能。');
+    if (added) _onChanged();
+    return added;
   }
 
   void _selectTargetRef(

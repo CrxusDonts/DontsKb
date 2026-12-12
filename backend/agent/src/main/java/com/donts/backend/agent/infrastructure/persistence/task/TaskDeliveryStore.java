@@ -2,15 +2,13 @@ package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.domain.task.model.AnswerRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
-import com.donts.backend.agent.domain.task.model.RequestedOutput;
-import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.asset.api.AssetApi;
@@ -22,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -30,8 +27,6 @@ import org.springframework.beans.factory.ObjectProvider;
 /** 任务交付要求声明、初始待办写入与逐项交付状态更新的持久化协作者。 */
 @RequiredArgsConstructor
 class TaskDeliveryStore {
-  /** 默认答复交付项名称。 */
-  private static final String DEFAULT_ANSWER_LABEL = "回答用户问题";
 
   /** 任务、运行与交付专属 Mapper。 */
   private final TaskMapper tasks;
@@ -99,25 +94,18 @@ class TaskDeliveryStore {
     persistInitialDeliveriesInternal(ownerId, taskId, goalRevision, requirements, existing);
   }
 
-  void declareInitialDeliveries(
+  void initialize(
       String ownerId,
       String taskId,
-      long goalRevision,
-      String goal,
-      List<DeliveryRequirement> initialDeliveries,
-      List<RequestedOutput> requestedOutputs) {
-    List<DeliveryRequirement> initial =
-        initialDeliveries.isEmpty()
-            ? List.of(
-                new AnswerRequirement(
-                    UUID.randomUUID().toString(), goalRevision, DEFAULT_ANSWER_LABEL, true))
-            : initialDeliveries;
+      long revision,
+      ExecutionInputs inputs,
+      List<DeliveryRequirement> workflow) {
     List<DeliveryRequirement> requirements =
-        RequestedOutputs.declare(taskId, goalRevision, goal, initial, requestedOutputs);
-    persistInitialDeliveriesInternal(ownerId, taskId, goalRevision, requirements, List.of());
+        workflow.isEmpty() ? inputs.requirements(taskId, revision) : workflow;
+    persistInitialDeliveriesInternal(ownerId, taskId, revision, requirements, List.of());
   }
 
-  void persistInitialDeliveriesInternal(
+  private void persistInitialDeliveriesInternal(
       String ownerId,
       String taskId,
       long goalRevision,
@@ -125,21 +113,33 @@ class TaskDeliveryStore {
       List<TaskDeliveryRow> existing) {
     Set<String> existingIds =
         existing.stream().map(TaskDeliveryRow::id).collect(Collectors.toSet());
+    Map<String, DeliveryItem> completed =
+        goalRevision > 1
+            ? tasks.listDeliveries(ownerId, taskId, goalRevision - 1).stream()
+                .map(TaskDeliveryRow::item)
+                .filter(DeliveryItem::isDelivered)
+                .collect(
+                    Collectors.toMap(
+                        DeliveryItem::deliveryId, java.util.function.Function.identity()))
+            : Map.of();
     int ordinal = existing.stream().mapToInt(TaskDeliveryRow::ordinal).max().orElse(-1) + 1;
     for (DeliveryRequirement requirement : requirements) {
       if (existingIds.contains(requirement.deliveryId())) {
         continue;
       }
-      DeliveryItem pendingItem =
-          DeliveryItem.builder()
-              .deliveryId(requirement.deliveryId())
-              .kind(requirement.deliveryKind().getCode())
-              .label(requirement.label())
-              .required(requirement.required())
-              .status(DeliveryStatus.PENDING.getCode())
-              .build();
+      DeliveryItem initial = completed.get(requirement.deliveryId());
+      if (initial == null) {
+        initial =
+            DeliveryItem.builder()
+                .deliveryId(requirement.deliveryId())
+                .kind(requirement.deliveryKind().getCode())
+                .label(requirement.label())
+                .required(requirement.required())
+                .status(DeliveryStatus.PENDING.getCode())
+                .build();
+      }
       TaskDeliveryRow row =
-          toDeliveryRow(ownerId, taskId, goalRevision, ordinal, requirement, pendingItem);
+          toDeliveryRow(ownerId, taskId, goalRevision, ordinal, requirement, initial);
       tasks.upsertDelivery(row);
       ordinal++;
     }

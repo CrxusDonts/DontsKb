@@ -88,7 +88,7 @@ export function ReviewPanel({
   diagramBlockId?: string | undefined;
   embeddedInWorkspace?: boolean | undefined;
 }) {
-  const [mode, setMode] = useState<'preview' | 'diff'>('preview');
+  const [selectedMode, setMode] = useState<'preview' | 'diff'>();
   const [artifactReady, setArtifactReady] = useState(false);
   const [previewReady, setPreviewReady] = useState(false);
   const [attachmentCheck, setAttachmentCheck] = useState<{ key: string; status: 'loading' | 'ready' | 'error' }>({
@@ -139,6 +139,14 @@ export function ReviewPanel({
     : proposal.summary;
 
   const hasArtifacts = Boolean(detail?.artifacts?.length);
+  const showChanges =
+    status === 'pending' &&
+    !create &&
+    !hasArtifacts &&
+    native.status !== 'invalid' &&
+    diffStats &&
+    (diffStats.added > 0 || diffStats.removed > 0);
+  const mode = selectedMode ?? (showChanges ? 'diff' : 'preview');
   const waitingPreview = native.status === 'valid' && !previewReady;
   const hasBlockingError =
     attachmentState === 'error' || native.status === 'invalid' || (!!diagramBlockId && native.status !== 'valid');
@@ -331,7 +339,7 @@ export function ReviewPanel({
                 disabled={busy}
                 onClick={onAdjust}
               >
-                {status === 'conflicted' ? '重新准备' : '让助手调整…'}
+                {status === 'conflicted' ? '起草重试请求' : '让助手调整…'}
               </Button>
             )}
             {status === 'pending' && detail && (

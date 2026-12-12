@@ -220,7 +220,7 @@ public class ProposalDecisions {
           session.ownerId(),
           proposal.taskId(),
           proposal.goalRevision(),
-          ConversationEventKind.RESULT);
+          ConversationEventKind.APPROVAL);
     }
     return approvals.inspect(session.ownerId(), proposalId);
   }
@@ -440,7 +440,7 @@ public class ProposalDecisions {
         session.ownerId(),
         proposal.taskId(),
         proposal.goalRevision(),
-        ConversationEventKind.RESULT);
+        ConversationEventKind.APPROVAL);
     return approvals.inspect(session.ownerId(), proposalId);
   }
 

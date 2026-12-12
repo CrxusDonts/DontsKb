@@ -55,7 +55,7 @@ DontsKb 把网页摘录、自己的推演和 Agent 查到的依据放在同一�
 
 这次改稿由 **DontsKb 的内置 Agent** 执行。它在 Java 后端通过 AgentScope 调用模型和工具，Pi 是笔记里的研究对象。等待你确认时，后端保留工具调用的进度，释放执行租约。确认后，保存回执会配回原来的调用，模型据此继续回答。
 
-[跟着这次改稿读源码](docs/internal-agent.md#一次改稿经过哪些代码) · [系统提示词](backend/agent/src/main/resources/agent-prompts/personal-agent-v3.md) · [工具目录](docs/designs/agent-tool-contract-audit.md#内置-agent-工具逐项决定)
+[跟着这次改稿读源码](docs/internal-agent.md#一次改稿经过哪些代码) · [系统提示词](backend/agent/src/main/resources/agent-prompts/core.md) · [工具目录](docs/designs/agent-tool-contract-audit.md#内置-agent-工具逐项决定)
 
 ### 如果调研要持续几天
 

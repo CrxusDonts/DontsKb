@@ -18,6 +18,16 @@ public interface WorkspaceOutputMapper {
       "id, relative_path, workspace_path, file_name, role, content_type, size, sha256, asset_id, source_kind, version, parent_output_id, created_at, updated_at";
 
   @Select(
+      "<script>SELECT DISTINCT ON (relative_path) "
+          + COLUMNS
+          + " FROM agent_workspace_outputs WHERE owner_id=#{ownerId} AND task_id=#{taskId}"
+          + " AND goal_revision &lt; #{revision} AND source_kind='explicit' AND relative_path IN "
+          + "<foreach collection='paths' item='path' open='(' separator=',' close=')'>#{path}</foreach>"
+          + " ORDER BY relative_path, goal_revision DESC, version DESC</script>")
+  List<WorkspaceOutputView> publishedBefore(
+      String ownerId, String taskId, long revision, List<String> paths);
+
+  @Select(
       "SELECT "
           + COLUMNS
           + " FROM agent_workspace_outputs "

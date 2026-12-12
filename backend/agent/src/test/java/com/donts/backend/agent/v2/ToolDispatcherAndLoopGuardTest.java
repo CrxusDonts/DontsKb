@@ -651,7 +651,7 @@ class ToolDispatcherAndLoopGuardTest {
       }
 
       @Override
-      public ToolInputSchema<I> schema(boolean sandboxEnabled) {
+      public ToolInputSchema<I> inputSchema(boolean readOnly) {
         return schema;
       }
 

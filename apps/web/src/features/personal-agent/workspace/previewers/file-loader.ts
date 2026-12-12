@@ -1,4 +1,5 @@
 import { getPlatform } from '../../../../platform/runtime';
+import { downloadFile } from '../../../../ui/download-file';
 import { assetAccess } from '../../../assets/asset-access';
 import { authSession } from '../../../auth/auth-client';
 import type { AuthEvent } from '../../../auth/auth-session';
@@ -362,29 +363,11 @@ export async function loadVerifiedAssetBytes(asset: LoadedWorkspaceAsset, signal
 }
 
 export function triggerBytesDownload(bytes: Uint8Array, fileName: string) {
-  const safeName = (fileName.split('/').pop() || 'download').replace(/[\x00-\x1f/\\]/g, '_');
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: 'application/octet-stream' }));
-  try {
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = safeName;
-    anchor.click();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  downloadFile(new Uint8Array(bytes).buffer, fileName);
 }
 
 export async function downloadAssetById(asset: LoadedWorkspaceAsset, signal?: AbortSignal) {
   const scoped = assetAccess.scope(signal);
   const blob = await assetAccess.load(asset.assetId, scoped);
-  const safeName = (asset.fileName.split('/').pop() || 'download').replace(/[\x00-\x1f/\\]/g, '_');
-  const url = URL.createObjectURL(new Blob([await blob.arrayBuffer()], { type: 'application/octet-stream' }));
-  try {
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = safeName;
-    anchor.click();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  downloadFile(blob, asset.fileName);
 }
