@@ -2,13 +2,13 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
-    <title>DontsKb macOS 更新</title>
+    <title>DontsApp macOS 更新</title>
     <link>https://github.com/CrxusDonts/DontsKb/releases</link>
     <item>
-      <title>DontsKb 0.2.62</title>
-      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.62</link>
-      <sparkle:version>64</sparkle:version>
-      <sparkle:shortVersionString>0.2.62</sparkle:shortVersionString>
+      <title>DontsApp 0.2.63</title>
+      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.63</link>
+      <sparkle:version>65</sparkle:version>
+      <sparkle:shortVersionString>0.2.63</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
       <description><![CDATA[<style>
 body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 13px; line-height: 1.6; color: #222; margin: 0; padding: 12px 14px; }
@@ -29,31 +29,38 @@ a:hover { text-decoration: underline; }
 </style>
 <h2>本次亮点</h2>
 <ul>
-<li>搜索没有匹配项时，按回车后可以继续输入。点「清空搜索词」换个词搜，原来的范围和筛选条件都会保留。</li>
-<li>快速切换页面时，输入框能保留光标位置和正在输入的拼音，页面也不再反复闪动。</li>
-<li>打开搜索时减少了重复的淡入效果。开启系统的「减弱动态效果」后，正在切换的弹窗也会立即到位。</li>
+<li>Mac 上的应用更名为 DontsApp。深色模式下，正文、侧栏和浮层更容易分辨。</li>
+<li>展开侧栏或切换工作区面板时，尽量保持你正在读的段落在原处。开启系统的「减少动态效果」后，切换会直接完成。</li>
+<li>停止 Agent 任务后，可以看出是否保留了已生成的回答。查看执行记录时，也能区分「发现工具」和实际调用。</li>
 </ul>
 <h2>变更内容</h2>
+<h3>✨ 新增功能</h3>
+<ul>
+<li><strong>Agent</strong>：按需发现工具、分段读取资料并展示停止后的交付状态（<a href="https://github.com/CrxusDonts/DontsKb/commit/3df6cd1933dc5ca29cef25e973f250cb0dc838a8"><code>3df6cd1</code></a>）</li>
+<li><strong>界面</strong>：调整深色工作区的背景、阅读面与文字对比度（<a href="https://github.com/CrxusDonts/DontsKb/commit/11953500a76c11522fee7fb90097d1577621d16d"><code>1195350</code></a>）</li>
+<li><strong>品牌</strong>：统一 DontsApp 品牌与个人工作区定位（<a href="https://github.com/CrxusDonts/DontsKb/commit/46ee0a3bc3643ea67a34a10b1f397609e5fbc461"><code>46ee0a3</code></a>）</li>
+<li><strong>客户端</strong>：统一工作区动效与卡片转场并保持阅读位置（<a href="https://github.com/CrxusDonts/DontsKb/commit/9c2c87d2852756c1c424af2fb99d058f7672c976"><code>9c2c87d</code></a>）</li>
+</ul>
 <h3>🐛 问题修复</h3>
 <ul>
-<li><strong>客户端</strong>：修复搜索与收集的键盘焦点、触控和切换动效问题（<a href="https://github.com/CrxusDonts/DontsKb/commit/9299de068c952c2d4d0b871287a8bb8f1e3b03b8"><code>9299de0</code></a>）</li>
+<li><strong>Agent</strong>：按输入区可用宽度布局工具栏并更新跨端验收（<a href="https://github.com/CrxusDonts/DontsKb/commit/748556ba38eadfbdf2e963c9bc8d8c961e46283e"><code>748556b</code></a>）</li>
 </ul>
 <h2>安装与产物</h2>
 <ul>
 <li><strong>适用环境</strong>：macOS 14.4 及以上，默认连接 <code>https://kb.ddonts.com</code>。</li>
-<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.62-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
+<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsApp-0.2.63-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
 <li><strong>完整性校验</strong>：下载区提供 <code>SHA256SUMS</code>（<code>shasum -a 256 -c SHA256SUMS</code>）。</li>
 </ul>
 <h2>校验与记录</h2>
 <ul>
-<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/6cf06cd7237169dd86145a086bc609deb27a38cb"><code>6cf06cd7</code></a></li>
-<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.61...flutter-macos-v0.2.62">flutter-macos-v0.2.61...flutter-macos-v0.2.62</a></li>
+<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/2042b8f6c41bc92246089e1379be55df0bb7a1ea"><code>2042b8f6</code></a></li>
+<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.62...flutter-macos-v0.2.63">flutter-macos-v0.2.62...flutter-macos-v0.2.63</a></li>
 <li><strong>其他端下载</strong>：<a href="https://github.com/CrxusDonts/DontsKb/releases">全部 Releases</a></li>
 </ul>]]></description>
-      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.62/DontsKb-Flutter-0.2.62-macos.zip" length="39229771" type="application/octet-stream" sparkle:edSignature="F9wIZK6dcV/LlCXxaNUuINfeJKx0/1WPJ5DfLMZ7RkStr+zulcgsp+XoNwG6GqEH7sZhhRPoezTIV9mwy8DvBg=="></enclosure>
+      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.63/DontsApp-0.2.63-macos.zip" length="39227181" type="application/octet-stream" sparkle:edSignature="6eqKzThF1wPIj8TH0jFjsXiIAetqgYL49T/8g+nsxIoy+JQ0BsnjVVN8VllELFKCjq6Bnh/j7LUikoN4oMcxBQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: TX3H2Uo1MrWLkdUzKkG5JNhS/kpJPCYzwrjGR9qKSlD8luETGq3FERtafd+bgGfiiQ9cdVQS1pGGJt8TdJL8AQ==
-length: 3767
+edSignature: LhUS2SFgG/4z7fmY321BWlILVOeZgmCXMLbsndUtqvFCP22eXj2ElGvUf+oIs/KUzTJe+F1rOkgY+Vm+GVNwCg==
+length: 4675
 -->
