@@ -33,7 +33,12 @@ export function PendingTaskQueue({
   if (!tasks.length) return null;
   return (
     <>
-      <Queue items={tasks} aria-label="待处理任务" label="待处理任务" className="mx-3 mb-1 shrink-0 sm:mx-4">
+      <Queue
+        items={tasks}
+        aria-label="待处理任务"
+        label="待处理任务"
+        className="mx-3 mb-1 shrink-0 gap-1 p-1.5 sm:mx-4"
+      >
         {tasks.map(task => (
           <PendingTaskRow
             key={task.id}
@@ -91,7 +96,7 @@ function PendingTaskRow({
       data-id={task.id}
       data-row-key={task.id}
       aria-label={task.goal}
-      className="m-0 min-w-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/65 px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+      className="m-0 min-w-0 rounded-kb-tile border-[0.5px] border-kb-hairline bg-kb-well/65 px-3 py-1 outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:py-0"
     >
       {task.scheduleTrigger && <ScheduleRunEvent task={task} trigger={task.scheduleTrigger} />}
       <div className="flex min-w-0 items-center gap-1.5">
