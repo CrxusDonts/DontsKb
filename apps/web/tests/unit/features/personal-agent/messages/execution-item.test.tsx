@@ -185,7 +185,9 @@ it('shows recorded JSON on failure without turning incomplete previews into argu
   };
   render(<ExecutionItemView item={item} label="编写代码文件" api={api} />);
   expect(screen.getByRole('button', { name: /编写代码文件/ })).toHaveAttribute('aria-expanded', 'true');
-  const fileCard = (await screen.findByText('missing')).closest('[data-slot="execution-step"]')?.querySelector('[data-detail-view="file"]') as HTMLElement;
+  const fileCard = (await screen.findByText('missing'))
+    .closest('[data-slot="execution-step"]')
+    ?.querySelector('[data-detail-view="file"]') as HTMLElement;
   expect(fileCard).toBeVisible();
   expect(fileCard.textContent).toContain('import matplotlib.pyplot as plt\nplt.savefig("out.png")');
   expect(screen.getByText('missing')).toBeVisible();
@@ -228,7 +230,9 @@ it('keeps successful commands quiet until opened and highlights nonzero exit sta
   expect(screen.getByText('1.4s')).toBeVisible();
 
   fireEvent.click(toggle);
-  const terminalBlock = await screen.findByText('$ python3 draw_arch.py').then(el => el.closest('[data-detail-view="terminal"]') as HTMLElement);
+  const terminalBlock = await screen
+    .findByText('$ python3 draw_arch.py')
+    .then(el => el.closest('[data-detail-view="terminal"]') as HTMLElement);
   expect(terminalBlock).toBeVisible();
   expect(within(terminalBlock).getByText('exit 0')).toBeVisible();
   expect(within(terminalBlock).getByText('$ python3 draw_arch.py')).toBeVisible();
@@ -542,7 +546,11 @@ it('groupExecutionItems merges 2+ consecutive completed read-only tools and neve
   ];
 
   const grouped = groupExecutionItems(items);
-  expect(grouped.map(e => (e.kind === 'batch' ? `batch:${e.toolName}:${e.items.length}:${e.totalDurationMillis}` : `single:${e.item.id}`))).toEqual([
+  expect(
+    grouped.map(e =>
+      e.kind === 'batch' ? `batch:${e.toolName}:${e.items.length}:${e.totalDurationMillis}` : `single:${e.item.id}`,
+    ),
+  ).toEqual([
     'batch:read_doc:3:1000',
     'batch:read_ref:9:32400',
     'single:s-fail',

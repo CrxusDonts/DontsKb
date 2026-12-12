@@ -83,9 +83,7 @@ export function isTaskAutoCompacting(
   return items.some(item => isCompactionExecutionItem(item) && item.status === 'running');
 }
 
-export function findCompletedAutoCompactions(
-  executionItems: readonly ExecutionItem[],
-): CompletedAutoCompaction[] {
+export function findCompletedAutoCompactions(executionItems: readonly ExecutionItem[]): CompletedAutoCompaction[] {
   return executionItems
     .filter(item => isCompactionExecutionItem(item) && item.status === 'completed')
     .map(item => ({

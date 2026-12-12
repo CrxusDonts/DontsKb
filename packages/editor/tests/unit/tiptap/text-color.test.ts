@@ -1,11 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import {
-  CURRENT_CONTENT_SCHEMA_VERSION,
-  parseEditorDocument,
-  parseVersionedDocument,
-  toMarkdown,
-} from '../../../src';
+import { CURRENT_CONTENT_SCHEMA_VERSION, parseEditorDocument, parseVersionedDocument, toMarkdown } from '../../../src';
 import { createTestEditor } from '../../support/create-test-editor';
 it('persists a bounded palette with underline and exposes Markdown loss', () => {
   const editor = createTestEditor('<p>颜色</p>');

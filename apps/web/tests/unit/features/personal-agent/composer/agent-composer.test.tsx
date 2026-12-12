@@ -602,13 +602,7 @@ it('auto-submits immediately when composer is empty on create articleAction and 
   // Non-empty composer -> stages draft without auto-sending and keeps user text intact
   const onSendDraft = vi.fn().mockResolvedValue(true);
   view.rerender(
-    <AgentComposer
-      scope="auto-article-nonempty"
-      running={false}
-      available
-      busy={false}
-      onSend={onSendDraft}
-    />,
+    <AgentComposer scope="auto-article-nonempty" running={false} available busy={false} onSend={onSendDraft} />,
   );
   const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
   fireEvent.change(input, { target: { value: '请重点写结论部分。' } });

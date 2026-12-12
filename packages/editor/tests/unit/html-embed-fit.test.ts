@@ -41,10 +41,18 @@ describe('html-embed-fit', () => {
 
   it('validates and clamps metrics payloads strictly by instanceId and bounds', () => {
     expect(parseHtmlMetrics(null, 'id-1')).toBeNull();
-    expect(parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'wrong', width: 952, height: 552 }, 'id-1')).toBeNull();
-    expect(parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'id-1', width: 0, height: 552 }, 'id-1')).toBeNull();
-    expect(parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'id-1', width: 952, height: 47 }, 'id-1')).toBeNull();
-    expect(parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'id-1', width: 952, height: 9999 }, 'id-1')).toBeNull();
+    expect(
+      parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'wrong', width: 952, height: 552 }, 'id-1'),
+    ).toBeNull();
+    expect(
+      parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'id-1', width: 0, height: 552 }, 'id-1'),
+    ).toBeNull();
+    expect(
+      parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'id-1', width: 952, height: 47 }, 'id-1'),
+    ).toBeNull();
+    expect(
+      parseHtmlMetrics({ type: HTML_FIT_MESSAGE_TYPE, instanceId: 'id-1', width: 952, height: 9999 }, 'id-1'),
+    ).toBeNull();
     expect(
       parseHtmlMetrics(
         { type: HTML_FIT_MESSAGE_TYPE, instanceId: 'id-1', width: 951.4, height: 551.2, scaledHeight: 405.3 },
@@ -188,8 +196,17 @@ describe('html-embed-fit', () => {
       Object.defineProperty(document.body, 'scrollHeight', { configurable: true, get: () => 260 });
 
       const tabPanel = document.createElement('div');
-      tabPanel.getBoundingClientRect = () =>
-        ({ top: 0, bottom: 260, left: 0, right: innerW, width: innerW, height: 260, x: 0, y: 0, toJSON: () => ({}) });
+      tabPanel.getBoundingClientRect = () => ({
+        top: 0,
+        bottom: 260,
+        left: 0,
+        right: innerW,
+        width: innerW,
+        height: 260,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
       document.body.append(tabPanel);
 
       mount('ratchet-1');
@@ -243,8 +260,17 @@ describe('html-embed-fit', () => {
       Object.defineProperty(document.body, 'scrollHeight', { configurable: true, get: () => contentH });
 
       const box = document.createElement('div');
-      box.getBoundingClientRect = () =>
-        ({ top: 0, bottom: contentH, left: 0, right: 700, width: 700, height: contentH, x: 0, y: 0, toJSON: () => ({}) });
+      box.getBoundingClientRect = () => ({
+        top: 0,
+        bottom: contentH,
+        left: 0,
+        right: 700,
+        width: 700,
+        height: contentH,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
       document.body.append(box);
 
       mount('interactive-1');
@@ -273,8 +299,17 @@ describe('html-embed-fit', () => {
 
       const shell = document.createElement('div');
       shell.style.height = '100vh';
-      shell.getBoundingClientRect = () =>
-        ({ top: 0, bottom: 320, left: 0, right: 700, width: 700, height: 320, x: 0, y: 0, toJSON: () => ({}) });
+      shell.getBoundingClientRect = () => ({
+        top: 0,
+        bottom: 320,
+        left: 0,
+        right: 700,
+        width: 700,
+        height: 320,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
       Object.defineProperty(shell, 'scrollHeight', { configurable: true, get: () => 320 });
 
       const main = document.createElement('main');
@@ -301,8 +336,17 @@ describe('html-embed-fit', () => {
       Object.defineProperty(document.body, 'scrollHeight', { configurable: true, get: () => contentH });
 
       const box = document.createElement('div');
-      box.getBoundingClientRect = () =>
-        ({ top: 0, bottom: contentH, left: 0, right: 700, width: 700, height: contentH, x: 0, y: 0, toJSON: () => ({}) });
+      box.getBoundingClientRect = () => ({
+        top: 0,
+        bottom: contentH,
+        left: 0,
+        right: 700,
+        width: 700,
+        height: contentH,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
       document.body.append(box);
 
       mount('loop-1');

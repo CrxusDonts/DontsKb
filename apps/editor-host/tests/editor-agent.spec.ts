@@ -8,19 +8,33 @@ async function writingFixture(page: Page, agentEnabled = true, text = '当前段
   await page.addInitScript(() => {
     Object.defineProperty(window, 'webkit', {
       configurable: true,
-      value: { messageHandlers: { editor: { postMessage: (detail: string) =>
-        (window as unknown as { captureWritingEvent: (detail: string) => void }).captureWritingEvent(detail),
-      } } },
+      value: {
+        messageHandlers: {
+          editor: {
+            postMessage: (detail: string) =>
+              (window as unknown as { captureWritingEvent: (detail: string) => void }).captureWritingEvent(detail),
+          },
+        },
+      },
     });
   });
   await page.goto(entry);
-  await page.evaluate(({ agentEnabled, text }) => window.dontskbReceive({
-    type: 'open', session: 'writing', agentEnabled,
-    content: { type: 'doc', content: [
-      { type: 'paragraph', attrs: { blockId: 'first' }, content: [{ type: 'text', text }] },
-      { type: 'paragraph', attrs: { blockId: 'empty' } },
-    ] },
-  }), { agentEnabled, text });
+  await page.evaluate(
+    ({ agentEnabled, text }) =>
+      window.dontskbReceive({
+        type: 'open',
+        session: 'writing',
+        agentEnabled,
+        content: {
+          type: 'doc',
+          content: [
+            { type: 'paragraph', attrs: { blockId: 'first' }, content: [{ type: 'text', text }] },
+            { type: 'paragraph', attrs: { blockId: 'empty' } },
+          ],
+        },
+      }),
+    { agentEnabled, text },
+  );
   return () => messages.filter(event => event.type === 'askAgent');
 }
 
@@ -34,9 +48,14 @@ test('the writing slash command opens the Agent and sends presets only with a so
   await expect(page.getByRole('option', { name: /问 AI 写作/ })).toBeVisible();
   await page.getByRole('button', { name: '总结解释' }).click();
   await expect(first).toHaveText('当前段落 ');
-  await expect.poll(requests).toEqual([expect.objectContaining({
-    text: '当前段落', prompt: expect.stringContaining('总结'), autoSend: true, excerptId: expect.any(Number),
-  })]);
+  await expect.poll(requests).toEqual([
+    expect.objectContaining({
+      text: '当前段落',
+      prompt: expect.stringContaining('总结'),
+      autoSend: true,
+      excerptId: expect.any(Number),
+    }),
+  ]);
 
   await empty.click();
   await page.keyboard.insertText('／ai');
@@ -78,9 +97,14 @@ test('a custom writing instruction retains the selected range and waits for comp
   await expect(input).toBeVisible();
   await input.dispatchEvent('compositionend');
   await input.press('Enter');
-  await expect.poll(requests).toEqual([expect.objectContaining({
-    text: '当', prompt: '用一行解释', autoSend: true, excerptId: expect.any(Number),
-  })]);
+  await expect.poll(requests).toEqual([
+    expect.objectContaining({
+      text: '当',
+      prompt: '用一行解释',
+      autoSend: true,
+      excerptId: expect.any(Number),
+    }),
+  ]);
   await expect(first).toHaveText('当前段落');
 });
 
@@ -103,10 +127,11 @@ test('the writing panel stays inside a short, narrow editor', async ({ page }) =
   const input = page.getByRole('textbox', { name: '向 AI 输入处理指令' });
   await expect(input).toBeFocused();
   const panel = input.locator('xpath=ancestor::div[contains(@class,"selection-panel")]');
-  const insideWindow = () => panel.evaluate(node => {
-    const { left, top, right, bottom } = node.getBoundingClientRect();
-    return left >= 0 && top >= 0 && right <= window.innerWidth && bottom <= window.innerHeight;
-  });
+  const insideWindow = () =>
+    panel.evaluate(node => {
+      const { left, top, right, bottom } = node.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= window.innerWidth && bottom <= window.innerHeight;
+    });
   await expect.poll(insideWindow).toBe(true);
   await page.setViewportSize({ width: 320, height: 330 });
   await expect.poll(insideWindow).toBe(true);

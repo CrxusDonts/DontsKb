@@ -321,11 +321,7 @@ export function ModelProfilesPanel({
                   : '添加模型后即可将其设为新会话的默认模型。'
             }
             control={
-              defaultProfile ? (
-                <Badge tone="primary">默认</Badge>
-              ) : (
-                <Badge tone="neutral">{currentDefault}</Badge>
-              )
+              defaultProfile ? <Badge tone="primary">默认</Badge> : <Badge tone="neutral">{currentDefault}</Badge>
             }
           />
           {embeddingApi && typeof embeddingApi.embeddingSettings === 'function' && (

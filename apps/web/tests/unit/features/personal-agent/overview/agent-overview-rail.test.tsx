@@ -61,7 +61,8 @@ vi.mock('../../../../../src/features/personal-agent/runtime/use-personal-agent',
   usePersonalAgent: () => state,
 }));
 vi.mock('../../../../../src/features/personal-agent/conversation/agent-conversation', async importOriginal => {
-  const actual = await importOriginal<typeof import('../../../../../src/features/personal-agent/conversation/agent-conversation')>();
+  const actual =
+    await importOriginal<typeof import('../../../../../src/features/personal-agent/conversation/agent-conversation')>();
   return {
     ...actual,
     AgentConversation: (props: Record<string, any>) => {

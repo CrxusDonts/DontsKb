@@ -88,10 +88,7 @@ function makeApi(overrides: Partial<AgentSkillsApi> = {}): AgentSkillsApi {
         size: file.content.length,
         sha256: 'c'.repeat(64),
       }));
-      const merged = [
-        ...surviving.filter(file => !upserted.some(upsert => upsert.path === file.path)),
-        ...upserted,
-      ];
+      const merged = [...surviving.filter(file => !upserted.some(upsert => upsert.path === file.path)), ...upserted];
       return {
         ...userSkill,
         skillMd: body.skillMd,

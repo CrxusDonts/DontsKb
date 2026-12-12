@@ -8,24 +8,49 @@ async function editorFixture(page: Page) {
   const events: Record<string, unknown>[] = [];
   await page.exposeFunction('previewEvent', (json: string) => events.push(JSON.parse(json)));
   await page.addInitScript(() => {
-    Object.defineProperty(window, 'webkit', { value: {
-      messageHandlers: { editor: { postMessage: (json: string) =>
-        (window as unknown as { previewEvent: (raw: string) => void }).previewEvent(json),
-      } },
-    } });
+    Object.defineProperty(window, 'webkit', {
+      value: {
+        messageHandlers: {
+          editor: {
+            postMessage: (json: string) =>
+              (window as unknown as { previewEvent: (raw: string) => void }).previewEvent(json),
+          },
+        },
+      },
+    });
   });
   await page.goto(entry);
-  await page.evaluate(({ first, second }) => window.dontskbReceive({
-    type: 'open', session: 'preview-test', referencePreviewEnabled: true,
-    content: { type: 'doc', content: [
-      { type: 'paragraph', attrs: { blockId: 'first' }, content: [{ type: 'internalLink',
-        attrs: { targetDocumentId: first, targetBlockId: 'block-one', label: '第一条引用' },
-      }] },
-      { type: 'paragraph', attrs: { blockId: 'second' }, content: [{ type: 'internalLink',
-        attrs: { targetDocumentId: second, targetBlockId: null, label: '第二条引用' },
-      }] },
-    ] },
-  }), { first, second });
+  await page.evaluate(
+    ({ first, second }) =>
+      window.dontskbReceive({
+        type: 'open',
+        session: 'preview-test',
+        referencePreviewEnabled: true,
+        content: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'first' },
+              content: [
+                {
+                  type: 'internalLink',
+                  attrs: { targetDocumentId: first, targetBlockId: 'block-one', label: '第一条引用' },
+                },
+              ],
+            },
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'second' },
+              content: [
+                { type: 'internalLink', attrs: { targetDocumentId: second, targetBlockId: null, label: '第二条引用' } },
+              ],
+            },
+          ],
+        },
+      }),
+    { first, second },
+  );
   return (type: string) => events.filter(event => event.type === type);
 }
 
@@ -41,11 +66,28 @@ test('reference card rejects a late summary and preserves the linked block when 
   const [old, current] = events('requestDocumentPreview');
   expect(old.documentId).toBe(first);
   expect(current.documentId).toBe(second);
-  await expect.poll(() => events('cancelDocumentPreview')).toContainEqual(expect.objectContaining({ requestId: old.requestId }));
-  await page.evaluate(({ old, current }) => {
-    window.dontskbReceive({ type: 'documentPreview', session: 'preview-test', requestId: old, title: '旧页面', excerpt: '旧摘要' });
-    window.dontskbReceive({ type: 'documentPreview', session: 'preview-test', requestId: current, title: '目标页面', excerpt: '<b>仅作为文字</b>' });
-  }, { old: old.requestId as number, current: current.requestId as number });
+  await expect
+    .poll(() => events('cancelDocumentPreview'))
+    .toContainEqual(expect.objectContaining({ requestId: old.requestId }));
+  await page.evaluate(
+    ({ old, current }) => {
+      window.dontskbReceive({
+        type: 'documentPreview',
+        session: 'preview-test',
+        requestId: old,
+        title: '旧页面',
+        excerpt: '旧摘要',
+      });
+      window.dontskbReceive({
+        type: 'documentPreview',
+        session: 'preview-test',
+        requestId: current,
+        title: '目标页面',
+        excerpt: '<b>仅作为文字</b>',
+      });
+    },
+    { old: old.requestId as number, current: current.requestId as number },
+  );
   await expect(card).toContainText('目标页面');
   await expect(card).toContainText('<b>仅作为文字</b>');
   await expect(card).not.toContainText('旧摘要');
@@ -54,6 +96,8 @@ test('reference card rejects a late summary and preserves the linked block when 
   await expect(secondLink).toBeFocused();
 
   await firstLink.click({ modifiers: ['Alt'] });
-  await expect.poll(() => events('peekInternalLink')).toEqual([expect.objectContaining({ documentId: first, blockId: 'block-one' })]);
+  await expect
+    .poll(() => events('peekInternalLink'))
+    .toEqual([expect.objectContaining({ documentId: first, blockId: 'block-one' })]);
   expect(events('openInternalLink')).toEqual([]);
 });

@@ -94,7 +94,8 @@ describe('blog html work adaptive container', () => {
     expect(enhancedBoth.frame.dataset.naturalWidth).toBe('984');
     expect(enhancedBoth.frame.dataset.naturalHeight).toBe('584');
 
-    const responsiveSrcdoc = '<!doctype html><html><head><style>body{padding:16px}</style></head><body><p>Responsive</p></body></html>';
+    const responsiveSrcdoc =
+      '<!doctype html><html><head><style>body{padding:16px}</style></head><body><p>Responsive</p></body></html>';
     const respFigure = document.createElement('figure');
     const respFrame = document.createElement('iframe');
     respFrame.setAttribute('sandbox', 'allow-scripts');

@@ -110,10 +110,7 @@ function postPreview(data: Extract<PreviewContent, { kind: 'post' }>, prose: HTM
   if (data.readingMinutes || !publicDate) {
     byline.append(element('span', data.readingMinutes ? `${data.readingMinutes} 分钟阅读` : '文章预览'));
   }
-  header.append(
-    byline,
-    element('h1', data.title),
-  );
+  header.append(byline, element('h1', data.title));
   if (data.summary) header.append(element('p', data.summary, 'summary'));
   const tags = element('div', undefined, 'tag-list');
   tags.append(...(data.tags ?? []).map(tag => element('span', `#${tag}`)));

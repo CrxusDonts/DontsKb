@@ -45,9 +45,7 @@ function handleCopyOrCut(
     return false;
   }
   const serialized = view.serializeForClipboard(view.state.selection.content());
-  const payload = JSON.stringify(
-    payloadForSlice(serialized.slice, options.scope.workspaceId, options.scope.origin),
-  );
+  const payload = JSON.stringify(payloadForSlice(serialized.slice, options.scope.workspaceId, options.scope.origin));
   event.clipboardData.clearData();
   event.clipboardData.setData('text/html', markedClipboardHtml(serialized.dom, payload));
   event.clipboardData.setData('text/plain', plainTextForSlice(serialized.slice, serialized.text, options.scope.origin));
@@ -132,11 +130,7 @@ export function createStructuredClipboardPlugin(options: StructuredClipboardPlug
                 // A transaction filter rejects nested columns without throwing.
                 // Preserve readable clipboard content instead of consuming a silent no-op.
                 view.dispatch(
-                  view.state.tr
-                    .insertText(plain)
-                    .setMeta('paste', true)
-                    .setMeta('uiEvent', 'paste')
-                    .scrollIntoView(),
+                  view.state.tr.insertText(plain).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView(),
                 );
                 return true;
               }

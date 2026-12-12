@@ -19,8 +19,7 @@ export const ClipboardExtension = Extension.create<ClipboardExtensionOptions>({
     const { workspaceId } = this.options;
     return [
       createStructuredClipboardPlugin({
-        getScope: () =>
-          workspaceId === undefined ? undefined : { workspaceId, origin: getPlatform().apiOrigin },
+        getScope: () => (workspaceId === undefined ? undefined : { workspaceId, origin: getPlatform().apiOrigin }),
       }),
     ];
   },

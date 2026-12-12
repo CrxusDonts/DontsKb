@@ -110,9 +110,7 @@ for (const theme of ['dark', 'light'] as const) {
     const turn1Trigger = page.locator('section[aria-label="已完成回合"] [data-slot="subagent-group-trigger"]');
     await expect(turn1Trigger).toContainText('2 个子智能体已完成');
     await turn1Trigger.click();
-    await expect(
-      page.locator('section[aria-label="已完成回合"] [data-slot="subagent-group-panel"]'),
-    ).toBeVisible();
+    await expect(page.locator('section[aria-label="已完成回合"] [data-slot="subagent-group-panel"]')).toBeVisible();
     await assertSubagentHygiene(page).catch(() => {
       // Turn 1 is intentionally expanded here; just verify no raw markdown / UUID while expanded too
     });

@@ -49,7 +49,10 @@ Object.assign(window, {
         let lastReportedHeight: number | null = null;
         const applyFit = () => {
           if (!lastMetrics) return;
-          const hostW = Math.max(1, document.documentElement.clientWidth || stage.clientWidth || window.innerWidth || 1);
+          const hostW = Math.max(
+            1,
+            document.documentElement.clientWidth || stage.clientWidth || window.innerWidth || 1,
+          );
           const fit = computeHtmlFit({
             containerWidth: hostW,
             naturalWidth: lastMetrics.width,

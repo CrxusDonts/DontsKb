@@ -90,8 +90,11 @@ export function createImageResize(
       control.focus({ preventScroll: true });
       const direction = edge === 'left' || (edge === 'corner' && layout.alignment === 'right') ? -1 : 1;
       gesture = {
-        id: event.pointerId, handle: control, layout,
-        x: event.clientX, y: event.clientY,
+        id: event.pointerId,
+        handle: control,
+        layout,
+        x: event.clientX,
+        y: event.clientY,
         naturalHeight: viewport.getBoundingClientRect().height,
         widthScale: direction * (100 / available) * (layout.alignment === 'center' ? 2 : 1),
         changes: {},
@@ -102,7 +105,10 @@ export function createImageResize(
     control.addEventListener('pointermove', event => {
       const active = gesture;
       if (active?.id !== event.pointerId || active.handle !== control) return;
-      if (!isCurrent(active.layout)) { cancel(); return; }
+      if (!isCurrent(active.layout)) {
+        cancel();
+        return;
+      }
       const width = clampWidth(active.layout.widthPercent + (event.clientX - active.x) * active.widthScale);
       const height = clampHeight((active.layout.blockHeight ?? active.naturalHeight) + event.clientY - active.y);
       active.changes = {
@@ -129,7 +135,10 @@ export function createImageResize(
       if (event.key !== 'Escape' && !horizontal && !vertical) return;
       event.preventDefault();
       event.stopPropagation();
-      if (event.key === 'Escape') { cancel(); return; }
+      if (event.key === 'Escape') {
+        cancel();
+        return;
+      }
       const layout = read();
       if (gesture || !layout.editable) return;
       const height = layout.blockHeight ?? viewport.getBoundingClientRect().height;

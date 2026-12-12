@@ -35,7 +35,9 @@ declare global {
 const syntaxKey = new PluginKey('dontskbCodeSyntax');
 let syntaxLoading: Promise<SyntaxApi> | undefined;
 let mermaidLoading: Promise<(source: string) => Promise<string>> | undefined;
-let mindmapLoading: Promise<(container: HTMLElement, options: NativeMindMapMountOptions) => NativeMindMapInstance> | undefined;
+let mindmapLoading:
+  | Promise<(container: HTMLElement, options: NativeMindMapMountOptions) => NativeMindMapInstance>
+  | undefined;
 function loadScript(name: 'syntax' | 'mermaid' | 'mindmap'): Promise<void> {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');

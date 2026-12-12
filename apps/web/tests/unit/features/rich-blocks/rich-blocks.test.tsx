@@ -280,7 +280,13 @@ describe('RichBlockView rendering & interactions', () => {
       subtitle: '本周统计',
       columns: 3,
       items: [
-        { label: '架构与参数规模', value: 'DS 552B vs M4 2.74T', delta: '激活参数：8B/16B vs 66B', trend: 'neutral', note: '两者均采用 MoE，支持约 1M 上下文' },
+        {
+          label: '架构与参数规模',
+          value: 'DS 552B vs M4 2.74T',
+          delta: '激活参数：8B/16B vs 66B',
+          trend: 'neutral',
+          note: '两者均采用 MoE，支持约 1M 上下文',
+        },
         { label: '总文档', value: 1280, delta: '+14%', trend: 'up', note: '较上周新增 160 篇' },
         { label: '待整理', value: '18 条', delta: '-4', trend: 'down' },
       ],

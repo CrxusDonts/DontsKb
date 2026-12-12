@@ -213,10 +213,7 @@ describe('ModelEmbeddingRow', () => {
         lastErrorCode: null,
       },
     };
-    const embeddingSettings = vi
-      .fn()
-      .mockResolvedValueOnce(disabledSettings)
-      .mockResolvedValueOnce(serverLatest);
+    const embeddingSettings = vi.fn().mockResolvedValueOnce(disabledSettings).mockResolvedValueOnce(serverLatest);
     const updateEmbeddingSettings = vi
       .fn()
       .mockRejectedValueOnce(new BackendApiError(409, 'revision_conflict', 'stale'));
@@ -304,10 +301,13 @@ describe('ModelEmbeddingRow', () => {
     } as unknown as ModelProfilesApi;
     const embeddingApi: AgentEmbeddingApi = {
       embeddingSettings: vi.fn().mockResolvedValue(disabledSettings),
-      updateEmbeddingSettings: vi.fn().mockResolvedValueOnce(enabledGemini).mockResolvedValueOnce({
-        ...disabledSettings,
-        revision: 3,
-      }),
+      updateEmbeddingSettings: vi
+        .fn()
+        .mockResolvedValueOnce(enabledGemini)
+        .mockResolvedValueOnce({
+          ...disabledSettings,
+          revision: 3,
+        }),
       testEmbeddingSettings: vi.fn(),
     };
 

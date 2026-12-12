@@ -531,55 +531,52 @@ it('preserves folded HTML and alignment with fresh identities and undo', () => {
   expect(editor.getText()).toBe('label');
 });
 
-it.each([5, 6, 7])(
-  'rejects legacy v%i clipboard payloads and falls back to HTML or Markdown',
-  legacyVersion => {
-    setup();
-    const payload = (content: unknown[]) =>
-      JSON.stringify({
-        format: 'dontskb-prosemirror-slice',
-        transportVersion: 1,
-        origin: window.location.origin,
-        workspaceId,
-        contentSchemaVersion: legacyVersion,
-        slice: { content, openStart: 0, openEnd: 0 },
-      });
-    const diagram = {
-      type: 'diagram',
-      attrs: {
-        blockId: 'copied-diagram',
-        title: '架构图',
-        sourceAssetId: '00000000-0000-4000-8000-000000000002',
-        previewAssetId: '00000000-0000-4000-8000-000000000003',
-        widthPercent: 50,
-        alignment: 'center',
-      },
-    };
-    paste(
-      '架构图',
-      `<p data-dontskb-clipboard="${payload([diagram]).replaceAll('"', '&quot;')}"><strong>架构图回退</strong></p>`,
-      [],
-      payload([diagram]),
-    );
-    expect(editor.getJSON().content?.some(node => node.type === 'diagram')).toBe(false);
-    expect(editor.getHTML()).toContain('<strong>架构图回退</strong>');
+it.each([5, 6, 7])('rejects legacy v%i clipboard payloads and falls back to HTML or Markdown', legacyVersion => {
+  setup();
+  const payload = (content: unknown[]) =>
+    JSON.stringify({
+      format: 'dontskb-prosemirror-slice',
+      transportVersion: 1,
+      origin: window.location.origin,
+      workspaceId,
+      contentSchemaVersion: legacyVersion,
+      slice: { content, openStart: 0, openEnd: 0 },
+    });
+  const diagram = {
+    type: 'diagram',
+    attrs: {
+      blockId: 'copied-diagram',
+      title: '架构图',
+      sourceAssetId: '00000000-0000-4000-8000-000000000002',
+      previewAssetId: '00000000-0000-4000-8000-000000000003',
+      widthPercent: 50,
+      alignment: 'center',
+    },
+  };
+  paste(
+    '架构图',
+    `<p data-dontskb-clipboard="${payload([diagram]).replaceAll('"', '&quot;')}"><strong>架构图回退</strong></p>`,
+    [],
+    payload([diagram]),
+  );
+  expect(editor.getJSON().content?.some(node => node.type === 'diagram')).toBe(false);
+  expect(editor.getHTML()).toContain('<strong>架构图回退</strong>');
 
-    editor.destroy();
-    setup();
-    editor.commands.setTextSelection(6);
-    paste(
-      '## 旧版本标题',
-      '',
-      [],
-      payload([
-        { type: 'paragraph', attrs: { blockId: 'old-p', textAlign: null }, content: [{ type: 'text', text: '旧文本' }] },
-      ]),
-    );
-    expect(editor.getJSON().content?.some(node => node.type === 'heading')).toBe(true);
-    expect(editor.getText()).toContain('旧版本标题');
-    expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
-  },
-);
+  editor.destroy();
+  setup();
+  editor.commands.setTextSelection(6);
+  paste(
+    '## 旧版本标题',
+    '',
+    [],
+    payload([
+      { type: 'paragraph', attrs: { blockId: 'old-p', textAlign: null }, content: [{ type: 'text', text: '旧文本' }] },
+    ]),
+  );
+  expect(editor.getJSON().content?.some(node => node.type === 'heading')).toBe(true);
+  expect(editor.getText()).toContain('旧版本标题');
+  expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
+});
 
 it('preserves clipboard text when pasting columns inside a column would be rejected', () => {
   setup();

@@ -23,27 +23,37 @@ describe('MemoryUpdatePill', () => {
   it('renders accurate single-item and multi-item pill labels for tool and background updates', () => {
     const cases: Array<{ events: MemoryUpdateEvent[]; expected: string }> = [
       {
-        events: [makeEvent('tool', [{ id: 'm1', topic: '周报偏好', content: '先列风险', revision: 1, action: 'saved' }])],
+        events: [
+          makeEvent('tool', [{ id: 'm1', topic: '周报偏好', content: '先列风险', revision: 1, action: 'saved' }]),
+        ],
         expected: '已记住 · 周报偏好',
       },
       {
-        events: [makeEvent('tool', [{ id: 'm1', topic: '周报偏好', content: '先列风险', revision: 2, action: 'updated' }])],
+        events: [
+          makeEvent('tool', [{ id: 'm1', topic: '周报偏好', content: '先列风险', revision: 2, action: 'updated' }]),
+        ],
         expected: '已更新记忆 · 周报偏好',
       },
       {
         events: [
-          makeEvent('background', [{ id: 'm2', topic: '技术栈', content: '偏好 Java 25', revision: 1, action: 'saved' }]),
+          makeEvent('background', [
+            { id: 'm2', topic: '技术栈', content: '偏好 Java 25', revision: 1, action: 'saved' },
+          ]),
         ],
         expected: '已自动记住 · 技术栈',
       },
       {
         events: [
-          makeEvent('background', [{ id: 'm2', topic: '技术栈', content: '偏好 Java 25', revision: 3, action: 'updated' }]),
+          makeEvent('background', [
+            { id: 'm2', topic: '技术栈', content: '偏好 Java 25', revision: 3, action: 'updated' },
+          ]),
         ],
         expected: '已自动更新 · 技术栈',
       },
       {
-        events: [makeEvent('tool', [{ id: 'm3', topic: '旧习惯', content: '不再适用', revision: 2, action: 'forgotten' }])],
+        events: [
+          makeEvent('tool', [{ id: 'm3', topic: '旧习惯', content: '不再适用', revision: 2, action: 'forgotten' }]),
+        ],
         expected: '已遗忘 · 旧习惯',
       },
       {

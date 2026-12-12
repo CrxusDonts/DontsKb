@@ -1,9 +1,6 @@
 {
   "updatedAt": "2026-12-09",
-  "sources": [
-    "https://models.dev/api.json",
-    "https://openrouter.ai/api/v1/models"
-  ],
+  "sources": ["https://models.dev/api.json", "https://openrouter.ai/api/v1/models"],
   "models": {
     "aion-2.0": 131072,
     "aion-3.0": 131072,

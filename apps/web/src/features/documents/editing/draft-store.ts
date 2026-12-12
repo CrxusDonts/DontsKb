@@ -63,14 +63,21 @@ export class DraftStore implements DraftRepository {
   async list(documentId: string): Promise<DocumentDraft[]> {
     const sessions = await this.database.sessions.where('documentId').equals(documentId).toArray();
     return sessions
-      .filter(draft => draft.contentSchemaVersion !== undefined && draft.contentSchemaVersion >= CURRENT_CONTENT_SCHEMA_VERSION)
+      .filter(
+        draft =>
+          draft.contentSchemaVersion !== undefined && draft.contentSchemaVersion >= CURRENT_CONTENT_SCHEMA_VERSION,
+      )
       .sort((a, b) => a.updatedAt - b.updatedAt)
       .map(draft => {
         const version = draft.contentSchemaVersion!;
         if (!SUPPORTED_CONTENT_SCHEMA_VERSIONS.some(v => v === version)) {
           throw new UnsupportedDraftContentVersionError(documentId, version);
         }
-        return { ...draft, content: parseVersionedDocument(draft.content, version), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION };
+        return {
+          ...draft,
+          content: parseVersionedDocument(draft.content, version),
+          contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+        };
       });
   }
 
@@ -100,7 +107,12 @@ export class DraftStore implements DraftRepository {
         .equals(documentId)
         .filter(draft => draft.draftRevision === draftRevision)
         .first();
-      if (current === undefined || !current.sessionId || current.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION) return false;
+      if (
+        current === undefined ||
+        !current.sessionId ||
+        current.contentSchemaVersion !== CURRENT_CONTENT_SCHEMA_VERSION
+      )
+        return false;
       if (baseRevision === undefined) await this.database.sessions.delete([documentId, current.sessionId]);
       else await this.database.sessions.put({ ...current, baseRevision });
       return true;

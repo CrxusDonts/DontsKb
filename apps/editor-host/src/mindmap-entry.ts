@@ -373,7 +373,9 @@ function createSurface(
       flushNote();
     }, 250);
   };
-  noteInput.addEventListener('input', event => scheduleNote(noteInput.value, Boolean((event as InputEvent).isComposing)));
+  noteInput.addEventListener('input', event =>
+    scheduleNote(noteInput.value, Boolean((event as InputEvent).isComposing)),
+  );
   noteInput.addEventListener('compositionend', () => scheduleNote(noteInput.value, false));
   noteInput.addEventListener('blur', () => flushNote());
   noteInput.addEventListener('keydown', event => {

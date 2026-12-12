@@ -9,10 +9,7 @@ import { BLOCK_ID_NODE_TYPES } from './tiptap/block-id';
 import { validateColumns } from './tiptap/columns';
 import { validateTableGeometry } from './tiptap/table';
 import { validateColorMark } from './tiptap/text-color';
-import {
-  CURRENT_CONTENT_SCHEMA_VERSION,
-  requireSupportedContentSchemaVersion,
-} from './content-schema-version';
+import { CURRENT_CONTENT_SCHEMA_VERSION, requireSupportedContentSchemaVersion } from './content-schema-version';
 
 export type ContentValidationCode =
   | 'unsupported_version'

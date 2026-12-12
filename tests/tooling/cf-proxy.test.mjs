@@ -741,14 +741,10 @@ test('/proxy validates X-Proxy-Authorization separately from upstream Authorizat
 test('/proxy enforces SSRF, does NOT auto-follow redirects, caps request/response bodies, and redacts logs', async () => {
   let upstreamCalls = 0;
   for (const blocked of ['http://api.e2b.app/sandboxes', 'https://127.0.0.1/admin', 'https://kb.ddonts.com/api']) {
-    const res = await handleRequest(
-      makeRelayRequest(blocked, { method: 'POST', body: '{}' }),
-      ENV,
-      async () => {
-        upstreamCalls++;
-        return new Response('nope');
-      },
-    );
+    const res = await handleRequest(makeRelayRequest(blocked, { method: 'POST', body: '{}' }), ENV, async () => {
+      upstreamCalls++;
+      return new Response('nope');
+    });
     assert.ok(res.status === 400 || res.status === 403);
   }
   assert.equal(upstreamCalls, 0);

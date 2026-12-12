@@ -298,7 +298,6 @@ export async function mountMindMapWithEngine(
   container: HTMLElement,
   options: MountMindMapOptions,
 ): Promise<MindMapCanvasController> {
-
   const host = document.createElement('div');
   host.className = 'kb-mm-host';
   if (options.touchScrollPass) host.dataset.touchScrollPass = 'true';

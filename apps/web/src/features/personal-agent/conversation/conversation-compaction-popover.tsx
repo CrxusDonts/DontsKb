@@ -381,7 +381,10 @@ export function ConversationCompactionPopover({
             data-slot="context-meter-auto-compacting"
             className="flex items-center gap-1.5 px-1 py-1 text-left text-[11.5px] text-kb-amber"
           >
-            <Sparkles aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-pulse motion-reduce:animate-none" />
+            <Sparkles
+              aria-hidden="true"
+              className="size-3 shrink-0 motion-safe:animate-pulse motion-reduce:animate-none"
+            />
             <span>正在自动压缩上下文…</span>
           </div>
         ) : availability.canCompact && onPrefillCompact ? (

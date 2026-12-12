@@ -441,7 +441,10 @@ function validateSingleTargetParam(
   return { ok: true, url: validation.url };
 }
 
-function createByteLimitTransform(limitMessage: string, onOverflow?: () => void): TransformStream<Uint8Array, Uint8Array> {
+function createByteLimitTransform(
+  limitMessage: string,
+  onOverflow?: () => void,
+): TransformStream<Uint8Array, Uint8Array> {
   let bytesTransferred = 0;
   return new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
@@ -638,7 +641,9 @@ async function handleFetchProxy(
 
 function isOfficialOpenAiTarget(targetUrl: URL): boolean {
   const host = targetUrl.hostname.toLowerCase().replace(/\.$/, '');
-  return targetUrl.protocol === 'https:' && host === OPENAI_API_HOST && (targetUrl.port === '' || targetUrl.port === '443');
+  return (
+    targetUrl.protocol === 'https:' && host === OPENAI_API_HOST && (targetUrl.port === '' || targetUrl.port === '443')
+  );
 }
 
 function resolveOpenAiUpstreamOrigin(
@@ -651,12 +656,7 @@ function resolveOpenAiUpstreamOrigin(
     return { ok: true, origin: null };
   }
   const validation = validateTargetUrl(rawOrigin.trim(), null, requestHostname);
-  if (
-    !validation.ok ||
-    validation.url.pathname !== '/' ||
-    validation.url.search !== '' ||
-    validation.url.hash !== ''
-  ) {
+  if (!validation.ok || validation.url.pathname !== '/' || validation.url.search !== '' || validation.url.hash !== '') {
     return {
       ok: false,
       response: jsonResponse(
@@ -683,11 +683,7 @@ function validateOpenAiPathTarget(
   ) {
     return {
       ok: false,
-      response: jsonResponse(
-        400,
-        { error: 'invalid_url', message: 'OpenAI proxy path is invalid.' },
-        request.method,
-      ),
+      response: jsonResponse(400, { error: 'invalid_url', message: 'OpenAI proxy path is invalid.' }, request.method),
     };
   }
   let targetUrl: URL;
@@ -696,11 +692,7 @@ function validateOpenAiPathTarget(
   } catch {
     return {
       ok: false,
-      response: jsonResponse(
-        400,
-        { error: 'invalid_url', message: 'OpenAI proxy path is malformed.' },
-        request.method,
-      ),
+      response: jsonResponse(400, { error: 'invalid_url', message: 'OpenAI proxy path is malformed.' }, request.method),
     };
   }
   if (!isOfficialOpenAiTarget(targetUrl)) {

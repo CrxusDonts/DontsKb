@@ -56,9 +56,7 @@ export function useDocumentDisplayTitle() {
     (id: string, title: string, snippet = '', workspaceId?: string) => {
       const snapshot = client.getQueryData<DocumentSnapshot>(queryKeys.documents.detail(id));
       const content =
-        snapshot && (workspaceId === undefined || snapshot.ownerId === workspaceId)
-          ? snapshot.content
-          : undefined;
+        snapshot && (workspaceId === undefined || snapshot.ownerId === workspaceId) ? snapshot.content : undefined;
       return documentDisplayTitle(title, content, snippet);
     },
     [client, cacheRevision],

@@ -319,10 +319,7 @@
       "type": "columns",
       "attrs": {
         "blockId": "block-30",
-        "ratios": [
-          33,
-          67
-        ]
+        "ratios": [33, 67]
       },
       "content": [
         {
@@ -387,10 +384,7 @@
                 "blockId": "block-32",
                 "colspan": 2,
                 "rowspan": 1,
-                "colwidth": [
-                  100,
-                  200
-                ],
+                "colwidth": [100, 200],
                 "align": "center"
               },
               "content": [
@@ -423,9 +417,7 @@
                 "blockId": "block-35",
                 "colspan": 1,
                 "rowspan": 1,
-                "colwidth": [
-                  100
-                ],
+                "colwidth": [100],
                 "align": null
               },
               "content": [
@@ -450,9 +442,7 @@
                 "blockId": "block-37",
                 "colspan": 1,
                 "rowspan": 1,
-                "colwidth": [
-                  200
-                ],
+                "colwidth": [200],
                 "align": "right"
               },
               "content": [

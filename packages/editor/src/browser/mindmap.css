@@ -22,7 +22,7 @@
   font-size: 14px;
 }
 
-.kb-mm-host[data-touch-scroll-pass='true'] .map-container {
+.kb-mm-host[data-touch-scroll-pass="true"] .map-container {
   touch-action: pan-y pinch-zoom;
 }
 

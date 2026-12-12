@@ -20,9 +20,7 @@ function hasOwn(record: Readonly<Record<string, string>>, key: string): boolean 
   return Object.prototype.hasOwnProperty.call(record, key);
 }
 
-export function createInitialFilesDraft(
-  manifestFiles: readonly AgentSkillFileSummary[] = [],
-): SkillFilesDraftState {
+export function createInitialFilesDraft(manifestFiles: readonly AgentSkillFileSummary[] = []): SkillFilesDraftState {
   return {
     manifestFiles,
     loadedContents: {},
@@ -31,11 +29,7 @@ export function createInitialFilesDraft(
   };
 }
 
-export function cacheLoadedSkillFile(
-  state: SkillFilesDraftState,
-  path: string,
-  content: string,
-): SkillFilesDraftState {
+export function cacheLoadedSkillFile(state: SkillFilesDraftState, path: string, content: string): SkillFilesDraftState {
   if (hasOwn(state.loadedContents, path) && state.loadedContents[path] === content) {
     return state;
   }
@@ -64,8 +58,7 @@ export function updateSkillDraftFileContent(
   path: string,
   content: string,
 ): SkillFilesDraftState {
-  const isExistingManifest =
-    state.manifestFiles.some(item => item.path === path) && !state.deletedPaths.includes(path);
+  const isExistingManifest = state.manifestFiles.some(item => item.path === path) && !state.deletedPaths.includes(path);
   if (isExistingManifest && hasOwn(state.loadedContents, path) && state.loadedContents[path] === content) {
     if (!hasOwn(state.dirtyFiles, path)) return state;
     const nextDirty = { ...state.dirtyFiles };
@@ -94,9 +87,7 @@ export function removeSkillDraftFile(state: SkillFilesDraftState, path: string):
       dirtyFiles: nextDirty,
     };
   }
-  const nextDeleted = state.deletedPaths.includes(path)
-    ? state.deletedPaths
-    : [...state.deletedPaths, path];
+  const nextDeleted = state.deletedPaths.includes(path) ? state.deletedPaths : [...state.deletedPaths, path];
   return {
     ...state,
     dirtyFiles: nextDirty,
@@ -158,9 +149,7 @@ export function buildSkillFilePatch(state: SkillFilesDraftState): {
   const upsertPaths = new Set(upsertEntries.map(([path]) => path));
   const deletes = state.deletedPaths.filter(path => !upsertPaths.has(path));
   return {
-    ...(upsertEntries.length > 0
-      ? { fileUpserts: upsertEntries.map(([path, content]) => ({ path, content })) }
-      : {}),
+    ...(upsertEntries.length > 0 ? { fileUpserts: upsertEntries.map(([path, content]) => ({ path, content })) } : {}),
     ...(deletes.length > 0 ? { fileDeletes: deletes } : {}),
   };
 }

@@ -803,7 +803,10 @@ const fakeApi = {
         item,
         input: JSON.stringify({ command: 'python3 scripts/render_chart.py' }, null, 2),
         output: JSON.stringify(
-          { exitCode: 1, stderr: 'Traceback (most recent call last):\nModuleNotFoundError: No module named matplotlib' },
+          {
+            exitCode: 1,
+            stderr: 'Traceback (most recent call last):\nModuleNotFoundError: No module named matplotlib',
+          },
           null,
           2,
         ),
@@ -953,9 +956,7 @@ function EditorAuditApp() {
             <div className="rounded-lg px-2 py-1.5">Agent</div>
             <div className="mt-4 px-2 text-[11px] text-kb-ink-3">页面</div>
             <div className="rounded-lg px-2 py-1.5">懂 Pi AI: 一套接口怎么接住…</div>
-            <div className="rounded-lg bg-kb-well px-2 py-1.5 font-medium text-kb-ink">
-              外行看具身智能：从控制分层…
-            </div>
+            <div className="rounded-lg bg-kb-well px-2 py-1.5 font-medium text-kb-ink">外行看具身智能：从控制分层…</div>
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -975,7 +976,13 @@ function EditorAuditApp() {
             actions={
               <>
                 <IconButton variant="glass" size="lg" className="size-9" label="收藏" icon={<Star size={17} />} />
-                <IconButton variant="glass" size="lg" className="size-9" label="专注模式" icon={<Maximize2 size={17} />} />
+                <IconButton
+                  variant="glass"
+                  size="lg"
+                  className="size-9"
+                  label="专注模式"
+                  icon={<Maximize2 size={17} />}
+                />
                 <IconButton variant="glass" size="lg" className="size-9" label="Agent" icon={<Sparkles size={17} />} />
                 <IconButton variant="glass" size="lg" className="size-9" label="详情" icon={<PanelRight size={17} />} />
                 <IconButton variant="glass" size="lg" className="size-9" label="更多" icon={<Ellipsis size={18} />} />

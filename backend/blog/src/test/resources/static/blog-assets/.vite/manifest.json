@@ -1,1 +1,4 @@
-{"src/entries/blog.ts":{"file":"assets/blog.js","css":["assets/blog.css"]},"src/entries/preview.ts":{"file":"assets/preview.js"}}
+{
+  "src/entries/blog.ts": { "file": "assets/blog.js", "css": ["assets/blog.css"] },
+  "src/entries/preview.ts": { "file": "assets/preview.js" }
+}

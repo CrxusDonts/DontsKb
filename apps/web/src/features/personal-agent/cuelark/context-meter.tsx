@@ -192,7 +192,10 @@ export function ContextMeter({
           data-slot="context-meter-compacting-status"
           className="flex items-center gap-1.5 text-left text-[11.5px] text-kb-amber"
         >
-          <Sparkles aria-hidden="true" className="size-3 shrink-0 motion-safe:animate-pulse motion-reduce:animate-none" />
+          <Sparkles
+            aria-hidden="true"
+            className="size-3 shrink-0 motion-safe:animate-pulse motion-reduce:animate-none"
+          />
           <span>{compactingLabel}</span>
         </div>
       )}

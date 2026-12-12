@@ -158,12 +158,9 @@ function main() {
 
   const releases = `https://github.com/${repository}/releases`;
   const tag = `flutter-macos-v${version}`;
-  const notesHtml =
-    notesPath && existsSync(notesPath) ? renderReleaseNotesHtml(readFileSync(notesPath, 'utf8')) : '';
+  const notesHtml = notesPath && existsSync(notesPath) ? renderReleaseNotesHtml(readFileSync(notesPath, 'utf8')) : '';
   const safeCdata = notesHtml.replaceAll(']]>', ']]]]><![CDATA[>');
-  const descriptionXml = safeCdata
-    ? `\n      <description><![CDATA[${safeCdata}]]></description>`
-    : '';
+  const descriptionXml = safeCdata ? `\n      <description><![CDATA[${safeCdata}]]></description>` : '';
 
   writeFileSync(
     output,

@@ -11,36 +11,58 @@ type HtmlPreviewWindow = {
   ) => Promise<{ status: string; externalOriginCount: number }>;
 };
 
-const entry = process.env.DONTSKB_HTML_PREVIEW_FIXTURE ?? new URL('../../flutter_client/assets/editor/html-preview.html', import.meta.url).href;
+const entry =
+  process.env.DONTSKB_HTML_PREVIEW_FIXTURE ??
+  new URL('../../flutter_client/assets/editor/html-preview.html', import.meta.url).href;
 async function preview(page: Page, source: string, externalResources: boolean) {
   await page.goto(entry);
-  await page.evaluate(({ source, externalResources }) => {
-    void (window as unknown as HtmlPreviewWindow).dontskbHtmlPreviewOpen(
-      source,
-      externalResources,
-      ['https://api.example.test'],
-    );
-  }, { source, externalResources });
+  await page.evaluate(
+    ({ source, externalResources }) => {
+      void (window as unknown as HtmlPreviewWindow).dontskbHtmlPreviewOpen(source, externalResources, [
+        'https://api.example.test',
+      ]);
+    },
+    { source, externalResources },
+  );
   return page.frameLocator('iframe');
 }
 
 test('offline keeps inline scripts but makes no external requests', async ({ page }) => {
   const requests: string[] = [];
-  page.on('request', r => { if (r.url().startsWith('https:')) requests.push(r.url()); });
-  const frame = await preview(page, `<img src="https://cdn.example.test/image.png"><script>document.body.dataset.ran='yes'; fetch('https://cdn.example.test/fetch').catch(()=>{});</script>`, false);
+  page.on('request', r => {
+    if (r.url().startsWith('https:')) requests.push(r.url());
+  });
+  const frame = await preview(
+    page,
+    `<img src="https://cdn.example.test/image.png"><script>document.body.dataset.ran='yes'; fetch('https://cdn.example.test/fetch').catch(()=>{});</script>`,
+    false,
+  );
   await expect(frame.locator('body')).toHaveAttribute('data-ran', 'yes');
   await page.waitForTimeout(150);
   expect(requests).toEqual([]);
   await expect(frame.locator('img')).not.toHaveAttribute('src');
 });
 
-test('online permits discovered static HTTPS origins but blocks API, private hosts and script connections', async ({ page }) => {
+test('online permits discovered static HTTPS origins but blocks API, private hosts and script connections', async ({
+  page,
+}) => {
   const requests: string[] = [];
   await page.route('https://**/*', async route => {
     requests.push(route.request().url());
-    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') });
+    await route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
   });
-  const frame = await preview(page, `<img id="ok" src="https://cdn.example.test/image.png"><img id="api" src="https://api.example.test/private"><img id="private" src="https://127.0.0.1/private"><script>fetch('https://cdn.example.test/fetch').catch(()=>{});document.body.dataset.ran='yes';</script>`, true);
+  const frame = await preview(
+    page,
+    `<img id="ok" src="https://cdn.example.test/image.png"><img id="api" src="https://api.example.test/private"><img id="private" src="https://127.0.0.1/private"><script>fetch('https://cdn.example.test/fetch').catch(()=>{});document.body.dataset.ran='yes';</script>`,
+    true,
+  );
   await expect(frame.locator('body')).toHaveAttribute('data-ran', 'yes');
   await expect.poll(() => requests).toContain('https://cdn.example.test/image.png');
   await expect(frame.locator('#api')).not.toHaveAttribute('src');
@@ -100,14 +122,18 @@ test('first script and later media events see the embedding page appearance', as
   await page.evaluate(async dark => {
     document.documentElement.style.colorScheme = dark ? 'only dark' : 'only light';
     const open = (window as unknown as HtmlPreviewWindow).dontskbHtmlPreviewOpen;
-    await open(`
+    await open(
+      `
       <style>body{--scheme:light}@media(prefers-color-scheme:dark){body{--scheme:dark}}</style>
       <input aria-label="草稿"><output></output>
       <script>
         const media = matchMedia('(prefers-color-scheme: dark)');
         document.body.dataset.initialDark = String(media.matches);
         media.addEventListener('change', () => document.querySelector('output').textContent = String(media.matches));
-      </script>`, false, []);
+      </script>`,
+      false,
+      [],
+    );
   }, !systemDark);
   const frame = page.frameLocator('iframe');
   await expect(frame.locator('body')).toHaveAttribute('data-initial-dark', String(!systemDark));
@@ -157,9 +183,7 @@ test('scales fixed-width 920px SVG diagrams proportionally to fit narrow viewpor
   await expect(rightmost).toBeVisible();
   await expect(legend).toBeVisible();
 
-  await expect
-    .poll(async () => page.locator('iframe').evaluate(el => getComputedStyle(el).transform))
-    .not.toBe('none');
+  await expect.poll(async () => page.locator('iframe').evaluate(el => getComputedStyle(el).transform)).not.toBe('none');
 
   const iframeBox = await page.locator('iframe').boundingBox();
   expect(iframeBox).not.toBeNull();

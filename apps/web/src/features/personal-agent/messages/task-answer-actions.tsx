@@ -328,11 +328,7 @@ export function QuickVisualFollowUpMenu({
         {QUICK_VISUAL_FOLLOW_UP_OPTIONS.map(option => {
           const Icon = option.icon;
           return (
-            <DropdownMenuItem
-              key={option.id}
-              disabled={disabled || pending}
-              onSelect={() => trigger(option.prompt)}
-            >
+            <DropdownMenuItem key={option.id} disabled={disabled || pending} onSelect={() => trigger(option.prompt)}>
               <Icon aria-hidden />
               {option.label}
             </DropdownMenuItem>

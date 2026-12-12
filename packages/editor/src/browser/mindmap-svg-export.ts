@@ -209,7 +209,10 @@ export function renderMindMapToSvg(data: MindMapBlockData, theme: MindMapThemeTo
     const padX = isRoot ? ROOT_PAD_X : NODE_PAD_X;
     const textStartY = item.y + (item.height - item.lines.length * LINE_HEIGHT) / 2 + fontSize;
     const tspans = item.lines
-      .map((line, idx) => `<tspan x="${(item.x + padX).toFixed(1)}" y="${(textStartY + idx * LINE_HEIGHT).toFixed(1)}">${escapeXml(line)}</tspan>`)
+      .map(
+        (line, idx) =>
+          `<tspan x="${(item.x + padX).toFixed(1)}" y="${(textStartY + idx * LINE_HEIGHT).toFixed(1)}">${escapeXml(line)}</tspan>`,
+      )
       .join('');
     const noteDot = item.node.note
       ? `<circle cx="${(item.x + item.width - 10).toFixed(1)}" cy="${(item.y + item.height / 2).toFixed(1)}" r="3" fill="${escapeXml(theme.accent)}" />`

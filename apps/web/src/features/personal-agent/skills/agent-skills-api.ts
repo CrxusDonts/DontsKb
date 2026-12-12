@@ -1,8 +1,4 @@
-import {
-  type BackendComponents,
-  backendData,
-  type createBackendClient,
-} from '@dontskb/api-client';
+import { type BackendComponents, backendData, type createBackendClient } from '@dontskb/api-client';
 
 export const agentSkillsQueryKey = ['personal-agent', 'skills'] as const;
 

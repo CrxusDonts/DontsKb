@@ -66,9 +66,7 @@ describe('buildThemedWidgetHtml', () => {
 
 describe('InlineWidgetBlock', () => {
   it('shows quiet placeholder while streaming and never mounts HtmlPreview iframe', () => {
-    const { container } = render(
-      <InlineWidgetBlock code="<div>partial <script>alert(1)" isStreaming />,
-    );
+    const { container } = render(<InlineWidgetBlock code="<div>partial <script>alert(1)" isStreaming />);
 
     expect(screen.getByText('正在生成交互微件…')).toBeVisible();
     expect(container.querySelector('iframe')).toBeNull();

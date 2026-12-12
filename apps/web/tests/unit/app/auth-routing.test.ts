@@ -144,13 +144,7 @@ it('loads a document route and centers its block search target', async () => {
   expect(target).not.toHaveClass('block-target-flash');
 });
 
-function createRootSessionFixture({
-  expiresAt,
-  fetch: transport,
-}: {
-  expiresAt?: string;
-  fetch?: typeof fetch;
-} = {}) {
+function createRootSessionFixture({ expiresAt, fetch: transport }: { expiresAt?: string; fetch?: typeof fetch } = {}) {
   const apiOrigin = 'https://kb.test';
   const key = sessionStorageKey(apiOrigin);
   const data = new Map<string, string>();
@@ -169,8 +163,7 @@ function createRootSessionFixture({
     );
   }
   const fetchImpl: typeof fetch =
-    transport ??
-    (async () => Response.json({ code: 'unauthenticated', desc: '未登录', data: null }, { status: 401 }));
+    transport ?? (async () => Response.json({ code: 'unauthenticated', desc: '未登录', data: null }, { status: 401 }));
   const session = createAuthSession({
     apiOrigin,
     storage: {

@@ -8,11 +8,7 @@ import { type AgentEmbeddingApi, createPersonalAgentApi } from '../personal-agen
 import { ModelProfilesPanel } from './model-profiles';
 import { createModelProfilesApi } from './model-profiles-api';
 
-export function ModelSettingsSection({
-  personalAgentApi,
-}: {
-  personalAgentApi?: AgentEmbeddingApi | undefined;
-} = {}) {
+export function ModelSettingsSection({ personalAgentApi }: { personalAgentApi?: AgentEmbeddingApi | undefined } = {}) {
   const client = useBackendClient();
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;

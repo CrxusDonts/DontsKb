@@ -36,9 +36,7 @@ export function makeZoomable(image: HTMLImageElement, label = '放大图片') {
 export function makeWorkZoomable(target: HTMLIFrameElement | HTMLElement) {
   const stageOrParent = target.parentElement;
   if (!stageOrParent) return;
-  const figure = stageOrParent.classList.contains('html-work-stage')
-    ? stageOrParent.parentElement
-    : stageOrParent;
+  const figure = stageOrParent.classList.contains('html-work-stage') ? stageOrParent.parentElement : stageOrParent;
   if (!figure || figure.classList.contains('zoomable-html-work')) return;
   const label =
     target instanceof HTMLIFrameElement
@@ -163,10 +161,7 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
           ? measuredHeight
           : Math.max(origin.height, availableHeight, 1)
         : image?.naturalHeight || (isImage ? source.naturalHeight : 0) || 1;
-      const scale = Math.max(
-        0,
-        Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight, 1),
-      );
+      const scale = Math.max(0, Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight, 1));
       const factor = scale * zoom;
       content.style.width = `${Math.max(1, naturalWidth * factor)}px`;
       if (work) {

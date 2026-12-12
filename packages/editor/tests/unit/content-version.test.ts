@@ -9,7 +9,9 @@ import { parseVersionedDocument } from '../../src/content-validation';
 
 describe('versioned editor content', () => {
   it('canonicalizes current content without accepting invalid current snapshots', () => {
-    expect(parseVersionedDocument(version2CalloutFixture, CURRENT_CONTENT_SCHEMA_VERSION)).toEqual(parseEditorDocument(version2CalloutFixture));
+    expect(parseVersionedDocument(version2CalloutFixture, CURRENT_CONTENT_SCHEMA_VERSION)).toEqual(
+      parseEditorDocument(version2CalloutFixture),
+    );
     expect(() => parseVersionedDocument(duplicateBlockIdsFixture, CURRENT_CONTENT_SCHEMA_VERSION)).toThrow(
       /duplicate blockId/,
     );
@@ -25,7 +27,9 @@ describe('versioned editor content', () => {
   });
 
   it('rejects duplicate identities in nested content', () => {
-    expect(() => parseVersionedDocument(duplicateBlockIdsFixture, CURRENT_CONTENT_SCHEMA_VERSION)).toThrow(/duplicate blockId/);
+    expect(() => parseVersionedDocument(duplicateBlockIdsFixture, CURRENT_CONTENT_SCHEMA_VERSION)).toThrow(
+      /duplicate blockId/,
+    );
   });
 
   it('rejects unsupported future versions before interpreting their content', () => {

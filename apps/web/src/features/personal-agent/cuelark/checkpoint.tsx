@@ -30,11 +30,7 @@ export function Checkpoint({
 }: CheckpointProps) {
   return (
     <div data-slot="checkpoint-wrapper" className={cn('flex w-full min-w-0 flex-col gap-1', className)} {...props}>
-      <div
-        data-slot="checkpoint"
-        role="separator"
-        className="flex w-full min-w-0 items-center text-xs text-kb-ink-2"
-      >
+      <div data-slot="checkpoint" role="separator" className="flex w-full min-w-0 items-center text-xs text-kb-ink-2">
         <div
           data-slot="checkpoint-pill"
           className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[12px] border-[0.5px] border-kb-hairline bg-kb-well/40 px-3 py-2 sm:flex-nowrap"

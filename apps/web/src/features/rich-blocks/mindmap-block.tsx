@@ -1,10 +1,6 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import type { MindMapCanvasController, MindMapSelectedNode } from '@dontskb/editor/browser/mindmap-adapter';
-import {
-  MINDMAP_MAX_NOTE_LENGTH,
-  type MindMapBlockData,
-  type MindMapLayout,
-} from '@dontskb/editor/rich-blocks';
+import { MINDMAP_MAX_NOTE_LENGTH, type MindMapBlockData, type MindMapLayout } from '@dontskb/editor/rich-blocks';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Spinner } from '@dontskb/ui/kit/spinner';
@@ -411,9 +407,7 @@ function MindMapSurface({
                   className="min-w-0 flex-1 rounded-kb-ribbon border-[0.5px] border-transparent bg-transparent px-2 py-1 text-xs text-kb-ink placeholder:text-kb-ink-3 focus:border-kb-hairline focus:bg-kb-reading-surface-solid focus:outline-none"
                 />
                 {!noteFocused ? (
-                  <span className="hidden shrink-0 text-[11px] text-kb-ink-3 md:inline">
-                    Tab 子节点 · Enter 同级
-                  </span>
+                  <span className="hidden shrink-0 text-[11px] text-kb-ink-3 md:inline">Tab 子节点 · Enter 同级</span>
                 ) : null}
               </>
             ) : (
@@ -495,9 +489,7 @@ export function MindMapBlock({
           <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-kb-well/55 px-4 py-2.5 font-kb-ui text-xs text-kb-ink-2">
             <div className="flex min-w-0 items-center gap-2">
               <GitBranch size={15} aria-hidden className="shrink-0 text-kb-amber" />
-              <DialogTitle className="m-0 truncate text-[14px] font-semibold text-kb-ink">
-                {data.root.text}
-              </DialogTitle>
+              <DialogTitle className="m-0 truncate text-[14px] font-semibold text-kb-ink">{data.root.text}</DialogTitle>
               <DialogDescription className="sr-only">全屏思维导图画布</DialogDescription>
               <span className="shrink-0 rounded-full bg-kb-well px-2 py-0.5 text-[11px] tabular-nums text-kb-ink-2">
                 {data.nodeCount} 个节点

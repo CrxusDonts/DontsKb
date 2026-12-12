@@ -157,8 +157,7 @@ function useDocumentDarkTheme(): boolean {
     const sync = () => setIsDark(readDocumentDarkTheme());
     sync();
 
-    const observer =
-      typeof MutationObserver !== 'undefined' ? new MutationObserver(sync) : null;
+    const observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(sync) : null;
     observer?.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme', 'class'],
@@ -373,12 +372,7 @@ export function InlineWidgetBlock({
               </DialogTitle>
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-hidden">
-              <HtmlPreview
-                source={themedHtml}
-                externalResources={false}
-                title="交互微件（全屏）"
-                height="72vh"
-              />
+              <HtmlPreview source={themedHtml} externalResources={false} title="交互微件（全屏）" height="72vh" />
             </div>
           </DialogContent>
         </Dialog>

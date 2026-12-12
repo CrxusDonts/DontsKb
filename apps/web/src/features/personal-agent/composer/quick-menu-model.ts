@@ -248,8 +248,7 @@ export function useComposerQuickMenu({
               argumentHint: command.argumentHint,
               description: command.description,
               disabled: command.kind === 'compact' ? (commandAvailability?.compactDisabled ?? false) : false,
-              disabledReason:
-                command.kind === 'compact' ? (commandAvailability?.compactDisabledReason ?? null) : null,
+              disabledReason: command.kind === 'compact' ? (commandAvailability?.compactDisabledReason ?? null) : null,
             }))
         : [];
       const matchedSkills: QuickMenuItem[] = (skills ?? [])

@@ -435,7 +435,9 @@ export async function enhanceContent(root: ParentNode = document, copyCode?: Cop
     inlineHtmlWorks.add(inlineHost);
     makeWorkZoomable(inlineHost);
   }
-  for (const work of root.querySelectorAll<HTMLIFrameElement>('.prose figure > iframe[srcdoc][sandbox="allow-scripts"]')) {
+  for (const work of root.querySelectorAll<HTMLIFrameElement>(
+    '.prose figure > iframe[srcdoc][sandbox="allow-scripts"]',
+  )) {
     const enhanced = enhanceHtmlWork(work);
     htmlWorkCleanups.add(enhanced.cleanup);
     makeWorkZoomable(enhanced.frame);

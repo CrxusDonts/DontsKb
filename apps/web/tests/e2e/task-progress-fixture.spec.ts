@@ -6,14 +6,10 @@ test('preserves steps and recovers a failed earlier page inline', async ({ page 
   await page.goto('/tests/e2e/fixtures/task-progress.html');
   await page.getByText('处理完成 · 1 秒').click();
   await expect(page.getByRole('status')).toContainText('正在读取执行详情');
-  await expect(
-    page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ }),
-  ).toBeVisible();
+  await expect(page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ })).toBeVisible();
   await page.getByRole('button', { name: '展开更早步骤' }).click();
   await expect(page.getByRole('alert')).toContainText('其余步骤未能加载');
-  await expect(
-    page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ }),
-  ).toBeVisible();
+  await expect(page.locator('[data-execution-record="one"]').getByRole('button', { name: /读取材料/ })).toBeVisible();
   await page.screenshot({
     path: process.env.DONTS_TEST_EVIDENCE
       ? join(process.env.DONTS_TEST_EVIDENCE, 'task-progress-more-error.png')

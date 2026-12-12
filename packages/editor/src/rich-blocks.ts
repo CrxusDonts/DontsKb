@@ -33,9 +33,7 @@ export interface ParseMindMapOptions {
   streaming?: boolean;
 }
 
-export type ParseMindMapResult =
-  | { ok: true; data: MindMapBlockData }
-  | { ok: false; error: string; pending?: boolean };
+export type ParseMindMapResult = { ok: true; data: MindMapBlockData } | { ok: false; error: string; pending?: boolean };
 
 export type ChartType = 'bar' | 'horizontal-bar' | 'line' | 'pie';
 
@@ -574,7 +572,10 @@ export function parseMindMapMarkdown(source: string, options?: ParseMindMapOptio
         return { ok: false, error: `第 ${i + 1} 行头部配置无效，应为 key: value 格式` };
       }
       const key = entry.slice(0, colon).trim().toLowerCase();
-      const value = entry.slice(colon + 1).trim().toLowerCase();
+      const value = entry
+        .slice(colon + 1)
+        .trim()
+        .toLowerCase();
       if (key === 'layout') {
         if (value !== 'right' && value !== 'left' && value !== 'both') {
           return { ok: false, error: `第 ${i + 1} 行头部配置 layout 仅支持 right、left 或 both` };

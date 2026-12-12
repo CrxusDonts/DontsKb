@@ -115,10 +115,7 @@ it('maps non-JSON 504/524 edge HTML and JSON upstream_timeout envelopes to upstr
   }
 
   const jsonTimeoutClient = createBackendClient('https://kb.test', async () =>
-    Response.json(
-      { code: 'upstream_timeout', desc: 'Gateway Timeout', data: null },
-      { status: 504 },
-    ),
+    Response.json({ code: 'upstream_timeout', desc: 'Gateway Timeout', data: null }, { status: 504 }),
   );
   try {
     backendData(await jsonTimeoutClient.GET('/api/v1/auth/me'));

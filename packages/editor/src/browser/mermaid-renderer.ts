@@ -70,8 +70,7 @@ export function createMermaidRenderer(options: MermaidRendererOptions = {}) {
   async function renderOnce(source: string, themeOverride?: MermaidTheme): Promise<string> {
     if (source.length > 50_000) throw new Error(lengthErrorMessage);
     // 主题切换后需要用对应调色板重新初始化 mermaid
-    const theme: MermaidTheme =
-      themeOverride ?? (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+    const theme: MermaidTheme = themeOverride ?? (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
     const mermaid = await loadMermaid();
     if (initializedTheme !== theme || initializedThemeVariables !== themeVariablesByTheme) {
       mermaid.initialize({

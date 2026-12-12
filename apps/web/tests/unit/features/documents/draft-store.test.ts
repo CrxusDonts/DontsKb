@@ -98,12 +98,26 @@ describe('DraftStore', () => {
     const db = new Dexie(databaseName);
     db.version(1).stores({ drafts: 'documentId' });
     db.version(2).stores({ drafts: 'documentId', sessions: '[documentId+sessionId], documentId' });
-    const future = { documentId: 'future', sessionId: 'tab', baseRevision: 1, draftRevision: 'future', content: { type: 'future' }, contentSchemaVersion: 999, updatedAt: 1 };
+    const future = {
+      documentId: 'future',
+      sessionId: 'tab',
+      baseRevision: 1,
+      draftRevision: 'future',
+      content: { type: 'future' },
+      contentSchemaVersion: 999,
+      updatedAt: 1,
+    };
     await db.table('sessions').put(future);
     db.close();
     const store = new DraftStore(databaseName);
     await expect(store.get('future')).rejects.toThrow(/unsupported.*999/i);
-    await expect(store.put({ ...future, content: createEmptyDocument('current'), contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION })).rejects.toThrow(/unsupported.*999/i);
+    await expect(
+      store.put({
+        ...future,
+        content: createEmptyDocument('current'),
+        contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+      }),
+    ).rejects.toThrow(/unsupported.*999/i);
     const check = new Dexie(databaseName);
     check.version(1).stores({ drafts: 'documentId' });
     check.version(2).stores({ drafts: 'documentId', sessions: '[documentId+sessionId], documentId' });
@@ -184,7 +198,13 @@ it('updates a stored v6 draft without rejecting it as a future version', async (
 
 it('keeps independent editing sessions and acknowledges only one after reopening', async () => {
   const store = createStore();
-  const base = { contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION, documentId: 'shared', baseRevision: 1, content: createEmptyDocument('shared-block'), updatedAt: 1 };
+  const base = {
+    contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
+    documentId: 'shared',
+    baseRevision: 1,
+    content: createEmptyDocument('shared-block'),
+    updatedAt: 1,
+  };
   await store.put({ ...base, sessionId: 'tab-a', draftRevision: 'a' });
   await store.put({ ...base, sessionId: 'tab-b', draftRevision: 'b' });
   expect((await store.list('shared')).map(d => d.draftRevision).sort()).toEqual(['a', 'b']);

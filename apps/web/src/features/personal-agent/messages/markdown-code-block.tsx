@@ -1,7 +1,17 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { BarChart3, Check, Copy, Gauge, GitCommitHorizontal, LayoutGrid, Network, Workflow, WrapText } from 'lucide-react';
+import {
+  BarChart3,
+  Check,
+  Copy,
+  Gauge,
+  GitCommitHorizontal,
+  LayoutGrid,
+  Network,
+  Workflow,
+  WrapText,
+} from 'lucide-react';
 import {
   type ComponentProps,
   createContext,

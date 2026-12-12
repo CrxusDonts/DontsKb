@@ -223,14 +223,14 @@ function TraceWaterfall<TMeta = unknown>({
   };
 
   return (
-      <div
-        data-slot="trace-waterfall"
-        className={cn(
-          'kb-reading-sheet flex min-w-0 max-w-full shrink-0 flex-col overflow-hidden rounded-[14px] text-sm text-kb-ink',
-          className,
-        )}
-        {...props}
-      >
+    <div
+      data-slot="trace-waterfall"
+      className={cn(
+        'kb-reading-sheet flex min-w-0 max-w-full shrink-0 flex-col overflow-hidden rounded-[14px] text-sm text-kb-ink',
+        className,
+      )}
+      {...props}
+    >
       {/* Header Ruler */}
       <div
         className={cn(
@@ -259,169 +259,172 @@ function TraceWaterfall<TMeta = unknown>({
 
       {/* Tree Rows + Grid-Aligned Vertical Tick Lines */}
       <div data-slot="trace-rows-scroll" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-      <div role="tree" aria-label="执行轨迹" className="relative min-w-0 max-w-full overflow-hidden">
-        <div aria-hidden="true" className={cn(ROW_GRID_CLASS, 'pointer-events-none absolute inset-0')}>
-          <div data-slot="trace-gridlines" className="relative col-start-2 h-full min-w-0 overflow-hidden">
-            {ticks.map(t => (
-              <span
-                key={t}
-                className="absolute inset-y-0 w-[0.5px] bg-kb-hairline/70"
-                style={{ left: `${(t / domain) * 100}%` }}
-              />
-            ))}
-          </div>
-        </div>
-
-        {rows.map(({ span, depth }) => {
-          const Icon = ICON[span.kind];
-          const start = Math.max(0, Number.isFinite(span.start) ? span.start : 0);
-          const end = Math.max(start, span.end ?? now);
-          const durationSec = Math.max(0, end - start);
-          const live = span.end === undefined;
-          const hasKids = Boolean(span.children?.length);
-          const canToggle = hasKids || Boolean(span.expandable);
-          const isOpen = hasKids && !collapsedIds.has(span.id);
-          const isSelected = Boolean(selectedSpanId && selectedSpanId === span.id);
-
-          const leftPct = Math.min(99, (start / domain) * 100);
-          const rawWidthPct = ((end - start) / domain) * 100;
-          const widthPct = Math.min(100 - leftPct, Math.max(0.8, rawWidthPct));
-          const endPct = Math.min(100, leftPct + widthPct);
-          const labelPlacement: 'after' | 'before' | 'inside' =
-            endPct <= 82 ? 'after' : leftPct >= 22 ? 'before' : 'inside';
-          const labelStyle: React.CSSProperties =
-            labelPlacement === 'after'
-              ? { left: `calc(${endPct}% + 6px)` }
-              : labelPlacement === 'before'
-                ? { right: `calc(${100 - leftPct}% + 6px)` }
-                : { right: `calc(${100 - endPct}% + 6px)` };
-          const labelToneClass =
-            labelPlacement !== 'inside'
-              ? 'text-kb-ink-2'
-              : span.error
-                ? 'font-medium text-kb-on-danger'
-                : span.kind === 'agent' && !span.cancelled
-                  ? 'font-medium text-kb-ink'
-                  : 'font-medium text-kb-on-solid';
-
-          const barToneClass = span.error ? 'bg-kb-danger' : span.cancelled ? 'bg-kb-ink-3/55' : BAR[span.kind];
-
-          const tooltipText = [
-            span.subtitle ? `${span.name} · ${span.subtitle}` : span.name,
-            `${durationSec.toFixed(2)}s`,
-            span.tooltipDetail,
-            span.tokens ? `${span.tokens.toLocaleString('zh-CN')} tok` : undefined,
-            live ? '运行中' : span.isTimeout ? '超时' : span.error ? '失败' : span.cancelled ? '已取消' : undefined,
-          ]
-            .filter(Boolean)
-            .join(' · ');
-
-          return (
-            <div
-              key={span.id}
-              role="treeitem"
-              aria-expanded={canToggle ? isOpen : undefined}
-              aria-selected={isSelected || undefined}
-              data-span-id={span.id}
-              data-span-kind={span.kind}
-              onClick={() => onSelectSpan?.(span)}
-              className={cn(
-                ROW_GRID_CLASS,
-                'relative items-center border-b-[0.5px] border-kb-hairline/60 last:border-b-0 transition-colors duration-(--kb-dur-fast)',
-                onSelectSpan && 'cursor-pointer',
-                isSelected ? 'bg-kb-accent-soft/40' : 'hover:bg-kb-well/45',
-              )}
-            >
-              <div
-                className="flex min-w-0 items-center gap-1.5 py-1.5 pe-2"
-                style={{ paddingInlineStart: 8 + Math.min(depth, 4) * 14 }}
-              >
-                {canToggle ? (
-                  <button
-                    type="button"
-                    aria-label={isOpen ? '收起' : '展开'}
-                    onClick={event => {
-                      event.stopPropagation();
-                      toggleSpan(span);
-                    }}
-                    className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-kb-track border-0 bg-transparent text-kb-ink-2 transition-colors after:absolute after:-inset-2 hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
-                  >
-                    {span.loadingChildren ? (
-                      <Spinner size="sm" label="加载步骤" className="size-3 text-kb-amber" />
-                    ) : (
-                      <ChevronRightIcon
-                        aria-hidden="true"
-                        className={cn('size-3.5 transition-transform duration-(--kb-dur-fast)', isOpen && 'rotate-90')}
-                      />
-                    )}
-                  </button>
-                ) : (
-                  <span aria-hidden="true" className="size-4 shrink-0" />
-                )}
-                {span.isTimeout ? (
-                  <ClockIcon aria-hidden="true" className="size-3.5 shrink-0 text-kb-danger" />
-                ) : (
-                  <Icon
-                    aria-hidden="true"
-                    className={cn(
-                      'size-3.5 shrink-0',
-                      span.error ? 'text-kb-danger' : span.kind === 'llm' ? 'text-kb-amber' : 'text-kb-ink-2',
-                    )}
-                  />
-                )}
+        <div role="tree" aria-label="执行轨迹" className="relative min-w-0 max-w-full overflow-hidden">
+          <div aria-hidden="true" className={cn(ROW_GRID_CLASS, 'pointer-events-none absolute inset-0')}>
+            <div data-slot="trace-gridlines" className="relative col-start-2 h-full min-w-0 overflow-hidden">
+              {ticks.map(t => (
                 <span
-                  title={span.subtitle ? `${span.name} · ${span.subtitle}` : span.name}
-                  className={cn(
-                    'min-w-0 truncate text-xs font-medium',
-                    span.error ? 'text-kb-danger' : span.cancelled ? 'text-kb-ink-3' : 'text-kb-ink',
-                  )}
-                >
-                  {span.name}
-                </span>
-                {span.isTimeout && <span className="shrink-0 text-[10.5px] font-medium text-kb-danger">超时</span>}
-              </div>
-
-              <div className="relative h-7 min-w-0 overflow-hidden">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      tabIndex={0}
-                      onKeyDown={event => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          onSelectSpan?.(span);
-                        }
-                      }}
-                      className={cn(
-                        'absolute top-1.5 h-4 min-w-1 rounded-kb-track outline-none focus-visible:ring-2 focus-visible:ring-kb-ring',
-                        barToneClass,
-                        live && 'overflow-hidden',
-                      )}
-                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                    >
-                      {live && !reducedMotion && (
-                        <span className="absolute inset-y-0 right-0 w-6 animate-pulse bg-gradient-to-r from-transparent to-white/60" />
-                      )}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <span className="kb-tabular">{tooltipText}</span>
-                  </TooltipContent>
-                </Tooltip>
-                <span
-                  className={cn(
-                    'kb-tabular pointer-events-none absolute top-1.5 whitespace-nowrap text-[10.5px] leading-4',
-                    labelToneClass,
-                  )}
-                  style={labelStyle}
-                >
-                  {formatBarDuration(durationSec)}
-                </span>
-              </div>
+                  key={t}
+                  className="absolute inset-y-0 w-[0.5px] bg-kb-hairline/70"
+                  style={{ left: `${(t / domain) * 100}%` }}
+                />
+              ))}
             </div>
-          );
-        })}
-      </div>
+          </div>
+
+          {rows.map(({ span, depth }) => {
+            const Icon = ICON[span.kind];
+            const start = Math.max(0, Number.isFinite(span.start) ? span.start : 0);
+            const end = Math.max(start, span.end ?? now);
+            const durationSec = Math.max(0, end - start);
+            const live = span.end === undefined;
+            const hasKids = Boolean(span.children?.length);
+            const canToggle = hasKids || Boolean(span.expandable);
+            const isOpen = hasKids && !collapsedIds.has(span.id);
+            const isSelected = Boolean(selectedSpanId && selectedSpanId === span.id);
+
+            const leftPct = Math.min(99, (start / domain) * 100);
+            const rawWidthPct = ((end - start) / domain) * 100;
+            const widthPct = Math.min(100 - leftPct, Math.max(0.8, rawWidthPct));
+            const endPct = Math.min(100, leftPct + widthPct);
+            const labelPlacement: 'after' | 'before' | 'inside' =
+              endPct <= 82 ? 'after' : leftPct >= 22 ? 'before' : 'inside';
+            const labelStyle: React.CSSProperties =
+              labelPlacement === 'after'
+                ? { left: `calc(${endPct}% + 6px)` }
+                : labelPlacement === 'before'
+                  ? { right: `calc(${100 - leftPct}% + 6px)` }
+                  : { right: `calc(${100 - endPct}% + 6px)` };
+            const labelToneClass =
+              labelPlacement !== 'inside'
+                ? 'text-kb-ink-2'
+                : span.error
+                  ? 'font-medium text-kb-on-danger'
+                  : span.kind === 'agent' && !span.cancelled
+                    ? 'font-medium text-kb-ink'
+                    : 'font-medium text-kb-on-solid';
+
+            const barToneClass = span.error ? 'bg-kb-danger' : span.cancelled ? 'bg-kb-ink-3/55' : BAR[span.kind];
+
+            const tooltipText = [
+              span.subtitle ? `${span.name} · ${span.subtitle}` : span.name,
+              `${durationSec.toFixed(2)}s`,
+              span.tooltipDetail,
+              span.tokens ? `${span.tokens.toLocaleString('zh-CN')} tok` : undefined,
+              live ? '运行中' : span.isTimeout ? '超时' : span.error ? '失败' : span.cancelled ? '已取消' : undefined,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+
+            return (
+              <div
+                key={span.id}
+                role="treeitem"
+                aria-expanded={canToggle ? isOpen : undefined}
+                aria-selected={isSelected || undefined}
+                data-span-id={span.id}
+                data-span-kind={span.kind}
+                onClick={() => onSelectSpan?.(span)}
+                className={cn(
+                  ROW_GRID_CLASS,
+                  'relative items-center border-b-[0.5px] border-kb-hairline/60 last:border-b-0 transition-colors duration-(--kb-dur-fast)',
+                  onSelectSpan && 'cursor-pointer',
+                  isSelected ? 'bg-kb-accent-soft/40' : 'hover:bg-kb-well/45',
+                )}
+              >
+                <div
+                  className="flex min-w-0 items-center gap-1.5 py-1.5 pe-2"
+                  style={{ paddingInlineStart: 8 + Math.min(depth, 4) * 14 }}
+                >
+                  {canToggle ? (
+                    <button
+                      type="button"
+                      aria-label={isOpen ? '收起' : '展开'}
+                      onClick={event => {
+                        event.stopPropagation();
+                        toggleSpan(span);
+                      }}
+                      className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-kb-track border-0 bg-transparent text-kb-ink-2 transition-colors after:absolute after:-inset-2 hover:text-kb-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+                    >
+                      {span.loadingChildren ? (
+                        <Spinner size="sm" label="加载步骤" className="size-3 text-kb-amber" />
+                      ) : (
+                        <ChevronRightIcon
+                          aria-hidden="true"
+                          className={cn(
+                            'size-3.5 transition-transform duration-(--kb-dur-fast)',
+                            isOpen && 'rotate-90',
+                          )}
+                        />
+                      )}
+                    </button>
+                  ) : (
+                    <span aria-hidden="true" className="size-4 shrink-0" />
+                  )}
+                  {span.isTimeout ? (
+                    <ClockIcon aria-hidden="true" className="size-3.5 shrink-0 text-kb-danger" />
+                  ) : (
+                    <Icon
+                      aria-hidden="true"
+                      className={cn(
+                        'size-3.5 shrink-0',
+                        span.error ? 'text-kb-danger' : span.kind === 'llm' ? 'text-kb-amber' : 'text-kb-ink-2',
+                      )}
+                    />
+                  )}
+                  <span
+                    title={span.subtitle ? `${span.name} · ${span.subtitle}` : span.name}
+                    className={cn(
+                      'min-w-0 truncate text-xs font-medium',
+                      span.error ? 'text-kb-danger' : span.cancelled ? 'text-kb-ink-3' : 'text-kb-ink',
+                    )}
+                  >
+                    {span.name}
+                  </span>
+                  {span.isTimeout && <span className="shrink-0 text-[10.5px] font-medium text-kb-danger">超时</span>}
+                </div>
+
+                <div className="relative h-7 min-w-0 overflow-hidden">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        tabIndex={0}
+                        onKeyDown={event => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            onSelectSpan?.(span);
+                          }
+                        }}
+                        className={cn(
+                          'absolute top-1.5 h-4 min-w-1 rounded-kb-track outline-none focus-visible:ring-2 focus-visible:ring-kb-ring',
+                          barToneClass,
+                          live && 'overflow-hidden',
+                        )}
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                      >
+                        {live && !reducedMotion && (
+                          <span className="absolute inset-y-0 right-0 w-6 animate-pulse bg-gradient-to-r from-transparent to-white/60" />
+                        )}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <span className="kb-tabular">{tooltipText}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                  <span
+                    className={cn(
+                      'kb-tabular pointer-events-none absolute top-1.5 whitespace-nowrap text-[10.5px] leading-4',
+                      labelToneClass,
+                    )}
+                    style={labelStyle}
+                  >
+                    {formatBarDuration(durationSec)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Native Footer Legend (ZERO fabricated $cost) */}

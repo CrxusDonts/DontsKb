@@ -57,9 +57,7 @@ it('returns a standalone 503 HTML error page when the blog backend is unavailabl
   const web = createServer((req, res) => handler(req, res, () => res.writeHead(404).end()));
   await new Promise<void>(resolve => web.listen(0, '127.0.0.1', resolve));
   cleanup.push(() => new Promise(resolve => web.close(() => resolve())));
-  const response = await fetch(
-    `http://127.0.0.1:${(web.address() as { port: number }).port}/blog/site/-/posts`,
-  );
+  const response = await fetch(`http://127.0.0.1:${(web.address() as { port: number }).port}/blog/site/-/posts`);
   expect(response.status).toBe(503);
   expect(response.headers.get('content-type')).toContain('text/html');
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');

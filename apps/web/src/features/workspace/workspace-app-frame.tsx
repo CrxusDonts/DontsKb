@@ -41,13 +41,7 @@ export function WorkspaceAppFrame({
       <div className="md:hidden">
         <TopBar
           title={
-            active === 'agent'
-              ? 'Agent'
-              : active === 'blog'
-                ? '博客'
-                : active === 'captures'
-                  ? '收集箱'
-                  : '知识库'
+            active === 'agent' ? 'Agent' : active === 'blog' ? '博客' : active === 'captures' ? '收集箱' : '知识库'
           }
           actions={active === 'blog' ? <WorkspaceAgentTrigger /> : undefined}
         />

@@ -12,7 +12,8 @@ const DIAGRAM_VIEWPORT = { width: 1600, height: 1200 };
 const DIAGRAM_DEVICE_SCALE_FACTOR = 2;
 const DIAGRAM_MIN_WIDTH = 480;
 const DIAGRAM_MAX_WIDTH = 2000;
-const DIAGRAM_PAGE_HTML = "<!doctype html><html><head><style>body { margin: 0; background: #ffffff; font-family: Arial, 'Noto Sans CJK SC', sans-serif; } #output { display: inline-block; padding: 16px; background: #ffffff; }</style></head><body><div id='output'></div></body></html>";
+const DIAGRAM_PAGE_HTML =
+  "<!doctype html><html><head><style>body { margin: 0; background: #ffffff; font-family: Arial, 'Noto Sans CJK SC', sans-serif; } #output { display: inline-block; padding: 16px; background: #ffffff; }</style></head><body><div id='output'></div></body></html>";
 const HTML_VIEWPORT = { width: 1280, height: 800 };
 const HTML_MAX_HEIGHT = 3200;
 const HTML_LOAD_TIMEOUT_MS = 2000;
@@ -74,7 +75,10 @@ function sanitizeDiagnostic(raw) {
     const redacted = firstLine
       .replace(/\bfile:\/\/[^\s)'"`]+/gi, '[redacted-path]')
       .replace(/\(\/[^)\s]+:\d+(?::\d+)?\)/g, '([redacted-path])')
-      .replace(/(^|[\s(:,'"`])\/(?:opt|home|tmp|usr|var|etc|root|proc|sys|dev|ms-playwright)(?:\/[^\s):,'"`]*)?/gi, '$1[redacted-path]')
+      .replace(
+        /(^|[\s(:,'"`])\/(?:opt|home|tmp|usr|var|etc|root|proc|sys|dev|ms-playwright)(?:\/[^\s):,'"`]*)?/gi,
+        '$1[redacted-path]',
+      )
       .replace(/[\x00-\x1f\x7f]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -125,10 +129,16 @@ function computeNormalizedSvgSize(rawWidth, rawHeight) {
 function formatError(error, stage) {
   // Only fixed categories cross the boundary. Raw browser messages may contain user source.
   const message = String(error?.message || '');
-  const reason = error?.name === 'TimeoutError' ? 'timeout'
-    : message.includes('has been closed') ? 'browser_closed'
-    : (message.includes('not defined') || error?.code === 'MODULE_NOT_FOUND') ? 'dependency_missing'
-    : message.includes('shape') ? 'unsupported_shape' : 'other';
+  const reason =
+    error?.name === 'TimeoutError'
+      ? 'timeout'
+      : message.includes('has been closed')
+        ? 'browser_closed'
+        : message.includes('not defined') || error?.code === 'MODULE_NOT_FOUND'
+          ? 'dependency_missing'
+          : message.includes('shape')
+            ? 'unsupported_shape'
+            : 'other';
   const unavailable = stage === 'browser_start' || stage === 'mermaid_load' || stage === 'drawio_load';
   return { error: unavailable ? 'RENDERER_UNAVAILABLE' : 'RENDER_CONTENT_FAILED', stage, reason };
 }
@@ -143,7 +153,10 @@ async function renderDiagram(browser, input, setStage) {
     deviceScaleFactor: DIAGRAM_DEVICE_SCALE_FACTOR,
   });
   let external = false;
-  await context.route('**/*', route => { external = true; return route.abort(); });
+  await context.route('**/*', route => {
+    external = true;
+    return route.abort();
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.setContent(DIAGRAM_PAGE_HTML);
@@ -166,18 +179,31 @@ async function renderDiagram(browser, input, setStage) {
     setStage('mermaid_load');
     await load('mermaid-11.17.2.min.js');
     setStage('mermaid_render');
-    await page.evaluate(() => mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      htmlLabels: false,
-      maxTextSize: 50000,
-      maxEdges: 500,
-      flowchart: { htmlLabels: false },
-      secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'htmlLabels', 'flowchart', 'themeCSS'],
-    }));
+    await page.evaluate(() =>
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        htmlLabels: false,
+        maxTextSize: 50000,
+        maxEdges: 500,
+        flowchart: { htmlLabels: false },
+        secure: [
+          'secure',
+          'securityLevel',
+          'startOnLoad',
+          'maxTextSize',
+          'maxEdges',
+          'htmlLabels',
+          'flowchart',
+          'themeCSS',
+        ],
+      }),
+    );
     const parsed = await page.evaluate(async source => {
-      try { await mermaid.parse(source); return { ok: true }; }
-      catch (error) {
+      try {
+        await mermaid.parse(source);
+        return { ok: true };
+      } catch (error) {
         const loc = error?.hash?.loc;
         return {
           ok: false,
@@ -194,8 +220,9 @@ async function renderDiagram(browser, input, setStage) {
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
       }
-      const svg = (typeof output.querySelector === 'function' ? output.querySelector('svg') : null)
-        || document.querySelector('#output svg');
+      const svg =
+        (typeof output.querySelector === 'function' ? output.querySelector('svg') : null) ||
+        document.querySelector('#output svg');
       if (!svg) return null;
       const vb = svg.viewBox && svg.viewBox.baseVal;
       if (vb && vb.width > 0 && vb.height > 0) {
@@ -227,22 +254,45 @@ async function renderDiagram(browser, input, setStage) {
     await capture('Mermaid');
   } else {
     setStage('drawio_load');
-    await page.evaluate(() => { window.isLocalStorage = false; window.mxLoadStylesheets = false; window.mxLoadResources = false; window.getUrlParam = () => null; });
-    await load('app.min.js'); await load('stencils.min.js'); await load('shapes.min.js');
-    await page.evaluate(() => { mxObjectCodec.allowEval = false; mxGraphView.prototype.allowEval = false; mxStencilRegistry.allowEval = false; });
+    await page.evaluate(() => {
+      window.isLocalStorage = false;
+      window.mxLoadStylesheets = false;
+      window.mxLoadResources = false;
+      window.getUrlParam = () => null;
+    });
+    await load('app.min.js');
+    await load('stencils.min.js');
+    await load('shapes.min.js');
+    await page.evaluate(() => {
+      mxObjectCodec.allowEval = false;
+      mxGraphView.prototype.allowEval = false;
+      mxStencilRegistry.allowEval = false;
+    });
     if (!Array.isArray(input.pages) || input.pages.length > 10) throw Error('pages');
     for (const source of input.pages) {
       setStage('drawio_render');
       await page.evaluate(xml => {
-        const doc = mxUtils.parseXml(xml); if (doc.getElementsByTagName('parsererror').length) throw Error('xml');
+        const doc = mxUtils.parseXml(xml);
+        if (doc.getElementsByTagName('parsererror').length) throw Error('xml');
         for (const cell of doc.getElementsByTagName('mxCell')) {
           for (const entry of (cell.getAttribute('style') || '').split(';')) {
-            if (entry.startsWith('shape=')) { const name = entry.slice(6); if (name && !mxCellRenderer.defaultShapes[name] && !mxStencilRegistry.getStencil(name)) throw Error('shape'); }
+            if (entry.startsWith('shape=')) {
+              const name = entry.slice(6);
+              if (name && !mxCellRenderer.defaultShapes[name] && !mxStencilRegistry.getStencil(name))
+                throw Error('shape');
+            }
           }
         }
-        const host = document.createElement('div'); document.body.appendChild(host);
-        const graph = new Graph(host); graph.setEnabled(false); new mxCodec(doc).decode(doc.documentElement, graph.getModel()); graph.view.validate();
-        const svg = graph.getSvg('#ffffff', 1, 8); document.querySelector('#output').replaceChildren(svg); graph.destroy(); host.remove();
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const graph = new Graph(host);
+        graph.setEnabled(false);
+        new mxCodec(doc).decode(doc.documentElement, graph.getModel());
+        graph.view.validate();
+        const svg = graph.getSvg('#ffffff', 1, 8);
+        document.querySelector('#output').replaceChildren(svg);
+        graph.destroy();
+        host.remove();
       }, source.xml);
       await page.evaluate(() => document.fonts.ready);
       await capture(source.name);
@@ -256,10 +306,20 @@ async function renderDiagram(browser, input, setStage) {
 
 async function renderHtml(browser, input, setStage, options = {}) {
   if (typeof input.source !== 'string' || input.source.trim().length === 0) throw Error('source');
-  const settleMs = Number.isInteger(options.htmlSettleMs) && options.htmlSettleMs >= 0 ? options.htmlSettleMs : HTML_SETTLE_MS;
-  const fontsTimeoutMs = Number.isInteger(options.htmlFontsTimeoutMs) && options.htmlFontsTimeoutMs >= 0 ? options.htmlFontsTimeoutMs : HTML_FONTS_TIMEOUT_MS;
-  const loadTimeoutMs = Number.isInteger(options.htmlLoadTimeoutMs) && options.htmlLoadTimeoutMs >= 0 ? options.htmlLoadTimeoutMs : HTML_LOAD_TIMEOUT_MS;
-  const measureTimeoutMs = Number.isInteger(options.htmlMeasureTimeoutMs) && options.htmlMeasureTimeoutMs >= 0 ? options.htmlMeasureTimeoutMs : HTML_MEASURE_TIMEOUT_MS;
+  const settleMs =
+    Number.isInteger(options.htmlSettleMs) && options.htmlSettleMs >= 0 ? options.htmlSettleMs : HTML_SETTLE_MS;
+  const fontsTimeoutMs =
+    Number.isInteger(options.htmlFontsTimeoutMs) && options.htmlFontsTimeoutMs >= 0
+      ? options.htmlFontsTimeoutMs
+      : HTML_FONTS_TIMEOUT_MS;
+  const loadTimeoutMs =
+    Number.isInteger(options.htmlLoadTimeoutMs) && options.htmlLoadTimeoutMs >= 0
+      ? options.htmlLoadTimeoutMs
+      : HTML_LOAD_TIMEOUT_MS;
+  const measureTimeoutMs =
+    Number.isInteger(options.htmlMeasureTimeoutMs) && options.htmlMeasureTimeoutMs >= 0
+      ? options.htmlMeasureTimeoutMs
+      : HTML_MEASURE_TIMEOUT_MS;
 
   setStage('page_setup');
   const context = await browser.newContext({
@@ -301,9 +361,8 @@ async function renderHtml(browser, input, setStage, options = {}) {
       if (dialog && typeof dialog.dismiss === 'function') dialog.dismiss().catch(() => {});
     });
     page.on('pageerror', err => {
-      const summary = err && err.name && err.message
-        ? `${err.name}: ${err.message}`
-        : (err && err.message ? err.message : err);
+      const summary =
+        err && err.name && err.message ? `${err.name}: ${err.message}` : err && err.message ? err.message : err;
       recordError('pageerror', summary);
     });
     page.on('console', msg => {
@@ -321,7 +380,14 @@ async function renderHtml(browser, input, setStage, options = {}) {
     await page.waitForLoadState('load', { timeout: loadTimeoutMs }).catch(() => {});
   }
   await withTimeout(
-    page.evaluate(() => (document.fonts ? document.fonts.ready.then(() => true, () => true) : true)),
+    page.evaluate(() =>
+      document.fonts
+        ? document.fonts.ready.then(
+            () => true,
+            () => true,
+          )
+        : true,
+    ),
     fontsTimeoutMs,
     { fallbackValue: false },
   );
@@ -360,12 +426,14 @@ async function renderHtml(browser, input, setStage, options = {}) {
   const buf = Buffer.isBuffer(png) ? png : Buffer.from(png);
   if (buf.length === 0 || buf.length > MAX_PNG_BYTES) throw Error('size');
   const result = {
-    pages: [{
-      name: normalizeHtmlPageName(input.name),
-      png: buf.toString('base64'),
-      width: HTML_VIEWPORT.width,
-      height: targetHeight,
-    }],
+    pages: [
+      {
+        name: normalizeHtmlPageName(input.name),
+        png: buf.toString('base64'),
+        width: HTML_VIEWPORT.width,
+        height: targetHeight,
+      },
+    ],
     externalBlocked,
     errors,
   };
@@ -375,7 +443,9 @@ async function renderHtml(browser, input, setStage, options = {}) {
 
 async function renderInput(input, options = {}) {
   let stage = 'input';
-  const setStage = next => { stage = next; };
+  const setStage = next => {
+    stage = next;
+  };
   try {
     if (!input || !['mermaid', 'drawio', 'html'].includes(input.kind)) throw Error('kind');
     if (input.kind === 'html' && (typeof input.source !== 'string' || input.source.trim().length === 0)) {

@@ -121,7 +121,9 @@ test('captures light desktop, narrow mobile (390px), and dark editor selection +
   await case5Mobile.locator('[data-slot="chain-of-thought-trigger"]').click();
   await expect(case5Mobile.getByRole('button', { name: '过程与耗时' })).toBeVisible();
   await waitForMotionSettle(page);
-  const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  const hasOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
   expect(hasOverflow).toBe(false);
   if (SCREENSHOT_DIR) {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/after-dark-mobile-full.png`, fullPage: true });

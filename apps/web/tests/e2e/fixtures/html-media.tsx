@@ -29,19 +29,21 @@ function ArticleFixture() {
     editable: false,
     content: {
       type: 'doc',
-      content: [{
-        type: 'htmlEmbed',
-        attrs: {
-          blockId: 'fixture-article-work',
-          assetId: '11111111-1111-4111-8111-111111111111',
-          filename: 'article.html',
-          mimeType: 'text/html',
-          size: articleWork.length,
-          title: '交互图',
-          height: 420,
-          externalResources: false,
+      content: [
+        {
+          type: 'htmlEmbed',
+          attrs: {
+            blockId: 'fixture-article-work',
+            assetId: '11111111-1111-4111-8111-111111111111',
+            filename: 'article.html',
+            mimeType: 'text/html',
+            size: articleWork.length,
+            title: '交互图',
+            height: 420,
+            externalResources: false,
+          },
         },
-      }],
+      ],
     },
   });
   return (

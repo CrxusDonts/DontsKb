@@ -76,7 +76,11 @@ function createAgentStub(overrides: Record<string, unknown> = {}) {
     origin: 'http://localhost:5174',
     selectionReady: true,
     conversationId: 'conv-1',
-    snapshot: { conversation: { id: 'conv-1', title: '测试对话', sequence: 1, attention: [] }, tasks: [], messages: [] },
+    snapshot: {
+      conversation: { id: 'conv-1', title: '测试对话', sequence: 1, attention: [] },
+      tasks: [],
+      messages: [],
+    },
     connected: true,
     error: null,
     busy: false,
@@ -314,9 +318,7 @@ describe('Inline bubble failure bar & recovery actions', () => {
     await waitFor(() => expect(screen.queryByText('弱网消息')).not.toBeInTheDocument());
     expect(readPendingMessages(scope)).toEqual([]);
     expect(readFrozenRequest(scope, firstOperationId)).toBeNull();
-    expect(
-      await screen.findByText('已移除本地未确认消息；若服务端已受理，刷新后会同步显示'),
-    ).toBeVisible();
+    expect(await screen.findByText('已移除本地未确认消息；若服务端已受理，刷新后会同步显示')).toBeVisible();
   });
 
   it('edits an unconfirmed message directly when composer is empty', async () => {
@@ -370,9 +372,7 @@ describe('Inline bubble failure bar & recovery actions', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
     await waitFor(() => expect(screen.queryByText('模型故障消息')).not.toBeInTheDocument());
     expect(readPendingMessages(scope)).toEqual([]);
-    expect(
-      screen.queryByText('已移除本地未确认消息；若服务端已受理，刷新后会同步显示'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('已移除本地未确认消息；若服务端已受理，刷新后会同步显示')).not.toBeInTheDocument();
   });
 
   it('captures conversation creation failure reason cleanly on the first-message pending bubble', async () => {

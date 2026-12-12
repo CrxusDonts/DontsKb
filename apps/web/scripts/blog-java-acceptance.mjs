@@ -161,13 +161,19 @@ async function inspectViewerToolbar(dialog) {
 async function inspectWorkViewer(host, name) {
   const articleFrame = host.locator(workSelector);
   const themeToggle = host.getByRole('button', { name: '切换主题', exact: true });
-  const systemScheme = await host.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const systemScheme = await host.evaluate(() =>
+    matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  );
   const opposite = systemScheme === 'light' ? 'dark' : 'light';
-  const readScheme = frame => frame.contentFrame().locator('body').evaluate(body => ({
-    css: getComputedStyle(body).getPropertyValue('--work-scheme').trim(),
-    js: body.dataset.scheme,
-    changes: Number(body.dataset.changes),
-  }));
+  const readScheme = frame =>
+    frame
+      .contentFrame()
+      .locator('body')
+      .evaluate(body => ({
+        css: getComputedStyle(body).getPropertyValue('--work-scheme').trim(),
+        js: body.dataset.scheme,
+        changes: Number(body.dataset.changes),
+      }));
   const expectScheme = (frame, scheme, changes) =>
     expect.poll(() => readScheme(frame)).toEqual({ css: scheme, js: scheme, changes });
   await expectScheme(articleFrame, systemScheme, 0);
@@ -194,9 +200,8 @@ async function inspectWorkViewer(host, name) {
   const original = source.replace(/<script data-dontskb-fit="1">[\s\S]*?<\/script>/, '');
   assert.equal(await frame.getAttribute('srcdoc'), original);
   await expectScheme(frame, systemScheme, 0);
-  const expectBoth = (scheme, changes) => Promise.all(
-    [articleFrame, frame].map(work => expectScheme(work, scheme, changes)),
-  );
+  const expectBoth = (scheme, changes) =>
+    Promise.all([articleFrame, frame].map(work => expectScheme(work, scheme, changes)));
   // Exercise the automatic preference while both documents and their listeners are alive.
   await host.emulateMedia({ colorScheme: opposite });
   await expectBoth(opposite, 1);
@@ -229,7 +234,11 @@ async function inspectWorkViewer(host, name) {
     // WebKit exposes trackpad magnification as GestureEvents.
     await stage.evaluate(element => {
       const { left, top, width, height } = element.getBoundingClientRect();
-      for (const [type, scale] of [['gesturestart', 1], ['gesturechange', 1.5], ['gestureend', 1.5]]) {
+      for (const [type, scale] of [
+        ['gesturestart', 1],
+        ['gesturechange', 1.5],
+        ['gestureend', 1.5],
+      ]) {
         const event = new Event(type, { bubbles: true, cancelable: true });
         Object.assign(event, { scale, clientX: left + width / 2, clientY: top + height / 2 });
         assertHandled(element, event);
@@ -335,17 +344,22 @@ async function inspectTouchZoom(url) {
     const x = Math.round(bounds.x + bounds.width / 2);
     const y = Math.round(bounds.y + bounds.height / 2);
     const pinch = async (from, to) => {
-      const points = offset => [{ x: x - offset, y, id: 1 }, { x: x + offset, y, id: 2 }];
+      const points = offset => [
+        { x: x - offset, y, id: 1 },
+        { x: x + offset, y, id: 2 },
+      ];
       await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) });
       for (let step = 1; step <= 10; step++) {
-        const offset = from + (to - from) * step / 10;
+        const offset = from + ((to - from) * step) / 10;
         await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(offset) });
       }
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
     await pinch(45, 105);
     await expect(reset).toHaveText('233%');
-    await expect.poll(async () => (await frame.boundingBox()).width, { timeout: 4500 }).toBeGreaterThan(fitted.width * 2);
+    await expect
+      .poll(async () => (await frame.boundingBox()).width, { timeout: 4500 })
+      .toBeGreaterThan(fitted.width * 2);
     const enlarged = await frame.boundingBox();
     assert.ok(Math.abs((x - enlarged.x) / enlarged.width - (x - fitted.x) / fitted.width) < 0.03);
     assert.ok(Math.abs((y - enlarged.y) / enlarged.height - (y - fitted.y) / fitted.height) < 0.03);

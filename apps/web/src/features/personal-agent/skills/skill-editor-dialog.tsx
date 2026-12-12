@@ -187,10 +187,7 @@ export function SkillEditorDialog({
   const selectedFileLoading =
     activeTab === 'files' && activeFilePath !== null && selectedFileContent === null && selectedFileError === null;
   const shouldFetchSelectedFile =
-    activeTab === 'files' &&
-    Boolean(skillId) &&
-    detail !== null &&
-    needsLazySkillFileFetch(filesDraft, activeFilePath);
+    activeTab === 'files' && Boolean(skillId) && detail !== null && needsLazySkillFileFetch(filesDraft, activeFilePath);
 
   useEffect(() => {
     if (!shouldFetchSelectedFile || !skillId || !activeFilePath) {

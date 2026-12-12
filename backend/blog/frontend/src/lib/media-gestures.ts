@@ -77,9 +77,12 @@ export function connectMediaGestures(
     event => {
       if (!event.ctrlKey || !event.deltaY) return;
       event.preventDefault();
-      const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? stage.clientHeight : 1;
+      const multiplier =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? stage.clientHeight
+            : 1;
       const pointer = position(event);
       magnify(Math.exp(-event.deltaY * multiplier * 0.004), pointer, pointer);
     },
@@ -97,8 +100,10 @@ export function connectMediaGestures(
     const gesture = event as MouseEvent & { scale: number };
     if (pointers.size || !Number.isFinite(gesture.scale) || gesture.scale <= 0) return;
     const bounds = stage.getBoundingClientRect();
-    const pointer = Number.isFinite(gesture.clientX) && Number.isFinite(gesture.clientY)
-      ? position(gesture) : { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+    const pointer =
+      Number.isFinite(gesture.clientX) && Number.isFinite(gesture.clientY)
+        ? position(gesture)
+        : { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
     magnify(gesture.scale / safariScale, pointer, pointer);
     safariScale = gesture.scale;
   });

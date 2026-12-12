@@ -16,10 +16,7 @@ export interface ResolvedMemoryReceiptItem {
   item: MemoryUpdateItem;
 }
 
-const ACTION_META: Record<
-  MemoryUpdateItem['action'],
-  { label: string; variant: 'success' | 'primary' | 'warning' }
-> = {
+const ACTION_META: Record<MemoryUpdateItem['action'], { label: string; variant: 'success' | 'primary' | 'warning' }> = {
   saved: { label: '新增', variant: 'success' },
   updated: { label: '更新', variant: 'primary' },
   forgotten: { label: '遗忘', variant: 'warning' },

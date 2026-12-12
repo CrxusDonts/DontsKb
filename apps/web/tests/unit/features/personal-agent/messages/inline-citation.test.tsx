@@ -126,7 +126,15 @@ describe('InlineCitation', () => {
       card: material.card,
     }));
 
-    render(<TaskMessage task={task} busy={false} pending={null} save={vi.fn(async () => 'acknowledged' as const)} read={read} />);
+    render(
+      <TaskMessage
+        task={task}
+        busy={false}
+        pending={null}
+        save={vi.fn(async () => 'acknowledged' as const)}
+        read={read}
+      />,
+    );
 
     const chip = screen.getByRole('button', { name: '引用 1：前端架构共识' });
     expect(chip).toHaveAttribute('data-slot', 'inline-citation');
@@ -262,7 +270,11 @@ describe('InlineCitation', () => {
 
     const answer = screen.getByLabelText('Agent 回答');
     expect(within(answer).queryByText(/参考依据/)).not.toBeInTheDocument();
-    expect(within(answer).getAllByRole('button').map(el => el.textContent)).toEqual(['1']);
+    expect(
+      within(answer)
+        .getAllByRole('button')
+        .map(el => el.textContent),
+    ).toEqual(['1']);
     expect(screen.getByRole('button', { name: /本回答引用了 2 份来源/ })).toBeVisible();
   });
 });

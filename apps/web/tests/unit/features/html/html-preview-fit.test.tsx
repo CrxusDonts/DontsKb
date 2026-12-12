@@ -131,7 +131,14 @@ describe('HtmlPreview autoHeight fit handshake', () => {
       window.dispatchEvent(
         new MessageEvent('message', {
           source: hostFrame.contentWindow,
-          data: { type: HTML_FIT_MESSAGE_TYPE, instanceId, width: 680, height: 1120, scaledHeight: 1120, interactive: true },
+          data: {
+            type: HTML_FIT_MESSAGE_TYPE,
+            instanceId,
+            width: 680,
+            height: 1120,
+            scaledHeight: 1120,
+            interactive: true,
+          },
         }),
       );
     });
@@ -142,7 +149,14 @@ describe('HtmlPreview autoHeight fit handshake', () => {
       window.dispatchEvent(
         new MessageEvent('message', {
           source: hostFrame.contentWindow,
-          data: { type: HTML_FIT_MESSAGE_TYPE, instanceId, width: 680, height: 610, scaledHeight: 610, interactive: true },
+          data: {
+            type: HTML_FIT_MESSAGE_TYPE,
+            instanceId,
+            width: 680,
+            height: 610,
+            scaledHeight: 610,
+            interactive: true,
+          },
         }),
       );
     });

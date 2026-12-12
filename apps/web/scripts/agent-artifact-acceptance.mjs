@@ -89,7 +89,8 @@ try {
     .fill('生成Mermaid、完整多页draw.io及HTML，错误自动修正，批准后才保存。ARTIFACT_CONTENT:');
   const sent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' &&
+      /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const task = (await (await sent).json()).data.task;
@@ -197,7 +198,8 @@ try {
     .fill('整体替换三类作品，保持块身份和标题。ARTIFACT_CONTENT: ARTIFACT_REPLACE:' + document.id);
   const replaceSent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' &&
+      /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const replacement = (await (await replaceSent).json()).data.task;

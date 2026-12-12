@@ -153,7 +153,9 @@ describe('SkillEditorDialog 1B lazy loading & incremental updates', () => {
 
     const initialTotal = utf8ByteLength(SAMPLE_SKILL_MD) + 100 + 250;
     openFilesTab(dialog);
-    await waitFor(() => expect(api.getFile).toHaveBeenCalledWith('skill-1', 'references/a.md', expect.any(AbortSignal)));
+    await waitFor(() =>
+      expect(api.getFile).toHaveBeenCalledWith('skill-1', 'references/a.md', expect.any(AbortSignal)),
+    );
     const editor = (await within(dialog).findByLabelText('编辑附带文件 references/a.md')) as HTMLTextAreaElement;
     expect(editor.value).toBe('# 文件 A 原文');
     expect(within(dialog).getByText(new RegExp(`总计 ${formatSkillBytes(initialTotal)}`))).toBeVisible();

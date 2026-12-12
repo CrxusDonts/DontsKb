@@ -1,8 +1,4 @@
-import {
-  type MetricsBlockData,
-  type MetricTrend,
-  resolveMetricsPreferredColumns,
-} from '@dontskb/editor/rich-blocks';
+import { type MetricsBlockData, type MetricTrend, resolveMetricsPreferredColumns } from '@dontskb/editor/rich-blocks';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useId } from 'react';
 
@@ -62,11 +58,7 @@ export function MetricsBlock({ data }: { data: MetricsBlockData }) {
       )}
 
       <div className="@container min-w-0">
-        <div
-          data-columns={preferredColumns}
-          data-row-tracks={rowTracks}
-          className={`grid gap-2.5 ${gridClass}`}
-        >
+        <div data-columns={preferredColumns} data-row-tracks={rowTracks} className={`grid gap-2.5 ${gridClass}`}>
           {data.items.map((item, idx) => (
             <article
               key={`${item.label}-${idx}`}

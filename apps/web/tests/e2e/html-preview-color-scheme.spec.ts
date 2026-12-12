@@ -34,7 +34,9 @@ test('HTML 初次打开和切换工作区主题时读取页面外观，并保留
   for (const scheme of ['light', 'dark', 'light'] as const) {
     await chooseTheme(scheme);
     await expect(signal).toHaveText(scheme);
-    await expect.poll(() => signal.evaluate(el => getComputedStyle(el, '::after').content)).toBe(JSON.stringify(scheme));
+    await expect
+      .poll(() => signal.evaluate(el => getComputedStyle(el, '::after').content))
+      .toBe(JSON.stringify(scheme));
     await expect(input).toHaveValue('保留输入');
   }
   await page.getByRole('button', { name: '跟随系统' }).click();

@@ -74,7 +74,9 @@ try {
   const disconnected = await send('记录模型断流后的恢复结果。');
   const disconnectedBanner = disconnected.locator('[data-slot="task-banner"]');
   await expect(disconnected).toHaveAttribute('data-state', 'blocked');
-  await expect(disconnectedBanner.getByText('模型连接在回复完成前中断。已完成的工作已保留。', { exact: true })).toBeVisible();
+  await expect(
+    disconnectedBanner.getByText('模型连接在回复完成前中断。已完成的工作已保留。', { exact: true }),
+  ).toBeVisible();
   const next = await send('用一句话解释什么是摘要。');
   await expect(next.getByLabel('Agent 回答')).toHaveText('摘要是对要点的简短归纳。');
   await expect(disconnected).toHaveAttribute('data-state', 'blocked');
@@ -85,17 +87,24 @@ try {
   try {
     const chart = await offline.newPage();
     for (const folder of ['direct', 'skeleton', 'scripted']) {
-      for (const [topic, perSource] of [['审核', 2], ['通过', 1], ['待复查', 1]]) {
+      for (const [topic, perSource] of [
+        ['审核', 2],
+        ['通过', 1],
+        ['待复查', 1],
+      ]) {
         await chart.goto(pathToFileURL(join(evidence, folder, topic + '.html')).href);
         await expect(chart.getByRole('heading', { name: topic })).toBeVisible();
         const graph = chart.getByRole('img', { name: topic });
         await expect(graph).toBeVisible();
         await expect(chart.getByText(`合计 ${91 * perSource} 项`)).toBeVisible();
-        const counts = Array.from({ length: 13 }, (_, i) =>
-          `S${String(i + 1).padStart(2, '0')}: ${(i + 1) * perSource}`);
-        assert.deepEqual(await graph.locator('rect').evaluateAll(
-          bars => bars.map(bar => bar.getAttribute('aria-label'))
-        ), counts);
+        const counts = Array.from(
+          { length: 13 },
+          (_, i) => `S${String(i + 1).padStart(2, '0')}: ${(i + 1) * perSource}`,
+        );
+        assert.deepEqual(
+          await graph.locator('rect').evaluateAll(bars => bars.map(bar => bar.getAttribute('aria-label'))),
+          counts,
+        );
       }
     }
     checks.push('Chromium offline opened three independent HTML charts from 13 sources in all three local strategies');

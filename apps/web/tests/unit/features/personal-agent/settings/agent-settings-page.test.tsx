@@ -40,14 +40,13 @@ vi.mock('../../../../../src/features/personal-agent/skills/agent-skills-api', ()
   createAgentSkillsApi: () => mockSkillsApi,
 }));
 
-function renderPage(props: { tab?: 'memory' | 'skills' | 'execution'; onNavigateCategory?: (slug: string) => void } = {}) {
+function renderPage(
+  props: { tab?: 'memory' | 'skills' | 'execution'; onNavigateCategory?: (slug: string) => void } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <PersonalAgentSettings
-        tab={props.tab}
-        onNavigateCategory={props.onNavigateCategory as never}
-      />
+      <PersonalAgentSettings tab={props.tab} onNavigateCategory={props.onNavigateCategory as never} />
     </QueryClientProvider>,
   );
 }
