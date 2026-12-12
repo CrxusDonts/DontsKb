@@ -2,7 +2,7 @@
 
 [项目首页](../../README.md) · [文档中心](../../docs/README.md) · [收集卡片](../../docs/capture-cards.md)
 
-> 面向 Chromium 浏览器的 Manifest V3 收集扩展（最低 Chrome 120，当前版本 `0.1.5`）。完成设备授权后，你可以一键把当前网页的正文快照、选中文字、备注和标签收入自托管的 DontsApp 收集箱；网络不稳定时内容会暂存在本地队列，待恢复后继续发送。
+> 面向 Chromium 浏览器的 Manifest V3 收集扩展（最低 Chrome 120，当前版本 `0.1.6`）。完成设备授权后，你可以一键把当前网页的正文快照、选中文字、备注和标签收入自托管的 DontsApp 收集箱；网络不稳定时内容会暂存在本地队列，待恢复后继续发送。
 
 ## 常用命令
 
@@ -19,15 +19,15 @@ corepack pnpm --filter @dontskb/browser-extension test:e2e
 
 ## 安装、更新与本地加载
 
-### 安装正式包（v0.1.5）
+### 安装正式包（v0.1.6）
 
-1. 从 [0.1.5 正式版](https://github.com/CrxusDonts/DontsKb/releases/tag/browser-extension-v0.1.5)（或 GitHub **Actions → Distribute browser extension**）下载扩展 ZIP 和同名 `.sha256` 文件，在下载目录核对校验和：
+1. 从 [0.1.6 正式版](https://github.com/CrxusDonts/DontsKb/releases/tag/browser-extension-v0.1.6)（或 GitHub **Actions → Distribute browser extension**）下载扩展 ZIP 和同名 `.sha256` 文件，在下载目录核对校验和：
 
 ```bash
 # macOS
-shasum -a 256 -c dontskb-browser-extension-v0.1.5.zip.sha256
+shasum -a 256 -c dontskb-browser-extension-v0.1.6.zip.sha256
 # Linux
-sha256sum -c dontskb-browser-extension-v0.1.5.zip.sha256
+sha256sum -c dontskb-browser-extension-v0.1.6.zip.sha256
 ```
 
 2. 把 ZIP 解压到一个不会被系统清理的固定目录，确认 `manifest.json` 直接位于该目录根部。

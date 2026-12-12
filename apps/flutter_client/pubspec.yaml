@@ -1,7 +1,7 @@
 name: dontskb_client
 description: DontsApp is a self-hosted personal workspace for collecting ideas, research, writing and publishing.
 publish_to: none
-version: 0.2.62+64
+version: 0.2.63+65
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
