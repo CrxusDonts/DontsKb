@@ -16,6 +16,10 @@ public enum CaptureViewType {
    */
   ALL("all", "全部"),
   /**
+   * 活跃卡片按创建时间倒序，不优先展示置顶卡片。
+   */
+  RECENT("recent", "最近收集"),
+  /**
    * 已置顶活跃卡片。
    */
   PINNED("pinned", "置顶"),

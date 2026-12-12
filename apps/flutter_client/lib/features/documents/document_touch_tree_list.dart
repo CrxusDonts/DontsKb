@@ -23,6 +23,7 @@ class DocumentNavigationController extends ChangeNotifier {
   });
 
   ApiClient _api;
+  late Object? _sourceAccount = _authenticatedScope?.call();
   Object? Function()? _authenticatedScope;
   List<Map<String, dynamic>> _favorites = const [];
   List<Map<String, dynamic>> _recent = const [];
@@ -38,8 +39,6 @@ class DocumentNavigationController extends ChangeNotifier {
   bool get loaded => _loaded;
   Object? get error => _error;
 
-  Object? get _account => _authenticatedScope?.call();
-
   bool _isCurrent(ApiClient api, Object? account) =>
       !_disposed &&
       _api == api &&
@@ -47,14 +46,37 @@ class DocumentNavigationController extends ChangeNotifier {
           (account != null && _authenticatedScope?.call() == account));
 
   void updateSource(ApiClient api, Object? Function()? authenticatedScope) {
-    final apiChanged = _api != api;
+    final account = authenticatedScope?.call();
+    final changed = _api != api || _sourceAccount != account;
     _api = api;
     _authenticatedScope = authenticatedScope;
-    if (apiChanged) {
+    if (changed) {
+      _sourceAccount = account;
+      _generation++;
+      _loading = false;
       _favorites = const [];
       _recent = const [];
       _loaded = false;
       _error = null;
+    }
+  }
+
+  Future<void> recordVisit(String id) async {
+    final api = _api;
+    final account = _sourceAccount;
+    if (!_isCurrent(api, account)) return;
+    try {
+      await api.post('/api/v1/documents/$id/visit');
+      refreshIfActive(api, account);
+    } on Exception {
+      // 登记访问失败不能打断阅读和编辑。
+    }
+  }
+
+  // 桌面首页独立加载导航，只有已启用触屏列表的窗口需要同步。
+  void refreshIfActive(ApiClient api, Object? account) {
+    if ((_loaded || _loading || _error != null) && _isCurrent(api, account)) {
+      unawaited(refresh());
     }
   }
 
@@ -67,7 +89,7 @@ class DocumentNavigationController extends ChangeNotifier {
   Future<void> refresh() async {
     final token = ++_generation;
     final api = _api;
-    final account = _account;
+    final account = _sourceAccount;
     if (!_isCurrent(api, account)) return;
     _loading = true;
     _error = null;

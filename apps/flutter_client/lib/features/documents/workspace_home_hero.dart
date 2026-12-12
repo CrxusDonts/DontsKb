@@ -88,16 +88,12 @@ class WorkspaceHomeHero extends StatelessWidget {
     required this.compact,
     required this.activityState,
     this.username,
-    this.recentPages,
-    this.captureTotal,
   });
 
   final DateTime now;
   final bool compact;
   final WorkspaceActivityStateSnapshot activityState;
   final String? username;
-  final List<Map>? recentPages;
-  final int? captureTotal;
 
   @override
   Widget build(BuildContext context) {
@@ -114,77 +110,17 @@ class WorkspaceHomeHero extends StatelessWidget {
     final dateText = '${activityDateLabel(now)} · 星期$weekday';
 
     final summary = activityState.summary;
-    final loadingActivity = activityState.loading && summary == null;
-    final activeDays = summary?.activeDays;
-    final editedPages = summary?.counts.editedPages;
-    final newCaptures = summary?.counts.newCaptures;
-    final rangeLabel =
-        (activityState.summaryRange ?? activityState.range).label;
-
-    final String statement;
-    if (loadingActivity) {
-      statement = '正在整理你的写作节奏…';
-    } else if (activityState.hasError && summary == null) {
-      statement = '随时继续落笔与整理';
-    } else if (editedPages != null || newCaptures != null) {
-      final parts = <String>[
-        if (editedPages != null && editedPages > 0) '编辑 $editedPages 篇',
-        if (newCaptures != null && newCaptures > 0) '收集 $newCaptures 条',
-      ];
-      statement = parts.isEmpty
-          ? '准备好写下新的想法'
-          : '近 $rangeLabel${parts.join('，')}';
-    } else if (recentPages != null && recentPages!.isNotEmpty) {
-      statement = '近期更新 ${recentPages!.length} 篇，随时继续落笔';
-    } else {
-      statement = '安静写作、随时收集';
-    }
-
-    final latestTitle = recentPages != null && recentPages!.isNotEmpty
-        ? (kbNonEmptyString(recentPages!.first['title']) ?? '无标题')
-        : null;
-    final String note;
-    if (captureTotal != null && captureTotal! > 0) {
-      note = '收集箱有 $captureTotal 条待整理';
-    } else if (latestTitle != null) {
-      note = '上次编辑：$latestTitle';
-    } else {
-      note = '让知识在安静与秩序中自然沉淀';
-    }
-
-    Widget? figureWidget;
-    if (loadingActivity) {
-      figureWidget = KbSkeleton(
-        enabled: true,
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          width: 112,
-          height: compact ? 58 : 62,
-          decoration: BoxDecoration(
-            color: kb.well,
-            borderRadius: kb.borderRadiusTile,
-          ),
-        ),
-      );
-    } else if (activeDays != null) {
-      figureWidget = KbFigure(
-        size: KbFigureSize.hero,
-        compact: compact,
-        digitSize: compact ? 60 : 64,
-        unitSize: compact ? 24 : 26,
-        value: '$activeDays',
-        unit: '天',
-      );
-    } else if (!activityState.hasError && recentPages != null) {
-      figureWidget = KbFigure(
-        size: KbFigureSize.hero,
-        compact: compact,
-        digitSize: compact ? 60 : 64,
-        unitSize: compact ? 24 : 26,
-        value: '${recentPages!.length}',
-        unit: '篇',
-      );
-    }
+    final counts = summary?.counts;
+    final range = activityState.summaryRange ?? activityState.range;
+    final parts = [
+      if (counts?.editedPages case final int pages when pages > 0)
+        '编辑 $pages 篇',
+      if (counts?.newCaptures case final int captures when captures > 0)
+        '收集 $captures 条',
+    ];
+    final statement = parts.isEmpty
+        ? ''
+        : '${range == WorkspaceActivityRange.all ? '累计' : '近 ${range.label}'}${parts.join('，')}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,10 +135,10 @@ class WorkspaceHomeHero extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: kb.uiTextStyle(
-                  fontSize: compact ? 16 : 17,
+                  fontSize: compact ? 21 : 26,
                   fontWeight: FontWeight.w600,
                   height: 1.3,
-                  color: kb.ink2,
+                  color: kb.ink,
                 ),
               ),
             ),
@@ -216,27 +152,13 @@ class WorkspaceHomeHero extends StatelessWidget {
             ),
           ],
         ),
-        if (figureWidget != null) ...[const SizedBox(height: 2), figureWidget],
-        SizedBox(height: compact ? 4 : 6),
+        const SizedBox(height: 4),
         Text(
           statement,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: kb.uiTextStyle(
-            fontSize: compact ? 18 : 20,
-            fontWeight: FontWeight.w600,
-            height: 1.3,
-            color: kb.ink,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          note,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: kb.uiTextStyle(
-            fontSize: compact ? 13.5 : 15,
-            fontWeight: FontWeight.w400,
+            fontSize: compact ? 13 : 14,
             height: 1.35,
             color: kb.ink2,
           ),

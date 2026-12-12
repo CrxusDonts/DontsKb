@@ -21,7 +21,20 @@ export function useCaptureCountEvents(eventName: string) {
     }
     let subscription = byEvent.get(eventName);
     if (!subscription) {
-      subscription = { users: 0, receive: () => invalidateCaptureCounts(client) };
+      subscription = {
+        users: 0,
+        receive: () => {
+          invalidateCaptureCounts(client);
+          void client.invalidateQueries({ queryKey: queryKeys.captures.recentRoot });
+          void client.invalidateQueries({ queryKey: queryKeys.workspaceActivity.root });
+          // 收集箱未挂载时，首页也可以新增卡片。再次进入时重新读取列表。
+          void client.invalidateQueries({
+            queryKey: queryKeys.captures.listRoot,
+            type: 'inactive',
+            refetchType: 'none',
+          });
+        },
+      };
       byEvent.set(eventName, subscription);
       window.addEventListener(eventName, subscription.receive);
     }

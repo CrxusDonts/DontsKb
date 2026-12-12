@@ -14,6 +14,8 @@ Android 客户端与 macOS 桌面端共用统一 Flutter 工程 [apps/flutter_cl
 - **宽折叠屏和平板**在触屏宽度达到 720 dp 时使用左侧导航轨。会话或文档目录可与内容并排，进入专注模式后给正文留出更多空间。
 - **内嵌编辑器与预览宿主**：Android `PlatformView` 使用 Hybrid Composition 托管 `android.webkit.WebView`，通过 `WebViewAssetLoader`（`https://appassets.androidplatform.net/`）加载随 APK 打包的 `editor` 与 `blog-preview` 静态资源，经 Pigeon `EditorPlatformApi` 与 Dart 通信，避免开放任意外站导航或本机文件读取。WebView 底色对齐 Native `readingSurfaceSolid`，覆盖在编辑器上方的浮层与抽屉一律停用 `BackdropFilter` 模糊，防止平台视图叠加产生渲染闪烁或黑屏。
 
+在手机的「文档」里，从「最近」打开一篇笔记，点右上角「更多操作」选择「收藏」。返回后仍在「最近」，登记访问后这篇笔记会排到前面。切到「目录」就能在顶部找到已确认的收藏。只打开笔记也会更新[最近访问](navigation-and-history.md#收藏与最近访问)，正文和版本历史保持不变。
+
 ## 系统分享与本地文件
 
 - **系统分享收件箱（ShareQueue）**：接收其他应用发起的 `ACTION_SEND`（纯文本 / 单图）与 `ACTION_SEND_MULTIPLE`（多图），先复制至应用私有目录 `filesDir/share-inbox` 并立即脱离临时 URI 授权。登录后弹出「收集分享内容」确认框，按账号与服务 origin 分步持久化上传检查点与 `clientOperationId` 再提交 `/api/v1/captures`，服务端回执确认后清理本地暂存；超限内容保留在本机。

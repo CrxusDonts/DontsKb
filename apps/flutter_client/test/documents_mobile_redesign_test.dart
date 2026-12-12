@@ -166,6 +166,16 @@ class _DocsRedesignApi extends ApiClient {
       });
       return {'id': id};
     }
+    if (path.endsWith('/visit')) {
+      final id = path.split('/')[4];
+      final timestamp = DateTime.now().toUtc().toIso8601String();
+      recent.removeWhere((page) => page['id'] == id);
+      recent.insert(0, {
+        ...pages.firstWhere((page) => page['id'] == id),
+        'visitedAt': timestamp,
+      });
+      return {'documentId': id, 'visitedAt': timestamp};
+    }
     if (path.endsWith('/trash')) {
       final id = path
           .substring('/api/v1/documents/'.length)
@@ -184,6 +194,15 @@ class _DocsRedesignApi extends ApiClient {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
+    if (path.endsWith('/favorite')) {
+      final id = path.split('/')[4];
+      final add = (data as Map)['favorite'] == true;
+      favorites.removeWhere((page) => page['id'] == id);
+      if (add) {
+        favorites.insert(0, pages.firstWhere((page) => page['id'] == id));
+      }
+      return {'documentId': id, 'favorite': add};
+    }
     movedPaths.add(path);
     return null;
   }
@@ -357,6 +376,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.trashedIds, ['d1']);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'returning to recent keeps the tab and shows the confirmed visit and favorite',
+    (tester) async {
+      _setViewport(tester, const Size(390, 844));
+      final api = _DocsRedesignApi(favorites: []);
+      final selected = ValueNotifier<String?>(null);
+      addTearDown(selected.dispose);
+      await tester.pumpWidget(
+        _wrapApp(
+          ValueListenableBuilder<String?>(
+            valueListenable: selected,
+            builder: (_, id, _) => DocumentsScreen(
+              api: api,
+              documentId: id,
+              isMobile: true,
+              onBack: () => selected.value = null,
+              onOpenDocument: (id) => selected.value = id,
+              onOpenAgent: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mobile-docs-tab-recent')));
+      await tester.pumpAndSettle();
+      final first = find.byKey(const ValueKey('recent-doc-row-doc-1'));
+      final second = find.byKey(const ValueKey('recent-doc-row-doc-2'));
+      expect(
+        tester.getTopLeft(first).dy,
+        lessThan(tester.getTopLeft(second).dy),
+      );
+      await tester.tap(second);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('mobile-document-more-button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('收藏'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('mobile-document-back-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(second, findsOneWidget);
+      expect(
+        tester.getTopLeft(second).dy,
+        lessThan(tester.getTopLeft(first).dy),
+      );
+      expect(find.text('刚刚'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('mobile-docs-tab-tree')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('mobile-docs-favorites-strip')),
+          matching: find.text('产品共识'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

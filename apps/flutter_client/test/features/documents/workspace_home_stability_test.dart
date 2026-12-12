@@ -57,6 +57,7 @@ class _ControlledHomeApi extends ApiClient {
   final ranges = <String>[];
   int navigationCalls = 0;
   int captureCalls = 0;
+  Map<String, dynamic>? captureQuery;
   final activityResponses = <String, Future<Object?>>{};
   Future<Object?>? navigationResponse;
   Future<Object?>? capturesResponse;
@@ -88,6 +89,7 @@ class _ControlledHomeApi extends ApiClient {
     }
     if (path == '/api/v1/captures') {
       captureCalls++;
+      captureQuery = query;
       return capturesResponse ??
           {
             'items': [
@@ -119,6 +121,137 @@ void main() {
     KbMotion.disableContinuousAnimations = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_zoneChannel, null);
+  });
+
+  testWidgets(
+    'compact home keeps the last visit and starred documents within reach',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final now = DateTime.now().toUtc().toIso8601String();
+      final api = _ControlledHomeApi()
+        ..navigationResponse = Future.value({
+          'recent': [
+            for (var i = 0; i < 10; i++)
+              {
+                'id': 'd$i',
+                'title': '最近的文档$i',
+                'visitedAt': now,
+                'updatedAt': '2025-05-18T00:00:00Z',
+              },
+          ],
+          'favorites': [
+            {'id': 'star', 'title': '手边的参考资料'},
+          ],
+        });
+      final opened = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WorkspaceHome(
+              api: api,
+              onCreate: () {},
+              onImport: () {},
+              onOpenDocument: opened.add,
+              onOpenCaptures: () {},
+              onShowAllDocuments: () {},
+              onQuickCapture: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('最近的文档0').hitTestable(), findsOneWidget);
+      expect(find.text('最近访问 · 刚刚'), findsNWidgets(3));
+      expect(find.text('最近编辑'), findsNothing);
+      expect(find.text('最近的文档3'), findsNothing);
+      await tester.tap(find.text('展开其余 7 篇'));
+      await tester.pumpAndSettle();
+      expect(find.text('最近的文档9'), findsOneWidget);
+      await tester.tap(find.text('星标页面'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('手边的参考资料'));
+      expect(opened, ['star']);
+      expect(api.navigationCalls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'desktop shows search, one all-pages link and collapsible long favorites',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var searches = 0;
+      final api = _ControlledHomeApi()
+        ..navigationResponse = Future.value({
+          'recent': [],
+          'favorites': [
+            for (var i = 0; i < 51; i++)
+              {
+                'id': 'star-$i',
+                'title': '星标文档$i',
+                'updatedAt': DateTime.now().toIso8601String(),
+              },
+          ],
+        });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WorkspaceHome(
+              api: api,
+              onCreate: () {},
+              onImport: () {},
+              onOpenDocument: (_) {},
+              onOpenCaptures: () {},
+              onQuickCapture: () {},
+              onShowAllDocuments: () {},
+              onSearch: () => searches++,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('全部页面'), findsOneWidget);
+      await tester.tap(find.text('搜索知识'));
+      expect(searches, 1);
+      expect(find.text('最后更新 · 刚刚'), findsNWidgets(3));
+      await tester.tap(find.text('再看 20 篇'));
+      await tester.pumpAndSettle();
+      expect(find.text('星标文档22'), findsOneWidget);
+      await tester.ensureVisible(find.text('收起列表'));
+      await tester.tap(find.text('收起列表'));
+      await tester.pumpAndSettle();
+      expect(find.text('星标文档3'), findsNothing);
+      expect(api.navigationCalls, 1);
+    },
+  );
+
+  testWidgets('a slow or failed count does not hide available captures', (
+    tester,
+  ) async {
+    final stats = Completer<Object?>();
+    final api = _ControlledHomeApi()..statsResponse = stats.future;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WorkspaceHome(
+            api: api,
+            onCreate: () {},
+            onImport: () {},
+            onOpenDocument: (_) {},
+            onOpenCaptures: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('待整理想法'), findsOneWidget);
+    expect(api.captureQuery, {'view': 'recent', 'limit': 3});
+    stats.completeError(Exception('count unavailable'));
+    await tester.pumpAndSettle();
+    expect(find.text('待整理想法'), findsOneWidget);
+    expect(find.text('0 条'), findsNothing);
   });
 
   testWidgets(
@@ -451,7 +584,7 @@ void main() {
       );
       expect(find.text('413'), findsOneWidget);
       expect(find.text('待整理想法'), findsOneWidget);
-      expect(find.text('收集箱有 10 条待整理'), findsOneWidget);
+      expect(find.text('10 条'), findsOneWidget);
 
       holdNextActivity!.complete(_summary(modelRequests: 415));
       await tester.pumpAndSettle();

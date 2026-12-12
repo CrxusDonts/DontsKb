@@ -112,9 +112,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   final _moreMenuController = ShadPopoverController();
   late final _favorite = DocumentFavorite(
     currentAccount: _currentAccount,
+    onWriteConfirmed: _navigation.refreshIfActive,
     onWriteUnconfirmed: () =>
         showKbToast(context, '更新收藏未确认，请重新读取收藏状态。', tone: KbStatusTone.warning),
   );
+  MobileDocumentsTab _mobileTab = MobileDocumentsTab.tree;
   bool _focusMode = false;
   bool _outlineOpen = false;
   bool _foldablePaneCollapsed = false;
@@ -259,12 +261,13 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     super.didUpdateWidget(oldWidget);
     _tree.updateSource(widget.api, widget.authenticatedScope);
     _navigation.updateSource(widget.api, widget.authenticatedScope);
-    unawaited(_favorite.select(widget.api, widget.documentId));
     if (oldWidget.documentId != widget.documentId ||
         oldWidget.api != widget.api) {
       _focusMode = false;
       _moreMenuController.hide();
       _open();
+    } else {
+      unawaited(_favorite.select(widget.api, widget.documentId));
     }
     if (oldWidget.api != widget.api) {
       _createOperations.clear();
@@ -341,15 +344,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (_focusCreatedDocument != null && _focusCreatedDocument != next.id) {
       _focusCreatedDocument = null;
     }
-    unawaited(_recordVisit(next.id));
-  }
-
-  Future<void> _recordVisit(String id) async {
-    try {
-      await widget.api.post('/api/v1/documents/$id/visit');
-    } on Exception {
-      // Recent activity is independent of the document edit.
-    }
+    unawaited(_navigation.recordVisit(next.id));
   }
 
   Future<bool> prepareExternalWrite(String documentId) =>
@@ -467,7 +462,8 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             mobileTopBar: widget.mobileTopBar,
             initialTab: widget.showAllDocuments
                 ? MobileDocumentsTab.all
-                : MobileDocumentsTab.tree,
+                : _mobileTab,
+            onTabChanged: (tab) => _mobileTab = tab,
             onOpenDocument: _navigate,
             onCreate: (parentId) => _create(parentId: parentId),
             onMove: _move,

@@ -1,6 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Figure } from '@dontskb/ui/kit/figure';
+import { Segmented } from '@dontskb/ui/kit/segmented';
 import { GlassPanel } from '@dontskb/ui/kit/glass-panel';
 import { ListPanel } from '@dontskb/ui/kit/list-row';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
@@ -8,7 +8,10 @@ import { TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import {
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
+  Star,
   FilePlus2,
   FileText,
   Image as ImageIcon,
@@ -21,7 +24,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { type MouseEvent, type RefObject, useMemo } from 'react';
+import { type MouseEvent, type RefObject, useMemo, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { useAccountId, useAccountUsername } from '../auth/account-scope';
 import { type CaptureApi, type CaptureCard, useCaptureApi } from '../captures/capture-api';
@@ -50,7 +53,7 @@ interface WorkspaceHomeProps {
   onPrefetchDocument?: ((id: string) => void) | undefined;
   onOpenCaptures: () => void;
   onOpenCapture?: ((id: string) => void) | undefined;
-  onQuickCapture?: (() => void) | undefined;
+  onQuickCapture: () => void;
   navigationApi?: NavigationApi | undefined;
   captureApi?: Pick<CaptureApi, 'list' | 'getStats'> | undefined;
 }
@@ -75,6 +78,15 @@ function CaptureKindGlyph({ kind }: { kind: CaptureCard['kind'] }) {
             : Inbox;
   return <Icon size={18} aria-hidden="true" className="shrink-0" />;
 }
+
+// 窄列让标题独占第一行，时间和路径共用第二行。以列表实际宽度适配分栏和手机。
+const previewRow =
+  '@max-[400px]/preview:grid @max-[400px]/preview:grid-cols-[24px_minmax(0,1fr)_auto] @max-[400px]/preview:gap-x-2 @max-[400px]/preview:gap-y-0 @max-[400px]/preview:px-3.5';
+const previewIcon =
+  'flex w-[30px] shrink-0 items-center justify-center @max-[400px]/preview:row-span-2 @max-[400px]/preview:w-6';
+const previewTitle =
+  'block truncate text-[15px] leading-snug text-kb-ink sm:text-[16px] @max-[400px]/preview:col-span-2';
+const previewArrow = 'shrink-0 text-kb-ink-3 @max-[400px]/preview:hidden';
 
 export function WorkspaceHome({
   items,
@@ -115,14 +127,24 @@ export function WorkspaceHome({
 
   const recentCapturesQuery = useQuery({
     queryKey: queryKeys.captures.recent(3),
-    queryFn: ({ signal }) => resolvedCaptureApi.list({ view: 'all', limit: 3 }, signal),
+    queryFn: ({ signal }) => resolvedCaptureApi.list({ view: 'recent', limit: 3 }, signal),
     enabled: capturesEnabled,
     staleTime: 30_000,
     retry: false,
   });
 
   const itemsById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
-  const recent = navigation.recent.filter(item => itemsById.has(item.documentId)).slice(0, 8);
+  const recent = navigation.recent.filter(item => itemsById.has(item.documentId));
+  const favorites = useMemo(
+    () => navigation.favorites.filter(item => itemsById.has(item.documentId)),
+    [navigation.favorites, itemsById],
+  );
+  const [selection, setSelection] = useState<'recent' | 'favorites'>();
+  const [limit, setLimit] = useState(3);
+  const showFavorites = favorites.length > 0 && (selection === 'favorites' || (!selection && !recent.length));
+  const pages = showFavorites ? favorites : recent;
+  const more = pages.length - limit;
+  const pageName = showFavorites ? '星标页面' : '继续写作';
   const recentCaptures = (recentCapturesQuery.data?.items ?? []).slice(0, 3);
   const captureTotal = captureStatsQuery.data?.total;
 
@@ -144,64 +166,21 @@ export function WorkspaceHome({
     }
   };
 
-  const handleQuickCapture = () => {
-    if (onQuickCapture) {
-      onQuickCapture();
-      return;
-    }
-    onOpenCaptures();
-    if (typeof window !== 'undefined') {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          window.dispatchEvent(new Event('dontskb:capture-compose'));
-        });
-      });
-    }
-  };
-
-  const heroStatement = pending
-    ? '正在整理你的知识库…'
-    : error
-      ? '工作区页面暂时无法加载'
-      : items.length === 0
-        ? '准备好写下第一篇笔记'
-        : recent.length > 0
-          ? `近期更新 ${recent.length} 篇，随时继续落笔`
-          : `知识库已收录 ${items.length} 篇文档`;
-
-  const heroNote =
-    typeof captureTotal === 'number' && captureTotal > 0
-      ? `收集箱有 ${captureTotal} 条待整理`
-      : recent.length > 0
-        ? `上次编辑：${displayTitle(recent[0]!.documentId, recent[0]!.title, recent[0]!.previewText ?? '', workspaceId)}`
-        : '安静写作、随时收集，让想法自然沉淀';
-
   const quickTileClass =
-    'kb-glass-panel flex min-h-[76px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-kb-tile px-3 py-3.5 text-center font-kb-ui text-[13px] font-medium text-kb-ink no-underline outline-none transition-[transform,opacity,background-color] duration-(--kb-dur-fast) ease-(--kb-ease-out) hover:bg-kb-surface/85 active:scale-[0.97] active:opacity-70 motion-reduce:active:scale-100 motion-reduce:active:opacity-100 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50';
+    'kb-glass-panel flex min-h-[68px] w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-kb-tile px-1 py-2.5 sm:min-h-[60px] sm:flex-row sm:gap-2.5 sm:px-3 sm:py-3 text-center font-kb-ui text-[13px] font-medium text-kb-ink no-underline sm:text-[15px] outline-none transition-[transform,opacity,background-color] duration-(--kb-dur-fast) ease-(--kb-ease-out) hover:bg-kb-surface/85 active:scale-[0.97] active:opacity-70 motion-reduce:active:scale-100 motion-reduce:active:opacity-100 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50';
 
   return (
     <TooltipProvider>
-      <div className="mx-auto box-border grid w-full max-w-[1024px] gap-6 px-5 pt-4 pb-16 font-kb-ui text-kb-ink sm:px-6 lg:gap-7 lg:pt-7">
-        <header className="grid min-w-0 gap-1">
-          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
-            <h1
-              className="m-0 truncate text-[16px] leading-snug font-semibold text-kb-ink-2 sm:text-[17px]"
-              title={username}
-            >
-              {greeting}
-              {username ? `，${username}` : ''}
-            </h1>
-            <p className="m-0 shrink-0 text-[13px] font-normal text-kb-ink-2 sm:text-[15px]">{date}</p>
-          </div>
-          {pending ? (
-            <Skeleton aria-hidden="true" className="my-1.5 h-[72px] w-32 rounded-kb-tile sm:h-[84px]" />
-          ) : !error ? (
-            <Figure size="hero" value={items.length} unit="篇" className="mt-0.5" />
-          ) : null}
-          <p className="m-0 mt-1.5 text-[18px] leading-snug font-semibold text-kb-ink sm:text-[20px]">
-            {heroStatement}
-          </p>
-          <p className="m-0 mt-0.5 truncate text-[14px] text-kb-ink-2 sm:text-[15px]">{heroNote}</p>
+      <div className="mx-auto box-border grid w-full max-w-[1024px] gap-5 px-4 pt-4 pb-16 font-kb-ui text-kb-ink sm:px-6 lg:gap-6 lg:pt-6">
+        <header className="flex min-w-0 items-baseline justify-between gap-3 px-1">
+          <h1
+            className="m-0 min-w-0 truncate text-[21px] leading-snug font-semibold text-kb-ink sm:text-[26px]"
+            title={username}
+          >
+            {greeting}
+            {username ? `，${username}` : ''}
+          </h1>
+          <p className="m-0 shrink-0 text-[12px] text-kb-ink-2 sm:text-[14px]">{date}</p>
         </header>
 
         {createError && (
@@ -210,9 +189,7 @@ export function WorkspaceHome({
           </p>
         )}
 
-        {accountId && <WorkspaceActivity accountId={accountId} clock={activityClock} key={accountId} />}
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-3.5" role="group" aria-label="快捷操作">
+        <div className="grid min-w-0 grid-cols-4 gap-2 sm:gap-3" role="group" aria-label="快捷操作">
           <button
             type="button"
             aria-label={creating ? '正在创建…' : undefined}
@@ -224,13 +201,19 @@ export function WorkspaceHome({
             <FilePlus2 size={22} aria-hidden="true" className="text-kb-amber" />
             <span>新建页面</span>
           </button>
-          <button type="button" onClick={handleQuickCapture} className={quickTileClass}>
+          <button type="button" onClick={onQuickCapture} className={quickTileClass}>
             <PenLine size={22} aria-hidden="true" className="text-kb-ink-2" />
             <span>随手记</span>
           </button>
-          <button ref={importTrigger} type="button" onClick={onImport} className={quickTileClass}>
+          <button
+            ref={importTrigger}
+            title="导入 Markdown、HTML 或 ZIP"
+            type="button"
+            onClick={onImport}
+            className={quickTileClass}
+          >
             <Upload size={22} aria-hidden="true" className="text-kb-ink-2" />
-            <span>导入 Markdown</span>
+            <span>导入文件</span>
           </button>
           <a href="/agent" onClick={event => navigateWithLink(event, '/agent')} className={quickTileClass}>
             <Sparkles size={22} aria-hidden="true" className="text-kb-ink-2" />
@@ -238,16 +221,34 @@ export function WorkspaceHome({
           </a>
         </div>
 
-        <div className="grid min-w-0 gap-6 lg:grid-cols-2 lg:gap-6">
-          <section className="min-w-0" aria-labelledby="workspace-recent-heading">
-            <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-              <h2 id="workspace-recent-heading" className="m-0 text-[15px] font-semibold text-kb-ink-2">
+        <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:gap-6">
+          <section className="@container/preview min-w-0" aria-labelledby="workspace-recent-heading">
+            <div className="mb-2 flex min-h-9 flex-wrap items-center justify-between gap-1 px-1">
+              <h2
+                id="workspace-recent-heading"
+                className={favorites.length ? 'sr-only' : 'm-0 text-[15px] font-semibold text-kb-ink-2'}
+              >
                 继续写作
               </h2>
+              {favorites.length > 0 && (
+                <Segmented<'recent' | 'favorites'>
+                  aria-label="选择页面列表"
+                  value={showFavorites ? 'favorites' : 'recent'}
+                  onValueChange={next => {
+                    setSelection(next);
+                    setLimit(3);
+                  }}
+                  options={[
+                    { value: 'recent', label: '继续写作' },
+                    { value: 'favorites', label: '星标页面' },
+                  ]}
+                />
+              )}
               <a
                 href="/all-docs"
+                title={!pending && !error ? `共 ${items.length} 篇` : undefined}
                 onClick={event => navigateWithLink(event, '/all-docs')}
-                className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[13px] font-medium text-kb-ink-2 no-underline transition-colors hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                className="inline-flex min-h-9 items-center gap-0.5 rounded-full px-1 py-0.5 text-[13px] font-medium text-kb-ink-2 no-underline transition-colors hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
               >
                 全部页面
                 <ChevronRight size={14} aria-hidden="true" className="text-kb-ink-3" />
@@ -283,7 +284,7 @@ export function WorkspaceHome({
                   重试最近访问
                 </Button>
               </GlassPanel>
-            ) : recent.length === 0 ? (
+            ) : pages.length === 0 ? (
               <GlassPanel radius="panel" className="p-5">
                 {items.length > 0 ? (
                   <p className="m-0 text-[14px] text-kb-ink-2">还没有最近访问的页面</p>
@@ -301,9 +302,13 @@ export function WorkspaceHome({
               </GlassPanel>
             ) : (
               <ListPanel>
-                <ul aria-label="继续写作" className="m-0 grid list-none grid-cols-1 p-0">
-                  {recent.map((item, index) => {
-                    const isLatest = index === 0;
+                <ul id="workspace-home-pages" aria-label={pageName} className="m-0 grid list-none grid-cols-1 p-0">
+                  {pages.slice(0, limit).map((item, index) => {
+                    const isLatest = !showFavorites && index === 0;
+                    const Icon = showFavorites ? Star : FileText;
+                    const time = item.visitedAt ?? item.updatedAt;
+                    const timeLabel = item.visitedAt ? '最近访问' : '最后更新';
+                    const relativeTime = formatRelativeDocumentDate(time, now);
                     return (
                       <li
                         key={item.documentId}
@@ -315,24 +320,19 @@ export function WorkspaceHome({
                           onPointerDown={() => onPrefetchDocument?.(item.documentId)}
                           onFocus={() => onPrefetchDocument?.(item.documentId)}
                           onClick={() => void onOpenDocument(item.documentId)}
-                          className="group flex min-h-[66px] w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-[18px] py-2.5 text-left text-kb-ink transition-[background-color,opacity] duration-(--kb-dur-fast) hover:bg-kb-hover active:opacity-70 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-kb-ring"
+                          className={cn(
+                            'group flex min-h-[66px] w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-[18px] py-2.5 text-left text-kb-ink transition-[background-color,opacity] duration-(--kb-dur-fast) hover:bg-kb-hover active:opacity-70 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-kb-ring',
+                            previewRow,
+                          )}
                         >
                           <span
                             aria-hidden="true"
-                            className={cn(
-                              'flex w-[30px] shrink-0 items-center justify-center',
-                              isLatest ? 'text-kb-amber' : 'text-kb-ink-2',
-                            )}
+                            className={cn(previewIcon, isLatest ? 'text-kb-amber' : 'text-kb-ink-2')}
                           >
-                            <FileText size={18} aria-hidden="true" />
+                            <Icon size={18} aria-hidden="true" />
                           </span>
-                          <span className="min-w-0 flex-1">
-                            <span
-                              className={cn(
-                                'block truncate text-[15px] leading-snug text-kb-ink sm:text-[16px]',
-                                isLatest ? 'font-semibold' : 'font-normal',
-                              )}
-                            >
+                          <span className="min-w-0 flex-1 @max-[400px]/preview:contents">
+                            <span className={cn(previewTitle, isLatest ? 'font-semibold' : 'font-normal')}>
                               {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
                             </span>
                             <span
@@ -350,34 +350,47 @@ export function WorkspaceHome({
                             </span>
                           </span>
                           <time
-                            dateTime={item.updatedAt}
+                            dateTime={time}
+                            aria-label={`${timeLabel} ${relativeTime}`}
+                            title={`${timeLabel} ${relativeTime}`}
                             className={cn(
-                              'kb-tabular shrink-0 text-[13px] sm:text-[14px]',
-                              isLatest ? 'font-semibold text-kb-ink' : 'font-normal text-kb-ink-2',
+                              'kb-tabular shrink-0 text-[13px] @max-[400px]/preview:text-[12px] sm:text-[14px]',
+                              isLatest ? 'font-medium text-kb-ink-2' : 'font-normal text-kb-ink-2',
                             )}
                           >
-                            {formatRelativeDocumentDate(item.updatedAt, now)}
+                            {relativeTime}
                           </time>
-                          <ChevronRight
-                            size={14}
-                            strokeWidth={2.25}
-                            aria-hidden="true"
-                            className="shrink-0 text-kb-ink-3"
-                          />
+                          <ChevronRight size={14} strokeWidth={2.25} aria-hidden="true" className={previewArrow} />
                         </button>
                       </li>
                     );
                   })}
                 </ul>
+                {pages.length > 3 && (
+                  <div className="flex items-center justify-center gap-2 border-0 border-t-[0.5px] border-solid border-kb-hairline text-kb-ink-2">
+                    {more > 0 && (
+                      <Button variant="ghost" aria-controls="workspace-home-pages" onClick={() => setLimit(limit + 20)}>
+                        <ChevronDown size={14} aria-hidden="true" />
+                        {more > 20 ? '再看 20 篇' : `展开其余 ${more} 篇`}
+                      </Button>
+                    )}
+                    {limit > 3 && (
+                      <Button variant="ghost" aria-controls="workspace-home-pages" onClick={() => setLimit(3)}>
+                        <ChevronUp size={14} aria-hidden="true" />
+                        收起列表
+                      </Button>
+                    )}
+                  </div>
+                )}
               </ListPanel>
             )}
           </section>
 
-          <section className="min-w-0" aria-labelledby="workspace-captures-heading">
-            <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+          <section className="@container/preview min-w-0" aria-labelledby="workspace-captures-heading">
+            <div className="mb-2 flex min-h-9 flex-wrap items-center justify-between gap-1 px-1">
               <div className="flex items-baseline gap-2">
                 <h2 id="workspace-captures-heading" className="m-0 text-[15px] font-semibold text-kb-ink-2">
-                  待整理收集
+                  最近收集
                 </h2>
                 {typeof captureTotal === 'number' && captureTotal > 0 ? (
                   <span className="kb-tabular text-[13px] font-medium text-kb-ink-2">{captureTotal} 条</span>
@@ -386,14 +399,14 @@ export function WorkspaceHome({
               <a
                 href="/captures"
                 onClick={event => navigateWithLink(event, '/captures', onOpenCaptures)}
-                className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[13px] font-medium text-kb-ink-2 no-underline transition-colors hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                className="inline-flex min-h-9 items-center gap-0.5 rounded-full px-1 py-0.5 text-[13px] font-medium text-kb-ink-2 no-underline transition-colors hover:text-kb-ink focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
               >
                 进入收集箱
                 <ChevronRight size={14} aria-hidden="true" className="text-kb-ink-3" />
               </a>
             </div>
             {recentCapturesQuery.isPending && (capturesEnabled || pending) ? (
-              <ListPanel role="status" aria-label="正在加载待整理收集" aria-busy="true">
+              <ListPanel role="status" aria-label="正在加载最近收集" aria-busy="true">
                 {[0, 1, 2].map(row => (
                   <div
                     key={row}
@@ -409,7 +422,7 @@ export function WorkspaceHome({
               </ListPanel>
             ) : recentCapturesQuery.isError && recentCapturesQuery.data === undefined ? (
               <GlassPanel role="alert" radius="panel" className="p-5">
-                <p className="mt-0 mb-3 text-[14px] text-kb-danger">待整理收集暂时无法加载。</p>
+                <p className="mt-0 mb-3 text-[14px] text-kb-danger">最近收集暂时无法加载。</p>
                 <Button variant="secondary" onClick={() => void recentCapturesQuery.refetch()}>
                   重试加载收集
                 </Button>
@@ -428,18 +441,16 @@ export function WorkspaceHome({
                         onOpenCapture ? () => onOpenCapture(card.id) : undefined,
                       )
                     }
-                    className="group relative flex min-h-[66px] min-w-0 items-center gap-3 bg-transparent px-[18px] py-2.5 text-left text-kb-ink no-underline transition-[background-color,opacity] duration-(--kb-dur-fast) hover:bg-kb-hover active:opacity-70 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-kb-ring after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden"
+                    className={cn(
+                      "group relative flex min-h-[66px] min-w-0 items-center gap-3 bg-transparent px-[18px] py-2.5 text-left text-kb-ink no-underline transition-[background-color,opacity] duration-(--kb-dur-fast) hover:bg-kb-hover active:opacity-70 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-kb-ring after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden",
+                      previewRow,
+                    )}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="flex w-[30px] shrink-0 items-center justify-center text-kb-ink-2"
-                    >
+                    <span aria-hidden="true" className={cn(previewIcon, 'text-kb-ink-2')}>
                       <CaptureKindGlyph kind={card.kind} />
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="m-0 truncate text-[15px] leading-snug font-normal text-kb-ink sm:text-[16px]">
-                        {capturePreviewText(card)}
-                      </p>
+                    <div className="min-w-0 flex-1 @max-[400px]/preview:contents">
+                      <p className={cn('m-0 font-normal', previewTitle)}>{capturePreviewText(card)}</p>
                       <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-kb-ink-2">
                         <span
                           aria-hidden="true"
@@ -458,22 +469,23 @@ export function WorkspaceHome({
                     </div>
                     <time
                       dateTime={card.createdAt}
-                      className="kb-tabular shrink-0 text-[13px] text-kb-ink-2 sm:text-[14px]"
+                      className="kb-tabular shrink-0 text-[13px] @max-[400px]/preview:text-[12px] text-kb-ink-2 sm:text-[14px]"
                     >
                       {formatRelativeDocumentDate(card.createdAt, now)}
                     </time>
-                    <ChevronRight aria-hidden="true" size={14} strokeWidth={2.25} className="shrink-0 text-kb-ink-3" />
+                    <ChevronRight aria-hidden="true" size={14} strokeWidth={2.25} className={previewArrow} />
                   </a>
                 ))}
               </ListPanel>
             ) : (
               <GlassPanel radius="panel" className="flex items-center gap-3 px-[18px] py-4 text-[14px] text-kb-ink-2">
-                <Inbox size={18} className="shrink-0 text-kb-ink-3" aria-hidden="true" />
-                <span>暂无收集卡片，可随时记录随手记或摘录。</span>
+                <Inbox size={18} className="shrink-0 text-kb-ink-2" aria-hidden="true" />
+                <span>暂无收集卡片，点「随手记」记录第一条。</span>
               </GlassPanel>
             )}
           </section>
         </div>
+        {accountId && <WorkspaceActivity accountId={accountId} clock={activityClock} key={accountId} />}
       </div>
     </TooltipProvider>
   );

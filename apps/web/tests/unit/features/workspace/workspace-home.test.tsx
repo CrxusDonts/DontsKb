@@ -29,6 +29,7 @@ function mount(overrides: Partial<Parameters<typeof WorkspaceHome>[0]> = {}) {
     importTrigger: createRef<HTMLButtonElement>(),
     onOpenDocument: vi.fn(),
     onOpenCaptures: vi.fn(),
+    onQuickCapture: vi.fn(),
     ...overrides,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,14 +48,14 @@ describe('workspace home', () => {
     const user = userEvent.setup();
     await user.click(screen.getAllByRole('button', { name: '新建页面' })[0]!);
     await user.click(screen.getByRole('button', { name: '随手记' }));
-    await user.click(screen.getByRole('button', { name: '导入 Markdown' }));
+    await user.click(screen.getByRole('button', { name: '导入文件' }));
     await user.click(await screen.findByRole('link', { name: '进入收集箱' }));
     expect(props.onCreate).toHaveBeenCalledOnce();
     expect(onQuickCapture).toHaveBeenCalledOnce();
     expect(props.onImport).toHaveBeenCalledOnce();
-    expect(props.importTrigger.current).toBe(screen.getByRole('button', { name: '导入 Markdown' }));
+    expect(props.importTrigger.current).toBe(screen.getByRole('button', { name: '导入文件' }));
     expect(props.onOpenCaptures).toHaveBeenCalledOnce();
-    expect(screen.getByRole('heading', { name: '待整理收集' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '最近收集' })).toBeVisible();
     expect(screen.getByText(/暂无收集卡片/)).toBeVisible();
     expect(screen.getByRole('heading', { name: '还没有页面' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: '工作区页面' })).not.toBeInTheDocument();
@@ -177,6 +178,7 @@ describe('workspace home', () => {
     };
     mount({ captureApi, onOpenCapture });
     const quoteCard = await screen.findByRole('link', { name: /好的排版让文字自己呼吸/ });
+    expect(captureApi.list).toHaveBeenCalledWith({ view: 'recent', limit: 3 }, expect.any(AbortSignal));
     expect(quoteCard).toHaveAttribute('data-capture-kind', 'quote');
     expect(quoteCard.querySelector('.bg-kb-accent')).not.toBeNull();
     expect(screen.getByText('3 条')).toBeVisible();
@@ -209,7 +211,7 @@ for (const [hour, greeting] of [
 }
 it('keeps empty inbox state free of fabricated count badges', () => {
   mount();
-  expect(screen.getByRole('heading', { name: '待整理收集' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '最近收集' })).toBeVisible();
   expect(screen.queryByText(/\d+ 条/)).not.toBeInTheDocument();
 });
 it('shows three skeleton rows while pages load without a zero count', () => {
@@ -225,7 +227,7 @@ it('preserves creation busy state and error text', () => {
   expect(screen.getByRole('button', { name: '正在创建…' })).toHaveAttribute('aria-busy', 'true');
   expect(screen.getByRole('alert')).toHaveTextContent('创建失败');
 });
-it('limits recent active pages to eight and shows relative update times', async () => {
+it('previews three visits and lets people reach older pages without leaving home', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 8, 12));
   const items = Array.from({ length: 10 }, (_, index) => ({ ...root, id: `page-${index}`, title: `页面 ${index}` }));
@@ -245,8 +247,66 @@ it('limits recent active pages to eight and shows relative update times', async 
     },
   });
   const list = await screen.findByRole('list', { name: '继续写作' });
-  expect(within(list).getAllByRole('listitem')).toHaveLength(8);
+  expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: '展开其余 7 篇' }));
+  expect(within(list).getAllByRole('listitem')).toHaveLength(10);
   expect(within(list).getByText('3 分钟前')).toBeVisible();
   expect(within(list).getByText('昨天')).toBeVisible();
-  expect(within(list).getAllByText('11 月 2 日')).toHaveLength(6);
+  expect(within(list).getAllByText('11 月 2 日')).toHaveLength(8);
+  await user.click(screen.getByRole('button', { name: '收起列表' }));
+  expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+});
+
+it('shows visit time, switches to an unvisited favorite and opens it with one navigation load', async () => {
+  const updatedAt = '2025-01-01T00:00:00Z';
+  const list = vi.fn(async () => ({
+    recent: [{ documentId: 'child', title: child.title, visitedAt: new Date().toISOString(), updatedAt }],
+    favorites: [{ documentId: 'root', title: root.title, visitedAt: null, updatedAt }],
+  }));
+  const props = mount({ items: [root, child], navigationApi: { list, favorite: vi.fn(), visit: vi.fn() } });
+  const user = userEvent.setup();
+  expect(await screen.findByText('刚刚')).toHaveAccessibleName('最近访问 刚刚');
+  expect(screen.queryByText(/近期更新|上次编辑/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('radio', { name: '星标页面' }));
+  await user.click(screen.getByRole('button', { name: /工程笔记/ }));
+  expect(props.onOpenDocument).toHaveBeenCalledWith('root');
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
+it('opens on favorites when there is no visit history', async () => {
+  mount({
+    items: [root],
+    navigationApi: {
+      list: async () => ({
+        recent: [],
+        favorites: [{ documentId: 'root', title: root.title, updatedAt: '2025-01-01T00:00:00Z' }],
+      }),
+      favorite: vi.fn(),
+      visit: vi.fn(),
+    },
+  });
+  expect(await screen.findByRole('button', { name: /工程笔记/ })).toBeVisible();
+  expect(screen.queryByText('还没有最近访问的页面')).not.toBeInTheDocument();
+});
+
+it('lets a long favorites list collapse without opening every page first', async () => {
+  const items = Array.from({ length: 55 }, (_, i) => ({ ...root, id: String(i), title: `笔记 ${i}` }));
+  mount({
+    items,
+    navigationApi: {
+      list: async () => ({
+        recent: [],
+        favorites: items.map(item => ({ documentId: item.id, title: item.title, updatedAt: '2025-01-01T00:00:00Z' })),
+      }),
+      favorite: vi.fn(),
+      visit: vi.fn(),
+    },
+  });
+  const user = userEvent.setup();
+  const list = await screen.findByRole('list', { name: '星标页面' });
+  await user.click(screen.getByRole('button', { name: '再看 20 篇' }));
+  expect(within(list).getAllByRole('listitem')).toHaveLength(23);
+  await user.click(screen.getByRole('button', { name: '收起列表' }));
+  expect(within(list).getAllByRole('listitem')).toHaveLength(3);
 });

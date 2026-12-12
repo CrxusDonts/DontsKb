@@ -9,10 +9,12 @@ class DocumentFavorite extends ChangeNotifier {
   DocumentFavorite({
     required this.currentAccount,
     required this.onWriteUnconfirmed,
+    this.onWriteConfirmed,
   });
 
   final Object? Function() currentAccount;
   final VoidCallback onWriteUnconfirmed;
+  final void Function(ApiClient, Object)? onWriteConfirmed;
   final _writes = <_Target, Future<bool>>{};
   _Target? _target;
   int _generation = 0;
@@ -79,6 +81,7 @@ class DocumentFavorite extends ChangeNotifier {
         if (receipt
             case {'documentId': final String id, 'favorite': final bool value}
             when id == target.id) {
+          onWriteConfirmed?.call(target.api, target.account);
           return value;
         }
         throw const FormatException('收藏回执无效。');

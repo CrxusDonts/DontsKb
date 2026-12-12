@@ -99,22 +99,40 @@ it('tracks count event subscriptions per (QueryClient, eventName) pair', () => {
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
 
-  const first = renderHook(() => useCaptureCountEvents('dontskb:event-a'), { wrapper });
-  const second = renderHook(() => useCaptureCountEvents('dontskb:event-b'), { wrapper });
+  const subscribe = (name: string) => renderHook(() => useCaptureCountEvents(name), { wrapper });
+  const first = subscribe('dontskb:event-a');
+  const second = subscribe('dontskb:event-b');
+  const shared = subscribe('dontskb:event-b');
+  const send = (name: string) =>
+    act(() => {
+      window.dispatchEvent(new Event(name));
+    });
+  const expectSingleRefresh = () => {
+    const calls = invalidateSpy.mock.calls.map(([filters]) => filters);
+    expect(calls).toHaveLength(5);
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        { queryKey: queryKeys.captures.stats },
+        { queryKey: queryKeys.captures.tags },
+        { queryKey: queryKeys.captures.recentRoot },
+        { queryKey: queryKeys.workspaceActivity.root },
+        { queryKey: queryKeys.captures.listRoot, type: 'inactive', refetchType: 'none' },
+      ]),
+    );
+    invalidateSpy.mockClear();
+  };
 
-  act(() => {
-    window.dispatchEvent(new Event('dontskb:event-b'));
-  });
-  expect(invalidateSpy).toHaveBeenCalledTimes(2);
-
+  send('dontskb:event-b');
+  expectSingleRefresh();
   first.unmount();
-  invalidateSpy.mockClear();
-  act(() => {
-    window.dispatchEvent(new Event('dontskb:event-b'));
-  });
-  expect(invalidateSpy).toHaveBeenCalledTimes(2);
-
   second.unmount();
+  send('dontskb:event-a');
+  expect(invalidateSpy).not.toHaveBeenCalled();
+  send('dontskb:event-b');
+  expectSingleRefresh();
+  shared.unmount();
+  send('dontskb:event-b');
+  expect(invalidateSpy).not.toHaveBeenCalled();
 });
 
 it('handles home-desk recent caches and non-paginated list keys safely without throwing on update or snapshot', () => {

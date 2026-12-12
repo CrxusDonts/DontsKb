@@ -49,19 +49,19 @@ class WorkspaceHomeQuickActions extends StatelessWidget {
         onImportMarkdown: onImportMarkdown,
         onImportHtml: () => onImportHtml?.call(),
       ),
-      if (onShowAllDocuments != null)
-        _QuickActionTile(
-          icon: LucideIcons.files,
-          label: '全部页面',
-          compact: compact,
-          onTap: onShowAllDocuments!,
-        )
-      else if (onSearch != null)
+      if (onSearch != null)
         _QuickActionTile(
           icon: LucideIcons.search,
           label: '搜索知识',
           compact: compact,
           onTap: onSearch!,
+        )
+      else if (onShowAllDocuments != null)
+        _QuickActionTile(
+          icon: LucideIcons.files,
+          label: '全部页面',
+          compact: compact,
+          onTap: onShowAllDocuments!,
         )
       else if (onOpenCaptures != null)
         _QuickActionTile(

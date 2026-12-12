@@ -3,29 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import '../captures/capture_models.dart' show captureKindIcon, captureKindLabel;
+import 'document_mobile_layout.dart';
 
-typedef WorkspaceHomeCapturePreviews = ({List<Map> items, int count});
+typedef WorkspaceHomePages = ({List<Map> recent, List<Map> favorites});
 
-String _formatRelativeTime(Object? value, DateTime now) {
-  final date = value is String ? DateTime.tryParse(value)?.toLocal() : null;
-  if (date == null) return '';
-  final diff = now.difference(date);
-  if (diff.isNegative || diff.inMinutes < 1) return '刚刚';
-  if (diff.inHours < 1) return '${diff.inMinutes} 分钟前';
-  if (diff.inDays < 1) return '${diff.inHours} 小时前';
-  if (diff.inDays < 7) return '${diff.inDays} 天前';
-  return '${date.month} 月 ${date.day} 日';
-}
-
-IconData _captureKindGlyph(Object? kind) => switch (kind) {
-  'link' => LucideIcons.link2,
-  'quote' => LucideIcons.quote,
-  'image' => LucideIcons.image,
-  'note' => LucideIcons.stickyNote,
-  _ => LucideIcons.inbox,
-};
-
-class WorkspaceHomeRecentSection extends StatelessWidget {
+class WorkspaceHomeRecentSection extends StatefulWidget {
   const WorkspaceHomeRecentSection({
     super.key,
     required this.now,
@@ -40,7 +23,7 @@ class WorkspaceHomeRecentSection extends StatelessWidget {
 
   final DateTime now;
   final bool compact;
-  final List<Map>? pages;
+  final WorkspaceHomePages? pages;
   final bool loading;
   final Object? error;
   final VoidCallback onRetry;
@@ -48,60 +31,105 @@ class WorkspaceHomeRecentSection extends StatelessWidget {
   final VoidCallback? onShowAllDocuments;
 
   @override
+  State<WorkspaceHomeRecentSection> createState() => _HomeRecentState();
+}
+
+class _HomeRecentState extends State<WorkspaceHomeRecentSection> {
+  bool? _favorites;
+  int _limit = 3;
+
+  @override
   Widget build(BuildContext context) {
-    final headerLink = onShowAllDocuments == null
-        ? null
-        : _SectionLink(label: '全部页面', onTap: onShowAllDocuments!);
-    final currentPages = pages;
-    if (currentPages == null) {
-      if (error != null && !loading) {
-        return KbListPanel(
-          title: '继续写作',
-          trailing: headerLink,
-          showDividers: false,
-          children: [_HomePreviewStatus('最近的页面暂时无法加载', onRetry: onRetry)],
-        );
-      }
-      return KbListPanel(
-        title: '继续写作',
-        trailing: headerLink,
-        children: [
-          for (var i = 0; i < 3; i++)
-            _HomePreviewSkeletonRow(
-              compact: compact,
-              titleWidthFactor: i.isEven ? 0.58 : 0.42,
-              showTrailing: true,
-            ),
-        ],
-      );
-    }
-    if (currentPages.isEmpty) {
-      return KbListPanel(
-        title: '继续写作',
-        trailing: headerLink,
-        showDividers: false,
-        children: const [_HomePreviewStatus('还没有最近访问的页面')],
-      );
-    }
-    return KbListPanel(
-      title: '继续写作',
-      trailing: headerLink,
+    final data = widget.pages;
+    final hasFavorites = data != null && data.favorites.isNotEmpty;
+    final favorites = hasFavorites && (_favorites ?? data.recent.isEmpty);
+    final pages = favorites ? data.favorites : data?.recent;
+    final more = (pages?.length ?? 0) - _limit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, page) in currentPages.indexed)
-          KbListRow(
-            icon: LucideIcons.fileText,
-            title: kbNonEmptyString(page['title']) ?? '无标题',
-            subtitle: index == 0 ? '最近编辑' : null,
-            trailingText: _formatRelativeTime(
-              page['visitedAt'] ?? page['updatedAt'],
-              now,
-            ),
-            isCurrent: index == 0,
-            dense: !compact,
-            showChevron: true,
-            onTap: () => onOpenDocument(page['id'] as String),
-          ),
+        _PreviewHeader(
+          title: '继续写作',
+          action: '全部页面',
+          onTap: widget.onShowAllDocuments,
+          toggle: !hasFavorites
+              ? null
+              : KbSegmentedControl<bool>(
+                  compact: true,
+                  semanticLabel: '选择页面列表',
+                  value: favorites,
+                  options: const [
+                    KbSegmentedOption(value: false, label: '继续写作'),
+                    KbSegmentedOption(value: true, label: '星标页面'),
+                  ],
+                  onChanged: (value) => setState(() {
+                    _favorites = value;
+                    _limit = 3;
+                  }),
+                ),
+        ),
+        KbListPanel(
+          children: [
+            if (pages == null) ...[
+              if (widget.error != null && !widget.loading)
+                _HomePreviewStatus('最近的页面暂时无法加载', onRetry: widget.onRetry)
+              else
+                for (var i = 0; i < 3; i++)
+                  _HomePreviewSkeletonRow(
+                    compact: widget.compact,
+                    titleWidthFactor: i.isEven ? 0.58 : 0.42,
+                    showTrailing: true,
+                  ),
+            ] else if (pages.isEmpty)
+              const _HomePreviewStatus('还没有最近访问的页面')
+            else ...[
+              for (final (index, page) in pages.take(_limit).indexed)
+                _pageRow(page, favorites, index),
+              if (pages.length > 3)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (more > 0)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: context.kb.ink2,
+                        ),
+                        onPressed: () => setState(() => _limit += 20),
+                        icon: const Icon(LucideIcons.chevronDown, size: 14),
+                        label: Text(more > 20 ? '再看 20 篇' : '展开其余 $more 篇'),
+                      ),
+                    if (_limit > 3)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: context.kb.ink2,
+                        ),
+                        onPressed: () => setState(() => _limit = 3),
+                        icon: const Icon(LucideIcons.chevronUp, size: 14),
+                        label: const Text('收起列表'),
+                      ),
+                  ],
+                ),
+            ],
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _pageRow(Map page, bool favorites, int index) {
+    final time = formatDocumentRelativeTime(
+      page['visitedAt'] ?? page['updatedAt'],
+      widget.now,
+    );
+    final label = page['visitedAt'] != null ? '最近访问' : '最后更新';
+    return KbListRow(
+      icon: favorites ? LucideIcons.star : LucideIcons.fileText,
+      title: kbNonEmptyString(page['title']) ?? '无标题',
+      subtitle: time.isEmpty ? null : '$label · $time',
+      isCurrent: !favorites && index == 0,
+      dense: !widget.compact,
+      showChevron: !widget.compact,
+      onTap: () => widget.onOpenDocument(page['id'] as String),
     );
   }
 }
@@ -111,7 +139,8 @@ class WorkspaceHomeCapturesSection extends StatelessWidget {
     super.key,
     required this.now,
     required this.compact,
-    required this.previews,
+    required this.items,
+    required this.count,
     required this.loading,
     required this.error,
     required this.onRetry,
@@ -121,7 +150,8 @@ class WorkspaceHomeCapturesSection extends StatelessWidget {
 
   final DateTime now;
   final bool compact;
-  final WorkspaceHomeCapturePreviews? previews;
+  final List<Map>? items;
+  final int? count;
   final bool loading;
   final Object? error;
   final VoidCallback onRetry;
@@ -130,142 +160,140 @@ class WorkspaceHomeCapturesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final kb = context.kb;
-    final currentPreviews = previews;
-    final count = currentPreviews?.count;
-    final trailing = Row(
-      mainAxisSize: MainAxisSize.min,
+    final items = this.items;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if ((count ?? 0) > 0) ...[
-          Text(
-            '$count 条',
-            style: kb.tabularTextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: kb.ink2,
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        if (onOpenCaptures != null)
-          _SectionLink(label: '进入收集箱', onTap: onOpenCaptures!),
-      ],
-    );
-
-    if (currentPreviews == null) {
-      if (error != null && !loading) {
-        return KbListPanel(
-          title: '待整理收集',
-          trailing: trailing,
-          showDividers: false,
-          children: [_HomePreviewStatus('收集暂时无法加载', onRetry: onRetry)],
-        );
-      }
-      return KbListPanel(
-        title: '待整理收集',
-        trailing: trailing,
-        children: [
-          for (var i = 0; i < 3; i++)
-            _HomePreviewSkeletonRow(
-              compact: compact,
-              titleWidthFactor: i.isEven ? 0.68 : 0.48,
-              showTrailing: false,
-            ),
-        ],
-      );
-    }
-    final items = currentPreviews.items;
-    if (items.isEmpty) {
-      return KbListPanel(
-        title: '待整理收集',
-        trailing: trailing,
-        showDividers: false,
-        children: const [_HomePreviewStatus('暂无收集卡片')],
-      );
-    }
-    return KbListPanel(
-      title: '待整理收集',
-      trailing: trailing,
-      children: [
-        for (final capture in items)
-          KbListRow(
-            icon: _captureKindGlyph(capture['kind']),
-            title:
-                kbNonEmptyString(capture['displayTitle']) ??
-                kbNonEmptyString(capture['rawText']) ??
-                '未命名收集',
-            subtitle: capture['sourceHostname'] as String? ?? '收集',
-            trailingText: _formatRelativeTime(capture['createdAt'], now),
-            dense: !compact,
-            showChevron: true,
-            onTap: () => onOpenCapture(capture['id']),
-          ),
+        _PreviewHeader(
+          title: '最近收集',
+          count: count,
+          action: '进入收集箱',
+          onTap: onOpenCaptures,
+        ),
+        KbListPanel(
+          children: [
+            if (items == null) ...[
+              if (error != null && !loading)
+                _HomePreviewStatus('收集暂时无法加载', onRetry: onRetry)
+              else
+                for (var i = 0; i < 3; i++)
+                  _HomePreviewSkeletonRow(
+                    compact: compact,
+                    titleWidthFactor: i.isEven ? 0.68 : 0.48,
+                    showTrailing: false,
+                  ),
+            ] else if (items.isEmpty)
+              const _HomePreviewStatus('暂无收集卡片')
+            else
+              for (final capture in items)
+                KbListRow(
+                  icon: captureKindIcon(capture['kind']),
+                  title:
+                      kbNonEmptyString(capture['displayTitle']) ??
+                      kbNonEmptyString(capture['title']) ??
+                      kbNonEmptyString(capture['rawText']) ??
+                      kbNonEmptyString(capture['sourceUrl']) ??
+                      '未命名收集',
+                  subtitle: [
+                    kbNonEmptyString(capture['sourceHostname']) ??
+                        captureKindLabel(capture['kind']),
+                    if (compact)
+                      formatDocumentRelativeTime(capture['createdAt'], now),
+                  ].where((text) => text.isNotEmpty).join(' · '),
+                  trailingText: compact
+                      ? null
+                      : formatDocumentRelativeTime(capture['createdAt'], now),
+                  dense: !compact,
+                  showChevron: !compact,
+                  onTap: () => onOpenCapture(capture['id']),
+                ),
+          ],
+        ),
       ],
     );
   }
 }
 
-class _SectionLink extends StatefulWidget {
+class _PreviewHeader extends StatelessWidget {
+  const _PreviewHeader({
+    required this.title,
+    required this.action,
+    required this.onTap,
+    this.toggle,
+    this.count,
+  });
+
+  final String title;
+  final String action;
+  final VoidCallback? onTap;
+  final Widget? toggle;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, right: 4, bottom: 8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 36),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            toggle ??
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: kb.uiTextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: kb.ink2,
+                      ),
+                    ),
+                    if ((count ?? 0) > 0) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '$count 条',
+                        style: kb.tabularTextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: kb.ink2,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+            if (onTap != null) _SectionLink(label: action, onTap: onTap!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLink extends StatelessWidget {
   const _SectionLink({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
-  State<_SectionLink> createState() => _SectionLinkState();
-}
-
-class _SectionLinkState extends State<_SectionLink> {
-  bool _hovered = false;
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final reduced = KbMotion.isReduced(context);
-    final fg = _hovered ? kb.ink : kb.ink2;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() {
-        _hovered = false;
-        _pressed = false;
-      }),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _pressed && !reduced ? 0.97 : 1.0,
-          duration: KbMotion.pressOf(context),
-          curve: KbMotion.curve,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: TweenAnimationBuilder<Color?>(
-              tween: ColorTween(end: fg),
-              duration: KbMotion.overlayOf(context),
-              curve: KbMotion.curve,
-              builder: (context, color, _) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    widget.label,
-                    style: kb.uiTextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: color ?? fg,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(LucideIcons.chevronRight, size: 13.5, color: kb.ink3),
-                ],
-              ),
-            ),
-          ),
-        ),
+    return TextButton.icon(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: kb.ink2,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(44, 36),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: kb.uiTextStyle(fontSize: 13, fontWeight: FontWeight.w500),
       ),
+      iconAlignment: IconAlignment.end,
+      icon: Icon(LucideIcons.chevronRight, size: 14, color: kb.ink3),
+      label: Text(label),
     );
   }
 }

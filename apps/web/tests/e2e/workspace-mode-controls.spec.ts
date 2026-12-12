@@ -17,11 +17,22 @@ for (const width of [375, 768, 1024, 1440])
       await page.evaluate(() => {
         document.documentElement.style.fontSize = '200%';
       });
-      await page.getByLabel('更多页面操作', { exact: true }).click();
-      await expect(page.getByRole('button', { name: '编辑页面', exact: true })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: '键盘快捷键', exact: true })).toBeInViewport();
+      const trigger = page.getByRole('button', { name: '更多页面操作', exact: true });
+      await trigger.click();
+      const actions = page.getByRole('dialog', { name: '更多页面操作', exact: true });
+      const action = (name: string) => actions.getByRole('button', { name, exact: true });
+      await expect(action('历史版本')).toBeInViewport();
+      await expect(action('编辑页面')).toHaveCount(0);
+      if (width < 768) {
+        await expect(action('撤销')).toBeInViewport();
+        await expect(action('重做')).toBeInViewport();
+        await expect(action('键盘快捷键')).toHaveCount(0);
+      } else {
+        await expect(action('键盘快捷键')).toBeInViewport();
+      }
       await page.keyboard.press('Escape');
-      await expect(page.getByRole('menu', { name: '更多页面操作', exact: true })).toHaveCount(0);
+      await expect(actions).toHaveCount(0);
+      await expect(trigger).toBeFocused();
       const title = page.getByRole('textbox', { name: '页面标题' });
       await title.fill('仍然可编辑');
       await title.press('Enter');

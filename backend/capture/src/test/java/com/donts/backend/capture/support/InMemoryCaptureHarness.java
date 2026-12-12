@@ -486,17 +486,21 @@ public final class InMemoryCaptureHarness {
             Comparator.comparing(Capture::trashedAt, Comparator.reverseOrder())
                 .thenComparing(Capture::id, Comparator.reverseOrder()));
       } else {
+        Comparator<Capture> recent =
+            Comparator.comparing(Capture::createdAt, Comparator.reverseOrder())
+                .thenComparing(Capture::id, Comparator.reverseOrder());
         filtered.sort(
-            Comparator.comparing(Capture::pinned, Comparator.reverseOrder())
-                .thenComparing(Capture::createdAt, Comparator.reverseOrder())
-                .thenComparing(Capture::id, Comparator.reverseOrder()));
+            query.view() == CaptureViewType.RECENT
+                ? recent
+                : Comparator.comparing(Capture::pinned, Comparator.reverseOrder())
+                    .thenComparing(recent));
       }
       return filtered.stream().limit(fetchLimit).toList();
     }
 
     private boolean matchesView(Capture c, CaptureViewType view) {
       return switch (view) {
-        case ALL, RANDOM -> c.trashedAt() == null && !c.archived();
+        case ALL, RECENT, RANDOM -> c.trashedAt() == null && !c.archived();
         case PINNED -> c.trashedAt() == null && !c.archived() && c.pinned();
         case ARCHIVED -> c.trashedAt() == null && c.archived();
         case TRASHED -> c.trashedAt() != null;
@@ -508,11 +512,8 @@ public final class InMemoryCaptureHarness {
         int cmp = cursor.trashedAt().compareTo(c.trashedAt());
         return cmp > 0 || (cmp == 0 && c.id().compareTo(cursor.id()) < 0);
       }
-      if (cursor.pinned() && !c.pinned()) {
-        return true;
-      }
-      if (c.pinned() != cursor.pinned()) {
-        return false;
+      if (view != CaptureViewType.RECENT && c.pinned() != cursor.pinned()) {
+        return cursor.pinned();
       }
       int cmp = cursor.createdAt().compareTo(c.createdAt());
       return cmp > 0 || (cmp == 0 && c.id().compareTo(cursor.id()) < 0);

@@ -6,7 +6,7 @@ import com.donts.backend.common.error.ErrorCode;
 /**
  * 收集箱列表游标分页查询参数。
  *
- * @param view   列表视图（all / pinned / archived / trashed / random）
+ * @param view   列表视图（all / recent / pinned / archived / trashed / random）
  * @param kind   可选卡片类型过滤
  * @param tag    可选标签精确筛选（忽略大小写）
  * @param q      可选字面关键字搜索

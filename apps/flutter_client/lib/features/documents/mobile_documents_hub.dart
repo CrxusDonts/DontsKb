@@ -35,6 +35,7 @@ class MobileDocumentsHub extends StatefulWidget {
     this.onPeekDocument,
     this.onSearchWorkspace,
     this.mobileTopBar,
+    this.onTabChanged,
     this.initialTab = MobileDocumentsTab.tree,
   });
 
@@ -55,6 +56,7 @@ class MobileDocumentsHub extends StatefulWidget {
   final VoidCallback? onSearchWorkspace;
   final Widget? mobileTopBar;
   final MobileDocumentsTab initialTab;
+  final ValueChanged<MobileDocumentsTab>? onTabChanged;
 
   @override
   State<MobileDocumentsHub> createState() => _MobileDocumentsHubState();
@@ -126,6 +128,7 @@ class _MobileDocumentsHubState extends State<MobileDocumentsHub> {
                         ],
                         onChanged: (next) {
                           setState(() => _tab = next);
+                          widget.onTabChanged?.call(next);
                           if (next == MobileDocumentsTab.recent &&
                               !widget.navigation.loaded) {
                             unawaited(widget.navigation.refresh());
@@ -183,7 +186,8 @@ class _MobileDocumentsHubState extends State<MobileDocumentsHub> {
                     navigation: widget.navigation,
                     treeNodes: widget.tree.nodes,
                     onRefresh: widget.navigation.refresh,
-                    onOpenDocument: (id) => unawaited(widget.onOpenDocument(id)),
+                    onOpenDocument: (id) =>
+                        unawaited(widget.onOpenDocument(id)),
                     bottomPadding: listBottomPadding,
                   ),
                   MobileDocumentsTab.all => AllDocumentsView(
@@ -191,7 +195,8 @@ class _MobileDocumentsHubState extends State<MobileDocumentsHub> {
                     tree: widget.tree.nodes,
                     embedded: true,
                     extraBottomPadding: listBottomPadding,
-                    onOpenDocument: (id) => unawaited(widget.onOpenDocument(id)),
+                    onOpenDocument: (id) =>
+                        unawaited(widget.onOpenDocument(id)),
                     onPeekDocument: widget.onPeekDocument,
                     onCreate: () => unawaited(widget.onCreate(null)),
                   ),

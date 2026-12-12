@@ -12,7 +12,7 @@ test('cold import dialog can be dismissed before its module arrives', async ({ p
   });
   try {
     await page.goto('/tests/e2e/fixtures/page-creation.html?home');
-    const trigger = page.getByRole('button', { name: '导入 Markdown' });
+    const trigger = page.getByRole('button', { name: '导入文件' });
     await trigger.click();
     const pending = page.getByRole('dialog', { name: '正在打开导入窗口' });
     await expect(pending).toBeVisible({ timeout: 3000 });

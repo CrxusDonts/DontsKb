@@ -45,6 +45,7 @@ export const queryKeys = {
     exact: (name: string) => ['workspace-tags', 'exact', name] as const,
   },
   workspaceActivity: {
+    root: ['workspace-activity'] as const,
     summary: (origin: string, accountId: string, timeZone: string, today: string, range: string) =>
       ['workspace-activity', origin, accountId, 'summary', timeZone, today, range] as const,
     day: (origin: string, accountId: string, timeZone: string, date: string, page: number) =>

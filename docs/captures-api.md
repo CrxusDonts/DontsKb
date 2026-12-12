@@ -36,7 +36,7 @@
 | 接口 | 用途 | 关键参数与返回 |
 | --- | --- | --- |
 | `POST /api/v1/captures` | 幂等创建收集卡片 | 201 + `Location`；必填 `clientOperationId`，可选 `rawText`、`sourceUrl`、`title`、`entry`、`tags`（≤ 20）、`assetIds`（≤ 20）、`clientSnapshot`；同操作号同输入返回原卡的当前详情，异输入返回 `409 operation_conflict` |
-| `GET /api/v1/captures` | 列表分页或随机漫步 | 200；Query：`view`（`all` 缺省 / `pinned` / `archived` / `trashed` / `random`）、`kind`（`note` / `link` / `quote` / `image`）、`tag`、`q`（≤ 200）、`cursor`、`limit`（`1..50`，缺省 `24`）；返回 `CaptureListPage{items, nextCursor}`，列表项省略 `readableMarkdown` 以减小载荷 |
+| `GET /api/v1/captures` | 列表分页或随机漫步 | 200；Query：`view`（`all` 缺省，置顶优先 / `recent` 活跃卡片按创建时间倒序 / `pinned` / `archived` / `trashed` / `random`）、`kind`（`note` / `link` / `quote` / `image`）、`tag`、`q`（≤ 200）、`cursor`、`limit`（`1..50`，缺省 `24`）；返回 `CaptureListPage{items, nextCursor}`，列表项省略 `readableMarkdown` 以减小载荷 |
 | `GET /api/v1/captures/tags` | 活跃标签及计数 | 200；返回当前账号未回收卡片上的标签与数量列表（最多 200 项） |
 | `GET /api/v1/captures/stats` | 各视图计数 | 200；返回 `{total, pinned, archived, trashed}` |
 | `GET /api/v1/captures/{id}` | 单卡完整详情 | 200；返回 `CaptureDetail`（含 `snapshot.readableMarkdown`、`enrichment`、全部 `tags` 和按时间升序的 `entries`） |

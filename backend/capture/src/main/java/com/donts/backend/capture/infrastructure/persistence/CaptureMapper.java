@@ -405,6 +405,9 @@ public interface CaptureMapper {
               OR (c.trashed_at = #{cursorTrashedAt} AND c.id &lt; #{cursorId})
             )
           </when>
+          <when test="view == 'recent'">
+            AND (c.created_at, c.id) &lt; (#{cursorCreatedAt}, #{cursorId})
+          </when>
           <otherwise>
             AND (
               (#{cursorPinned} AND NOT c.pinned)
@@ -422,6 +425,9 @@ public interface CaptureMapper {
       <choose>
         <when test="view == 'trashed'">
           ORDER BY c.trashed_at DESC, c.id DESC
+        </when>
+        <when test="view == 'recent'">
+          ORDER BY c.created_at DESC, c.id DESC
         </when>
         <when test="view == 'random'">
           ORDER BY random()

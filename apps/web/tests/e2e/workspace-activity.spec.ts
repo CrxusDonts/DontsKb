@@ -45,6 +45,7 @@ async function openHome(
     );
   });
   let summaryRequests = 0;
+  let newCard: { id: string; kind: string; rawText: string; createdAt: string; tags: never[] } | undefined;
   let currentDate = today;
   const dayPages: number[] = [];
   const documentTitle = 'Workspace activity and model usage '.repeat(5).trim();
@@ -124,10 +125,20 @@ async function openHome(
         );
       case '/api/v1/navigation':
         return reply({
-          recent: longTitles ? [{ id: 'long-page', title: documentTitle, updatedAt: timestamp }] : [],
+          recent: longTitles
+            ? [{ id: 'long-page', title: documentTitle, updatedAt: timestamp, visitedAt: today + 'T11:57:00Z' }]
+            : [],
           favorites: [],
         });
       case '/api/v1/captures':
+        if (route.request().method() === 'POST') {
+          const { rawText } = route.request().postDataJSON();
+          newCard = { id: 'created', kind: 'note', rawText, createdAt: today + 'T12:00:00Z', tags: [] };
+          return reply({ id: newCard.id, capture: newCard });
+        }
+        expect(url.searchParams.get('view')).toBe('recent');
+        expect(url.searchParams.get('limit')).toBe('3');
+        if (newCard) return reply({ items: [newCard], nextCursor: null });
         return reply({
           items: longTitles
             ? [{ id: 'long-capture', kind: 'link', title: captureTitle, createdAt: timestamp, tags: [] }]
@@ -135,7 +146,7 @@ async function openHome(
           nextCursor: null,
         });
       case '/api/v1/captures/stats':
-        return reply({ total: longTitles ? 1 : 0, pinned: 0, archived: 0, trashed: 0 });
+        return reply({ total: newCard || longTitles ? 1 : 0, pinned: 0, archived: 0, trashed: 0 });
       default:
         return reply({ items: [] });
     }
@@ -189,7 +200,7 @@ test('the home uses a bounded date window and stacks cards on phones', async ({ 
   const activity = page.getByRole('region', { name: '工作区活动' });
   const dates = activity.getByRole('group', { name: '按日期查看工作区活动' });
   const writing = page.getByRole('region', { name: '继续写作' });
-  const captures = page.getByRole('region', { name: '待整理收集' });
+  const captures = page.getByRole('region', { name: '最近收集' });
   await expect(dates.getByRole('button')).toHaveCount(30);
   expect((await writing.boundingBox())!.y).toBeCloseTo((await captures.boundingBox())!.y, 0);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -226,7 +237,7 @@ test('returning after midnight updates the overview, greeting and default select
 test('long recent titles and ancestor paths stay within the writing column', async ({ page }) => {
   await openHome(page, { longTitles: true });
   const writing = page.getByRole('region', { name: '继续写作' });
-  const captures = page.getByRole('region', { name: '待整理收集' });
+  const captures = page.getByRole('region', { name: '最近收集' });
   const panel = writing.locator('[data-slot="list-panel"]');
   const card = writing.getByRole('button', { name: /Workspace activity and model usage/ });
   const capture = captures.getByRole('link', { name: /A reference with a long title/ });
@@ -379,3 +390,57 @@ test('failed refreshes retain the last measured summary and allow a retry', asyn
   await activity.getByRole('button', { name: '重试加载活动' }).click();
   await expect(activity.getByRole('alert')).toHaveCount(0);
 });
+
+for (const width of [1280, 390, 320]) {
+  test(`home gives actions and the last visit priority over analytics at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 640 : 800 });
+    await openHome(page, { longTitles: true });
+    const writing = page.getByRole('region', { name: '继续写作' });
+    const last = writing.getByRole('button', { name: /Workspace activity/ });
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(last.locator('time')).toHaveText('3 分钟前');
+    await expect(page.getByRole('group', { name: '快捷操作' })).toBeInViewport({ ratio: 1 });
+    const activity = page.getByRole('region', { name: '工作区活动' });
+    expect((await last.boundingBox())!.y).toBeLessThan((await activity.boundingBox())!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+for (const [width, label] of [
+  [390, '随手记'],
+  [1280, '快速收集'],
+] as const) {
+  test(`home ${label} keeps the workspace in place and refreshes saved cards at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openHome(page);
+    const trigger = page.getByRole('button', { name: label, exact: true });
+    await expect(page.getByText(/暂无收集卡片/)).toBeVisible();
+    const ready = deferred<void>();
+    await page.route('**/api/v1/auth/me', async route => {
+      await ready.promise;
+      await route.fallback();
+    });
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: '收集', exact: true });
+    try {
+      await expect(dialog).toBeVisible();
+      await expect(page).toHaveURL(/\/$/);
+    } finally {
+      ready.resolve();
+    }
+    const input = dialog.getByRole('textbox', { name: '收集内容' });
+    await expect(input).toBeFocused();
+    await input.fill('重新思考阅读顺序');
+    await input.press('Escape');
+    await page.getByRole('button', { name: '保留草稿并关闭' }).click();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(input).toHaveValue('重新思考阅读顺序');
+    await dialog.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(dialog.getByText('内容已放进收集箱')).toBeVisible();
+    await dialog.getByRole('button', { name: '关闭收集' }).click();
+    await expect(trigger).toBeFocused();
+    await expect(page.getByRole('link', { name: /重新思考阅读顺序/ })).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+  });
+}

@@ -31,7 +31,7 @@
 | 接口 | 说明 | 状态与核心行为 |
 | --- | --- | --- |
 | `POST /api/v1/captures` | 幂等创建收集卡片 | 201 + `Location`；校验附件归属与图片宽高，按需初始化 `capture_snapshots` 与 `capture_enrichments`；同 `clientOperationId` 同输入按回执定位原卡，返回当前详情，异输入返回 409 `operation_conflict` |
-| `GET /api/v1/captures` | 列表查询或随机漫步 | 200；支持 `view`（`all`/`pinned`/`archived`/`trashed`/`random`）、`kind`、`tag`、`q`（≤ 200）、`cursor`、`limit`（`1..50`，默认 24）；列表省略大段 `readableMarkdown`，`random` 不返回游标 |
+| `GET /api/v1/captures` | 列表查询或随机漫步 | 200；支持 `view`（`all`/`recent`/`pinned`/`archived`/`trashed`/`random`）、`kind`、`tag`、`q`（≤ 200）、`cursor`、`limit`（`1..50`，默认 24）；首页 `recent` 与 `all` 同样排除已归档和回收卡片，按 `created_at DESC, id DESC` 翻页，忽略置顶优先级。列表省略大段 `readableMarkdown`，`random` 不返回游标 |
 | `GET /api/v1/captures/tags` | 活跃标签统计 | 200；返回当前账号未回收卡片的标签及计数（按计数降序，最多 200 项） |
 | `GET /api/v1/captures/stats` | 视图数量统计 | 200；一次查询返回 `total`、`pinned`、`archived`、`trashed` 计数 |
 | `GET /api/v1/captures/{id}` | 单卡完整详情 | 200；返回含 `snapshot.readableMarkdown`、`enrichment`、全部 `tags` 与按时间升序的 `entries` |

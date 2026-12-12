@@ -194,6 +194,40 @@ class CaptureIT extends BackendTestSupport {
   }
 
   @Test
+  void recentCapturesIgnorePinPriorityAndPageAcrossThePinBoundary() throws Exception {
+    String token = login("features");
+    String marker = "recent-" + UUID.randomUUID();
+    String path = "/api/v1/captures";
+    String pinned =
+        responseData(request("POST", path, token, createInput(marker + "-old")))
+            .get("id")
+            .asString();
+    String newest =
+        responseData(request("POST", path, token, createInput(marker + "-new")))
+            .get("id")
+            .asString();
+    String oldPath = path + "/" + pinned;
+    responseData(request("PATCH", oldPath, token, Map.of("pinned", true)));
+
+    String filter = "?limit=1&q=" + marker;
+    JsonNode inbox = responseData(request("GET", path + filter, token, null));
+    assertThat(inbox.at("/items/0/id").asString()).isEqualTo(pinned);
+
+    String recent = path + filter + "&view=recent";
+    JsonNode first = responseData(request("GET", recent, token, null));
+    assertThat(first.at("/items/0/id").asString()).isEqualTo(newest);
+    String next =
+        "&cursor=" + URLEncoder.encode(first.get("nextCursor").asString(), StandardCharsets.UTF_8);
+    JsonNode second = responseData(request("GET", recent + next, token, null));
+    assertThat(second.at("/items/0/id").asString()).isEqualTo(pinned);
+    assertThat(second.get("nextCursor").isNull()).isTrue();
+    assertThat(request("GET", path + filter + next, token, null).statusCode()).isEqualTo(400);
+
+    responseData(request("PATCH", oldPath, token, Map.of("archived", true)));
+    assertThat(responseData(request("GET", recent + next, token, null)).get("items")).isEmpty();
+  }
+
+  @Test
   void supportsViewsKeysetCursorsLiteralSearchRandomPinnedArchivedTrashRestoreAndPermanentDelete()
       throws Exception {
     String token = login("features");

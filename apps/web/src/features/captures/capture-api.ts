@@ -39,6 +39,13 @@ export interface CaptureFilters {
   q?: string;
 }
 
+// recent 只供按时间预览使用，收集箱本身保留原来的五个筛选视图。
+type CaptureListOptions = Omit<CaptureFilters, 'view'> & {
+  view?: CaptureView | 'recent';
+  cursor?: string;
+  limit?: number;
+};
+
 export interface CapturePage {
   items: CaptureCard[];
   nextCursor: string | null;
@@ -101,17 +108,10 @@ export function toCaptureCard(detail: CaptureDetail): CaptureCard {
 
 export async function listCaptures(
   client: Client,
-  options: CaptureFilters & { cursor?: string; limit?: number } = {},
+  options: CaptureListOptions = {},
   signal?: AbortSignal,
 ): Promise<CapturePage> {
-  const query: {
-    view?: CaptureView;
-    kind?: CaptureKind;
-    tag?: string;
-    q?: string;
-    cursor?: string;
-    limit?: number;
-  } = {};
+  const query: CaptureListOptions = {};
   if (options.view) query.view = options.view;
   if (options.kind) query.kind = options.kind;
   const tag = options.tag?.trim();
@@ -315,7 +315,7 @@ export async function getCaptureStats(client: Client, signal?: AbortSignal): Pro
 }
 
 export interface CaptureApi {
-  list(options?: CaptureFilters & { cursor?: string; limit?: number }, signal?: AbortSignal): Promise<CapturePage>;
+  list(options?: CaptureListOptions, signal?: AbortSignal): Promise<CapturePage>;
   get(id: string, signal?: AbortSignal): Promise<CaptureDetail>;
   create(input: CaptureCreateRequest): Promise<CaptureCreateResult>;
   patch(id: string, input: CapturePatchRequest): Promise<CaptureDetail>;

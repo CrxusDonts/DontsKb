@@ -846,7 +846,7 @@ export interface paths {
         };
         /**
          * 游标分页查询或随机漫步收集箱卡片
-         * @description 列表响应省略大段 readableMarkdown，仅返回 snapshot 摘要字段、AI理解结果、标签及最新一条追记。
+         * @description all 优先展示置顶卡片，recent 按创建时间倒序展示同一范围的活跃卡片。列表响应省略大段 readableMarkdown，仅返回 snapshot 摘要字段、AI理解结果、标签及最新一条追记。
          */
         get: operations["listCaptures"];
         put?: never;
@@ -8649,7 +8649,7 @@ export interface operations {
     listCaptures: {
         parameters: {
             query?: {
-                view?: "all" | "pinned" | "archived" | "trashed" | "random";
+                view?: "all" | "recent" | "pinned" | "archived" | "trashed" | "random";
                 kind?: "note" | "link" | "quote" | "image";
                 tag?: string;
                 q?: string;

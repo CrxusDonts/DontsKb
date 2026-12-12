@@ -10,6 +10,7 @@ export interface NavigationDocument {
   title: string;
   previewText?: string;
   updatedAt: string;
+  visitedAt?: string | null;
 }
 export interface DocumentNavigation {
   favorites: readonly NavigationDocument[];
@@ -26,7 +27,12 @@ export function createNavigationApi(client: ReturnType<typeof createBackendClien
     async list(signal) {
       const data = backendData(await client.GET('/api/v1/navigation', { signal }));
       const items = (values: typeof data.favorites) =>
-        values.map(value => ({ documentId: value.id, title: value.title, updatedAt: value.updatedAt }));
+        values.map(value => ({
+          documentId: value.id,
+          title: value.title,
+          updatedAt: value.updatedAt,
+          visitedAt: value.visitedAt,
+        }));
       return { favorites: items(data.favorites), recent: items(data.recent) };
     },
     async favorite(id, favorite) {

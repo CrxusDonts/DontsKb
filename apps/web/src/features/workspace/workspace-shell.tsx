@@ -59,6 +59,7 @@ export interface WorkspaceShellProps extends WorkspaceLiveContent {
   pendingArea?: ShellArea | undefined;
   settingsHref?: string | undefined;
   navigationDisabled?: boolean | undefined;
+  onQuickCapture?: (() => void) | undefined;
   onNavigate?: ((href: string) => void) | undefined;
   activeTag?: string | undefined;
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
@@ -215,6 +216,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
     api: htmlDocumentApi,
   });
   const openQuickCapture = () => {
+    if (props.onQuickCapture) return props.onQuickCapture();
     void navigate('/captures').then(ok => {
       if (!ok) return;
       requestAnimationFrame(() =>

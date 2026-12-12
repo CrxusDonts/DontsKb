@@ -16,8 +16,9 @@ import 'workspace_home_previews.dart';
 import 'workspace_home_quick_actions.dart';
 
 class _HomeAccountCache {
-  List<Map>? recentPages;
-  WorkspaceHomeCapturePreviews? capturePreviews;
+  WorkspaceHomePages? pages;
+  List<Map>? captures;
+  int? captureCount;
 }
 
 class WorkspaceHome extends StatefulWidget {
@@ -85,18 +86,18 @@ class WorkspaceHome extends StatefulWidget {
 class _WorkspaceHomeState extends State<WorkspaceHome> {
   late final Object? _owner = widget.authenticatedScope?.call();
   final _activityKey = GlobalKey<WorkspaceActivityState>();
-  List<Map>? _recentPages;
+  WorkspaceHomePages? _pages;
   bool _loadingNavigation = false;
   Object? _navigationError;
   int _navigationSequence = 0;
-  WorkspaceHomeCapturePreviews? _capturePreviews;
+  List<Map>? _captures;
+  int? _captureCount;
   bool _loadingCaptures = false;
   Object? _capturesError;
   int _capturesSequence = 0;
   late WorkspaceActivityStateSnapshot _activityState;
 
   Object? get _cacheScope => widget.authenticatedScope == null ? null : _owner;
-  int? get _captureTotal => _capturePreviews?.count;
 
   bool _authorized() =>
       widget.authenticatedScope == null ||
@@ -108,8 +109,9 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     if (_authorized()) {
       final cached = WorkspaceHome._peekAccountCache(widget.api, _cacheScope);
       if (cached != null) {
-        _recentPages = cached.recentPages;
-        _capturePreviews = cached.capturePreviews;
+        _pages = cached.pages;
+        _captures = cached.captures;
+        _captureCount = cached.captureCount;
       }
       _activityState =
           WorkspaceActivity.peekCachedState(
@@ -152,12 +154,14 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     }
     try {
       final data = await widget.api.get('/api/v1/navigation') as Map;
-      final items = (data['recent'] as List).cast<Map>().take(8).toList();
+      final items = (
+        recent: (data['recent'] as List).cast<Map>(),
+        favorites: (data['favorites'] as List?)?.cast<Map>() ?? const <Map>[],
+      );
       if (!mounted || sequence != _navigationSequence || !_authorized()) return;
-      WorkspaceHome._ensureAccountCache(widget.api, _cacheScope).recentPages =
-          items;
+      WorkspaceHome._ensureAccountCache(widget.api, _cacheScope).pages = items;
       setState(() {
-        _recentPages = items;
+        _pages = items;
         _loadingNavigation = false;
         _navigationError = null;
       });
@@ -182,27 +186,22 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
         _capturesError = null;
       });
     }
+    // 列表和统计分别显示，统计不可用时仍可打开已返回的卡片。
+    unawaited(_loadCaptureCount(sequence));
     try {
-      final result = await Future.wait([
-        widget.api.get('/api/v1/captures', query: {'view': 'all', 'limit': 3}),
-        widget.api.get('/api/v1/captures/stats'),
-      ]);
-      final count = (result[1] as Map)['total'] as int;
-      final previews = (
-        items: ((result[0] as Map)['items'] as List).cast<Map>(),
-        count: count,
-      );
+      final result = await widget.api.get(
+        '/api/v1/captures',
+        query: {'view': 'recent', 'limit': 3},
+      ) as Map;
+      final items = (result['items'] as List).cast<Map>().take(3).toList();
       if (!mounted || sequence != _capturesSequence || !_authorized()) return;
-      WorkspaceHome._ensureAccountCache(
-        widget.api,
-        _cacheScope,
-      ).capturePreviews = previews;
+      WorkspaceHome._ensureAccountCache(widget.api, _cacheScope).captures =
+          items;
       setState(() {
-        _capturePreviews = previews;
+        _captures = items;
         _loadingCaptures = false;
         _capturesError = null;
       });
-      widget.onCaptureCountChanged?.call(count);
     } catch (error) {
       if (!mounted || sequence != _capturesSequence || !_authorized()) return;
       setState(() {
@@ -210,6 +209,21 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
         _capturesError = error;
       });
     }
+  }
+
+  Future<void> _loadCaptureCount(int sequence) async {
+    int? count;
+    try {
+      final stats = await widget.api.get('/api/v1/captures/stats') as Map;
+      count = stats['total'] as int?;
+    } catch (_) {
+      // 统计失败不能把未知数量显示成零，也不影响列表的错误处理。
+    }
+    if (!mounted || sequence != _capturesSequence || !_authorized()) return;
+    WorkspaceHome._ensureAccountCache(widget.api, _cacheScope).captureCount =
+        count;
+    setState(() => _captureCount = count);
+    if (count != null) widget.onCaptureCountChanged?.call(count);
   }
 
   Future<void> _refreshAll() async {
@@ -261,7 +275,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                 WorkspaceHomeRecentSection(
                   now: now,
                   compact: compact,
-                  pages: _recentPages,
+                  pages: _pages,
                   loading: _loadingNavigation,
                   error: _navigationError,
                   onRetry: () => unawaited(_loadNavigation()),
@@ -274,7 +288,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                   WorkspaceHomeCapturesSection(
                     now: now,
                     compact: compact,
-                    previews: _capturePreviews,
+                    items: _captures,
+                    count: _captureCount,
                     loading: _loadingCaptures,
                     error: _capturesError,
                     onRetry: () => unawaited(_loadCaptures()),
@@ -293,7 +308,7 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
               return Padding(
                 padding: EdgeInsets.fromLTRB(
                   compact ? 20 : 28,
-                  compact ? 10 : 10,
+                  14,
                   compact ? 20 : 28,
                   math.max(44.0, bottomClearance + 20.0),
                 ),
@@ -305,21 +320,6 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                       compact: compact,
                       username: widget.username,
                       activityState: _activityState,
-                      recentPages: _recentPages,
-                      captureTotal: _captureTotal,
-                    ),
-                    const SizedBox(height: 12),
-                    WorkspaceActivity(
-                      key: _activityKey,
-                      api: widget.api,
-                      cacheScope: _cacheScope,
-                      authorized: _authorized,
-                      openItem: _openActivityItem,
-                      onStateChanged: (next) {
-                        if (mounted && _activityState != next) {
-                          setState(() => _activityState = next);
-                        }
-                      },
                     ),
                     const SizedBox(height: 12),
                     WorkspaceHomeQuickActions(
@@ -355,6 +355,19 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                           ],
                         ),
                     ],
+                    SizedBox(height: compact ? 20 : 24),
+                    WorkspaceActivity(
+                      key: _activityKey,
+                      api: widget.api,
+                      cacheScope: _cacheScope,
+                      authorized: _authorized,
+                      openItem: _openActivityItem,
+                      onStateChanged: (next) {
+                        if (mounted && _activityState != next) {
+                          setState(() => _activityState = next);
+                        }
+                      },
+                    ),
                   ],
                 ),
               );
