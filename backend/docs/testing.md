@@ -126,7 +126,7 @@ python3 scripts/test_agent.py --client-root "$(cd .. && pwd)" --scenario deliver
 
 `--scenario memory` 验证跨会话保存、修正、撤回和召回。账号关闭个人记忆后，模型看不到 `memory`，读写请求均不应触发工具调用。`--scenario memory-consolidation` 另外检查后台任务。用户原话和回复摘录分开传入，只有原话可作为偏好证据。前台工具已成功修改记忆时，后台领取任务后直接结束，不再发起模型分析。
 
-> 旧的 `--scenario agent` 仍会调用已移除的 `prepare_document_create` 等候选工具。`all` 也会经过这段流程。`delivery` 可独立执行，覆盖上表中的场景，不含旧脚本里的富文本和浏览器验收。
+> `agent` 和默认的 `all` 仍会经过旧的 `prepare_document_create` 夹具。`history` 也依赖已移除的 `create_capture_note` 和候选编辑工具，可能在浏览器启动前就中断。`experience` 串联了这些场景。验证上表用 `delivery`，验证排队、刷新和补充用 `queue`。这两个专项没有覆盖旧脚本里的富文本和历史定位全流程。
 
 - `--api-style` 仅保留 `responses`（默认值，已移除历史 `chat` 协议）。
 - `--scenario` 可选：`all`、`behavior`、`delivery`、`agent`、`conversation`、`queue`、`gemini-stream`、`delegation`、`github-mcp`、`memory`、`memory-consolidation`、`history`、`rich-content`、`artifacts`、`model-settings`、`service-settings`、`performance`、`experience`（其中 `experience` 串联 `all`、`history`、`model-settings` 并复用同一冻结 JAR）。
