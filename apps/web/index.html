@@ -20,7 +20,7 @@
         var meta = document.querySelector('meta[name="color-scheme"]');
         if (meta) meta.setAttribute('content', scheme);
         var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        var bg = dark ? '#0b0b0d' : '#f6f6f4';
+        var bg = dark ? '#141a22' : '#f6f6f4';
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         document.documentElement.style.background = bg;
         var themeColor = document.querySelector('meta[name="theme-color"]');

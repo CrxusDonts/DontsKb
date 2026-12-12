@@ -48,7 +48,7 @@ export function ExamplePanel() {
 ## 核心约定与边界
 
 - 跨端变量同源：`src/kit/theme.css` 与 Flutter 端的 `apps/flutter_client/lib/ui/core/kb_tokens.dart` 维持 1:1 字段和色值映射，内嵌编辑器与浏览器扩展也同步镜像同一套变量。
-- Native 视觉规则：遵循 `DESIGN.md` 的硬约束，以暖白或深黑曜石画布配合悬浮磨砂玻璃，每屏仅在 2 到 4 处使用柔和琥珀点缀，Glow 主胶囊按钮恒用深墨文字（`#111113`），代码块表面与语法高亮随明暗主题自适应切换。
+- Native 视觉规则：遵循 `DESIGN.md` 的硬约束，以暖白或深蓝灰画布配合悬浮磨砂玻璃，每屏仅在 2 到 4 处使用柔和琥珀点缀，Glow 主胶囊按钮恒用深墨文字（`#111113`），代码块表面与语法高亮随明暗主题自适应切换。
 - 刻意跳过 Tailwind Preflight：`src/tailwind.css` 不加载 Preflight 重置，只补零宽边框基线与按钮光标样式，避免冲掉 Tiptap 正文排版默认值。
 - 减少动态效果：`src/tailwind.css` 内置 `prefers-reduced-motion: reduce` 降级保护，取消过渡与延迟。卡片或图片打开时，`DialogContent` 可通过 `sharedOrigin` 接受 `measureDialogOrigin` 读到的起始位置。详见[交互动效](../../docs/design/design-system.md#交互动效)。
 - 博客边界与本地画廊：公开个人博客（`backend/blog/frontend`）采用独立阅读风格，不依赖本包；启动 Web 开发服务后，打开无需登录的 `/dev/design-system` 即可预览所有组件和大气主题。

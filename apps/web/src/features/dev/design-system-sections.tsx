@@ -203,22 +203,22 @@ export function DesignSystemMaterialsSection() {
           <GlassPanel material="glass" radius="tile" className="p-4">
             <div className="text-[13px] font-semibold text-kb-ink-2">kb-glass-panel</div>
             <div className="mt-1 text-[15px] font-semibold text-kb-ink">标准磨砂玻璃</div>
-            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.72 / 0.60 · 24px 模糊 · 顶光白边</p>
+            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.72 / 0.68 · 24px 模糊 · 顶光白边</p>
           </GlassPanel>
           <GlassPanel material="clear" radius="tile" className="p-4">
             <div className="text-[13px] font-semibold text-kb-ink-2">kb-glass-clear</div>
             <div className="mt-1 text-[15px] font-semibold text-kb-ink">清透大气玻璃</div>
-            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.50 / 0.40 · Scenic 首张卡片</p>
+            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.50 / 0.46 · Scenic 首张卡片</p>
           </GlassPanel>
           <GlassPanel material="chrome" radius="tile" className="p-4">
             <div className="text-[13px] font-semibold text-kb-ink-2">kb-glass-chrome</div>
             <div className="mt-1 text-[15px] font-semibold text-kb-ink">高可读 Chrome</div>
-            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.82 / 0.78 · 26px · 底栏与菜单</p>
+            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.82 / 0.88 · 26px · 底栏与菜单</p>
           </GlassPanel>
           <GlassPanel material="reading" radius="hero" className="p-4">
             <div className="text-[13px] font-semibold text-kb-ink-2">kb-reading-sheet</div>
             <div className="mt-1 text-[15px] font-semibold text-kb-ink">方案 A 实感纸面</div>
-            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.92 暖白/黑曜石 · 零模糊干扰</p>
+            <p className="m-0 mt-1 text-[12px] text-kb-ink-2">0.92 暖白 / 0.96 石墨色 · 零模糊干扰</p>
           </GlassPanel>
         </div>
       </div>

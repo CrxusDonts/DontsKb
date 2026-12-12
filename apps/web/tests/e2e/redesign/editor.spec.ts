@@ -233,7 +233,7 @@ test('captures editor light, dark, mobile, more, history and slash states', asyn
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await expect(title).toHaveCSS('color', 'rgb(245, 245, 247)');
+  await expect(title).toHaveCSS('color', 'rgb(238, 241, 244)');
   await page.screenshot({ path: `${shots}/editor-dark.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';

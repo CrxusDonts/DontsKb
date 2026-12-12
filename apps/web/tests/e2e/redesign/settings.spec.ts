@@ -40,11 +40,11 @@ test('general settings fit desktop and mobile without writing account preference
   });
   await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveCSS(
     'background-color',
-    'rgb(42, 42, 46)',
+    'rgb(57, 68, 83)',
   );
   await expect(
     settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
-  ).toHaveCSS('background-color', 'rgb(42, 42, 46)');
+  ).toHaveCSS('background-color', 'rgb(57, 68, 83)');
   await page.screenshot({ path: `${shots}/settings-general-1280-dark.png` });
 
   await page.evaluate(() => {
@@ -323,10 +323,10 @@ test('blog settings guard category navigation and expose all available categorie
   });
   await expect(
     settings.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: '通用', exact: true }),
-  ).toHaveCSS('background-color', 'rgb(42, 42, 46)');
+  ).toHaveCSS('background-color', 'rgb(57, 68, 83)');
   await expect(
     settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
-  ).toHaveCSS('background-color', 'rgb(42, 42, 46)');
+  ).toHaveCSS('background-color', 'rgb(57, 68, 83)');
   await page.screenshot({ path: `${shots}/settings-general-dark.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';

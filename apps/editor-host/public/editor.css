@@ -101,26 +101,26 @@
   color-scheme: dark;
 
   /* Native 原子 Token（Dark） */
-  --kb-canvas: #0b0b0d;
-  --kb-well: #2a2a2e;
-  --kb-hairline: #303034;
-  --kb-ink: #f5f5f7;
-  --kb-ink-2: #98989f;
-  --kb-ink-3: #4a4a50;
+  --kb-canvas: #141a22;
+  --kb-well: #394453;
+  --kb-hairline: #424c58;
+  --kb-ink: #eef1f4;
+  --kb-ink-2: #bdc6d1;
+  --kb-ink-3: #a4b3c3;
   --kb-amber: #e9b45c;
   --kb-glow: #f3cb84;
   --kb-glow-hover: #f7d698;
   --kb-on-glow: #111113;
-  --kb-glass-chrome: rgb(44 44 48 / 0.78);
-  --kb-glass-fallback: rgb(44 44 48 / 0.82);
-  --kb-glass-solid: #1e1e22;
-  --kb-rim-top: rgb(255 255 255 / 0.18);
-  --kb-rim-flat: rgb(255 255 255 / 0.16);
-  --kb-reading-surface-solid: #151518;
-  --kb-segment-thumb: #3a3a40;
+  --kb-glass-chrome: rgb(55 65 79 / 0.88);
+  --kb-glass-fallback: rgb(49 55 65 / 0.91);
+  --kb-glass-solid: #2a323e;
+  --kb-rim-top: rgb(230 242 255 / 0.14);
+  --kb-rim-flat: rgb(230 242 255 / 0.09);
+  --kb-reading-surface-solid: #20252d;
+  --kb-segment-thumb: #4a5869;
 
   /* 方案 A 实感阅读纸面兼容语义映射（Dark） */
-  --kb-paper: #151518;
+  --kb-paper: var(--kb-reading-surface-solid);
   --kb-surface: var(--kb-glass-solid);
   --kb-subtle: var(--kb-well);
   --kb-fg: var(--kb-ink);
@@ -134,25 +134,25 @@
   --kb-accent-fg: #f3cb84;
 
   --kb-line: var(--kb-hairline);
-  --kb-line-strong: #3f3f46;
-  --kb-control: #3a3a40;
-  --kb-hover: rgb(245 245 247 / 0.065);
-  --kb-ring: rgb(233 180 92 / 0.34);
+  --kb-line-strong: #566476;
+  --kb-control: #4a5869;
+  --kb-hover: rgb(206 226 255 / 0.085);
+  --kb-ring: rgb(233 180 92 / 0.55);
 
-  --kb-danger: #e8745e;
-  --kb-danger-tint: rgb(232 116 94 / 0.16);
+  --kb-danger: #ff998a;
+  --kb-danger-tint: rgb(255 153 138 / 0.14);
   --kb-warning-tint: rgb(233 180 92 / 0.16);
-  --kb-success: #63b583;
-  --kb-success-tint: rgb(99 181 131 / 0.16);
+  --kb-success: #82cea5;
+  --kb-success-tint: rgb(130 206 165 / 0.14);
 
-  --kb-float-bg: #2c2c30;
-  --kb-float-fg: #f5f5f7;
+  --kb-float-bg: #394555;
+  --kb-float-fg: #eef1f4;
 
-  /* 深黑曜石代码块与高对比语法色 */
-  --kb-code-bg: #111114;
-  --kb-code-fg: #f2f2f5;
-  --kb-code-head: #1a1a1e;
-  --kb-code-muted: #98989f;
+  /* 深石墨代码块与高对比语法色 */
+  --kb-code-bg: #171e27;
+  --kb-code-fg: #e2eaf4;
+  --kb-code-head: #2a333f;
+  --kb-code-muted: #bdc6d1;
   --kb-code-keyword: #c8a4ed;
   --kb-code-string: #7cc4a0;
   --kb-code-number: #f3cb84;
@@ -162,13 +162,13 @@
 
   --kb-mark-blue: #22334a;
   --kb-mark-purple: #34283f;
-  --kb-scroll-thumb: #5c5c64;
+  --kb-scroll-thumb: #69798c;
 
-  /* Dark 模式取消普通面板阴影，仅靠 18%→4% 顶光白边拉开层级 */
-  --kb-shadow-glass: none;
-  --kb-shadow-glass-layer: 0 0 0 0 transparent;
+  /* 低亮度顶光区分面板边缘，柔影只在面板外侧形成落差 */
+  --kb-shadow-glass: 0 8px 24px rgb(5 10 17 / 0.18);
+  --kb-shadow-glass-layer: var(--kb-shadow-glass);
   --kb-shadow-segment: 0 1px 3px rgb(0 0 0 / 0.3);
-  --kb-shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.38);
+  --kb-shadow-overlay: 0 14px 36px rgb(5 10 17 / 0.4);
 }
 
 @keyframes kb-overlay-in {

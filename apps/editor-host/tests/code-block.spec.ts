@@ -298,15 +298,15 @@ test('code blocks adapt surface, chrome, and syntax highlight colors between lig
   await expect(block.locator('.hljs-string').first()).toHaveCSS('color', 'rgb(43, 107, 70)');
   await expect(block.locator('.hljs-number').first()).toHaveCSS('color', 'rgb(154, 93, 16)');
 
-  // Dark theme: deep obsidian surface (#111114 / #1a1a1e) with obsidian pastel syntax tokens
+  // Dark theme: graphite surface (#171e27 / #2a333f) with pastel syntax tokens
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await expect(block).toHaveCSS('background-color', 'rgb(17, 17, 20)');
-  await expect(block).toHaveCSS('color', 'rgb(242, 242, 245)');
-  await expect(toolbar).toHaveCSS('background-color', 'rgb(26, 26, 30)');
-  await expect(languageTrigger).toHaveCSS('background-color', 'rgb(17, 17, 20)');
-  await expect(languageTrigger).toHaveCSS('color', 'rgb(242, 242, 245)');
+  await expect(block).toHaveCSS('background-color', 'rgb(23, 30, 39)');
+  await expect(block).toHaveCSS('color', 'rgb(226, 234, 244)');
+  await expect(toolbar).toHaveCSS('background-color', 'rgb(42, 51, 63)');
+  await expect(languageTrigger).toHaveCSS('background-color', 'rgb(23, 30, 39)');
+  await expect(languageTrigger).toHaveCSS('color', 'rgb(226, 234, 244)');
   await expect(block.locator('.hljs-keyword').first()).toHaveCSS('color', 'rgb(200, 164, 237)');
   await expect(block.locator('.hljs-string').first()).toHaveCSS('color', 'rgb(124, 196, 160)');
   await expect(block.locator('.hljs-number').first()).toHaveCSS('color', 'rgb(243, 203, 132)');

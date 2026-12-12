@@ -197,7 +197,7 @@ class KbTokens extends ThemeExtension<KbTokens> {
   final double radiusHeroPanel;
   final double radiusFull;
 
-  // Shadows (Light: single soft glass shadow; Dark: empty, rim defines depth)
+  // Shadows for panels, selected segments and overlays.
   final List<BoxShadow> shadowGlass;
   final List<BoxShadow> shadowSegment;
   final List<BoxShadow> shadowOverlay;
@@ -324,7 +324,13 @@ class KbTokens extends ThemeExtension<KbTokens> {
     ),
   ];
 
-  static const List<BoxShadow> _darkGlassShadow = <BoxShadow>[];
+  static const List<BoxShadow> _darkGlassShadow = <BoxShadow>[
+    BoxShadow(
+      color: Color.fromRGBO(5, 10, 17, 0.18),
+      offset: Offset(0, 8),
+      blurRadius: 24,
+    ),
+  ];
 
   static const KbTokens light = KbTokens(
     brightness: Brightness.light,
@@ -398,70 +404,70 @@ class KbTokens extends ThemeExtension<KbTokens> {
 
   static const KbTokens dark = KbTokens(
     brightness: Brightness.dark,
-    canvas: Color(0xFF0B0B0D),
-    well: Color(0xFF2A2A2E),
-    hairline: Color(0xFF303034),
-    ink: Color(0xFFF5F5F7),
-    ink2: Color(0xFF98989F),
-    ink3: Color(0xFF4A4A50),
+    canvas: Color(0xFF141A22),
+    well: Color(0xFF394453),
+    hairline: Color(0xFF424C58),
+    ink: Color(0xFFEEF1F4),
+    ink2: Color(0xFFBDC6D1),
+    ink3: Color(0xFFA4B3C3),
     amber: Color(0xFFE9B45C),
     glow: Color(0xFFF3CB84),
     glowHover: Color(0xFFF7D698),
     onGlow: Color(0xFF111113),
-    mist: Color(0xFF141A20),
-    dusk: Color(0xFF241C12),
-    glass: Color.fromRGBO(44, 44, 48, 0.60),
-    glassChrome: Color.fromRGBO(44, 44, 48, 0.78),
-    glassFallback: Color.fromRGBO(44, 44, 48, 0.82),
-    glassClear: Color.fromRGBO(44, 44, 48, 0.40),
-    glassClearSolid: Color(0xFF17171A),
-    glassSolid: Color(0xFF1E1E22),
-    readingSurface: Color.fromRGBO(24, 24, 27, 0.92),
-    readingSurfaceSolid: Color(0xFF151518),
-    rimTop: Color.fromRGBO(255, 255, 255, 0.18),
-    rimBottom: Color.fromRGBO(255, 255, 255, 0.04),
-    rimFlat: Color.fromRGBO(255, 255, 255, 0.16),
+    mist: Color(0xFF34465C),
+    dusk: Color(0xFF493C39),
+    glass: Color.fromRGBO(49, 55, 65, 0.68),
+    glassChrome: Color.fromRGBO(55, 65, 79, 0.88),
+    glassFallback: Color.fromRGBO(49, 55, 65, 0.91),
+    glassClear: Color.fromRGBO(49, 55, 65, 0.46),
+    glassClearSolid: Color(0xFF242E39),
+    glassSolid: Color(0xFF2A323E),
+    readingSurface: Color.fromRGBO(32, 37, 45, 0.96),
+    readingSurfaceSolid: Color(0xFF20252D),
+    rimTop: Color.fromRGBO(230, 242, 255, 0.14),
+    rimBottom: Color.fromRGBO(230, 242, 255, 0.04),
+    rimFlat: Color.fromRGBO(230, 242, 255, 0.09),
     dangerSolid: Color(0xFFB83B24),
     onDanger: Color(0xFFFFFFFF),
-    segmentThumb: Color(0xFF3A3A40),
+    segmentThumb: Color(0xFF4A5869),
     onPrimary: Color(0xFF111113),
     accentSoft: Color.fromRGBO(233, 180, 92, 0.18),
     accentFg: Color(0xFFF3CB84),
-    lineStrong: Color(0xFF3F3F46),
-    control: Color(0xFF3A3A40),
-    hover: Color.fromRGBO(245, 245, 247, 0.065),
-    ring: Color.fromRGBO(233, 180, 92, 0.34),
-    scrim: Color.fromRGBO(0, 0, 0, 0.56),
-    floatBg: Color(0xFF2C2C30),
-    floatFg: Color(0xFFF5F5F7),
-    codeBg: Color(0xFF111114),
-    codeFg: Color(0xFFF2F2F5),
-    codeHead: Color(0xFF1A1A1E),
-    codeMuted: Color(0xFF98989F),
+    lineStrong: Color(0xFF566476),
+    control: Color(0xFF4A5869),
+    hover: Color.fromRGBO(206, 226, 255, 0.085),
+    ring: Color.fromRGBO(233, 180, 92, 0.55),
+    scrim: Color.fromRGBO(7, 11, 18, 0.5),
+    floatBg: Color(0xFF394555),
+    floatFg: Color(0xFFEEF1F4),
+    codeBg: Color(0xFF171E27),
+    codeFg: Color(0xFFE2EAF4),
+    codeHead: Color(0xFF2A333F),
+    codeMuted: Color(0xFFBDC6D1),
     codeKeyword: Color(0xFFC8A4ED),
     codeString: Color(0xFF7CC4A0),
     codeNumber: Color(0xFFF3CB84),
     codeFunction: Color(0xFF91BCF5),
     codeType: Color(0xFFD6C5F5),
     codeProperty: Color(0xFFF28B82),
-    danger: Color(0xFFE8745E),
-    dangerTint: Color.fromRGBO(232, 116, 94, 0.16),
+    danger: Color(0xFFFF998A),
+    dangerTint: Color.fromRGBO(255, 153, 138, 0.14),
     warningTint: Color.fromRGBO(233, 180, 92, 0.16),
-    success: Color(0xFF63B583),
-    successTint: Color.fromRGBO(99, 181, 131, 0.16),
+    success: Color(0xFF82CEA5),
+    successTint: Color.fromRGBO(130, 206, 165, 0.14),
     shadowGlass: _darkGlassShadow,
     shadowSegment: <BoxShadow>[
       BoxShadow(
-        color: Color.fromRGBO(0, 0, 0, 0.30),
+        color: Color.fromRGBO(0, 0, 0, 0.3),
         offset: Offset(0, 1),
         blurRadius: 3,
       ),
     ],
     shadowOverlay: <BoxShadow>[
       BoxShadow(
-        color: Color.fromRGBO(0, 0, 0, 0.38),
-        offset: Offset(0, 12),
-        blurRadius: 32,
+        color: Color.fromRGBO(5, 10, 17, 0.4),
+        offset: Offset(0, 14),
+        blurRadius: 36,
       ),
     ],
   );

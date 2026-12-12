@@ -19,7 +19,7 @@ enum KbAtmosphereVariant {
   warmScenic,
 }
 
-/// Paints the Native atmospheric canvas (`#F6F6F4` / `#0B0B0D` + cool sky mist
+/// Paints the Native atmospheric canvas (`#F6F6F4` / `#141A22` + cool sky mist
 /// top-left + localized warm amber glow top-right) behind [child] or as a
 /// standalone full-bleed background layer.
 ///
@@ -108,22 +108,22 @@ class _KbAtmospherePainter extends CustomPainter {
     final fullRect = Offset.zero & size;
     final dark = tokens.brightness == Brightness.dark;
 
-    // 1. Base warm-white / obsidian canvas
+    // 1. Base warm-white / midnight canvas
     canvas.drawRect(fullRect, Paint()..color = tokens.canvas);
     if (highContrast) return;
 
     // 2. Vertical sky mist gradient (cool top-left stays visible)
     switch (variant) {
       case KbAtmosphereVariant.quiet:
-        const mistHeight = 330.0;
+        final mistHeight = dark ? 470.0 : 330.0;
         final mistRect = Rect.fromLTWH(0, 0, size.width, mistHeight);
-        final mistAlpha = dark ? 0.92 : 0.90;
+        final mistAlpha = dark ? 1.0 : 0.90;
         canvas.drawRect(
           mistRect,
           Paint()
             ..shader = ui.Gradient.linear(
               Offset.zero,
-              const Offset(0, mistHeight),
+              Offset(0, mistHeight),
               <Color>[
                 tokens.mist.withValues(alpha: mistAlpha),
                 tokens.mist.withValues(alpha: 0),
@@ -134,7 +134,7 @@ class _KbAtmospherePainter extends CustomPainter {
         const mistHeight = 580.0;
         final mistRect = Rect.fromLTWH(0, 0, size.width, mistHeight);
         final midColor = dark
-            ? const Color(0xFF101216)
+            ? const Color(0xFF222E3E)
             : const Color(0xFFF3EFE8);
         canvas.drawRect(
           mistRect,
@@ -142,15 +142,15 @@ class _KbAtmospherePainter extends CustomPainter {
             ..shader = ui.Gradient.linear(
               Offset.zero,
               const Offset(0, mistHeight),
-              <Color>[tokens.mist, midColor, tokens.canvas, tokens.canvas],
-              const <double>[0.0, 0.56, 0.82, 1.0],
+              <Color>[tokens.mist, midColor, tokens.canvas],
+              <double>[0.0, 0.56, dark ? 1.0 : 0.82],
             ),
         );
       case KbAtmosphereVariant.warmScenic:
         const mistHeight = 540.0;
         final mistRect = Rect.fromLTWH(0, 0, size.width, mistHeight);
         final midColor = dark
-            ? const Color(0xFF141210)
+            ? const Color(0xFF292932)
             : const Color(0xFFF3EFE8);
         canvas.drawRect(
           mistRect,
@@ -164,28 +164,31 @@ class _KbAtmospherePainter extends CustomPainter {
         );
     }
 
+    final skyGlow = dark ? const Color(0xFFEA9E64) : tokens.glow;
     // 3. Localized warm amber glow near top-right (+ soft cream disc on scenic)
     switch (variant) {
       case KbAtmosphereVariant.quiet:
-        final center = Offset(size.width * 0.92, 85);
-        const radius = 250.0;
+        final center = Offset(size.width * 0.92, dark ? 60 : 85);
+        final radius = dark ? math.min(size.width * 0.75, 450.0) : 250.0;
         final glowPaint = Paint()
           ..shader = ui.Gradient.radial(center, radius, <Color>[
-            tokens.glow.withValues(alpha: dark ? 0.16 : 0.34),
-            tokens.glow.withValues(alpha: 0),
+            skyGlow.withValues(alpha: dark ? 0.28 : 0.34),
+            skyGlow.withValues(alpha: 0),
           ]);
         canvas.drawCircle(center, radius, glowPaint);
       case KbAtmosphereVariant.scenic:
         final center = Offset(size.width * 0.80, 175);
-        final radius = math.max(1.0, math.min(size.width * 0.5, 420.0));
+        final radius = dark
+            ? math.min(size.width * 0.56, 480.0)
+            : math.max(1.0, math.min(size.width * 0.5, 420.0));
         final glowPaint = Paint()
           ..shader = ui.Gradient.radial(
             center,
             radius,
             <Color>[
-              tokens.glow.withValues(alpha: dark ? 0.24 : 0.55),
-              tokens.glow.withValues(alpha: dark ? 0.08 : 0.16),
-              tokens.glow.withValues(alpha: 0),
+              skyGlow.withValues(alpha: dark ? 0.32 : 0.55),
+              skyGlow.withValues(alpha: dark ? 0.12 : 0.16),
+              skyGlow.withValues(alpha: 0),
             ],
             const <double>[0.0, 0.33, 1.0],
           );
@@ -199,9 +202,9 @@ class _KbAtmospherePainter extends CustomPainter {
             center,
             radius,
             <Color>[
-              tokens.glow.withValues(alpha: dark ? 0.32 : 0.85),
-              tokens.glow.withValues(alpha: dark ? 0.12 : 0.36),
-              tokens.glow.withValues(alpha: 0),
+              skyGlow.withValues(alpha: dark ? 0.34 : 0.85),
+              skyGlow.withValues(alpha: dark ? 0.14 : 0.36),
+              skyGlow.withValues(alpha: 0),
             ],
             const <double>[0.0, 0.38, 1.0],
           );

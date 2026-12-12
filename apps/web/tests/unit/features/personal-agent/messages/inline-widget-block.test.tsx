@@ -47,9 +47,9 @@ describe('buildThemedWidgetHtml', () => {
     const dark = buildThemedWidgetHtml('<div>dark</div>', true);
     expect(dark).toContain('<html data-theme="dark">');
     expect(dark).toContain('color-scheme:dark;');
-    expect(dark).toContain('--kb-bg:#0b0b0d;');
-    expect(dark).toContain('--kb-surface:#1e1e22;');
-    expect(dark).toContain('--kb-fg:#f5f5f7;');
+    expect(dark).toContain('--kb-bg:#141a22;');
+    expect(dark).toContain('--kb-surface:#2a323e;');
+    expect(dark).toContain('--kb-fg:#eef1f4;');
     expect(dark).toContain('--kb-accent:#e9b45c;');
   });
 
@@ -140,7 +140,7 @@ describe('InlineWidgetBlock', () => {
 
     const darkFrame = screen.getByTitle('交互微件') as HTMLIFrameElement;
     const darkPayload = getInitPayload(darkFrame);
-    expect(darkPayload?.srcdoc).toContain('--kb-bg:#0b0b0d;');
+    expect(darkPayload?.srcdoc).toContain('--kb-bg:#141a22;');
   });
 
   it('routes dontskb-widget fenced blocks in MarkdownCodeBlock and respects MarkdownStreamingContext', () => {

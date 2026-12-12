@@ -218,55 +218,56 @@
   --kb-mark-purple: #34283f;
 
   /* Native 原子 Token（Dark） */
-  --kb-canvas: #0b0b0d;
-  --kb-well: #2a2a2e;
-  --kb-hairline: #303034;
-  --kb-ink: #f5f5f7;
-  --kb-ink-2: #98989f;
-  --kb-ink-3: #4a4a50;
+  --kb-canvas: #141a22;
+  --kb-well: #394453;
+  --kb-hairline: #424c58;
+  --kb-ink: #eef1f4;
+  --kb-ink-2: #bdc6d1;
+  --kb-ink-3: #a4b3c3;
   --kb-amber: #e9b45c;
   --kb-glow: #f3cb84;
   --kb-glow-hover: #f7d698;
   --kb-on-glow: #111113;
-  --kb-mist: #141a20;
-  --kb-dusk: #241c12;
-  --kb-glass: rgb(44 44 48 / 0.6);
-  --kb-glass-chrome: rgb(44 44 48 / 0.78);
-  --kb-glass-fallback: rgb(44 44 48 / 0.82);
-  --kb-glass-solid: #1e1e22;
-  --kb-glass-clear: rgb(44 44 48 / 0.4);
-  --kb-glass-clear-solid: #17171a;
-  --kb-rim-top: rgb(255 255 255 / 0.18);
-  --kb-rim-bottom: rgb(255 255 255 / 0.04);
-  --kb-rim-flat: rgb(255 255 255 / 0.16);
-  --kb-reading-surface: rgb(24 24 27 / 0.92);
-  --kb-reading-surface-solid: #151518;
+  --kb-mist: #34465c;
+  --kb-dusk: #493c39;
+  --kb-glass: rgb(49 55 65 / 0.68);
+  --kb-glass-chrome: rgb(55 65 79 / 0.88);
+  --kb-glass-fallback: rgb(49 55 65 / 0.91);
+  --kb-glass-solid: #2a323e;
+  --kb-glass-clear: rgb(49 55 65 / 0.46);
+  --kb-glass-clear-solid: #242e39;
+  --kb-rim-top: rgb(230 242 255 / 0.14);
+  --kb-rim-bottom: rgb(230 242 255 / 0.04);
+  --kb-rim-flat: rgb(230 242 255 / 0.09);
+  --kb-reading-surface: rgb(32 37 45 / 0.96);
+  --kb-reading-surface-solid: #20252d;
   --kb-danger-solid: #b83b24;
   --kb-on-danger: #ffffff;
-  --kb-on-solid: #0b0b0d;
-  --kb-segment-thumb: #3a3a40;
-  --kb-field-bg: rgb(42 42 46 / 0.75);
-  --kb-field-border: rgb(63 63 70 / 0.75);
+  --kb-on-solid: #141a22;
+  --kb-segment-thumb: #4a5869;
+  --kb-field-bg: rgb(24 30 39 / 0.62);
+  --kb-field-border: rgb(175 199 221 / 0.24);
 
+  /* 暖光仅落在右上角，正文保持稳定的石墨色。 */
   --kb-atmo-quiet:
-    radial-gradient(250px 250px at 92% 85px, rgb(243 203 132 / 0.16) 0%, rgb(243 203 132 / 0) 100%),
-    linear-gradient(180deg, rgb(20 26 32 / 0.92) 0%, rgb(20 26 32 / 0) 330px);
+    radial-gradient(min(75vw, 450px) min(75vw, 450px) at 92% 60px, rgb(234 158 100 / 0.28), rgb(234 158 100 / 0) 100%),
+    linear-gradient(180deg, var(--kb-mist), var(--kb-canvas) 470px);
   --kb-atmo-scenic:
     radial-gradient(
-      min(50vw, 420px) min(50vw, 420px) at 80% 175px,
-      rgb(243 203 132 / 0.24) 0%,
-      rgb(243 203 132 / 0.08) 33%,
-      rgb(243 203 132 / 0) 100%
+      min(56vw, 480px) min(56vw, 480px) at 80% 175px,
+      rgb(234 158 100 / 0.32),
+      rgb(234 158 100 / 0.12) 33%,
+      rgb(234 158 100 / 0) 100%
     ),
-    linear-gradient(180deg, #141a20 0%, #101216 325px, var(--kb-canvas) 476px, var(--kb-canvas) 580px);
+    linear-gradient(180deg, var(--kb-mist), #222e3e 325px, var(--kb-canvas) 580px);
   --kb-atmo-warm-scenic:
     radial-gradient(
       min(78vw, 620px) min(78vw, 620px) at 80% 300px,
-      rgb(243 203 132 / 0.32) 0%,
-      rgb(243 203 132 / 0.12) 38%,
-      rgb(243 203 132 / 0) 100%
+      rgb(234 158 100 / 0.34),
+      rgb(234 158 100 / 0.14) 38%,
+      rgb(234 158 100 / 0) 100%
     ),
-    linear-gradient(180deg, var(--kb-dusk) 0%, #141210 340px, var(--kb-canvas) 540px);
+    linear-gradient(180deg, var(--kb-dusk), #292932 340px, var(--kb-canvas) 540px);
 
   /* 兼容语义重映射（Dark） */
   --kb-surface: var(--kb-glass-solid);
@@ -281,31 +282,31 @@
   --kb-selection: rgb(233 180 92 / 0.36);
   --kb-accent-fg: #f3cb84;
   --kb-line: var(--kb-hairline);
-  --kb-line-strong: #3f3f46;
-  --kb-control: #3a3a40;
-  --kb-hover: rgb(245 245 247 / 0.065);
-  --kb-ring: rgb(233 180 92 / 0.34);
+  --kb-line-strong: #566476;
+  --kb-control: #4a5869;
+  --kb-hover: rgb(206 226 255 / 0.085);
+  --kb-ring: rgb(233 180 92 / 0.55);
   --kb-overlay: var(--kb-glass);
-  --kb-scrim: rgb(0 0 0 / 0.56);
-  --kb-float-bg: #2c2c30;
-  --kb-float-fg: #f5f5f7;
-  --kb-danger: #e8745e;
-  --kb-danger-tint: rgb(232 116 94 / 0.16);
+  --kb-scrim: rgb(7 11 18 / 0.5);
+  --kb-float-bg: #394555;
+  --kb-float-fg: #eef1f4;
+  --kb-danger: #ff998a;
+  --kb-danger-tint: rgb(255 153 138 / 0.14);
   --kb-warning: #e9b45c;
   --kb-warning-tint: rgb(233 180 92 / 0.16);
-  --kb-success: #63b583;
-  --kb-success-tint: rgb(99 181 131 / 0.16);
-  --kb-code-bg: #111114;
-  --kb-code-fg: #f2f2f5;
-  --kb-code-head: #1a1a1e;
-  --kb-code-muted: #98989f;
-  --kb-scroll-thumb: #5c5c64;
+  --kb-success: #82cea5;
+  --kb-success-tint: rgb(130 206 165 / 0.14);
+  --kb-code-bg: #171e27;
+  --kb-code-fg: #e2eaf4;
+  --kb-code-head: #2a333f;
+  --kb-code-muted: #bdc6d1;
+  --kb-scroll-thumb: #69798c;
 
-  /* Dark 模式取消普通面板阴影，仅靠 18%→4% 顶光白边拉开层级 */
-  --kb-shadow-glass: none;
-  --kb-shadow-glass-layer: 0 0 0 0 transparent;
+  /* 低亮度顶光区分面板边缘，柔影只在面板外侧形成落差 */
+  --kb-shadow-glass: 0 8px 24px rgb(5 10 17 / 0.18);
+  --kb-shadow-glass-layer: var(--kb-shadow-glass);
   --kb-shadow-segment: 0 1px 3px rgb(0 0 0 / 0.3);
-  --kb-shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.38);
+  --kb-shadow-overlay: 0 14px 36px rgb(5 10 17 / 0.4);
 }
 
 @theme inline {
@@ -411,7 +412,7 @@
   }
 }
 
-/* 标准悬浮磨砂玻璃面板：0.72 Light / 0.60 Dark + 24px 模糊 + 0.5px 顶光白边 + 唯一柔影。 */
+/* 标准悬浮磨砂玻璃面板：0.72 Light / 0.68 Dark + 24px 模糊 + 0.5px 顶光白边 + 唯一柔影。 */
 @utility kb-glass-panel {
   background-color: var(--kb-glass-fallback);
   border: 0.5px solid var(--kb-rim-flat);
@@ -438,7 +439,7 @@
   }
 }
 
-/* Scenic 首页首张清透玻璃面板：0.50 Light / 0.40 Dark + 24px 模糊，让天雾从顶边透出。 */
+/* Scenic 首页首张清透玻璃面板：0.50 Light / 0.46 Dark + 24px 模糊，让天雾从顶边透出。 */
 @utility kb-glass-clear {
   background-color: var(--kb-glass-fallback);
   border: 0.5px solid var(--kb-rim-flat);
@@ -465,7 +466,7 @@
   }
 }
 
-/* 高密度悬浮玻璃 Chrome：0.82 Light / 0.78 Dark + 26px 模糊，用于移动端底栏、菜单、Popover、胶囊按钮。 */
+/* 高密度悬浮玻璃 Chrome：0.82 Light / 0.88 Dark + 26px 模糊，用于移动端底栏、菜单、Popover、胶囊按钮。 */
 @utility kb-glass-chrome {
   background-color: var(--kb-glass-fallback);
   border: 0.5px solid var(--kb-rim-flat);
@@ -492,7 +493,7 @@
   }
 }
 
-/* 方案 A 桌面长文阅读/写作实感纸面与无模糊模态面板：0.92 暖白/深黑曜石，零 backdrop-filter 定位干扰。 */
+/* 方案 A 桌面长文阅读/写作实感纸面与无模糊模态面板：暖白/石墨色，零 backdrop-filter 定位干扰。 */
 @utility kb-reading-sheet {
   background-color: var(--kb-reading-surface);
   border: 0.5px solid var(--kb-rim-flat);

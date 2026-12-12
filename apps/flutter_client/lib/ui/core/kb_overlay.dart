@@ -7,7 +7,7 @@ import 'kb_tokens.dart';
 
 /// Resolves the subtle `0.5px` Native overlay perimeter rim so popups, sheets,
 /// dialogs, and floating toasts remain cleanly edged on both warm-white
-/// reading sheets and dark obsidian surfaces.
+/// reading sheets and dark graphite surfaces.
 Color kbOverlayRimColor(KbTokens kb) => kb.brightness == Brightness.dark
     ? kb.rimFlat
     : Color.alphaBlend(kb.hairline.withValues(alpha: 0.65), kb.rimFlat);

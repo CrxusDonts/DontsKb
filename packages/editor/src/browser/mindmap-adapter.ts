@@ -74,14 +74,14 @@ const WORKSPACE_FALLBACK_LIGHT: MindMapThemeTokens = {
 };
 
 const WORKSPACE_FALLBACK_DARK: MindMapThemeTokens = {
-  bg: '#151518',
-  surface: '#1e1e22',
-  rootBg: '#1e1e22',
-  rootBorder: '#3f3f46',
-  border: '#303034',
-  line: '#4a4a50',
-  ink: '#f5f5f7',
-  inkMuted: '#98989f',
+  bg: '#20252d',
+  surface: '#2a323e',
+  rootBg: '#2a323e',
+  rootBorder: '#566476',
+  border: '#424c58',
+  line: '#a4b3c3',
+  ink: '#eef1f4',
+  inkMuted: '#bdc6d1',
   accent: '#e9b45c',
   accentSoft: 'rgb(233 180 92 / 0.18)',
   fontFamily: '-apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif',

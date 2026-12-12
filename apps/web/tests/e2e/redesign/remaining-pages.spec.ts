@@ -46,9 +46,9 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByLabel('写作焦点')).toBeFocused();
     await expect(notice).toHaveCSS(
       'background-color',
-      theme === 'light' ? 'rgba(255, 255, 255, 0.82)' : 'rgba(44, 44, 48, 0.78)',
+      theme === 'light' ? 'rgba(255, 255, 255, 0.82)' : 'rgba(55, 65, 79, 0.88)',
     );
-    await expect(action).toHaveCSS('color', theme === 'light' ? 'rgb(17, 17, 19)' : 'rgb(245, 245, 247)');
+    await expect(action).toHaveCSS('color', theme === 'light' ? 'rgb(17, 17, 19)' : 'rgb(238, 241, 244)');
     await action.click();
     await expect(notice).toContainText('已恢复');
     await notice.getByRole('button', { name: '关闭通知' }).click();
@@ -154,8 +154,8 @@ test('remaining pages preserve dialog focus, step edits and reference navigation
     await page.evaluate(() => {
       document.documentElement.dataset.theme = 'dark';
     });
-    await expect(title).toHaveCSS('color', 'rgb(245, 245, 247)');
-    await expect(dialog).toHaveCSS('background-color', 'rgba(24, 24, 27, 0.92)');
+    await expect(title).toHaveCSS('color', 'rgb(238, 241, 244)');
+    await expect(dialog).toHaveCSS('background-color', 'rgba(32, 37, 45, 0.96)');
     await page.screenshot({ animations: 'disabled', path: `${shots}/publish-dialog-1280-dark.png` });
     await title.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
     await expect(dialog).toBeVisible();

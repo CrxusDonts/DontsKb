@@ -84,6 +84,32 @@ describe('kit theme', () => {
     }
   });
 
+  it('keeps the dark native editor and workspace on the same reading and code surfaces', () => {
+    const host = readFileSync(
+      fileURLToPath(new URL('../../../../editor-host/public/editor.css', import.meta.url)),
+      'utf8',
+    );
+    const dark = block(theme, '[data-theme="dark"]');
+    const editor = block(host, ':root[data-theme="dark"]');
+    for (const name of [
+      'reading-surface-solid',
+      'ink',
+      'ink-2',
+      'ink-3',
+      'glass-chrome',
+      'hairline',
+      'well',
+      'code-bg',
+      'code-fg',
+      'code-head',
+      'code-muted',
+    ]) {
+      const token = dark.split(`--kb-${name}: `)[1]?.split(';')[0];
+      expect(token, name).toBeTruthy();
+      expect(editor).toContain(`--kb-${name}: ${token};`);
+    }
+  });
+
   it('implements the Stringers Native palette, glow contrast guardrail, and radius scale', () => {
     const light = block(theme, ':root');
     expect(light).toContain('--kb-canvas: #f6f6f4');
@@ -120,33 +146,33 @@ describe('kit theme', () => {
     expect(light).toContain('--kb-shadow-glass: 0 10px 30px rgb(17 17 19 / 0.07)');
 
     const dark = block(theme, '[data-theme="dark"]');
-    expect(dark).toContain('--kb-canvas: #0b0b0d');
-    expect(dark).toContain('--kb-well: #2a2a2e');
-    expect(dark).toContain('--kb-hairline: #303034');
-    expect(dark).toContain('--kb-ink: #f5f5f7');
-    expect(dark).toContain('--kb-ink-2: #98989f');
-    expect(dark).toContain('--kb-ink-3: #4a4a50');
+    expect(dark).toContain('--kb-canvas: #141a22');
+    expect(dark).toContain('--kb-well: #394453');
+    expect(dark).toContain('--kb-hairline: #424c58');
+    expect(dark).toContain('--kb-ink: #eef1f4');
+    expect(dark).toContain('--kb-ink-2: #bdc6d1');
+    expect(dark).toContain('--kb-ink-3: #a4b3c3');
     expect(dark).toContain('--kb-amber: #e9b45c');
     expect(dark).toContain('--kb-glow: #f3cb84');
     expect(dark).toContain('--kb-on-glow: #111113');
-    expect(dark).toContain('--kb-mist: #141a20');
-    expect(dark).toContain('--kb-glass-solid: #1e1e22');
+    expect(dark).toContain('--kb-mist: #34465c');
+    expect(dark).toContain('--kb-glass-solid: #2a323e');
     expect(dark).toContain('--kb-surface: var(--kb-glass-solid)');
     expect(dark).toContain('--kb-primary: var(--kb-ink)');
     expect(dark).toContain('--kb-accent: var(--kb-amber)');
     expect(dark).toContain('--kb-danger-solid: #b83b24');
     expect(dark).toContain('--kb-on-danger: #ffffff');
-    expect(dark).toContain('--kb-code-bg: #111114');
-    expect(dark).toContain('--kb-code-fg: #f2f2f5');
-    expect(dark).toContain('--kb-code-head: #1a1a1e');
-    expect(dark).toContain('--kb-code-muted: #98989f');
+    expect(dark).toContain('--kb-code-bg: #171e27');
+    expect(dark).toContain('--kb-code-fg: #e2eaf4');
+    expect(dark).toContain('--kb-code-head: #2a333f');
+    expect(dark).toContain('--kb-code-muted: #bdc6d1');
     expect(dark).toContain('--kb-code-keyword: #c8a4ed');
     expect(dark).toContain('--kb-code-string: #7cc4a0');
     expect(dark).toContain('--kb-code-number: #f3cb84');
     expect(dark).toContain('--kb-code-function: #91bcf5');
     expect(dark).toContain('--kb-code-type: #d6c5f5');
     expect(dark).toContain('--kb-code-property: #f28b82');
-    expect(dark).toContain('--kb-shadow-glass: none');
+    expect(dark).toContain('--kb-shadow-glass: 0 8px 24px rgb(5 10 17 / 0.18)');
   });
 
   it('exports Native utilities and maps every token into the kb- Tailwind namespace', () => {

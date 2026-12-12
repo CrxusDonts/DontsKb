@@ -11,7 +11,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   private static let nativeCanvasColor = NSColor(name: nil) { appearance in
     if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-      return NSColor(srgbRed: 0x0B / 255.0, green: 0x0B / 255.0, blue: 0x0D / 255.0, alpha: 1.0)
+      return NSColor(srgbRed: 0x14 / 255.0, green: 0x1A / 255.0, blue: 0x22 / 255.0, alpha: 1.0)
     }
     return NSColor(srgbRed: 0xF6 / 255.0, green: 0xF6 / 255.0, blue: 0xF4 / 255.0, alpha: 1.0)
   }

@@ -370,7 +370,7 @@ class _NativeActivityCurvePainter extends CustomPainter {
     canvas.drawCircle(
       marker,
       8.0,
-      Paint()..color = dark ? const Color(0xFF1E1E22) : const Color(0xFFFFFFFF),
+      Paint()..color = dark ? tokens.glassSolid : const Color(0xFFFFFFFF),
     );
     canvas.drawCircle(marker, 5.0, Paint()..color = tokens.amber);
   }

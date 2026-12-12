@@ -65,16 +65,16 @@ const LIGHT_THEME_VARS = {
 } as const;
 
 const DARK_THEME_VARS = {
-  bg: '#0b0b0d',
-  surface: '#1e1e22',
-  border: '#303034',
-  fg: '#f5f5f7',
-  muted: '#98989f',
+  bg: '#141a22',
+  surface: '#2a323e',
+  border: '#424c58',
+  fg: '#eef1f4',
+  muted: '#bdc6d1',
   accent: '#e9b45c',
   accentFg: '#111113',
-  success: '#63b583',
+  success: '#82cea5',
   warning: '#e9b45c',
-  danger: '#e8745e',
+  danger: '#ff998a',
 } as const;
 
 function buildThemeStyleTag(isDark: boolean): string {

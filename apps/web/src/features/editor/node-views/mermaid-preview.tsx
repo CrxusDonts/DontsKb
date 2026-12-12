@@ -14,12 +14,12 @@ const NATIVE_MERMAID_THEME_VARIABLES: Readonly<Record<MermaidTheme, MermaidTheme
     tertiaryColor: '#fbfbfa',
   },
   dark: {
-    primaryColor: '#2a2a2e',
-    primaryTextColor: '#f5f5f7',
+    primaryColor: '#394453',
+    primaryTextColor: '#eef1f4',
     primaryBorderColor: '#e9b45c',
-    lineColor: '#98989f',
-    secondaryColor: '#241c12',
-    tertiaryColor: '#151518',
+    lineColor: '#bdc6d1',
+    secondaryColor: '#493c39',
+    tertiaryColor: '#20252d',
   },
 };
 

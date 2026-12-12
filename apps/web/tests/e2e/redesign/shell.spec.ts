@@ -101,8 +101,8 @@ test('home at 1280px has a 244px sidebar and light/dark surfaces', async ({ page
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await expect(backdrop).toHaveCSS('background-color', 'rgb(11, 11, 13)');
-  await expect(create).toHaveCSS('color', 'rgb(245, 245, 247)');
+  await expect(backdrop).toHaveCSS('background-color', 'rgb(20, 26, 34)');
+  await expect(create).toHaveCSS('color', 'rgb(238, 241, 244)');
   await page.screenshot({ path: `${shots}/shell-home-dark.png` });
 });
 test('document details share the right slot with Agent and Escape keeps the docked panel', async ({ page }) => {

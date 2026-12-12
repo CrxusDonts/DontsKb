@@ -214,16 +214,16 @@ void main() {
       await tester.pumpAndSettle();
 
       final ctx = tester.element(find.byKey(const Key('dark_probe_title')));
-      expect(ctx.kb.canvas, const Color(0xFF0B0B0D));
-      expect(ctx.kb.paper, const Color(0xFF0B0B0D));
-      expect(ctx.kb.primary, const Color(0xFFF5F5F7));
+      expect(ctx.kb.canvas, const Color(0xFF141A22));
+      expect(ctx.kb.paper, const Color(0xFF141A22));
+      expect(ctx.kb.primary, const Color(0xFFEEF1F4));
       expect(ctx.kb.amber, const Color(0xFFE9B45C));
       expect(ctx.kb.accent, const Color(0xFFE9B45C));
       expect(ctx.kb.glow, const Color(0xFFF3CB84));
       expect(ctx.kb.onGlow, const Color(0xFF111113));
       expect(ShadTheme.of(ctx).brightness, Brightness.dark);
-      expect(ShadTheme.of(ctx).colorScheme.background, const Color(0xFF0B0B0D));
-      expect(ShadTheme.of(ctx).colorScheme.primary, const Color(0xFFF5F5F7));
+      expect(ShadTheme.of(ctx).colorScheme.background, const Color(0xFF141A22));
+      expect(ShadTheme.of(ctx).colorScheme.primary, const Color(0xFFEEF1F4));
       expect(
         ShadTheme.of(ctx).primaryButtonTheme.backgroundColor,
         const Color(0xFFF3CB84),
@@ -474,27 +474,27 @@ Future<void> syncDraft(String id) async {
       expect(KbTokens.light.shadowGlass, isNotEmpty);
       expect(KbTokens.light.shadowSegment, isNotEmpty);
 
-      expect(KbTokens.dark.canvas, const Color(0xFF0B0B0D));
-      expect(KbTokens.dark.paper, const Color(0xFF0B0B0D));
-      expect(KbTokens.dark.well, const Color(0xFF2A2A2E));
-      expect(KbTokens.dark.hairline, const Color(0xFF303034));
-      expect(KbTokens.dark.ink, const Color(0xFFF5F5F7));
-      expect(KbTokens.dark.ink2, const Color(0xFF98989F));
-      expect(KbTokens.dark.ink3, const Color(0xFF4A4A50));
-      expect(KbTokens.dark.sidebar, const Color.fromRGBO(44, 44, 48, 0.60));
-      expect(KbTokens.dark.panel, const Color.fromRGBO(44, 44, 48, 0.60));
-      expect(KbTokens.dark.readingSurfaceSolid, const Color(0xFF151518));
-      expect(KbTokens.dark.primary, const Color(0xFFF5F5F7));
+      expect(KbTokens.dark.canvas, const Color(0xFF141A22));
+      expect(KbTokens.dark.paper, const Color(0xFF141A22));
+      expect(KbTokens.dark.well, const Color(0xFF394453));
+      expect(KbTokens.dark.hairline, const Color(0xFF424C58));
+      expect(KbTokens.dark.ink, const Color(0xFFEEF1F4));
+      expect(KbTokens.dark.ink2, const Color(0xFFBDC6D1));
+      expect(KbTokens.dark.ink3, const Color(0xFFA4B3C3));
+      expect(KbTokens.dark.sidebar, const Color.fromRGBO(49, 55, 65, 0.68));
+      expect(KbTokens.dark.panel, const Color.fromRGBO(49, 55, 65, 0.68));
+      expect(KbTokens.dark.readingSurfaceSolid, const Color(0xFF20252D));
+      expect(KbTokens.dark.primary, const Color(0xFFEEF1F4));
       expect(KbTokens.dark.amber, const Color(0xFFE9B45C));
       expect(KbTokens.dark.accent, const Color(0xFFE9B45C));
       expect(KbTokens.dark.glow, const Color(0xFFF3CB84));
       expect(KbTokens.dark.onGlow, const Color(0xFF111113));
-      expect(KbTokens.dark.mist, const Color(0xFF141A20));
+      expect(KbTokens.dark.mist, const Color(0xFF34465C));
       expect(KbTokens.dark.accentFg, const Color(0xFFF3CB84));
-      expect(KbTokens.dark.codeBg, const Color(0xFF111114));
-      expect(KbTokens.dark.codeFg, const Color(0xFFF2F2F5));
-      expect(KbTokens.dark.codeHead, const Color(0xFF1A1A1E));
-      expect(KbTokens.dark.codeMuted, const Color(0xFF98989F));
+      expect(KbTokens.dark.codeBg, const Color(0xFF171E27));
+      expect(KbTokens.dark.codeFg, const Color(0xFFE2EAF4));
+      expect(KbTokens.dark.codeHead, const Color(0xFF2A333F));
+      expect(KbTokens.dark.codeMuted, const Color(0xFFBDC6D1));
       expect(KbTokens.dark.codeKeyword, const Color(0xFFC8A4ED));
       expect(KbTokens.dark.codeString, const Color(0xFF7CC4A0));
       expect(KbTokens.dark.codeNumber, const Color(0xFFF3CB84));
@@ -503,7 +503,7 @@ Future<void> syncDraft(String id) async {
       expect(KbTokens.dark.codeProperty, const Color(0xFFF28B82));
       expect(KbTokens.dark.dangerSolid, const Color(0xFFB83B24));
       expect(KbTokens.dark.onDanger, const Color(0xFFFFFFFF));
-      expect(KbTokens.dark.shadowGlass, isEmpty);
+      expect(KbTokens.dark.shadowGlass, isNotEmpty);
       expect(KbTokens.dark.shadowSegment, isNotEmpty);
 
       final mid = KbTokens.light.lerp(KbTokens.dark, 0.5);

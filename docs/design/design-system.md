@@ -1,6 +1,6 @@
 # Native 设计系统（液态玻璃 · 方案 A）
 
-DontsApp 全工作区（Web、浏览器扩展、Flutter macOS/Android 与内嵌编辑器 `apps/editor-host`）采用 **Native（液态玻璃 · 方案 A：悬浮玻璃壳 + 静谧实感阅读面）** 设计系统：以暖白/深黑曜石大气画布、顶部冷雾与右上局部暖辉、大连续圆角悬浮磨砂玻璃外壳、克制琥珀点缀与暖辉主胶囊建立空间层次，同时用高可读实感纸面承载长时间连续写作与阅读。
+DontsApp 全工作区（Web、浏览器扩展、Flutter macOS/Android 与内嵌编辑器 `apps/editor-host`）采用 **Native（液态玻璃 · 方案 A：悬浮玻璃壳 + 静谧实感阅读面）** 设计系统：以暖白/深蓝灰大气画布、顶部冷雾与右上局部暖辉、大连续圆角悬浮磨砂玻璃外壳、克制琥珀点缀与暖辉主胶囊建立空间层次，同时用高可读实感纸面承载长时间连续写作与阅读。
 
 - **视觉母本**：[DESIGN.md](../../DESIGN.md)（Native 设计语言硬性规则）
 - **工程规格**：[2026-12-05-native-redesign-design.md](../superpowers/specs/2026-12-05-native-redesign-design.md)
@@ -10,40 +10,42 @@ DontsApp 全工作区（Web、浏览器扩展、Flutter macOS/Android 与内嵌�
 
 ## Token
 
+在深色模式下打开文章并展开右侧 Agent，可以同时看到三层。背景的冷暖光透过两侧面板，正文保持接近实色的石墨灰，菜单和输入栏用更亮的边缘区分。切换到原生编辑器或打开减少透明度后，阅读区使用同色实底。此时背景光不再透过纸面，选中行、提示文字和焦点仍应清晰可见。
+
 Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/kit/theme.css)（CSS 变量均带 `--kb-` 前缀，并通过 `@theme inline` 导出对应 `kb-*` Tailwind 工具类）；Flutter 在 [kb_tokens.dart](../../apps/flutter_client/lib/ui/core/kb_tokens.dart) 中维持 1:1 字段映射；内嵌编辑器 [editor.css](../../apps/editor-host/public/editor.css) 与浏览器扩展 [popup.css](../../apps/browser-extension/src/popup/popup.css) 同步镜像同一套变量。
 
 ### Native 原子色
 
 | CSS 名称（`--kb-*`） | Flutter `KbTokens` | 浅色（Light） | 暗色（Dark） | 语义与用途 |
 | --- | --- | --- | --- | --- |
-| `canvas` | `canvas` | `#f6f6f4` | `#0b0b0d` | 大气画布底层（暖白 / 深黑曜石） |
-| `well` | `well` | `#ecece9` | `#2a2a2e` | 凹槽填充：分段轨道、选中 Tab 胶囊、进度槽、静止柱条、芯片底 |
-| `hairline` | `hairline` | `#dcdcd8` | `#303034` | `0.5px` 行内缩分隔线、`1px` 图表基线与时间轴细线 |
-| `ink` | `ink` | `#111113` | `#f5f5f7` | 主墨色：主数字、标题、正文、工具栏与未选 Tab 图标 |
-| `ink-2` | `ink2` | `#6e6e73` | `#98989f` | 次级灰：眉标、数字单位、副行、裸列表图标、尾随数值、坐标轴 |
-| `ink-3` | `ink3` | `#b4b4b9` | `#4a4a50` | 三级灰：右箭头 chevron、历史/非活跃图标、未来虚线、次刻度 |
+| `canvas` | `canvas` | `#f6f6f4` | `#141a22` | 大气画布底层（暖白 / 深蓝灰） |
+| `well` | `well` | `#ecece9` | `#394453` | 凹槽填充：分段轨道、选中 Tab 胶囊、进度槽、静止柱条、芯片底 |
+| `hairline` | `hairline` | `#dcdcd8` | `#424c58` | `0.5px` 行内缩分隔线、`1px` 图表基线与时间轴细线 |
+| `ink` | `ink` | `#111113` | `#eef1f4` | 主墨色：主数字、标题、正文、工具栏与未选 Tab 图标 |
+| `ink-2` | `ink2` | `#6e6e73` | `#bdc6d1` | 次级灰：眉标、数字单位、副行、裸列表图标、尾随数值、坐标轴 |
+| `ink-3` | `ink3` | `#b4b4b9` | `#a4b3c3` | 三级灰：右箭头 chevron、历史/非活跃图标、未来虚线、次刻度 |
 | `amber` | `amber` | `#b4791f` | `#e9b45c` | 唯一柔和琥珀点缀（每屏 2–4 处小标记） |
 | `glow` | `glow` | `#f2c97a` | `#f3cb84` | 浅辉同族：大气/now marker 光晕、曲线面积填充、唯一主胶囊按钮底色 |
 | `glow-hover` | `glowHover` | `#e9bc64` | `#f7d698` | Glow 主胶囊按钮悬停态 |
 | `on-glow` | `onGlow` | `#111113` | `#111113` | Glow 主胶囊前景文字/图标（亮暗双主题恒为深墨 `#111113`） |
-| `mist` | `mist` | `#dce5eb` | `#141a20` | 大气顶部冷雾渐变起点（仅用于背景层，不填充组件） |
-| `dusk` | `dusk` | `#f4e2c8` | `#241c12` | `warm-scenic` 顶部暖暮变体 |
-| `glass` | `glass` | `rgb(255 255 255 / 0.72)` | `rgb(44 44 48 / 0.6)` | 标准悬浮磨砂玻璃（配 `blur(24px)`） |
-| `glass-chrome` | `glassChrome` | `rgb(255 255 255 / 0.82)` | `rgb(44 44 48 / 0.78)` | 移动端悬浮底栏、菜单、Popover 与玻璃胶囊按钮（配 `blur(26px)`） |
-| `glass-fallback` | `glassFallback` | `rgb(255 255 255 / 0.78)` | `rgb(44 44 48 / 0.82)` | 不支持 `backdrop-filter` 时的半透明回退 |
-| `glass-solid` | `glassSolid` | `#fbfbfa` | `#1e1e22` | 减少透明或高对比模式下的玻璃实色回退 |
-| `glass-clear` | `glassClear` | `rgb(255 255 255 / 0.5)` | `rgb(44 44 48 / 0.4)` | `scenic` 首页首张叠压大气的清透玻璃面板 |
-| `glass-clear-solid` | `glassClearSolid` | `#f8f8f6` | `#17171a` | 清透玻璃减少透明时的实色回退 |
-| `reading-surface` | `readingSurface` | `rgb(255 255 255 / 0.92)` | `rgb(24 24 27 / 0.92)` | 方案 A 桌面长文阅读/写作实感纸面，兼作 Flutter WebView 上方免模糊浮层底色 |
-| `reading-surface-solid` | `readingSurfaceSolid` | `#fbfbfa` | `#151518` | 实感阅读纸面纯色（`editor-host` WebView、降透明与 Flutter 宿主底色） |
-| `rim-top` | `rimTop` | `rgb(255 255 255 / 0.95)` | `rgb(255 255 255 / 0.18)` | `0.5px` 顶光白边顶部高光 |
-| `rim-bottom` | `rimBottom` | `rgb(255 255 255 / 0.25)` | `rgb(255 255 255 / 0.04)` | `0.5px` 顶光白边底部渐变终点 |
-| `rim-flat` | `rimFlat` | `rgb(255 255 255 / 0.8)` | `rgb(255 255 255 / 0.16)` | 单色 `0.5px` 玻璃描边 |
+| `mist` | `mist` | `#dce5eb` | `#34465c` | 大气顶部冷雾渐变起点（仅用于背景层，不填充组件） |
+| `dusk` | `dusk` | `#f4e2c8` | `#493c39` | `warm-scenic` 顶部暖暮变体 |
+| `glass` | `glass` | `rgb(255 255 255 / 0.72)` | `rgb(49 55 65 / 0.68)` | 标准悬浮磨砂玻璃（配 `blur(24px)`） |
+| `glass-chrome` | `glassChrome` | `rgb(255 255 255 / 0.82)` | `rgb(55 65 79 / 0.88)` | 移动端悬浮底栏、菜单、Popover 与玻璃胶囊按钮（配 `blur(26px)`） |
+| `glass-fallback` | `glassFallback` | `rgb(255 255 255 / 0.78)` | `rgb(49 55 65 / 0.91)` | 不支持 `backdrop-filter` 时的半透明回退 |
+| `glass-solid` | `glassSolid` | `#fbfbfa` | `#2a323e` | 减少透明或高对比模式下的玻璃实色回退 |
+| `glass-clear` | `glassClear` | `rgb(255 255 255 / 0.5)` | `rgb(49 55 65 / 0.46)` | `scenic` 首页首张叠压大气的清透玻璃面板 |
+| `glass-clear-solid` | `glassClearSolid` | `#f8f8f6` | `#242e39` | 清透玻璃减少透明时的实色回退 |
+| `reading-surface` | `readingSurface` | `rgb(255 255 255 / 0.92)` | `rgb(32 37 45 / 0.96)` | 方案 A 桌面长文阅读/写作实感纸面，兼作 Flutter WebView 上方免模糊浮层底色 |
+| `reading-surface-solid` | `readingSurfaceSolid` | `#fbfbfa` | `#20252d` | 实感阅读纸面纯色（`editor-host` WebView、降透明与 Flutter 宿主底色） |
+| `rim-top` | `rimTop` | `rgb(255 255 255 / 0.95)` | `rgb(230 242 255 / 0.14)` | `0.5px` 顶光细边顶部高光 |
+| `rim-bottom` | `rimBottom` | `rgb(255 255 255 / 0.25)` | `rgb(230 242 255 / 0.04)` | `0.5px` 顶光细边底部渐变终点 |
+| `rim-flat` | `rimFlat` | `rgb(255 255 255 / 0.8)` | `rgb(230 242 255 / 0.09)` | 单色 `0.5px` 玻璃描边 |
 | `danger-solid` | `dangerSolid` | `#c2452d` | `#b83b24` | 实色危险按钮背景 |
 | `on-danger` | `onDanger` | `#ffffff` | `#ffffff` | 实色危险前景（与 `danger-solid` 配对，不复用 `on-primary`） |
-| `on-solid` | — | `#ffffff` | `#0b0b0d` | 通用语义实底高对比前景 |
-| `segment-thumb` | `segmentThumb` | `#ffffff` | `#3a3a40` | 分段控件与胶囊标签选中滑块 |
-| `field-bg` / `field-border` | — | `rgb(251 251 250 / 0.85)` / `rgb(220 220 216 / 0.9)` | `rgb(42 42 46 / 0.75)` / `rgb(63 63 70 / 0.75)` | Web 输入框、Textarea 与 Select 触发器半透玻璃底与细边 |
+| `on-solid` | — | `#ffffff` | `#141a22` | 通用语义实底高对比前景 |
+| `segment-thumb` | `segmentThumb` | `#ffffff` | `#4a5869` | 分段控件与胶囊标签选中滑块 |
+| `field-bg` / `field-border` | — | `rgb(251 251 250 / 0.85)` / `rgb(220 220 216 / 0.9)` | `rgb(24 30 39 / 0.62)` / `rgb(175 199 221 / 0.24)` | Web 输入框、Textarea 与 Select 触发器半透玻璃底与细边 |
 
 ### 语义与兼容别名
 
@@ -51,21 +53,21 @@ Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/ki
 
 | 名称（`--kb-*`） | 浅色（Light） | 暗色（Dark） | 用途与说明 |
 | --- | --- | --- | --- |
-| `surface` / `subtle` | `var(--kb-glass-solid)`（`#fbfbfa`） / `var(--kb-well)` | `var(--kb-glass-solid)`（`#1e1e22`） / `var(--kb-well)` | 实色表面与凹槽浅底（兼容富文本块与存量引用） |
+| `surface` / `subtle` | `var(--kb-glass-solid)`（`#fbfbfa`） / `var(--kb-well)` | `var(--kb-glass-solid)`（`#2a323e`） / `var(--kb-well)` | 实色表面与凹槽浅底（兼容富文本块与存量引用） |
 | `fg` / `fg-muted` / `fg-faint` | `var(--kb-ink)` / `var(--kb-ink-2)` / `var(--kb-ink-3)` | 同浅色引用 | 正文、次级文字与三级辅助文字 |
 | `primary` / `on-primary` | `var(--kb-ink)` / `#ffffff` | `var(--kb-ink)` / `#111113` | 高对比 Ink 主色（保护存量文本/边框与多选 Checkbox；Glow 主胶囊显式用 `glow` + `on-glow`） |
 | `accent` / `accent-soft` / `accent-fg` | `var(--kb-amber)` / `rgb(242 201 122 / 0.22)` / `#8c5c14` | `var(--kb-amber)` / `rgb(233 180 92 / 0.18)` / `#f3cb84` | 柔和琥珀点缀、22% Glow 选中浅底与高对比琥珀字 |
-| `line` / `line-strong` / `control` | `var(--kb-hairline)` / `#c8c8c3` / `#d4d4cf` | `var(--kb-hairline)` / `#3f3f46` / `#3a3a40` | 发丝线、聚焦强细线与开关未选轨道 |
-| `hover` / `ring` | `rgb(17 17 19 / 0.045)` / `rgb(180 121 31 / 0.28)` | `rgb(245 245 247 / 0.065)` / `rgb(233 180 92 / 0.34)` | 通用悬停遮罩与琥珀焦点光环 |
-| `overlay` / `scrim` | `var(--kb-glass)` / `rgb(17 17 19 / 0.24)` | `var(--kb-glass)` / `rgb(0 0 0 / 0.56)` | 浮层磨砂底与模态轻量暗罩 |
-| `float-bg` / `float-fg` | `#1c1c1e` / `#f5f5f7` | `#2c2c30` / `#f5f5f7` | Tooltip 与暗底胶囊提示 |
-| `danger` / `danger-tint` | `#c2452d` / `rgb(194 69 45 / 0.11)` | `#e8745e` / `rgb(232 116 94 / 0.16)` | 失败/危险文字与 diff 删除浅底 |
+| `line` / `line-strong` / `control` | `var(--kb-hairline)` / `#c8c8c3` / `#d4d4cf` | `var(--kb-hairline)` / `#566476` / `#4a5869` | 发丝线、聚焦强细线与开关未选轨道 |
+| `hover` / `ring` | `rgb(17 17 19 / 0.045)` / `rgb(180 121 31 / 0.28)` | `rgb(206 226 255 / 0.085)` / `rgb(233 180 92 / 0.55)` | 通用悬停遮罩与琥珀焦点光环 |
+| `overlay` / `scrim` | `var(--kb-glass)` / `rgb(17 17 19 / 0.24)` | `var(--kb-glass)` / `rgb(7 11 18 / 0.5)` | 浮层磨砂底与模态轻量暗罩 |
+| `float-bg` / `float-fg` | `#1c1c1e` / `#f5f5f7` | `#394555` / `#eef1f4` | Tooltip 与暗底胶囊提示 |
+| `danger` / `danger-tint` | `#c2452d` / `rgb(194 69 45 / 0.11)` | `#ff998a` / `rgb(255 153 138 / 0.14)` | 失败/危险文字与 diff 删除浅底 |
 | `warning` / `warning-tint` | `#b4791f` / `rgb(242 201 122 / 0.22)` | `#e9b45c` / `rgb(233 180 92 / 0.16)` | 待确认/未保存（统一归入琥珀色族） |
-| `success` / `success-tint` | `#3f7d58` / `rgb(63 125 88 / 0.11)` | `#63b583` / `rgb(99 181 131 / 0.16)` | 成功/diff 新增文字与浅底 |
-| `code-bg` / `code-fg` / `code-head` / `code-muted` | `#f3f3f0` / `#18181b` / `#ecece8` / `#6e6e73` | `#111114` / `#f2f2f5` / `#1a1a1e` / `#98989f` | 明暗自适应原生代码块表面与工具栏（浅色暖灰凹面 / 暗色深黑曜石，配 `0.5px` `--kb-hairline` 描边） |
+| `success` / `success-tint` | `#3f7d58` / `rgb(63 125 88 / 0.11)` | `#82cea5` / `rgb(130 206 165 / 0.14)` | 成功/diff 新增文字与浅底 |
+| `code-bg` / `code-fg` / `code-head` / `code-muted` | `#f3f3f0` / `#18181b` / `#ecece8` / `#6e6e73` | `#171e27` / `#e2eaf4` / `#2a333f` / `#bdc6d1` | 明暗自适应原生代码块表面与工具栏（浅色暖灰凹面 / 暗色石墨灰，配 `0.5px` `--kb-hairline` 描边） |
 | `code-keyword` / `code-string` / `code-number` | `#793fa0` / `#2b6b46` / `#9a5d10` | `#c8a4ed` / `#7cc4a0` / `#f3cb84` | 代码块语法高亮（关键词 / 字符串 / 数字，亮暗双主题满足 WCAG AA） |
 | `code-function` / `code-type` / `code-property` | `#215896` / `#6b3fa0` / `#a13426` | `#91bcf5` / `#d6c5f5` / `#f28b82` | 代码块语法高亮（函数 / 类型 / 属性；注释沿用 `code-muted` 斜体） |
-| `scroll-thumb` | `#9e9ea4` | `#5c5c64` | 细滚动条滑块 |
+| `scroll-thumb` | `#9e9ea4` | `#69798c` | 细滚动条滑块 |
 
 > 历史正文标记（`--kb-mark-blue/purple`）与图片手柄描边（`--kb-on-image-handle`）继续保留，确保既有文档内标记色无缝兼容。
 
@@ -82,9 +84,9 @@ Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/ki
 | `blur` / `blur-glass` | `24px` | `24px` | 液态玻璃标准背景模糊（`ImageFilter.blur(sigma: 24)`） |
 | `blur-chrome` | `26px` | `26px` | 悬浮底栏与高密度玻璃浮层模糊 |
 | `blur-scrim` | `4px` | `4px` | 模态遮罩轻模糊 |
-| `shadow-glass` | `0 10px 30px rgb(17 17 19 / 0.07)` | `none` | **Light 模式唯一面板柔影；Dark 模式取消阴影，由 18%→4% 顶光白边拉开层级**（CSS 内部通过 `--kb-shadow-glass-layer` 与顶光内阴影安全合成） |
+| `shadow-glass` | `0 10px 30px rgb(17 17 19 / 0.07)` | `0 8px 24px rgb(5 10 17 / 0.18)` | 两种主题都用一层柔影分隔面板与画布，深色面板的顶光从 14% 渐弱到 4%（CSS 内部通过 `--kb-shadow-glass-layer` 与顶光内阴影安全合成） |
 | `shadow-segment` | `0 1px 3px rgb(0 0 0 / 0.08)` | `0 1px 3px rgb(0 0 0 / 0.3)` | 仅用于分段控件与胶囊标签的选中滑块 |
-| `shadow-overlay` | `0 14px 36px rgb(17 17 19 / 0.1)` | `0 12px 32px rgb(0 0 0 / 0.38)` | 跨面板叠加的模态 Dialog / Popover / Toast |
+| `shadow-overlay` | `0 14px 36px rgb(17 17 19 / 0.1)` | `0 14px 36px rgb(5 10 17 / 0.4)` | 跨面板叠加的模态 Dialog / Popover / Toast |
 | `dur-fast` / `dur-overlay` | `110ms` / `140ms` | 同浅色 | 悬停按压（`scale 0.97 + opacity 0.7`）与菜单/浮层进出场 |
 | `dur-tab` / `dur-panel` | `250ms` / `300ms` | 同浅色 | 分段与底栏胶囊滑移、面板进出与侧栏折叠 |
 | `dur-shared` / `KbMotion.sharedElement` | `400ms` | 同浅色 | 卡片展开为整页或灯箱、缩略图打开大图。仅用于有明确起点和终点的转场。 |
@@ -99,25 +101,25 @@ Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/ki
 
 ## 使用规则与安全护栏
 
-- **Glow 对比度护栏**：`--kb-primary` / `KbTokens.primary` 保持高对比 Ink（`#111113` / `#f5f5f7`）与 `--kb-on-primary`（`#ffffff` / `#111113`），确保既有前景色/细边线维持 AA 可读性，且列表多选 `Checkbox` 不消耗琥珀预算。Native Glow 主行动胶囊（`Button variant="primary"`、主发送键、扩展主按钮、移动端收集箱独立 `+` 圆键、Flutter `ShadButton.primary` / `FilledButton`）显式绑定 `bg-kb-glow text-kb-on-glow hover:bg-kb-glow-hover`（Flutter `tokens.glow` / `glowHover` / `onGlow`），亮暗模式前景恒为 `#111113`，**严禁白字配黄/琥珀**。实色危险按钮显式绑定 `bg-kb-danger-solid text-kb-on-danger`（`#ffffff`）。
+- **Glow 对比度护栏**：`--kb-primary` / `KbTokens.primary` 保持高对比 Ink（`#111113` / `#eef1f4`）与 `--kb-on-primary`（`#ffffff` / `#111113`），确保既有前景色/细边线维持 AA 可读性，且列表多选 `Checkbox` 不消耗琥珀预算。Native Glow 主行动胶囊（`Button variant="primary"`、主发送键、扩展主按钮、移动端收集箱独立 `+` 圆键、Flutter `ShadButton.primary` / `FilledButton`）显式绑定 `bg-kb-glow text-kb-on-glow hover:bg-kb-glow-hover`（Flutter `tokens.glow` / `glowHover` / `onGlow`），亮暗模式前景恒为 `#111113`，**严禁白字配黄/琥珀**。实色危险按钮显式绑定 `bg-kb-danger-solid text-kb-on-danger`（`#ffffff`）。
 - **每屏 2–4 处琥珀预算**：柔和琥珀 `#b4791f` / `#e9b45c` 每屏严格限制在 2–4 处小标记（激活导航项、至多 1 条“当前/待处理”行、活动图表曲线与 now marker 合算 1 处、上下文胶囊图标/输入光标/激活下划线），Glow 主胶囊每屏至多 1 个。不引入第二强调色或系统蓝，列表图标为裸 18px 线性图标不套彩色方块/圆底，普通数值涨跌不加红绿，状态色必须配明确中文文案。
 - **大气背景（Atmosphere Backdrop）**：在根视口层绘制一次、`pointer-events: none`，延伸至移动端状态栏下方（Web 移除 `html[data-platform="mobile"]::before` 实色遮罩，Flutter 绘制于 `SafeArea` 之后）。包含三档变体：
-  - **`quiet`（默认）**：文档写作、收集箱、Agent 对话、全部页面、回收站、设置、博客管理、工具插件与浏览器扩展 Popup。顶部 `330px` 轻冷雾（`mist`）+ 右上局部柔暖辉（半径 `250px`），保持左上冷灰蓝、绝不整屏发黄。
-  - **`scenic`（视觉引导）**：工作区首页、登录/设备授权页与 Agent 空态 Hero。顶部 `580px` 三段冷暖天雾 + 右上 `80% / 175px` 太阳柔辉（宽屏半径封顶 `420px`）+ 远离数字的 `30px` 柔焦奶油光盘。
+  - **`quiet`（默认）**：文档写作、收集箱、Agent 对话、全部页面、回收站、设置、博客管理、工具插件与浏览器扩展 Popup。浅色冷雾高 `330px`，暖辉半径 `250px`。深色冷雾在 `470px` 内过渡到深蓝灰，右上角以 28% 的 `#ea9e64` 投下暖光，半径为屏宽的 75%，最大 `450px`。
+  - **`scenic`（视觉引导）**：工作区首页、登录/设备授权页与 Agent 空态 Hero。顶部 `580px` 三段冷暖天雾 + 右上 `80% / 175px` 太阳柔辉（浅色半径最大 `420px`，深色最大 `480px`）+ 远离数字的 `30px` 柔焦奶油光盘。
   - **`warm-scenic`（可选预留）**：顶部改用 `dusk`，用于发布成功回执或里程碑展示。
 - **四级玻璃与实感纸面层级**（禁止玻璃套玻璃；面板内子块使用 `bg-kb-well` 或 `0.5px` `--kb-hairline` 分隔；严禁出现 `8px–24px` 之间的 `12–16px` 卡片圆角，多行 `Textarea` 与富文本块显式用 `24px`）：
 
 | 层级 | Web 工具类 / `GlassPanel` | Flutter 原语（`kb_glass.dart`） | 填充与模糊 | 用途与说明 |
 | --- | --- | --- | --- | --- |
-| 标准玻璃 | `kb-glass-panel` / `material="glass"` | `KbGlassPanel`（`KbGlassMaterial.glass`） | Light `0.72` / Dark `0.60` + `blur(24px)` + `0.5px` 顶光白边 | 桌面侧栏/右栏、列表面板（`26px`）、统计与快捷瓦片（`24px`）、收集卡片 |
-| 清透玻璃 | `kb-glass-clear` / `material="clear"` | `KbGlassPanel.clear` | Light `0.50` / Dark `0.40` + `blur(24px)` | `scenic` 首页叠压大气的首张活跃度/图表大面板（`28px`） |
-| 悬浮 Chrome | `kb-glass-chrome`（含圆钮快捷类 `kb-glass-circle`） / `material="chrome"` | `KbGlassPanel.chrome` / `KbGlassCapsule` / `KbGlassCircleButton` | Light `0.82` / Dark `0.78` + `blur(26px)` | 移动端 `62px` 悬浮底栏、工具栏圆钮、下拉菜单、Popover、选区浮条与胶囊通知 |
-| 实感阅读纸面 | `kb-reading-sheet` / `material="reading"` | `KbReadingSheet` / `KbGlassPanel.reading` | Light `0.92` 暖白 / Dark `0.92` 深黑曜石，**无 `backdrop-filter`** | 方案 A 桌面长文编辑区（`28px`）、产物/审阅画布，以及 `Dialog`/`CommandDialog`（避免 `backdrop-filter` 改变嵌套 `fixed` 浮层视口坐标）与 Flutter WebView 上方免模糊浮层 |
+| 标准玻璃 | `kb-glass-panel` / `material="glass"` | `KbGlassPanel`（`KbGlassMaterial.glass`） | Light `0.72` / Dark `0.68` + `blur(24px)` + `0.5px` 顶光细边 | 桌面侧栏/右栏、列表面板（`26px`）、统计与快捷瓦片（`24px`）、收集卡片 |
+| 清透玻璃 | `kb-glass-clear` / `material="clear"` | `KbGlassPanel.clear` | Light `0.50` / Dark `0.46` + `blur(24px)` | `scenic` 首页叠压大气的首张活跃度/图表大面板（`28px`） |
+| 悬浮 Chrome | `kb-glass-chrome`（含圆钮快捷类 `kb-glass-circle`） / `material="chrome"` | `KbGlassPanel.chrome` / `KbGlassCapsule` / `KbGlassCircleButton` | Light `0.82` / Dark `0.88` + `blur(26px)` | 移动端 `62px` 悬浮底栏、工具栏圆钮、下拉菜单、Popover、选区浮条与胶囊通知 |
+| 实感阅读纸面 | `kb-reading-sheet` / `material="reading"` | `KbReadingSheet` / `KbGlassPanel.reading` | Light `0.92` 暖白 / Dark `0.96` 石墨色，**无 `backdrop-filter`** | 方案 A 桌面长文编辑区（`28px`）、产物/审阅画布，以及 `Dialog`/`CommandDialog`（避免 `backdrop-filter` 改变嵌套 `fixed` 浮层视口坐标）与 Flutter WebView 上方免模糊浮层 |
 
 - **Flutter 平台视图（`WKWebView` / `AppKitView` / `AndroidViewSurface`）免模糊护栏**：
   - 严禁将 `BackdropFilter` 叠放在 `EditorView`、`AppKitView` 或 `AndroidViewSurface` 之上；严禁对包裹 WebView 的编辑宿主施加 `Opacity`、`Scale` 或动态圆角裁切动画。
   - 所有可能覆盖编辑区的菜单、弹窗、命令面板、搜索框与窄屏侧滑抽屉，统一使用无模糊的 `KbGlassPanel.reading`（`tokens.readingSurface` / `readingSurfaceSolid`）；编辑区容器使用静态无模糊 `KbReadingSheet(solid: true)`。
-  - macOS（`MainFlutterWindow.swift` / `EditorHost.swift`）与 Android（`styles.xml` / `EditorHost.kt`）原生启动底色与 WebView 底色分别对齐 `canvas`（`#F6F6F4` / `#0B0B0D`）与 `readingSurfaceSolid`（`#FBFBFA` / `#151518`）。
+  - macOS（`MainFlutterWindow.swift` / `EditorHost.swift`）与 Android（`styles.xml` / `EditorHost.kt`）原生启动底色与 WebView 底色分别对齐 `canvas`（`#F6F6F4` / `#141A22`）与 `readingSurfaceSolid`（`#FBFBFA` / `#20252d`）。
 - **无障碍、触控与主题**：
   - 系统开启减少动效时，页面、浮层、折叠区和共享元素直接到达目标状态。保留选中、焦点、加载与错误提示。Flutter 原生编辑视图始终绕过透明度、缩放和动态裁切。
   - 尊重 `prefers-reduced-transparency`（所有玻璃与实感面退回 `--kb-glass-solid` / `--kb-glass-clear-solid` / `--kb-reading-surface-solid` + `--kb-hairline` 并关闭模糊）。
@@ -212,7 +214,7 @@ Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当
 | --- | --- |
 | `KbTokens`（`kb_tokens.dart`） | Light / Dark 全量 Native Token、圆角/阴影/模糊与 `uiTextStyle` / `tabularTextStyle` / `serifTextStyle` / `monoTextStyle` |
 | `KbAtmosphereBackdrop` / `KbAtmosphereScaffold`（`kb_atmosphere.dart`） | `KbAtmosphereVariant`（`quiet` / `scenic` / `warmScenic`）`CustomPainter` 大气背景，自动响应 `highContrast` 退回纯色 `canvas` |
-| `KbGlassPanel` / `KbGlassCapsule` / `KbReadingSheet` / `KbGlassCircleButton`（`kb_glass.dart`） | `KbGlassMaterial`（`glass` / `clear` / `chrome` / `reading`）；`0.5px` 顶光白边渐变、单柔影与 `enableBlur` 开关；`KbReadingSheet` 静态无模糊承载 `EditorView`；`KbGlassCircleButton` 支持 `40/44/62px` 与 `glow: true` 主圆键 |
+| `KbGlassPanel` / `KbGlassCapsule` / `KbReadingSheet` / `KbGlassCircleButton`（`kb_glass.dart`） | `KbGlassMaterial`（`glass` / `clear` / `chrome` / `reading`）；`0.5px` 顶光细边渐变、单柔影与 `enableBlur` 开关；`KbReadingSheet` 静态无模糊承载 `EditorView`；`KbGlassCircleButton` 支持 `40/44/62px` 与 `glow: true` 主圆键 |
 | `KbFigure` / `KbFigurePart`（`kb_figure.dart`） | `KbFigureSize`（`hero` / `panel` / `tile`）`w500` 比例主数字与 `ink2` 基线单位 |
 | `KbListPanel` / `KbListRow` / `KbSingleRowPanel` / `KbStatTile` / `KbStamps`（`kb_list_panel.dart`） | `26px` 玻璃列表与 `0.5px` 60pt 内缩发丝线、`54/66px` 行与 `KbListRowState`（`normal`/`current`/`inactive`）、`24px` 快捷面板与统计瓦片、三栏等宽印章 |
 | `KbSegmentedControl`、`SettingsGroup` / `SettingsRow`、`KbStatusPill` / `KbDiffStatPill`、`showKbToast` / `KbBanner`、`KbSpinner` / `KbSkeleton` / `KbDetailLoading`、`KbMotion`、`KbEmptyState`、`KbKbd` | 完整对齐 Web Native 控件、WebView 安全免模糊弹窗/通知与动效时长 |
@@ -233,7 +235,7 @@ Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当
 
 ### 编辑页、内嵌编辑器与富文本块
 
-- **方案 A 静谧阅读纸面**：打开文章即可编辑；只读用于历史、回收站、恢复对比与受限会话。桌面写作区外包 `28px` `kb-reading-sheet`（Flutter 为静态无模糊 `KbReadingSheet(solid: true)`），保留 `680px / 900px` 宽窄偏好与账号可选衬线正文。`apps/editor-host/public/editor.css` 将 WebView 底色固定为 `--kb-reading-surface-solid`（`#fbfbfa` / `#151518`），与 Flutter 外框无缝衔接，且默认标题使用系统字、仅 `:root[data-font="serif"]` 切换衬线。
+- **方案 A 静谧阅读纸面**：打开文章即可编辑；只读用于历史、回收站、恢复对比与受限会话。桌面写作区外包 `28px` `kb-reading-sheet`（Flutter 为静态无模糊 `KbReadingSheet(solid: true)`），保留 `680px / 900px` 宽窄偏好与账号可选衬线正文。`apps/editor-host/public/editor.css` 将 WebView 底色固定为 `--kb-reading-surface-solid`（`#fbfbfa` / `#20252d`），与 Flutter 外框无缝衔接，且默认标题使用系统字、仅 `:root[data-font="serif"]` 切换衬线。
 - **悬浮玻璃编辑 Chrome**：选区工具条、表格工具条为全胶囊 `kb-glass-chrome` 浮条，链接卡片、斜杠命令菜单、内链候选、块菜单与查找替换条为 `24–26px` 磨砂玻璃面板；激活项采用 `well` 胶囊 + 琥珀图标，组合输入期间隐藏且 Escape 归还正文焦点。移动段落或媒体时以琥珀短描边提示，查找命中加深目标并保持可见留白。
 - **正文块与富媒体**：块外框、Callout、表格、折叠块、分栏、HTML 卡片、Draw.io、图表与明暗自适应代码块统一采用 `24px`（`--kb-radius-tile`）圆角与 `0.5px` `--kb-hairline` 分隔（零 12–16px 卡片），选中轮廓与拖拽落点使用 `2px` `--kb-amber`，图片缩放手柄为 `10px` 琥珀圆点配 `2px` 白描边；任务列表复选框保持高对比 Ink 多选态。Mermaid 在 Web `mermaid-preview.tsx` 与 `apps/editor-host/src/mermaid-entry.ts` 中通过 `createMermaidRenderer(...)` 注入 Native 明暗变量（不修改共享 `packages/editor/`），且 `editor-host` 监听 `data-theme` 实时重绘。图片查看器、HTML 编辑器、历史宽审阅与冲突恢复采用 `28px` `kb-reading-sheet` Dialog；差异以 `danger-tint`（删除线）与 `success-tint` 配合明确“新增 / 移除 / 修改 / 移动”语义标签呈现。
 
@@ -259,7 +261,7 @@ Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当
 
 - Web Agent 内的 `cuelark/theme.css` 全面映射至 Native token（`--background: transparent`、`--foreground: var(--kb-ink)`、`--muted: var(--kb-well)`、`--border: var(--kb-hairline)`、`--ring`/`--signal: var(--kb-amber)`，面板与浮层直接复用 `kb-glass-panel` / `kb-glass-chrome` 与 Native 圆角刻度，主按钮绑定 `glow`/`on-glow`，危险态绑定 `danger-solid`/`on-danger`，去掉全大写宽字距标签与彩色供应商方块）。Flutter 同步升级单色琥珀 `rich_chart_block.dart` 与免模糊右侧分栏。
 - 完整页空态采用 `scenic` 大气与无衬线 Hero 标题，下接居中的 `28px` 玻璃 `AgentComposer`、胶囊快捷建议与 Glow 发送按钮；进入对话后切回 `quiet` 大气，主区顶栏透明无底线，左侧 `26px` 玻璃侧栏按本地日期分组展示会话（今日默认展开、历史默认折叠，选中项为 `well` 胶囊 + 琥珀标记）。
-- 对话流最大宽 `740px`：用户消息采用 `bg-kb-well` `24px` 右侧气泡（避免大面积黄/琥珀气泡），助手回答保持 16px/1.8 无气泡高对比正文；思维与工具轨迹采用 `0.5px` `--kb-hairline` 竖线时间轴配琥珀运行点与深黑曜石终端胶囊；提案卡、逐题步进澄清卡（ASK）、Checkpoint 与完成卡均采用 `24–26px` 玻璃面板配真实 `+N` / `-M` 语义行统计。右侧产物/审阅画布采用 `28px` `kb-reading-sheet` 承载双视图（`预览 | 源码` 胶囊分段）与 Glow `写入文章` 主操作；「设置 → Agent → 技能」使用 `SettingsGroup` / `SettingsRow`，Composer 技能多选沿用 `CommandDialog`。
+- 对话流最大宽 `740px`：用户消息采用 `bg-kb-well` `24px` 右侧气泡（避免大面积黄/琥珀气泡），助手回答保持 16px/1.8 无气泡高对比正文；思维与工具轨迹采用 `0.5px` `--kb-hairline` 竖线时间轴配琥珀运行点与深蓝灰终端胶囊；提案卡、逐题步进澄清卡（ASK）、Checkpoint 与完成卡均采用 `24–26px` 玻璃面板配真实 `+N` / `-M` 语义行统计。右侧产物/审阅画布采用 `28px` `kb-reading-sheet` 承载双视图（`预览 | 源码` 胶囊分段）与 Glow `写入文章` 主操作；「设置 → Agent → 技能」使用 `SettingsGroup` / `SettingsRow`，Composer 技能多选沿用 `CommandDialog`。
 
 ### 设置、站内博客管理与登录
 

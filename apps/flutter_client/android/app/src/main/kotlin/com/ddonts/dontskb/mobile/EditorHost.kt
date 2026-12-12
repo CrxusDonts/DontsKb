@@ -190,7 +190,7 @@ private class EditorPlatformView(
             """{"version":1,"type":"error","reason":"webview_unsupported"}"""
 
         fun paperColor(dark: Boolean): Int =
-            if (dark) Color.rgb(0x15, 0x15, 0x18) else Color.rgb(0xFB, 0xFB, 0xFA)
+            if (dark) Color.rgb(0x20, 0x25, 0x2D) else Color.rgb(0xFB, 0xFB, 0xFA)
     }
 
     init {

@@ -10,13 +10,13 @@ import 'kb_tokens.dart';
 
 /// Four-tier Native glass / reading surface materials (`DESIGN.md` §2 & §4).
 enum KbGlassMaterial {
-  /// Standard frosted glass (`0.72` light / `0.60` dark) for panels & tiles.
+  /// Standard frosted glass (`0.72` light / `0.68` dark) for panels & tiles.
   glass,
 
-  /// Clearer hero glass (`0.50` light / `0.40` dark) for first scenic panel.
+  /// Clearer hero glass (`0.50` light / `0.46` dark) for first scenic panel.
   clear,
 
-  /// Slightly denser chrome (`0.82` light / `0.78` dark) for floating nav bars
+  /// Slightly denser chrome (`0.82` light / `0.88` dark) for floating nav bars
   /// and circular toolbar buttons over scrolling content.
   chrome,
 
@@ -26,7 +26,7 @@ enum KbGlassMaterial {
 }
 
 /// Native floating frosted-glass panel with continuous 24/26/28/full corners,
-/// 0.5px top-lit white gradient rim, single soft light shadow (none in dark),
+/// 0.5px top-lit white gradient rim, soft panel shadow,
 /// optional [BackdropFilter] blur, and high-contrast solid fallback.
 ///
 /// Platform view guardrail:
@@ -264,7 +264,7 @@ class KbGlassCapsule extends StatelessWidget {
   }
 }
 
-/// Approach A 28px static reading sheet (`0.92` or solid `#FBFBFA`/`#151518`),
+/// Approach A 28px static reading sheet (`0.92` light / `0.96` dark or solid `#FBFBFA`/`#20252D`),
 /// always free of [BackdropFilter] and dynamic clip animations so embedded
 /// `WKWebView` / `AppKitView` / `AndroidViewSurface` editors stay flicker-free.
 class KbReadingSheet extends StatelessWidget {

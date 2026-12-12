@@ -17,18 +17,18 @@ colors:
     glass-clear: "rgba(255,255,255,0.50)"
     rim: "#FFFFFF"
   dark:
-    canvas: "#0B0B0D"
-    well: "#2A2A2E"
-    hairline: "#303034"
-    ink: "#F5F5F7"
-    ink-2: "#98989F"
-    ink-3: "#4A4A50"
+    canvas: "#141A22"
+    well: "#394453"
+    hairline: "#424C58"
+    ink: "#EEF1F4"
+    ink-2: "#BDC6D1"
+    ink-3: "#A4B3C3"
     tint: "#E9B45C"
     glow: "#F3CB84"
-    mist: "#141A20"
-    glass: "rgba(44,44,48,0.60)"
-    glass-clear: "rgba(44,44,48,0.40)"
-    rim: "rgba(255,255,255,0.18)"
+    mist: "#34465C"
+    glass: "rgba(49,55,65,0.68)"
+    glass-clear: "rgba(49,55,65,0.46)"
+    rim: "rgba(230,242,255,0.14)"
 rounded:
   ribbon: 8px
   tile: 24px
@@ -85,13 +85,15 @@ Two kinds of statement appear in this document. **Hard rules** define the style 
 - **Rim** (`#FFFFFF`): 0.5pt panel edge, vertical gradient from 95% alpha at the top to 25% at the bottom.
 
 ### Canvas & Surfaces (Dark)
-- **Canvas** `#0B0B0D` · **Glass** `rgba(44,44,48,0.60)` · **Well** `#2A2A2E` · **Hairline** `#303034` · **Rim** white at 18% → 4%.
-- Mist becomes `#141A20`; the glow stays amber at roughly half the alpha.
+- **Canvas** `#141A22` · **Glass** `rgba(49,55,65,0.68)` · **Well** `#394453` · **Hairline** `#424C58` · **Rim** pale blue at 14% → 4%.
+- Drift from a slate sky (`#34465C`) to the canvas over 470 px. A local wash of `#EA9E64` at 28% opacity warms the upper right. Keep it behind the panels.
+- The reading sheet uses `#20252D` at 96% opacity. Native editors use the same colour at full opacity so the page stays steady during scrolling and theme changes.
+- Menus and floating controls use `rgba(55,65,79,0.88)`. Use a brighter well for selection and keep the amber accent for the active icon.
 
 ### Text
-- **Ink** (`#111113` / `#F5F5F7`): figures, titles, row titles, the current row's value, toolbar glyphs, unselected tab icons.
-- **Ink 2** (`#6E6E73` / `#98989F`): eyebrows, units, sub-lines, trailing values, row icons, captions, axis labels.
-- **Ink 3** (`#B4B4B9` / `#4A4A50`): chevrons, icons of past rows, dotted "future" strokes, minor ticks.
+- **Ink** (`#111113` / `#EEF1F4`): figures, titles, row titles, the current row's value, toolbar glyphs, unselected tab icons.
+- **Ink 2** (`#6E6E73` / `#BDC6D1`): eyebrows, units, sub-lines, trailing values, row icons, captions, axis labels.
+- **Ink 3** (`#B4B4B9` / `#A4B3C3`): chevrons, icons of past rows, dotted "future" strokes, minor ticks.
 
 ### Atmosphere (only behind glass)
 - **Mist** (`#DCE5EB`): cool top gradient. **Haze** (`#F7EAD7`) and **Dusk** (`#F4E2C8`): warm variants for a screen whose subject is warm/evening/celebratory. Low saturation always; these never fill a component.
@@ -258,7 +260,7 @@ Normally this scrolls, with the list passing under the tab bar. If everything mu
 - **Glass**: blur + 72% white + 0.5pt rim + `0 10 30 rgba(17,17,19,0.07)` — panels, tiles, toolbar, tab bar. Clear glass is the same at 50% white.
 - **Raised chip**: `0 1 3 rgba(0,0,0,0.08)` — the selected segment only.
 
-Depth comes from translucency and the lit rim, not from dark shadows. In dark appearance the shadow disappears and the rim (white 18%) does the work.
+In dark appearance, one soft shadow (`0 8px 24px rgba(5,10,17,0.18)`) separates the panels from the canvas. A fine cool rim catches the light at the top edge.
 
 ### Motion
 - System springs. Panels fade and rise 8pt over 300ms; figures count up over 400ms; the now marker's glow breathes slowly (scale 1 → 1.08, 2s); the tab's well pill slides between tabs in 250ms. Press: scale 0.97 + opacity 0.7.
@@ -304,7 +306,7 @@ Depth comes from translucency and the lit rim, not from dark shadows. In dark ap
 - Ink `#111113` · Ink 2 `#6E6E73` · Ink 3 `#B4B4B9`
 - Tint amber `#B4791F` · Glow `#F2C97A` · Mist `#DCE5EB`
 - Glass `rgba(255,255,255,0.72)` + blur 24 · rim white 0.5pt · shadow `0 10 30 rgba(17,17,19,0.07)`
-- Dark: canvas `#0B0B0D`, glass `rgba(44,44,48,0.60)`, ink `#F5F5F7`, Ink 2 `#98989F`, amber `#E9B45C`
+- Dark: canvas `#141A22`, glass `rgba(49,55,65,0.68)`, ink `#EEF1F4`, Ink 2 `#BDC6D1`, amber `#E9B45C`
 
 ### Example Component Prompts
 - "Build a home screen: canvas `#F6F6F4`; behind everything the scenic backdrop — a 580pt top gradient `#DCE5EB` → `#F3EFE8` → canvas, and a radial glow `#F2C97A` 55% → 0 with a 30pt cream disc at 80% across, clear of the digits. Toolbar: a 44pt-tall glass capsule at left (13pt amber glyph + 16pt semibold ink label) and a 44pt glass circle at right. Then, on the background with 20pt margins: a 17pt semibold `#6E6E73` eyebrow, a 96pt medium `#111113` figure with -2.4pt tracking whose unit is 38pt `#6E6E73` on the same baseline, a 20pt semibold sentence, a 15pt `#6E6E73` note."

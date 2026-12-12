@@ -12,12 +12,12 @@ body {
 @media (prefers-color-scheme: dark) {
   html,
   body {
-    background: #151518;
+    background: #20252d;
   }
 }
 :root[data-theme="dark"],
 :root[data-theme="dark"] body {
-  background: #151518;
+  background: #20252d;
 }
 body {
   overflow: hidden;

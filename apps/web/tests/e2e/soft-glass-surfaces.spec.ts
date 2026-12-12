@@ -49,7 +49,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(editor).toBeVisible();
       await expect(page.locator('body')).toHaveCSS(
         'background-color',
-        theme === 'light' ? 'rgb(246, 246, 244)' : 'rgb(11, 11, 13)',
+        theme === 'light' ? 'rgb(246, 246, 244)' : 'rgb(20, 26, 34)',
       );
       expect(await page.locator('.workspace-main').evaluate(node => getComputedStyle(node).backdropFilter)).toBe(
         'none',
@@ -60,6 +60,34 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+test('dark text stays legible on the reading sheet, navigation and selected rows', async ({ page }) => {
+  await page.goto('/dev/design-system?theme=dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const colors = await page.evaluate(() => {
+    const sample = document.createElement('span');
+    document.body.append(sample);
+    const resolve = (name: string) => {
+      sample.style.color = `var(--kb-${name})`;
+      return getComputedStyle(sample).color;
+    };
+    const result = {
+      body: resolve('ink'),
+      secondary: resolve('ink-2'),
+      hint: resolve('ink-3'),
+      paper: resolve('reading-surface-solid'),
+      panel: resolve('glass-solid'),
+      selected: resolve('well'),
+    };
+    sample.remove();
+    return result;
+  });
+  for (const surface of [colors.paper, colors.panel, colors.selected]) {
+    expect(contrastRatio(colors.body, surface)).toBeGreaterThanOrEqual(7);
+    expect(contrastRatio(colors.secondary, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(colors.hint, surface)).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 test('reduced transparency and forced colours retain a solid readable menu', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Media feature emulation uses Chromium CDP.');
   await page.goto('/dev/design-system?theme=light');

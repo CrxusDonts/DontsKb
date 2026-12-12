@@ -50,22 +50,23 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
+        data-theme="dark"
         className="relative grid h-12 w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-ribbon border-[0.5px] border-solid border-white/12 p-1 sm:h-[74px] sm:p-1.5"
         style={{
           background:
-            'radial-gradient(90% 70% at 88% 0%, rgba(243, 203, 132, 0.22) 0%, transparent 65%), linear-gradient(180deg, #141a20 0%, #0b0b0d 50%)',
+            'radial-gradient(90% 70% at 88% 0%, rgba(234, 158, 100, 0.28) 0%, transparent 65%), linear-gradient(180deg, var(--kb-mist) 0%, var(--kb-canvas) 80%)',
         }}
       >
-        <div className="flex flex-col gap-1 rounded-[5px] border-[0.5px] border-white/12 bg-[#2C2C30]/75 p-1 sm:p-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-[#E9B45C]/65" />
-          <div className="h-1 w-3/5 rounded-full bg-[#3A3A40]" />
-          <div className="h-1 w-4/5 rounded-full bg-[#2A2A2E]" />
+        <div className="flex flex-col gap-1 rounded-[5px] border-[0.5px] border-white/12 bg-kb-glass p-1 sm:p-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-kb-amber/65" />
+          <div className="h-1 w-3/5 rounded-full bg-kb-ink-3" />
+          <div className="h-1 w-4/5 rounded-full bg-kb-well" />
         </div>
         <div className="flex flex-col gap-1 px-1.5 py-1 sm:gap-1.5 sm:px-2 sm:py-1.5">
-          <div className="h-2 w-1/2 rounded-full bg-[#F5F5F7]/85" />
-          <div className="h-1 w-full rounded-full bg-[#3A3A40]" />
-          <div className="h-1 w-5/6 rounded-full bg-[#2A2A2E]" />
-          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#F3CB84]" />
+          <div className="h-2 w-1/2 rounded-full bg-kb-ink/85" />
+          <div className="h-1 w-full rounded-full bg-kb-ink-3" />
+          <div className="h-1 w-5/6 rounded-full bg-kb-well" />
+          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-kb-glow" />
         </div>
       </div>
     );
@@ -84,12 +85,13 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
         <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#F2C97A]" />
       </div>
       <div
+        data-theme="dark"
         className="flex flex-col gap-1 border-0 border-l-[0.5px] border-solid border-white/12 p-1.5 sm:gap-1.5 sm:p-2.5"
-        style={{ background: 'linear-gradient(180deg, #141a20 0%, #0b0b0d 55%)' }}
+        style={{ background: 'linear-gradient(180deg, var(--kb-mist) 0%, var(--kb-canvas) 80%)' }}
       >
-        <div className="h-2 w-3/4 rounded-full bg-[#F5F5F7]/85" />
-        <div className="h-1 w-full rounded-full bg-[#3A3A40]" />
-        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#F3CB84]" />
+        <div className="h-2 w-3/4 rounded-full bg-kb-ink/85" />
+        <div className="h-1 w-full rounded-full bg-kb-ink-3" />
+        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-kb-glow" />
       </div>
     </div>
   );
