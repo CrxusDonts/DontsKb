@@ -1,22 +1,46 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import openapiTS, { astToString } from 'openapi-typescript';
 
-const sourceIndex = process.argv.indexOf('--source');
-if (sourceIndex === -1 || !process.argv[sourceIndex + 1]) {
-  throw new Error('Provide the authoritative Java OpenAPI file with --source <path>.');
+export async function syncBackendContract({ source, snapshot, types, check }) {
+  // Always generate from Java, even when the client snapshot is stale.
+  const bytes = await readFile(source);
+  const ast = await openapiTS(bytes);
+  const declarations = Buffer.from(
+    `/** Generated from backend-openapi.yaml. Run backend:generate; do not edit. */\n${astToString(ast)}`,
+  );
+  const artifacts = [
+    [snapshot, bytes],
+    [types, declarations],
+  ];
+  if (check) {
+    const stale = [];
+    for (const [path, expected] of artifacts) {
+      const actual = await readFile(path).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!actual?.equals(expected)) stale.push(path);
+    }
+    if (stale.length) {
+      throw new Error(
+        `Java OpenAPI artifacts out of date: ${stale.join(', ')}. Run backend:generate (docs/development.md).`,
+      );
+    }
+    return;
+  }
+  for (const [path, contents] of artifacts) await writeFile(path, contents);
 }
-const source = resolve(process.argv[sourceIndex + 1]);
-const snapshot = new URL('../backend-openapi.yaml', import.meta.url);
-const types = new URL('../src/backend-schema.d.ts', import.meta.url);
-const bytes = await readFile(source);
-// Resolve and validate the authoritative file before changing either generated artifact.
-const ast = await openapiTS(bytes);
-const generatedTypes = astToString(ast);
-await writeFile(snapshot, bytes);
-await writeFile(
-  types,
-  `/** Generated from backend-openapi.yaml. Run backend:generate; do not edit. */\n${generatedTypes}`,
-);
-console.log(`Generated Java contract types from ${fileURLToPath(snapshot)}.`);
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: { source: { type: 'string' }, check: { type: 'boolean' } } });
+  if (!values.source) throw new Error('Provide the authoritative Java OpenAPI file with --source <path>.');
+  await syncBackendContract({
+    source: values.source,
+    snapshot: new URL('../backend-openapi.yaml', import.meta.url),
+    types: new URL('../src/backend-schema.d.ts', import.meta.url),
+    check: values.check,
+  });
+  console.log(
+    values.check ? 'Java OpenAPI snapshot and types are current.' : 'Generated Java OpenAPI snapshot and types.',
+  );
+}

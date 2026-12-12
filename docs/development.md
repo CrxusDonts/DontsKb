@@ -75,6 +75,8 @@ corepack pnpm --filter @dontskb/api-client backend:generate --source "$PWD/backe
 node apps/cli/scripts/generate-content-schema.mjs
 ```
 
+在仓库根目录运行 `corepack pnpm check:api`，可以只读核对 [OpenAPI 镜像](../packages/api-client/backend-openapi.yaml) 和 [TypeScript 声明](../packages/api-client/src/backend-schema.d.ts)。检查直接从 Java 契约生成预期结果，只更新镜像、漏掉声明也会失败。`corepack pnpm verify` 包含这项检查。
+
 API 客户端导出 `createBackendClient`、`backendData` 和 `BackendComponents`；SDK 从 `@dontskb/sdk` 根入口导出 `createClient`。正文传输格式固定为 `{schemaVersion: 4, editor: ...}`，由适配层与客户端本地编辑器版本 10 显式转换。
 
 ## 本地验证入口
