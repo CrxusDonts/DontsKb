@@ -5,10 +5,10 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>DontsKb macOS 更新</title>
     <link>https://github.com/CrxusDonts/DontsKb/releases</link>
     <item>
-      <title>DontsKb 0.2.60</title>
-      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.60</link>
-      <sparkle:version>62</sparkle:version>
-      <sparkle:shortVersionString>0.2.60</sparkle:shortVersionString>
+      <title>DontsKb 0.2.61</title>
+      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.61</link>
+      <sparkle:version>63</sparkle:version>
+      <sparkle:shortVersionString>0.2.61</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
       <description><![CDATA[<style>
 body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 13px; line-height: 1.6; color: #222; margin: 0; padding: 12px 14px; }
@@ -27,31 +27,46 @@ a:hover { text-decoration: underline; }
   a { color: #f59e0b; }
 }
 </style>
+<h2>本次亮点</h2>
+<ul>
+<li>让 Agent 帮你审稿时，选择「本次只读」就能先看建议。决定采纳后，在同一对话另发任务即可请求保存。</li>
+<li>在文章里找到一段文字，按 ⌘ + Enter 就能从匹配内容末尾继续写。替换框留空时，按钮会提示即将删除文字。</li>
+<li>在多个窗口编辑同一篇文章时，客户端会保护尚未保存和等待恢复的草稿。</li>
+</ul>
 <h2>变更内容</h2>
 <h3>✨ 新增功能</h3>
 <ul>
-<li><strong>客户端</strong>：升级对话行内产物芯片并精简底部交付卡片（<a href="https://github.com/CrxusDonts/DontsKb/commit/65195dcf5639ff07df2bb761db7281612c24faf2"><code>65195dc</code></a>）</li>
+<li><strong>Agent</strong>：支持任务只读、交付核验、文章引用和跨端审批恢复（<a href="https://github.com/CrxusDonts/DontsKb/commit/850a9d2f9f9776dd89a30a9baa29c9d0b3184b40"><code>850a9d2</code></a>）</li>
+<li><strong>客户端</strong>：统一搜索与预览，支持查找后续写并保护转文章前的输入（<a href="https://github.com/CrxusDonts/DontsKb/commit/fdb229ca507871620983205bd01fa8d3826fd97b"><code>fdb229c</code></a>）</li>
+<li><strong>workspace</strong>：优化首页快速收集、最近卡片和常用页面入口（<a href="https://github.com/CrxusDonts/DontsKb/commit/6c9c9de4be3ff31df3bf8e4124a26def59d35ce4"><code>6c9c9de</code></a>）</li>
+<li><strong>博客</strong>：统一大图查看器单行工具栏并支持双击缩放（<a href="https://github.com/CrxusDonts/DontsKb/commit/34ee490af93fe2a1574bce6a246989b03a961e4b"><code>34ee490</code></a>）</li>
 </ul>
 <h3>🐛 问题修复</h3>
 <ul>
-<li><strong>客户端</strong>：收紧 dontskb-ref 规范前缀与路径段安全校验（<a href="https://github.com/CrxusDonts/DontsKb/commit/ca8731ceb1a0eb838d995c14c030bfbf7fe2f013"><code>ca8731c</code></a>）</li>
+<li><strong>客户端</strong>：防止多窗口和待恢复期间覆盖或误删文档草稿（<a href="https://github.com/CrxusDonts/DontsKb/commit/c5d725ffd6aceca897ccf25aa6cc7f62d0ef0ec6"><code>c5d725f</code></a>）</li>
+<li><strong>收集箱</strong>：统一转正回执与跨端重试并隔离迟到响应（<a href="https://github.com/CrxusDonts/DontsKb/commit/07f27520c32a2fd2e65630cd2008956e303347c5"><code>07f2752</code></a>）</li>
+<li><strong>客户端</strong>：修复草稿落盘失败与清理重试导致的重复提交（<a href="https://github.com/CrxusDonts/DontsKb/commit/ace0943b992687237d09c874994e3c64b735c60c"><code>ace0943</code></a>）</li>
+</ul>
+<h3>⚡ 优化改进</h3>
+<ul>
+<li><strong>activity</strong>：复用当天活动聚合并统一已记录用量展示（<a href="https://github.com/CrxusDonts/DontsKb/commit/ac7e5ca171be418f507c5e01576588bab339bb24"><code>ac7e5ca</code></a>）</li>
 </ul>
 <h2>安装与产物</h2>
 <ul>
 <li><strong>适用环境</strong>：macOS 14.4 及以上，默认连接 <code>https://kb.ddonts.com</code>。</li>
-<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.60-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
+<li><strong>安装与更新</strong>：含 Apple 签名公证安装包 <code>DontsKb-Flutter-0.2.61-macos.dmg</code> 与应用归档 <code>.zip</code>，已安装用户可在应用内通过 Sparkle 检查更新。</li>
 <li><strong>完整性校验</strong>：下载区提供 <code>SHA256SUMS</code>（<code>shasum -a 256 -c SHA256SUMS</code>）。</li>
 </ul>
 <h2>校验与记录</h2>
 <ul>
-<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/c2c9021ace4e3f39a81d1aaa97dcc3a2e60fac5d"><code>c2c9021a</code></a></li>
-<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.59...flutter-macos-v0.2.60">flutter-macos-v0.2.59...flutter-macos-v0.2.60</a></li>
+<li><strong>构建提交</strong>：<a href="https://github.com/CrxusDonts/DontsKb/commit/48534a3fe32afdefc0465ffae0b5280f0a1063df"><code>48534a3f</code></a></li>
+<li><strong>完整变更</strong>：<a href="https://github.com/CrxusDonts/DontsKb/compare/flutter-macos-v0.2.60...flutter-macos-v0.2.61">flutter-macos-v0.2.60...flutter-macos-v0.2.61</a></li>
 <li><strong>其他端下载</strong>：<a href="https://github.com/CrxusDonts/DontsKb/releases">全部 Releases</a></li>
 </ul>]]></description>
-      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.60/DontsKb-Flutter-0.2.60-macos.zip" length="39223880" type="application/octet-stream" sparkle:edSignature="rC5Yt2bYCgrvfanhsPaio4aMDiI/V6gub23l/5XTfyVklu5sctyc+NUuxMvs1VHFfOnUMsn+gR0FINvuH7TACw=="></enclosure>
+      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.61/DontsKb-Flutter-0.2.61-macos.zip" length="39225674" type="application/octet-stream" sparkle:edSignature="9oDXfVpNLldosdR4vDti8f7CSGzds5Crt3DYCAE49VSDoW7I8k1WiUOuOP+mpd2zI4Wy5l2mVoJrXlJHloE4Bg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: nMBO/gNYpWHJrlwCkcmRhG1E+17iWrhbM5dF2R83bsDf2liA1CSRqbXNQnNjyhureOvB3L9bxwMj5EJloMI3CA==
-length: 3562
+edSignature: hvT0haZmoSOBv+YVc8sbJcvc/of9sVwb84WYIqAZdEaw+rKAKtnNVPAJLG2tOvrOePh6l9GJnhhkrIY6xcUdCQ==
+length: 5404
 -->
