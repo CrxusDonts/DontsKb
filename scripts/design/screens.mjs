@@ -137,7 +137,7 @@ export const screens = [
     'name': 'editor-previous',
     'code': 'W03-old',
     'id': '58c40e1a43314572829a54b969e3b590',
-    'title': 'W03 文章编辑工作台 (DontsKb)',
+    'title': 'W03 文章编辑工作台 (DontsApp)',
     'path': '/tests/e2e/fixtures/editor-controls.html?fidelity&view-mode',
   },
 ];

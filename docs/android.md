@@ -26,7 +26,7 @@ Android 客户端与 macOS 桌面端共用统一 Flutter 工程 [apps/flutter_cl
 
 正式签名客户端在启动首帧显示后及后台切回前台时自动检查更新：确认已是最新或已处理提醒后间隔 24 小时再查，网络错误或手动检查后至少间隔 15 分钟才会在下次切前台重试。发现新版本时，工作区按版本提示一次，点击「查看更新」跳转「设置 → 通用 → 应用更新」，也可随时手动检查。
 
-更新检查直连 GitHub 官方域名，读取 `CrxusDonts/DontsKb` 的正式非草稿 `android-vX.Y.Z` Releases，不携带知识库凭据。应用核对发布清单的版本码与签名证书指纹后，由用户确认下载 APK；下载完成并验证 SHA-256、包名、版本与签名证书后，经 `FileProvider` 拉起 Android 系统安装器（首次需授予「允许安装未知应用」权限）。
+更新检查直连 GitHub 官方域名，读取 `CrxusDonts/DontsKb` 的正式非草稿 `android-vX.Y.Z` Releases，不携带工作区凭据。应用核对发布清单的版本码与签名证书指纹后，由用户确认下载 APK；下载完成并验证 SHA-256、包名、版本与签名证书后，经 `FileProvider` 拉起 Android 系统安装器（首次需授予「允许安装未知应用」权限）。
 
 ## 升级兼容性（衔接历史 Tauri 客户端）
 
@@ -58,7 +58,7 @@ node scripts/android_build.mjs --debug
 node scripts/android_build.mjs
 ```
 
-Release 产物输出至 `apps/flutter_client/releases/<version>/`（Git 忽略），包含 `DontsKb_<version>_arm64.apk`、`SHA256SUMS` 与 `manifest.json`。
+Release 产物输出至 `apps/flutter_client/releases/<version>/`（Git 忽略），包含 `DontsKb_<version>_arm64.apk`、`SHA256SUMS` 与 `manifest.json`。安装后应用显示为 DontsApp。旧版客户端按文件名校验更新包，因此 APK 沿用原名。
 
 CI 发布工作流位于 [build-mobile.yml](../.github/workflows/build-mobile.yml)（仅 `workflow_dispatch` 手动触发）。启用 `signed=true` 与 `publish=true` 时完成签名编译、SHA-256 校验，并以 `android-vX.Y.Z`（`latest=false`）发布至 GitHub Releases。
 

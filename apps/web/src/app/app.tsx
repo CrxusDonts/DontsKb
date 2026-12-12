@@ -107,7 +107,7 @@ function SessionError({ error }: { error: Error }) {
     <main className="login-page relative isolate grid min-h-dvh place-items-center bg-transparent px-5 py-12 font-kb-ui text-kb-ink">
       <AtmosphereBackdrop variant="quiet" fixed={false} />
       <section className="login-panel kb-glass-panel w-full max-w-md rounded-kb-hero-panel p-8 max-sm:p-6">
-        <p className="m-0 mb-6 text-sm font-semibold text-kb-amber">DontsKb</p>
+        <p className="m-0 mb-6 text-sm font-semibold text-kb-amber">DontsApp</p>
         <h1 className="m-0 text-[26px] font-bold tracking-tight text-kb-ink sm:text-[30px]">暂时无法打开工作区</h1>
         <p className="my-5 break-words text-sm leading-7 text-kb-danger" role="alert">
           {error.message}

@@ -359,7 +359,7 @@ export function App() {
             <path d="M9 11h4" />
             <path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H19" />
           </svg>
-          <h1 className="ext-brand-title">DontsKb</h1>
+          <h1 className="ext-brand-title">DontsApp</h1>
         </div>
         <div className="ext-head-right">
           {available ? (
@@ -581,7 +581,7 @@ export function App() {
               </div>
               <div className="ext-field">
                 <label htmlFor="server" className="ext-field-label">
-                  你的 DontsKb 服务器
+                  你的 DontsApp 服务器
                 </label>
                 <Input
                   id="server"

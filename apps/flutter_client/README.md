@@ -2,7 +2,7 @@
 
 [项目首页](../../README.md) · [文档中心](../../docs/README.md) · [Android 客户端](../../docs/android.md) · [设计系统](../../docs/design/design-system.md)
 
-> DontsKb 的统一原生客户端（`dontskb_client`），一套代码同时覆盖 macOS 桌面端和 Android 手机与折叠屏。它直接接入同仓 Java 后端，提供与 Web 对齐的写作、首页活动、收集箱、博客管理与个人 Agent 体验。
+> DontsApp 的统一原生客户端（`dontskb_client`），一套代码同时覆盖 macOS 桌面端和 Android 手机与折叠屏。它直接接入同仓 Java 后端，提供与 Web 对齐的写作、首页活动、收集箱、博客管理与个人 Agent 体验。
 
 ## 常用命令
 

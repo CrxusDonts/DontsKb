@@ -85,7 +85,7 @@ for (const width of [1440, 833]) {
   test(`navigation preserves the sidebar through loading and failure at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
-    await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsKb');
+    await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsApp');
     const sidebar = page.getByRole('region', { name: '页面', exact: true });
     await sidebar.evaluate(el => {
       el.dataset.mountMarker = 'original';
@@ -142,12 +142,12 @@ for (const width of [1440, 833]) {
 
 test('tree keyboard navigation separates focus, activation and expansion', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
-  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsKb');
+  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsApp');
   const item = page.getByRole('treeitem', { name: '产品与设计', exact: true });
   await item.focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('treeitem', { name: '知识工作区', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsKb');
+  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsApp');
   await page.keyboard.press('ArrowRight');
   await expect(item).toBeFocused();
   await expect(page.getByRole('treeitem', { name: '知识工作区', exact: true })).toBeVisible();
@@ -180,7 +180,7 @@ test('tree keyboard navigation separates focus, activation and expansion', async
 
 test('pointer dragging reparents a leaf and sidebar collapse retains branches', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
-  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsKb');
+  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsApp');
   const tree = page.getByRole('tree', { name: '工作区页面', exact: true });
   const row = tree.getByRole('treeitem', { name: '工程笔记', exact: true });
   await expandDesignBranch(page);
@@ -205,7 +205,7 @@ test('pointer dragging reparents a leaf and sidebar collapse retains branches', 
   await page.mouse.up();
   await expect(row).toHaveAttribute('aria-level', '2');
   expect(await scroll.evaluate(el => el.scrollLeft)).toBe(horizontalPosition);
-  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsKb');
+  await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsApp');
   await expect(async () => {
     const collapse = page.getByRole('button', { name: '折叠页面：产品与设计', exact: true });
     if (await collapse.isVisible()) await collapse.click();
@@ -227,7 +227,7 @@ for (const width of [1440, 390])
     const menu = page.getByRole('menu', { name: '页面操作：工程笔记' });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: '打开页面' })).toBeFocused();
-    await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsKb');
+    await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsApp');
     await page.keyboard.press('Escape');
     await expect(row).toBeFocused();
     await expect(menu).toHaveCount(0);
@@ -288,7 +288,7 @@ test('copy page link keeps success and permission failure feedback visible', asy
 test('shows the latest page choice while a save holds the document open', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar&hold-save');
   const title = page.getByRole('textbox', { name: '页面标题' });
-  await expect(title).toHaveValue('开始使用 DontsKb');
+  await expect(title).toHaveValue('开始使用 DontsApp');
   await expect(title).toBeEditable();
   await title.fill('正在保存的编辑');
   await page.getByRole('button', { name: '工程笔记', exact: true }).click();

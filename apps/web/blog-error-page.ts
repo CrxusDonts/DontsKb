@@ -30,13 +30,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.15px;
 </head>
 <body data-status="${status}">
 <div class="shell">
-<a class="brand" href="${home}" aria-label="返回站点首页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5C9 3.5 5 3.5 2 5v15c3-1.5 7-1.5 10 .5 3-2 7-2 10-.5V5c-3-1.5-7-1.5-10 .5Z"/><path d="M12 5.5v15"/></svg>DontsKb</a>
+<a class="brand" href="${home}" aria-label="返回站点首页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5C9 3.5 5 3.5 2 5v15c3-1.5 7-1.5 10 .5 3-2 7-2 10-.5V5c-3-1.5-7-1.5-10 .5Z"/><path d="M12 5.5v15"/></svg>DontsApp</a>
 <main><section class="content" aria-labelledby="status-title">
 <div class="illustration" aria-hidden="true"><svg class="book" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M50 31c-9-7-21-8-33-3v46c12-5 24-4 33 3 9-7 21-8 33-3V28c-12-5-24-4-33 3Z"/><path d="M50 31v46M26 38c5-1 10 0 15 2M26 48c5-1 10 0 15 2M26 58c5-1 10 0 15 2M59 40c5-2 10-3 15-2M59 50c5-2 10-3 15-2"/><path d="M64 12v7M76 17l-4 5M51 13l3 6" opacity=".55"/></svg><span class="status">${status}</span></div>
 <h1 id="status-title">${title}</h1><p class="description">${description}</p>
 <nav class="actions" aria-label="页面操作"><a class="action retry" href=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg>重新加载</a><a class="action home" href="${home}">返回站点<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a></nav>
 </section></main>
-<footer>DontsKb<span aria-hidden="true"></span>阅读与记录</footer>
+<footer>DontsApp<span aria-hidden="true"></span>阅读与记录</footer>
 </div></body></html>`;
 }
 
@@ -70,12 +70,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;letter-spacing:.15px;
 </head>
 <body data-status="${status}">
 <div class="shell">
-<span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5C9 3.5 5 3.5 2 5v15c3-1.5 7-1.5 10 .5 3-2 7-2 10-.5V5c-3-1.5-7-1.5-10 .5Z"/><path d="M12 5.5v15"/></svg>DontsKb</span>
+<span class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5.5C9 3.5 5 3.5 2 5v15c3-1.5 7-1.5 10 .5 3-2 7-2 10-.5V5c-3-1.5-7-1.5-10 .5Z"/><path d="M12 5.5v15"/></svg>DontsApp</span>
 <main><section class="content" aria-labelledby="status-title">
 <div class="illustration" aria-hidden="true"><svg class="book" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M50 31c-9-7-21-8-33-3v46c12-5 24-4 33 3 9-7 21-8 33-3V28c-12-5-24-4-33 3Z"/><path d="M50 31v46M26 38c5-1 10 0 15 2M26 48c5-1 10 0 15 2M26 58c5-1 10 0 15 2M59 40c5-2 10-3 15-2M59 50c5-2 10-3 15-2"/><path d="M64 12v7M76 17l-4 5M51 13l3 6" opacity=".55"/></svg><span class="status">${status}</span></div>
 <h1 id="status-title">${title}</h1><p class="description">${description}</p>
 <nav class="actions" aria-label="页面操作"><a class="action retry" href="">重新加载</a></nav>
 </section></main>
-<footer>DontsKb<span aria-hidden="true"></span>只读分享</footer>
+<footer>DontsApp<span aria-hidden="true"></span>只读分享</footer>
 </div></body></html>`;
 }

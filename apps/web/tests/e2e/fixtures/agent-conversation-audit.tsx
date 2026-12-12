@@ -949,7 +949,7 @@ function EditorAuditApp() {
     <TooltipProvider>
       <div className="kb-atmosphere flex min-h-dvh w-full bg-kb-canvas text-kb-ink" data-variant="quiet">
         <aside className="kb-glass-panel my-3 ml-3 hidden w-[244px] shrink-0 flex-col rounded-kb-panel p-4 md:flex">
-          <div className="text-sm font-semibold text-kb-ink">DontsKb</div>
+          <div className="text-sm font-semibold text-kb-ink">DontsApp</div>
           <div className="mt-4 space-y-1.5 text-xs text-kb-ink-2">
             <div className="rounded-lg px-2 py-1.5">首页</div>
             <div className="rounded-lg px-2 py-1.5">收集箱</div>

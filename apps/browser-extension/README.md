@@ -2,7 +2,7 @@
 
 [项目首页](../../README.md) · [文档中心](../../docs/README.md) · [收集卡片](../../docs/capture-cards.md)
 
-> 面向 Chromium 浏览器的 Manifest V3 收集扩展（最低 Chrome 120，当前版本 `0.1.5`）。完成设备授权后，你可以一键把当前网页的正文快照、选中文字、备注和标签收入自托管的 DontsKb 收集箱；网络不稳定时内容会暂存在本地队列，待恢复后继续发送。
+> 面向 Chromium 浏览器的 Manifest V3 收集扩展（最低 Chrome 120，当前版本 `0.1.5`）。完成设备授权后，你可以一键把当前网页的正文快照、选中文字、备注和标签收入自托管的 DontsApp 收集箱；网络不稳定时内容会暂存在本地队列，待恢复后继续发送。
 
 ## 常用命令
 
@@ -32,7 +32,7 @@ sha256sum -c dontskb-browser-extension-v0.1.5.zip.sha256
 
 2. 把 ZIP 解压到一个不会被系统清理的固定目录，确认 `manifest.json` 直接位于该目录根部。
 3. 打开 `chrome://extensions`，开启右上角 **开发者模式**，点击 **加载已解压的扩展程序** 并选择该目录（本地开发时选择 `apps/browser-extension/dist`）。
-4. 点开 **DontsKb 收集箱**，填写自托管实例的 HTTPS 首页 origin（例如 `https://kb.example.com`，不要带 `/api`），同意站点访问权限后在弹出的页面完成设备授权。
+4. 点开 **DontsApp 收集箱**，填写自托管实例的 HTTPS 首页 origin（例如 `https://kb.example.com`，不要带 `/api`），同意站点访问权限后在弹出的页面完成设备授权。
 
 ### 手动更新
 

@@ -384,7 +384,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
         child: buildWorkspaceShadApp(
           themeMode: themeMode,
           appBuilder: (context) => MaterialApp.router(
-            title: 'DontsKb',
+            title: 'DontsApp',
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,
             darkTheme: _darkTheme,

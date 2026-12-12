@@ -96,9 +96,9 @@ export function LoginPage({
           </span>
           <div className="min-w-0 break-words">
             <p className="login-wordmark m-0 font-kb-ui text-[18px] font-semibold tracking-[-0.015em] text-kb-ink">
-              DontsKb
+              DontsApp
             </p>
-            <p className="m-0 mt-0.5 text-xs text-kb-ink-2">个人知识工作区</p>
+            <p className="m-0 mt-0.5 text-xs text-kb-ink-2">你的个人工作区</p>
           </div>
         </div>
         {getPlatform().kind !== 'web' ? (

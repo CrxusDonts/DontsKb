@@ -187,7 +187,7 @@ jobs:
               gh release edit "$release_ref" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/android-release-notes.md"
             fi
           else
-            gh release create "$release_ref" --repo "$GITHUB_REPOSITORY" --draft "${release_target[@]}" --latest=false --title "DontsKb Android $version" --notes-file "$RUNNER_TEMP/android-release-notes.md"
+            gh release create "$release_ref" --repo "$GITHUB_REPOSITORY" --draft "${release_target[@]}" --latest=false --title "DontsApp Android $version" --notes-file "$RUNNER_TEMP/android-release-notes.md"
           fi
           gh release upload "$release_ref" --repo "$GITHUB_REPOSITORY" --clobber "$release_dir/$apk" "$release_dir/SHA256SUMS" "$release_dir/manifest.json"
           mkdir -p "$RUNNER_TEMP/android-release-check"

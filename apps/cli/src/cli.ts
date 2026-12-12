@@ -82,7 +82,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       if (interactive) {
         const message =
           update.status === 'updated'
-            ? `已升级到 DontsKb CLI ${update.currentVersion}。`
+            ? `已升级到 DontsApp CLI ${update.currentVersion}。`
             : update.status === 'available' && 'nextAction' in update
               ? `发现新版 ${update.latestVersion}。${update.nextAction}`
               : update.status === 'ahead'
@@ -155,7 +155,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         await client.auth.logout();
         return result(null);
       case 'auth.login': {
-        const grant = await client.auth.device.start(text('name') ?? 'DontsKb CLI');
+        const grant = await client.auth.device.start(text('name') ?? 'DontsApp CLI');
         stderr(`请在浏览器确认设备请求：${grant.verificationUriComplete}\n确认码：${grant.userCode}（10分钟内有效）\n`);
         if (!values['no-browser']) await openBrowser(grant.verificationUriComplete);
         const signal = new AbortController();

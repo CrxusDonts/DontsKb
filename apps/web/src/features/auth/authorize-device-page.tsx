@@ -178,7 +178,7 @@ function DevicePanel({ title, children }: { title: string; children: React.React
             <BookOpenTextIcon size={20} aria-hidden="true" />
           </span>
           <p className="login-wordmark m-0 font-kb-ui text-[17px] font-semibold tracking-[-0.015em] text-kb-ink">
-            DontsKb
+            DontsApp
           </p>
         </div>
         <h1

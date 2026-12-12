@@ -2,7 +2,7 @@
 
 [项目首页](../../README.md) · [文档中心](../../docs/README.md) · [使用指南](../../docs/user-guide.md) · [开发指南](../../docs/development.md)
 
-> DontsKb 的浏览器主工作区，基于 React 19 和 Tiptap 3 构建，直接对接同仓 `backend/` Java 服务。视觉遵循 Native 液态玻璃设计系统，用悬浮玻璃面板承接导航与工具栏，用高可读纸面承接长文写作。
+> DontsApp 的浏览器主工作区，基于 React 19 和 Tiptap 3 构建，直接对接同仓 `backend/` Java 服务。视觉遵循 Native 液态玻璃设计系统，用悬浮玻璃面板承接导航与工具栏，用高可读纸面承接长文写作。
 
 ## 常用命令
 

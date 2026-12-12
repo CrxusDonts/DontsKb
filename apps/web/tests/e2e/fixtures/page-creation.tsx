@@ -52,7 +52,7 @@ const parent: DocumentSnapshot = {
   contentSchemaVersion: 10,
   content: outlineMode ? outlineContent : createEmptyDocument('fixture-parent-block'),
 };
-if (sidebarMode) parent.title = '开始使用 DontsKb';
+if (sidebarMode) parent.title = '开始使用 DontsApp';
 const documents = new Map([[parent.id, parent]]);
 const tree: DocumentTreeItem[] = [{ ...parent, parentId: null, sortOrder: 'a' }];
 if (new URLSearchParams(location.search).has('breadcrumbs')) {

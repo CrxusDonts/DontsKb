@@ -26,7 +26,7 @@ String _cssColor(Color color) {
   return 'rgba($r, $g, $b, ${color.a.toStringAsFixed(3)})';
 }
 
-/// Derives DontsKb semantic CSS custom properties from [KbTokens] for inline
+/// Derives DontsApp semantic CSS custom properties from [KbTokens] for inline
 /// `dontskb-widget` HTML runtimes.
 Map<String, String> kbWidgetCssVars(KbTokens kb) => <String, String>{
   '--kb-bg': _cssColor(kb.canvas),
@@ -60,7 +60,7 @@ final RegExp _dataThemeAttrPattern = RegExp(
   caseSensitive: false,
 );
 
-/// Wraps an HTML fragment (or augments a full HTML document) with DontsKb's
+/// Wraps an HTML fragment (or augments a full HTML document) with DontsApp's
 /// semantic `--kb-*` CSS variables and flush transparent body defaults.
 String buildThemedWidgetHtml(
   String rawSource, {

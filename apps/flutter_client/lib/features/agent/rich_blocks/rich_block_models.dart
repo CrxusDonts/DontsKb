@@ -35,7 +35,7 @@ String richBlockFormatHint(String? lang) => switch (normalizeRichBlockLanguage(
   'dontskb-timeline' => '需要 JSON 对象：包含 items 数组（1-20 项），每项至少包含 title。',
   'dontskb-tabs' => '需要 JSON 对象：包含 tabs 数组（1-8 项），每项至少包含 label。',
   'dontskb-mindmap' => '使用 Markdown 大纲格式：# 根节点、## 一级分支、- 缩进子节点，紧跟 > 写节点备注；可选头部 ---\\nlayout: right|left|both\\n---。',
-  _ => '请确认代码块语言与格式符合 DontsKb Rich Block v1 规范。',
+  _ => '请确认代码块语言与格式符合 DontsApp Rich Block v1 规范。',
 };
 
 enum RichChartType { bar, horizontalBar, line, pie }

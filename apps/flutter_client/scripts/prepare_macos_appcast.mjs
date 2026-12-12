@@ -139,7 +139,7 @@ function main() {
   assert.equal(info.SURequireSignedFeed, true);
   assert.equal(info.SUVerifyUpdateBeforeExtraction, true);
   const filename = basename(archive);
-  assert.equal(filename, `DontsKb-Flutter-${version}-macos.zip`);
+  assert.equal(filename, `DontsApp-${version}-macos.zip`);
 
   const signature = process.env.DONTSKB_SPARKLE_ARCHIVE_SIGNATURE ?? '';
   const rawKey = Buffer.from(info.SUPublicEDKey, 'base64');
@@ -167,10 +167,10 @@ function main() {
     `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>DontsKb macOS 更新</title>
+    <title>DontsApp macOS 更新</title>
     <link>${releases}</link>
     <item>
-      <title>DontsKb ${version}</title>
+      <title>DontsApp ${version}</title>
       <link>${releases}/tag/${tag}</link>
       <sparkle:version>${build}</sparkle:version>
       <sparkle:shortVersionString>${version}</sparkle:shortVersionString>

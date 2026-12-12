@@ -1,4 +1,4 @@
-# DontsKb 后端
+# DontsApp 后端
 
 [项目首页](../README.md) · [开发环境](docs/development.md) · [API 契约](backend-app/src/main/resources/static/openapi.yaml) · [服务端文档](docs/README.md)
 

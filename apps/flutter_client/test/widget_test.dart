@@ -303,7 +303,7 @@ void main() {
   );
 
   testWidgets(
-    'windowed macOS floating sidebar clears traffic lights vertically, keeps DontsKb brand flush-left, collapses to 12px in full-screen, and clears expand button when hidden',
+    'windowed macOS floating sidebar clears traffic lights vertically, keeps DontsApp brand flush-left, collapses to 12px in full-screen, and clears expand button when hidden',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1200, 760));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -344,7 +344,7 @@ void main() {
       );
 
       // (a) Windowed macOS: floating glass sidebar starts below traffic lights (>= 36px)
-      // and DontsKb brand sits flush-left without an inner MacTrafficLightSpacer.
+      // and DontsApp brand sits flush-left without an inner MacTrafficLightSpacer.
       await tester.pumpWidget(buildFrame(chrome: macChrome, hidden: false));
       await tester.pumpAndSettle();
 
@@ -370,7 +370,7 @@ void main() {
       final brandIconLeft = tester
           .getTopLeft(find.byIcon(LucideIcons.bookOpen))
           .dx;
-      final brandTextLeft = tester.getTopLeft(find.text('DontsKb')).dx;
+      final brandTextLeft = tester.getTopLeft(find.text('DontsApp')).dx;
       expect(brandIconLeft, closeTo(panelTopLeft.dx + 14.0, 0.5));
       expect(brandTextLeft, lessThan(panelTopLeft.dx + 48.0));
 
@@ -656,7 +656,7 @@ void main() {
   );
 
   testWidgets(
-    'keeps single persistent outer sidebar across routes, preserves serif DontsKb on Agent, renders calm Agent home, and toggles theme',
+    'keeps single persistent outer sidebar across routes, preserves serif DontsApp on Agent, renders calm Agent home, and toggles theme',
     (tester) async {
       KbMotion.disableContinuousAnimations = true;
       await tester.binding.setSurfaceSize(const Size(1280, 820));
@@ -801,7 +801,7 @@ void main() {
       );
 
       // Brand wordmark uses Native system UI font on /documents (no serif on UI chrome).
-      final brandOnDocs = tester.widget<Text>(find.text('DontsKb'));
+      final brandOnDocs = tester.widget<Text>(find.text('DontsApp'));
       expect(brandOnDocs.style?.fontFamily, KbTokens.defaultFontUi);
 
       // Switch to /agent -> same outer sidebar frame/header/footer instances!
@@ -823,7 +823,7 @@ void main() {
       );
 
       // Brand wordmark STILL uses Native system UI font on /agent.
-      final brandOnAgent = tester.widget<Text>(find.text('DontsKb'));
+      final brandOnAgent = tester.widget<Text>(find.text('DontsApp'));
       expect(brandOnAgent.style?.fontFamily, KbTokens.defaultFontUi);
 
       // Calm de-duplicated desktop Agent landing page (Native system UI font).

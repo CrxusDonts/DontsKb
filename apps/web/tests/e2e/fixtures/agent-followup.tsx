@@ -67,7 +67,7 @@ function Fixture() {
   return (
     <main className="flex h-dvh gap-2 bg-kb-subtle p-2 text-kb-fg">
       <aside className="flex w-56 shrink-0 flex-col max-sm:w-40">
-        <p className="px-3 text-sm font-semibold">DontsKb</p>
+        <p className="px-3 text-sm font-semibold">DontsApp</p>
         <AgentHistory
           conversations={conversations}
           selectedId={selectedId}

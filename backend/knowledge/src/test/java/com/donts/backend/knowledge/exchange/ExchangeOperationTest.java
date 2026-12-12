@@ -276,6 +276,8 @@ class ExchangeOperationTest {
     Map<String, byte[]> entries = ZipArchives.read(exported);
     assertThat(entries)
         .containsKeys("manifest.json", "README.md", "warnings.json", "documents/" + id + ".md");
+    assertThat(new String(entries.get("README.md"), StandardCharsets.UTF_8))
+        .contains("DontsApp 离线导出");
     ImportPlan imported = planner.plan(List.of(new SourceFile("export.zip", exported)));
     assertThat(imported.documents()).hasSize(1);
     assertThat(imported.documents().getFirst().content().plainText())

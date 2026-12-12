@@ -97,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    'DontsKb',
+                    'DontsApp',
                     style: kb.uiTextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
@@ -107,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    '个人知识工作区',
+                    '你的个人工作区',
                     style: kb.uiTextStyle(
                       fontSize: 12.5,
                       height: 1.35,

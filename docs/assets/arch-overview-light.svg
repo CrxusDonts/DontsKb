@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="DontsKb 总体系统架构：多端入口、边缘路由、Java 25 八模块单体与私有数据执行层">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="DontsApp 总体系统架构：多端入口、边缘路由、Java 25 八模块单体与私有数据执行层">
   <defs>
     <clipPath id="ao-light-frame">
       <rect x="1" y="1" width="1198" height="538" rx="28" />

@@ -432,7 +432,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
               </SettingsRow>
               <SettingsRow
                 label="允许沙箱访问公网"
-                description="默认关闭（离线隔离）。开启后沙箱可访问公网以安装依赖或获取公开数据；仍禁止公网入站、不会传递 DontsKb 凭据或访问本机服务。仅对后续新创建的沙箱生效。"
+                description="默认关闭（离线隔离）。开启后沙箱可访问公网以安装依赖或获取公开数据；仍禁止公网入站、不会传递 DontsApp 凭据或访问本机服务。仅对后续新创建的沙箱生效。"
                 control={
                   <Switch
                     aria-label="允许沙箱访问公网"

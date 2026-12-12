@@ -152,7 +152,7 @@ type Release = { tag_name: string; draft: boolean; prerelease: boolean };
 
 async function githubResponse(fetcher: typeof fetch, url: string, signal: AbortSignal) {
   try {
-    return await fetcher(url, { headers: { 'User-Agent': 'DontsKb-CLI' }, signal });
+    return await fetcher(url, { headers: { 'User-Agent': 'DontsApp-CLI' }, signal });
   } catch {
     throw new CliError('network', '无法连接 GitHub 发布源。', {
       nextAction: '检查网络后运行 dontskb update --check。',
@@ -310,7 +310,7 @@ export async function notifyOfUpdate(currentVersion: string, args: string[]) {
     if (refresh) cache.attemptedAt = now;
     if (notify) cache.notified = cache.latest;
     await writeJsonAtomic(file, cache);
-    if (notify) process.stderr.write(`DontsKb CLI ${currentVersion} → ${cache.latest}，运行 dontskb update 升级。\n`);
+    if (notify) process.stderr.write(`DontsApp CLI ${currentVersion} → ${cache.latest}，运行 dontskb update 升级。\n`);
     if (refresh) {
       const checker = spawn(process.execPath, ['update', '--check'], { detached: true, stdio: 'ignore' });
       checker.on('error', () => {});

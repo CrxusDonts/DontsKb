@@ -54,4 +54,4 @@ jobs:
             --verify-tag \
             --latest=false \
             --notes-file "$RUNNER_TEMP/cli-release-notes.md" \
-            --title "DontsKb CLI $GITHUB_REF_NAME"
+            --title "DontsApp CLI $GITHUB_REF_NAME"

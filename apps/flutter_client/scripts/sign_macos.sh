@@ -43,7 +43,7 @@ codesign --force --options runtime --timestamp --sign "$identity" \
 codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$stage/Applications"
-hdiutil create -volname 'DontsKb Preview' -srcfolder "$stage" -format UDZO "$output_dmg"
+hdiutil create -volname 'DontsApp' -srcfolder "$stage" -format UDZO "$output_dmg"
 codesign --force --timestamp --sign "$identity" "$output_dmg"
 codesign --verify --strict "$output_dmg"
 hdiutil verify "$output_dmg"

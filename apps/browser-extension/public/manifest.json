@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "DontsKb 收集箱",
+  "name": "DontsApp 收集箱",
   "version": "0.1.5",
-  "description": "把链接与片刻想法放进自己的 DontsKb 收集箱。",
+  "description": "把链接与片刻想法放进自己的 DontsApp 收集箱。",
   "permissions": ["activeTab", "contextMenus", "scripting", "storage", "alarms"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {
@@ -11,7 +11,7 @@
   },
   "action": {
     "default_popup": "src/popup/index.html",
-    "default_title": "收集到 DontsKb",
+    "default_title": "收集到 DontsApp",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png"

@@ -313,7 +313,7 @@ export function parseCliArguments(argv: string[], version: string) {
     return {
       kind: 'output' as const,
       output:
-        'DontsKb CLI (独立 java-v1 配置与凭据)\n' +
+        'DontsApp CLI (独立 java-v1 配置与凭据)\n' +
         lines.join('\n') +
         '\n全局选项: --config-dir <dir> --profile <name> --server <origin> --format json --timeout <秒> --version --help\n',
     };

@@ -193,7 +193,7 @@ public class McpGateway {
             .requestTimeout(Duration.ofSeconds(15))
             .initializationTimeout(Duration.ofSeconds(10))
             .enableCallToolSchemaCaching(false)
-            .clientInfo(new Implementation("dontskb-agent", "DontsKb Agent", "1"));
+            .clientInfo(new Implementation("dontskb-agent", "DontsApp Agent", "1"));
     ClientCapabilities capabilities = ClientCapabilities.builder().build();
     McpAsyncClient nativeClient = clientBuilder.capabilities(capabilities).build();
     McpClientWrapper wrapper =

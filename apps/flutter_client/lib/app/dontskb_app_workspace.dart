@@ -375,7 +375,7 @@ extension _DontsKbAppWorkspace on _DontsKbAppState {
     return PlatformMenuBar(
       menus: [
         PlatformMenu(
-          label: 'DontsKb',
+          label: 'DontsApp',
           menus: [
             PlatformMenuItem(label: '快速收集', onSelected: _quickCapture),
             PlatformMenuItem(

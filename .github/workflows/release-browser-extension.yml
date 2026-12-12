@@ -88,4 +88,4 @@ jobs:
             --verify-tag \
             --latest=false \
             --notes-file ./release-notes.md \
-            --title "DontsKb 浏览器扩展 v${{ needs.package.outputs.version }}"
+            --title "DontsApp 浏览器扩展 v${{ needs.package.outputs.version }}"

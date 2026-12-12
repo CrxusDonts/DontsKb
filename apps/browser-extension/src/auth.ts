@@ -100,7 +100,7 @@ export class ExtensionAuth {
       if (previous) await this.storage.set('auth', { ...previous, login: null, errorCode: null });
       await this.deps.clear();
       this.controller = new AbortController();
-      const grant = await this.api(server).auth.device.start('DontsKb browser extension', {
+      const grant = await this.api(server).auth.device.start('DontsApp browser extension', {
         signal: this.controller.signal,
       });
       const url = verificationUrl(grant.verificationUriComplete, server);

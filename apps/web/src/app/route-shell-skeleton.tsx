@@ -42,7 +42,7 @@ function SidebarSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
       <div className="mb-3 flex h-8 shrink-0 items-center justify-between px-1.5">
         <div className="flex items-center gap-2">
           <Skeleton className="size-5 rounded-full bg-kb-amber/25" />
-          <span className="font-kb-ui text-[16px] font-semibold tracking-[-0.015em] text-kb-ink">DontsKb</span>
+          <span className="font-kb-ui text-[16px] font-semibold tracking-[-0.015em] text-kb-ink">DontsApp</span>
         </div>
         <Skeleton className="size-7 rounded-full bg-kb-well" />
       </div>

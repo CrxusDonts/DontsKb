@@ -44,7 +44,7 @@ class WorkspaceHomeMobileTopBar extends StatelessWidget {
                       Icon(LucideIcons.bookOpen, size: 15, color: kb.amber),
                       const SizedBox(width: 8),
                       Text(
-                        'DontsKb',
+                        'DontsApp',
                         style: kb.uiTextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,

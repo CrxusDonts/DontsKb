@@ -73,7 +73,7 @@ it('checks, rejects a damaged archive, then installs the verified CLI and linked
     await mkdir(join(path, 'skills', 'example'), { recursive: true });
     await writeFile(
       join(path, 'dontskb'),
-      `#!/bin/sh\ncase "$1" in\n--version) echo '${version}';;\n--help) echo 'DontsKb CLI (java-v1)' ;;\nesac\n`,
+      `#!/bin/sh\ncase "$1" in\n--version) echo '${version}';;\n--help) echo 'DontsApp CLI (java-v1)' ;;\nesac\n`,
       { mode: 0o755 },
     );
     await writeFile(join(path, 'skills/example/SKILL.md'), version);

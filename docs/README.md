@@ -1,4 +1,4 @@
-# DontsKb 文档
+# DontsApp 文档
 
 [项目首页](../README.md) · [Java 后端文档](../backend/docs/README.md) · [公开 API](../backend/backend-app/src/main/resources/static/openapi.yaml)
 
@@ -6,7 +6,7 @@
 
 ## 跟着一篇 Pi Agent 笔记读代码
 
-[这篇笔记](examples/pi-agent-loop.md)从一段日志追问「为什么会出现两次 `turn_end`？」。下面按它在 DontsKb 里的经历排列。每个问题都可以单独读。
+[这篇笔记](examples/pi-agent-loop.md)从一段日志追问「为什么会出现两次 `turn_end`？」。下面按它在 DontsApp 里的经历排列。每个问题都可以单独读。
 
 | 遇到的问题 | 读完能分清什么 |
 | --- | --- |

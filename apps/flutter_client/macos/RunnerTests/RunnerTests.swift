@@ -2,7 +2,7 @@ import Cocoa
 import FlutterMacOS
 import WebKit
 import XCTest
-@testable import DontsKb_Flutter
+@testable import DontsApp
 
 final class RunnerTests: XCTestCase {
   // An isolated pasteboard keeps the user's actual clipboard intact.

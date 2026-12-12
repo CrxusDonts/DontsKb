@@ -36,8 +36,8 @@
 
 ### 参考实现与取舍
 
-- ChatGPT 公开了用户可随时查看、纠正、删除记忆的方式，DontsKb 沿用透明可控的设置页管理。[ChatGPT 记忆说明](https://help.openai.com/en/articles/8590148-memory-in-chatgpt)
-- Letta 与 LangMem 采用后台延迟归并思路；DontsKb 将后台语义整理与 PostgreSQL 事务性版本/水位守卫结合，兼顾零词表摩擦与强一致性。[Letta 的后台记忆计算](https://www.letta.com/blog/sleep-time-compute/) · [LangMem 延迟处理示例](https://langchain-ai.github.io/langmem/guides/delayed_processing/)
+- ChatGPT 公开了用户可随时查看、纠正、删除记忆的方式，DontsApp 沿用透明可控的设置页管理。[ChatGPT 记忆说明](https://help.openai.com/en/articles/8590148-memory-in-chatgpt)
+- Letta 与 LangMem 采用后台延迟归并思路；DontsApp 将后台语义整理与 PostgreSQL 事务性版本/水位守卫结合，兼顾零词表摩擦与强一致性。[Letta 的后台记忆计算](https://www.letta.com/blog/sleep-time-compute/) · [LangMem 延迟处理示例](https://langchain-ai.github.io/langmem/guides/delayed_processing/)
 
 ## 冷层混合检索与异步向量化
 

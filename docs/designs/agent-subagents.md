@@ -2,7 +2,7 @@
 
 [首页](../../README.md) / [文档中心](../README.md) / Agent 设计
 
-父任务在需要将独立调研或审阅工作并行拆分时，通过 `delegate_tasks` 派生单层子 Agent。交互稿见 [DontsKb · 子 Agent 交互设计](https://stitch.google.com/projects/15938231251672752113)（[桌面运行态](https://stitch.google.com/projects/15938231251672752113?node-id=a3a123c863e34058a9a88b8ce665f3a9) · [失败诊断态](https://stitch.google.com/projects/15938231251672752113?node-id=a61df11e618044b1928f6b1f030f0d50) · [窄屏与迷你面板完成态](https://stitch.google.com/projects/15938231251672752113?node-id=ea749c68b6ab4d8190df125e62c28246)）。
+父任务在需要将独立调研或审阅工作并行拆分时，通过 `delegate_tasks` 派生单层子 Agent。交互稿见 [DontsApp · 子 Agent 交互设计](https://stitch.google.com/projects/15938231251672752113)（[桌面运行态](https://stitch.google.com/projects/15938231251672752113?node-id=a3a123c863e34058a9a88b8ce665f3a9) · [失败诊断态](https://stitch.google.com/projects/15938231251672752113?node-id=a61df11e618044b1928f6b1f030f0d50) · [窄屏与迷你面板完成态](https://stitch.google.com/projects/15938231251672752113?node-id=ea749c68b6ab4d8190df125e62c28246)）。
 
 ## 核心原则：推轻摘要、拉全详情
 

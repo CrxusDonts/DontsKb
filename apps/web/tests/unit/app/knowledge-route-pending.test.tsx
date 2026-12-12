@@ -65,7 +65,7 @@ it('renders inline pending placeholders without duplicating the sidebar or full 
     const { container, unmount } = render(ui);
     const status = screen.getByRole('status', { name: label });
     expect(status).toHaveAttribute('aria-busy', 'true');
-    expect(container.textContent).not.toContain('DontsKb');
+    expect(container.textContent).not.toContain('DontsApp');
     expect(container.querySelector('.workspace-main')).toBeNull();
     expect(container.querySelector('.h-dvh')).toBeNull();
     unmount();

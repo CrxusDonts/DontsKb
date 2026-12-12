@@ -86,7 +86,7 @@ export function DesignSystemPage() {
             <div className="flex items-center gap-3">
               <span className="kb-glass-chrome inline-flex h-11 items-center gap-2 rounded-full px-3.5 text-[15px] font-semibold text-kb-ink">
                 <Sparkles aria-hidden="true" className="size-3.5 text-kb-amber" />
-                DontsKb
+                DontsApp
               </span>
               <div className="min-w-0">
                 <h1 className="m-0 text-[28px] sm:text-[34px] font-bold leading-tight text-kb-ink">设计系统</h1>

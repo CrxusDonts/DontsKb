@@ -20,14 +20,14 @@ describe('RouteShellSkeleton', () => {
     render(<RouteShellSkeleton variant="home" label="正在载入首页…" />);
     const status = screen.getByRole('status', { name: '正在载入首页…' });
     expect(status).toHaveAttribute('aria-busy', 'true');
-    expect(status.textContent).toContain('DontsKb');
+    expect(status.textContent).toContain('DontsApp');
   });
 
   it('侧栏折叠偏好为 true 时不再渲染侧栏占位', () => {
     window.localStorage.setItem('dontskb:shell-sidebar-collapsed', 'true');
     render(<RouteShellSkeleton variant="document" label="正在载入文档…" />);
     const status = screen.getByRole('status', { name: '正在载入文档…' });
-    expect(status.textContent).not.toContain('DontsKb');
+    expect(status.textContent).not.toContain('DontsApp');
   });
 
   it('AgentRoutePending 根据 URL 是否带会话参数切换 Hero 或对话骨架', () => {

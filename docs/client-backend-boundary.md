@@ -2,7 +2,7 @@
 
 [首页](../README.md) / [文档中心](README.md) / 架构与公开契约
 
-DontsKb 在同一代码仓库中维护多端客户端（`apps/`、`packages/`）与唯一业务后端（`backend/`）。双方只通过 Java 公开 HTTP 契约协作，客户端不依赖后端内部实现或直接访问数据库。
+DontsApp 在同一代码仓库中维护多端客户端（`apps/`、`packages/`）与唯一业务后端（`backend/`）。双方只通过 Java 公开 HTTP 契约协作，客户端不依赖后端内部实现或直接访问数据库。
 
 ## 职责划分
 

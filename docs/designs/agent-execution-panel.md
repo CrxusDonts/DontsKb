@@ -15,7 +15,7 @@ Web 采用 Cuelark 的执行轨道、模型摘要与工具调用组件。Flutter
 
 ## 早期方案的参考
 
-| 产品与证据 | 能确认的交互 | 取用于 DontsKb |
+| 产品与证据 | 能确认的交互 | 取用于 DontsApp |
 | --- | --- | --- |
 | Codex 桌面。核对本机桌面发行包 26.1120.50957 的会话组件与本地化文案，并查阅 [OpenAI 的桌面应用介绍](https://openai.com/index/introducing-the-codex-app/)。 | 客户端有按用时汇总工作的标题，以及读文件、运行命令的集合文案和单独的审批状态。官方介绍展示在会话内审阅变更和按需进入编辑器。此次没有操作一条 Codex 任务来重现异常。 | 完成态用可信的任务状态和耗时，用户仍可以直达明细。 |
 | Cursor。查阅 [Compact chats](https://cursor.com/changelog/3-4) 与 [IDE 发布说明](https://prod.cursor.com/docs/release-notes/ide)。 | 官方把简洁结果、关键中间步骤和接近完整的记录分为三档。折叠的子 Agent 卡也能露出待批准操作。发布说明确认长会话滚动经过优化，未说明具体锚定算法。 | 在同一任务里渐进展开，审批和恢复留在主对话。 |

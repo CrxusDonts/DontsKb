@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('buildThemedWidgetHtml', () => {
-  it('wraps HTML fragments with viewport meta and light/dark DontsKb theme variables', () => {
+  it('wraps HTML fragments with viewport meta and light/dark DontsApp theme variables', () => {
     const light = buildThemedWidgetHtml('<button id="run">演示</button>', false);
     expect(light).toContain('<!doctype html>');
     expect(light).toContain('<html data-theme="light">');

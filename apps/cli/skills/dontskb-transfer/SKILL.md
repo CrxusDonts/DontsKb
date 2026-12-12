@@ -1,6 +1,6 @@
 ---
 name: dontskb-transfer
-description: 按指定范围导入或导出 DontsKb 内容。适合单篇 Markdown、多篇或子树归档，以及导入本地 Markdown 或知识库归档后核对结果。
+description: 按指定范围导入或导出 DontsApp 内容。适合单篇 Markdown、多篇或子树归档，以及导入本地 Markdown 或知识库归档后核对结果。
 ---
 
 # 导入与导出

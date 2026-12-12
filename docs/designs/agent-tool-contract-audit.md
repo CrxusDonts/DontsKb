@@ -1,4 +1,4 @@
-# DontsKb CLI 与 Agent 工具契约审计
+# DontsApp CLI 与 Agent 工具契约审计
 
 [首页](../../README.md) / [文档中心](../README.md) / Agent 设计
 
@@ -6,7 +6,7 @@
 
 ## 从三个实现取什么
 
-| 来源 | 公开证据 | 在 DontsKb 的取舍 |
+| 来源 | 公开证据 | 在 DontsApp 的取舍 |
 | --- | --- | --- |
 | Pi | 作者解释早期版本为何只选少量可组合的操作。现行 read 实现限制单页行数和字节并给出续读位置，edit 要求旧文本可唯一定位，并返回变更细节。[作者文章](https://mariozechner.at/posts/2025-11-30-pi-coding-agent/) · [read 源码](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/read.ts) · [edit 源码](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/edit.ts) | 给分页指定单位，返回可直接传回的游标。整写、局部编辑以及面向人的差异预览有各自的输入成本与使用场景。 |
 | Codex | 工程文章解释模型、工具执行和下一轮输入的循环。公开 patch 处理器解析调用并接入权限和执行结果；服务端协议另外向客户端报告进度和审批。[工程文章](https://openai.com/index/unrolling-the-codex-agent-loop/) · [处理器源码](https://github.com/openai/codex/blob/main/codex-rs/core/src/tools/handlers/apply_patch.rs) · [App Server](https://openai.com/index/unlocking-the-codex-harness/) | 模型只要足以决定下一步的结果。服务端保留归属、版本和操作记录，界面沿同一执行记录显示进度。 |

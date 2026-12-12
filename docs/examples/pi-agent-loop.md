@@ -1,6 +1,6 @@
 # Pi Agent 的工具调用循环
 
-[DontsKb](../../README.md) / [文档](../README.md) / 源码阅读示例
+[DontsApp](../../README.md) / [文档](../README.md) / 源码阅读示例
 
 为什么只提了一个问题，却收到了两次 `turn_end`？
 
@@ -68,6 +68,6 @@ sequenceDiagram
 | 模型被中止，随后收到 `agent_end` | 停止消费，保留中止原因，避免把它算作成功。 |
 | 浏览器断线，服务端仍在执行 | 连接清理与取消任务分开处理。重连后按服务端记录恢复进度。 |
 
-最后一条取决于服务端如何设计。以 DontsKb 为例，Java 后端使用 AgentScope。客户端先取会话快照，再从 `sequence` 续订 SSE。写文章还要等提案确认和保存回执。即使前端已经显示一段流式回答，文章也可能仍停在原来的修订。
+最后一条取决于服务端如何设计。以 DontsApp 为例，Java 后端使用 AgentScope。客户端先取会话快照，再从 `sequence` 续订 SSE。写文章还要等提案确认和保存回执。即使前端已经显示一段流式回答，文章也可能仍停在原来的修订。
 
-可以继续对照 [DontsKb 的事件协议](../agent-runtime.md#公开-http-api-与-sse-事件协议)、[任务交付检查](../../backend/agent/src/main/java/com/donts/backend/agent/application/execution/TaskDelivery.java)和[改稿后的恢复路径](../internal-agent.md#为什么点完确认还能接着聊)。
+可以继续对照 [DontsApp 的事件协议](../agent-runtime.md#公开-http-api-与-sse-事件协议)、[任务交付检查](../../backend/agent/src/main/java/com/donts/backend/agent/application/execution/TaskDelivery.java)和[改稿后的恢复路径](../internal-agent.md#为什么点完确认还能接着聊)。

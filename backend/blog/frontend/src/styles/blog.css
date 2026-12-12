@@ -1,7 +1,7 @@
 @import "@dontskb/editor/browser/rich-blocks.css";
 
 /* Layout inspired by Astro Theme Pure (cworld1/astro-theme-pure v4.1.6, Apache-2.0).
-   This stylesheet is original to DontsKb; it shares no workspace UI tokens. */
+   This stylesheet is original to DontsApp; it shares no workspace UI tokens. */
 :root {
   --blog-color-scheme: light;
   color-scheme: var(--blog-color-scheme);

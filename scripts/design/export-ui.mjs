@@ -84,7 +84,7 @@ try {
                       favorites: [],
                       recent: ['fixture-parent', 'spec', 'editor'].map((documentId, index) => ({
                         documentId,
-                        title: ['开始使用 DontsKb', '页面树的交互与视觉设计规范', '编辑器体验'][index],
+                        title: ['开始使用 DontsApp', '页面树的交互与视觉设计规范', '编辑器体验'][index],
                         previewText: '从材料开始，保留来源，并把知识整理成可以继续使用的文章。',
                         updatedAt: '2026-10-11T00:00:00Z',
                         visitedAt: '2026-10-11T00:00:00Z',

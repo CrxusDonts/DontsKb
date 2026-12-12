@@ -302,7 +302,7 @@ export function useDocumentEditingSession({
   const restoreVersion = async (versionId: string) => {
     requireSettledExternalWrite();
     if (unsupportedDraftError !== undefined) {
-      throw new Error('Upgrade DontsKb before restoring history while a newer local draft is retained.');
+      throw new Error('Upgrade DontsApp before restoring history while a newer local draft is retained.');
     }
     if (pendingUploadsRef.current) throw new Error('Finish uploads before restoring a version.');
     if (!beginReplacement('history')) throw new Error('Another document replacement is pending.');
@@ -519,7 +519,7 @@ export function useDocumentEditingSession({
     restoreDisabledReason: externalWritePending
       ? externalWritePendingMessage
       : unsupportedDraftError !== undefined
-        ? '请先升级 DontsKb 并恢复较新版本的本地草稿。'
+        ? '请先升级 DontsApp 并恢复较新版本的本地草稿。'
         : hasPendingUploads
           ? '请先完成或移除正在上传的文件。'
           : undefined,

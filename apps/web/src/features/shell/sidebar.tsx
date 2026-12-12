@@ -91,7 +91,7 @@ export function Sidebar({
               </svg>
             </span>
             <span className="truncate font-kb-ui text-[16px] font-semibold tracking-[-0.015em] text-kb-ink">
-              DontsKb
+              DontsApp
             </span>
           </div>
           {closeDrawer ? (

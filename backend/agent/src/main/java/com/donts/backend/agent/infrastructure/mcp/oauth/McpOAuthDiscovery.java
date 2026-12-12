@@ -101,7 +101,7 @@ public class McpOAuthDiscovery {
             .header("Content-Type", "application/json")
             .POST(
                 HttpRequest.BodyPublishers.ofString(
-                    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"DontsKb\",\"version\":\"1\"}}}"));
+                    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"DontsApp\",\"version\":\"1\"}}}"));
     HttpResponse<String> challenge = request(resource, initializeRequest);
     if (challenge.statusCode() != 401) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);

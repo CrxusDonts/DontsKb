@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 const binary = process.env.DONTKSB_CLI_BINARY;
 
-if (!binary) throw new Error('DONTKSB_CLI_BINARY must point to a compiled DontsKb CLI executable.');
+if (!binary) throw new Error('DONTKSB_CLI_BINARY must point to a compiled DontsApp CLI executable.');
 
 test('compiled CLI executes commands without Node.js', async () => {
   const configDir = await mkdtemp(join(tmpdir(), 'dontskb-binary-'));

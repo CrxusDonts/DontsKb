@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 536" width="960" height="536" role="img" aria-labelledby="agent-sequence-title agent-sequence-desc">
-  <title id="agent-sequence-title">DontsKb 如何修正一条关于 Pi Agent 的技术笔记</title>
+  <title id="agent-sequence-title">DontsApp 如何修正一条关于 Pi Agent 的技术笔记</title>
   <desc id="agent-sequence-desc">开发者要求修正有关 turn_end 的结论，模型请求读取和编辑文档，后端在默认审批模式下暂停。用户确认后，后端核对修订号并保存，模型收到回执后继续回答。</desc>
   <style>
     svg { --paper:#f6f6f4; --ink:#19191d; --soft:#535b65; --line:#657380; --rule:#aab4bd; --mist:#dce5eb; --hot:#875514; --warm:#f2c97a }
@@ -43,7 +43,7 @@
     <rect x="744" y="24" width="176" height="52" rx="8"/>
   </g>
   <text class="actor" x="128" y="57">开发者</text>
-  <text class="actor" x="480" y="57">DontsKb 后端</text>
+  <text class="actor" x="480" y="57">DontsApp 后端</text>
   <text class="actor" x="832" y="57">对话模型</text>
   <text x="304" y="104">修正 turn_end 的说明</text>
   <text x="656" y="144">任务、上下文和可用工具</text>

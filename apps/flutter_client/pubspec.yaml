@@ -1,5 +1,5 @@
 name: dontskb_client
-description: DontsKb native knowledge workspace.
+description: DontsApp is a self-hosted personal workspace for collecting ideas, research, writing and publishing.
 publish_to: none
 version: 0.2.62+64
 

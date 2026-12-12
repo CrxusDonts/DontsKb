@@ -26,7 +26,7 @@ import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
 
 /**
- * DontsKb Agent 统一 Langfuse OpenTelemetry 追踪门面。
+ * DontsApp Agent 统一 Langfuse OpenTelemetry 追踪门面。
  *
  * <p>未启用时所有入口零分配直通；启用时基于独立受管 {@link LangfuseSdkHandle} 产出带完整业务载荷、
  * 真实模型名、TTFT 与互斥 Token 分桶的父子 Span 树。

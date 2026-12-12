@@ -8,25 +8,25 @@ const DEFAULT_API_ORIGIN = 'https://kb.ddonts.com';
 
 export const RELEASE_TRACKS = {
   'flutter-macos': {
-    label: 'DontsKb Flutter macOS',
+    label: 'DontsApp macOS',
     tagPattern: /^flutter-macos-v(\d+)\.(\d+)\.(\d+)(?:-([0-9a-f]{7,40}))?$/,
     stablePattern: /^flutter-macos-v(\d+)\.(\d+)\.(\d+)$/,
     paths: ['apps/flutter_client', 'apps/editor-host', 'packages/editor', 'backend/blog/frontend'],
   },
   android: {
-    label: 'DontsKb Android',
+    label: 'DontsApp Android',
     tagPattern: /^android-v(\d+)\.(\d+)\.(\d+)$/,
     stablePattern: /^android-v(\d+)\.(\d+)\.(\d+)$/,
     paths: ['apps/flutter_client', 'apps/editor-host', 'packages/editor', 'backend/blog/frontend'],
   },
   cli: {
-    label: 'DontsKb CLI',
+    label: 'DontsApp CLI',
     tagPattern: /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/,
     stablePattern: /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/,
     paths: ['apps/cli', 'packages/sdk', 'scripts/install-cli.sh'],
   },
   'browser-extension': {
-    label: 'DontsKb 浏览器扩展',
+    label: 'DontsApp 浏览器扩展',
     tagPattern: /^browser-extension-v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$/,
     stablePattern: /^browser-extension-v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$/,
     paths: ['apps/browser-extension', 'packages/sdk', 'packages/ui'],
@@ -245,8 +245,8 @@ function buildInstallSection(parsedTag, { repo, apiOrigin, signed }) {
   if (parsedTag.track === 'flutter-macos') {
     const modeNote =
       signed === false
-        ? `未签名测试包（\`DontsKb-Flutter-${parsedTag.version}-macos-unsigned.dmg\` / \`.zip\`），仅用于本地验证。`
-        : `含 Apple 签名公证安装包 \`DontsKb-Flutter-${parsedTag.version}-macos.dmg\` 与应用归档 \`.zip\`，已安装用户可在应用内通过 Sparkle 检查更新。`;
+        ? `未签名测试包（\`DontsApp-${parsedTag.version}-macos-unsigned.dmg\` / \`.zip\`），仅用于本地验证。`
+        : `含 Apple 签名公证安装包 \`DontsApp-${parsedTag.version}-macos.dmg\` 与应用归档 \`.zip\`，已安装用户可在应用内通过 Sparkle 检查更新。`;
     return [
       `- **适用环境**：macOS 14.4 及以上，默认连接 \`${apiOrigin}\`。`,
       `- **安装与更新**：${modeNote}`,

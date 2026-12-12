@@ -45,7 +45,7 @@ if [ -n "$requested_version" ]; then
 else
   tag=$(latest_tag)
   if [ -z "$tag" ]; then
-    printf 'No stable DontsKb CLI release found.\n' >&2
+    printf 'No stable DontsApp CLI release found.\n' >&2
     exit 1
   fi
 fi
@@ -60,7 +60,7 @@ is_digits() {
   case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac
 }
 if [ "$tag" != "v$version" ] || [ "$numeric_version" != "$major.$minor.$patch" ] || ! is_digits "$major" || ! is_digits "$minor" || ! is_digits "$patch"; then
-  printf 'Invalid DontsKb CLI release tag: %s\n' "$tag" >&2
+  printf 'Invalid DontsApp CLI release tag: %s\n' "$tag" >&2
   exit 1
 fi
 
@@ -137,7 +137,7 @@ fi
 
 installed_help=$("$extract_dir/dontskb" --help)
 case "$installed_help" in
-  'DontsKb CLI ('*'java-v1'*|'DontsKb Java CLI ('*'java-v1'*) ;;
+  'DontsApp CLI ('*'java-v1'*|'DontsKb CLI ('*'java-v1'*|'DontsKb Java CLI ('*'java-v1'*) ;;
   *)
     printf 'Release %s does not advertise the supported java-v1 protocol; existing installation is unchanged.\n' "$tag" >&2
     exit 1
@@ -197,7 +197,7 @@ fi
 case "$installed_help" in
   *'dontskb update '*) printf '检查新版：dontskb update --check。升级：dontskb update。\n' ;;
 esac
-printf 'Installed DontsKb CLI %s to %s/dontskb\n' "$version" "$install_dir"
+printf 'Installed DontsApp CLI %s to %s/dontskb\n' "$version" "$install_dir"
 case ":${PATH:-}:" in
   *":$install_dir:"*) ;;
   *) printf 'Add %s to PATH before running dontskb.\n' "$install_dir" ;;

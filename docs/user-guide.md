@@ -1,8 +1,8 @@
-# 在 DontsKb 写第一篇文章
+# 在 DontsApp 写第一篇文章
 
 [项目首页](../README.md) / [文档](README.md) / 使用指南
 
-DontsKb 是个人工作区。第一次登录需要部署者创建的账号。还没有运行服务的话，先看[本地全栈启动](development.md#本地全栈启动)。下面的收集、编辑、分享与发布都能在没有模型的情况下完成。示例成文见[《Pi Agent 的工具调用循环》](examples/pi-agent-loop.md)。
+DontsApp 是个人工作区。第一次登录需要部署者创建的账号。还没有运行服务的话，先看[本地全栈启动](development.md#本地全栈启动)。下面的收集、编辑、分享与发布都能在没有模型的情况下完成。示例成文见[《Pi Agent 的工具调用循环》](examples/pi-agent-loop.md)。
 
 ## 先把素材收进来
 

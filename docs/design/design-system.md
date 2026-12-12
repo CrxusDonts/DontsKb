@@ -1,6 +1,6 @@
 # Native 设计系统（液态玻璃 · 方案 A）
 
-DontsKb 全工作区（Web、浏览器扩展、Flutter macOS/Android 与内嵌编辑器 `apps/editor-host`）采用 **Native（液态玻璃 · 方案 A：悬浮玻璃壳 + 静谧实感阅读面）** 设计系统：以暖白/深黑曜石大气画布、顶部冷雾与右上局部暖辉、大连续圆角悬浮磨砂玻璃外壳、克制琥珀点缀与暖辉主胶囊建立空间层次，同时用高可读实感纸面承载长时间连续写作与阅读。
+DontsApp 全工作区（Web、浏览器扩展、Flutter macOS/Android 与内嵌编辑器 `apps/editor-host`）采用 **Native（液态玻璃 · 方案 A：悬浮玻璃壳 + 静谧实感阅读面）** 设计系统：以暖白/深黑曜石大气画布、顶部冷雾与右上局部暖辉、大连续圆角悬浮磨砂玻璃外壳、克制琥珀点缀与暖辉主胶囊建立空间层次，同时用高可读实感纸面承载长时间连续写作与阅读。
 
 - **视觉母本**：[DESIGN.md](../../DESIGN.md)（Native 设计语言硬性规则）
 - **工程规格**：[2026-12-05-native-redesign-design.md](../superpowers/specs/2026-12-05-native-redesign-design.md)

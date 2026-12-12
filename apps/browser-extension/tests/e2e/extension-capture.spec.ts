@@ -207,7 +207,7 @@ test('real MV3 permission, device auth and current-page capture', async () => {
     { id: extensionId, host: `${pageOrigin}/*` },
   );
   await settings.close();
-  await popup.getByLabel('你的 DontsKb 服务器').fill(origin);
+  await popup.getByLabel('你的 DontsApp 服务器').fill(origin);
   await popup.getByRole('button', { name: '连接收集箱' }).click();
   await expect(popup.getByText('请在打开的页面确认授权。确认码', { exact: false })).toBeVisible({ timeout: 10000 });
   let approval: Page | undefined;
@@ -305,7 +305,7 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   await popup.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('canvas'));
-  await expect(popup.getByRole('heading', { name: 'DontsKb', exact: true })).toHaveCSS('color', await tokenColor('fg'));
+  await expect(popup.getByRole('heading', { name: 'DontsApp', exact: true })).toHaveCSS('color', await tokenColor('fg'));
   await expect(popup.getByRole('heading', { name: '没有元数据', exact: true }).locator('..')).toHaveCSS(
     'background-color',
     await tokenColor('glass'),

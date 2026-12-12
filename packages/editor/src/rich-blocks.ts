@@ -173,7 +173,7 @@ export function richBlockFormatHint(lang: string | null | undefined): string {
   if (isDontskbRichBlockLanguage(normalized)) {
     return RICH_BLOCK_FORMAT_HINTS[normalized];
   }
-  return '请确认代码块语言与 JSON 结构符合 DontsKb Rich Block v1 规范。';
+  return '请确认代码块语言与 JSON 结构符合 DontsApp Rich Block v1 规范。';
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

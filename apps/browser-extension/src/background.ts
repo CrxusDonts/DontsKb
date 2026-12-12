@@ -193,7 +193,7 @@ async function updateBadge() {
     text: failed || status.state === 'permission_missing' ? '!' : pending ? '…' : jobs.length ? '✓' : '',
   });
   await chrome.action.setTitle({
-    title: failed ? '内容已保留，打开收集箱重试' : pending ? '内容已排队，等待保存' : 'DontsKb 收集箱',
+    title: failed ? '内容已保留，打开收集箱重试' : pending ? '内容已排队，等待保存' : 'DontsApp 收集箱',
   });
 }
 chrome.contextMenus.onClicked.addListener((info, tab) => {

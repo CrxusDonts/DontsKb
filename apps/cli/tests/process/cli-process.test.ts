@@ -93,7 +93,7 @@ it('ships CLI help/version and leaves old config unclaimed', async () => {
   const manifest = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
   expect((await run(['--version'])).stdout.trim()).toBe(manifest.version);
   const help = await run(['--help']);
-  expect(help.stdout).toContain('DontsKb CLI');
+  expect(help.stdout).toContain('DontsApp CLI');
   for (const group of ['docs', 'changes', 'schema', 'captures']) expect(help.stdout).toContain(group);
   const commitHelp = await run(['changes', 'commit', '--help']);
   expect(commitHelp.stdout).toContain('dontskb changes commit --file <file>');

@@ -2,9 +2,9 @@
   <img src="apps/web/public/favicon.svg" width="80" height="80" alt="">
 </p>
 
-<h1 align="center">DontsKb</h1>
+<h1 align="center">DontsApp</h1>
 
-<p align="center"><strong>和 Agent 一起写作的自托管个人知识库</strong></p>
+<p align="center"><strong>自托管的个人工作区，和 AI Agent 一起收集、研究、写作与发布</strong></p>
 
 <p align="center">
   <a href="docs/examples/pi-agent-loop.md">调研示例</a> ·
@@ -16,14 +16,14 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workspace-dark.png">
-  <img src="docs/assets/workspace-light.png" width="100%" alt="DontsKb 工作区。左侧是后端研发笔记，中间是 Pi Agent 调用日志工具的时序图，右侧是对 turn_end 的讨论。">
+  <img src="docs/assets/workspace-light.png" width="100%" alt="DontsApp 工作区。左侧是后端研发笔记，中间是 Pi Agent 调用日志工具的时序图，右侧是对 turn_end 的讨论。">
 </picture>
 
 <p align="center"><sub>Web 工作区 · Pi Agent 源码笔记与模拟对话</sub></p>
 
 读框架源码时，浏览器里开着十几个标签页，终端里有一段复现日志，聊天记录里还有个挺有说服力的解释。过了两周，再回头看笔记，最难找的往往是**当时凭什么得出这个结论**。
 
-DontsKb 把网页摘录、自己的推演和 Agent 查到的依据放在同一个工作区。你可以从一张收集卡片写起，边读代码边画时序图，让 Agent 核对其中一段，最后把定稿发布到自己的博客。
+DontsApp 把网页摘录、自己的推演和 Agent 查到的依据放在同一个工作区。你可以从一张收集卡片写起，边读代码边画时序图，让 Agent 核对其中一段，最后把定稿发布到自己的博客。
 
 ## 一次源码调研，从两个事件开始
 
@@ -51,9 +51,9 @@ DontsKb 把网页摘录、自己的推演和 Agent 查到的依据放在同一�
 
 默认审批下，Agent 先把改动交给你审阅。假设它读到的是第 7 版，确认时后端还会再检查一次修订号。另一台设备已经保存了第 8 版时，旧提案会停在冲突处，等你基于最新正文重新处理。
 
-![DontsKb 的改稿时序。模型读取第 7 版文章并提议修正 turn_end 的说明，开发者确认后，后端保存第 8 版并把回执交还模型。](docs/assets/agent-sequence.svg)
+![DontsApp 的改稿时序。模型读取第 7 版文章并提议修正 turn_end 的说明，开发者确认后，后端保存第 8 版并把回执交还模型。](docs/assets/agent-sequence.svg)
 
-这次改稿由 **DontsKb 的内置 Agent** 执行。它在 Java 后端通过 AgentScope 调用模型和工具，Pi 是笔记里的研究对象。等待你确认时，后端保留工具调用的进度，释放执行租约。确认后，保存回执会配回原来的调用，模型据此继续回答。
+这次改稿由 **DontsApp 的内置 Agent** 执行。它在 Java 后端通过 AgentScope 调用模型和工具，Pi 是笔记里的研究对象。等待你确认时，后端保留工具调用的进度，释放执行租约。确认后，保存回执会配回原来的调用，模型据此继续回答。
 
 [跟着这次改稿读源码](docs/internal-agent.md#一次改稿经过哪些代码) · [系统提示词](backend/agent/src/main/resources/agent-prompts/core.md) · [工具目录](docs/designs/agent-tool-contract-audit.md#内置-agent-工具逐项决定)
 
@@ -104,7 +104,7 @@ dontskb search 'turn_end' --scope all
 
 ## 系统架构
 
-DontsKb 采用 Java 25 与 Spring Boot 构建模块化单体。身份、附件、知识库、收集、博客与 Agent 由同一个应用装配和交付。Web 与 Flutter 共用 Tiptap 块编辑器，各端按同一份 [OpenAPI](backend/backend-app/src/main/resources/static/openapi.yaml) 接入。
+DontsApp 采用 Java 25 与 Spring Boot 构建模块化单体。身份、附件、知识库、收集、博客与 Agent 由同一个应用装配和交付。Web 与 Flutter 共用 Tiptap 块编辑器，各端按同一份 [OpenAPI](backend/backend-app/src/main/resources/static/openapi.yaml) 接入。
 
 ![工作区、自动化工具和公开阅读页连接同一个 Java 后端，PostgreSQL 保存正文与历史，Redis 管理会话和缓存，私有 S3 保存文件。](docs/assets/system-map.svg)
 

@@ -1,4 +1,4 @@
-# 在 DontsKb 中使用通用 Agent
+# 在 DontsApp 中使用通用 Agent
 
 [项目首页](../README.md) / [文档](README.md) / 通用 Agent
 
@@ -15,7 +15,7 @@
 
 ## 一次改稿经过哪些代码
 
-假设你正编辑[《Pi Agent 的工具调用循环》](examples/pi-agent-loop.md)，文章已经保存到第 7 版。你在 [Pi 的 runLoop](https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts) 中发现，工具结果写回上下文、一轮结束后，仍有可能继续请求模型。现在请 DontsKb 修正笔记中的判断。下图展示这次改稿的一种可能顺序。
+假设你正编辑[《Pi Agent 的工具调用循环》](examples/pi-agent-loop.md)，文章已经保存到第 7 版。你在 [Pi 的 runLoop](https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts) 中发现，工具结果写回上下文、一轮结束后，仍有可能继续请求模型。现在请 DontsApp 修正笔记中的判断。下图展示这次改稿的一种可能顺序。
 
 ![一次编辑的请求、提案、确认和保存回执](assets/agent-sequence.svg)
 

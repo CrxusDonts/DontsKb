@@ -2,7 +2,7 @@
 
 [首页](../README.md) / [文档中心](README.md) / 开发、测试与运维
 
-DontsKb 的新提交统一采用 Conventional Commits 类型前缀与中文说明。历史提交保持原样，不重写。
+DontsApp 的新提交统一采用 Conventional Commits 类型前缀与中文说明。历史提交保持原样，不重写。
 
 ## 首行格式
 

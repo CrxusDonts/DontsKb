@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-labelledby="system-map-title system-map-desc">
-  <title id="system-map-title">DontsKb 的应用与存储架构</title>
+  <title id="system-map-title">DontsApp 的应用与存储架构</title>
   <desc id="system-map-desc">工作区、扩展、CLI 和公开阅读页由同一 Java 后端服务，正文与版本保存在 PostgreSQL，会话和缓存使用 Redis，文件保存在私有 S3。</desc>
   <style>
     svg { --paper:#f6f6f4; --ink:#19191d; --soft:#535b65; --line:#72808c; --rule:#d5dadd; --mist:#dce5eb; --accent:#f2c97a; --core:#21262b; --white:#fafafa; --sub:#c0cbd2 }
@@ -62,7 +62,7 @@
       <path d="M20 6Q12 1 1 4v28q11-3 19 2 8-5 19-2V4Q28 1 20 6Zm0 0v28"/>
       <path d="M28 4v14l3.5-3 3.5 3V4Z" fill="var(--accent)" stroke="none"/>
     </g>
-    <text x="480" y="172" style="font-size:30px;font-weight:650;fill:var(--white)">DontsKb</text>
+    <text x="480" y="172" style="font-size:30px;font-weight:650;fill:var(--white)">DontsApp</text>
     <text class="note" x="480" y="200" style="fill:var(--sub)">Java 25 · Spring Boot</text>
     <path d="M388 228H572" stroke="var(--line)" opacity=".7"/>
     <text class="item" x="480" y="268">文档与版本</text>

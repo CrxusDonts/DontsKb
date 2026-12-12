@@ -2,7 +2,7 @@
 
 [项目首页](../../README.md) · [文档中心](../../docs/README.md) · [正文内容契约](../../docs/content-contracts.md) · [文档变更 API](../../docs/content-changes-api.md)
 
-> DontsKb 跨端共享的 Tiptap 3 正文核心包。Web 工作区、原生编辑器宿主和公开博客前端共同依赖它，以保证同一篇文档在不同端上的块结构、校验规则、Markdown 转换结果和检索投影完全一致。
+> DontsApp 跨端共享的 Tiptap 3 正文核心包。Web 工作区、原生编辑器宿主和公开博客前端共同依赖它，以保证同一篇文档在不同端上的块结构、校验规则、Markdown 转换结果和检索投影完全一致。
 
 ## 常用命令
 

@@ -1664,7 +1664,7 @@ describe('DocumentPage', () => {
     await userEvent.click(screen.getByRole('tab', { name: '历史' }));
     await userEvent.click(await screen.findByRole('button', { name: /Historical title/ }));
     expect(await screen.findByRole('button', { name: '恢复此版本' })).toBeDisabled();
-    expect(screen.getByText('请先升级 DontsKb 并恢复较新版本的本地草稿。')).toBeVisible();
+    expect(screen.getByText('请先升级 DontsApp 并恢复较新版本的本地草稿。')).toBeVisible();
     expect(versionApi.restores).toEqual([]);
   });
 

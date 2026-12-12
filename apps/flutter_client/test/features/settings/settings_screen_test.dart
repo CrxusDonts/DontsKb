@@ -465,13 +465,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('DontsKb macOS'), findsOneWidget);
+      expect(find.text('DontsApp macOS'), findsOneWidget);
       expect(find.textContaining('2026-11-24T01:30:00Z'), findsNothing);
       expect(find.textContaining('年'), findsWidgets);
       await tester.tap(find.text('下一页'));
       await tester.pump();
       expect(find.text('正在加载第 2 页设备…'), findsOneWidget);
-      expect(find.text('DontsKb macOS'), findsOneWidget);
+      expect(find.text('DontsApp macOS'), findsOneWidget);
       expect(find.byType(KbSkeleton), findsNothing);
       api.secondPage.complete({
         'items': [
@@ -725,7 +725,7 @@ class _DevicesFixtureApi extends FakeSettingsApi {
         'items': [
           {
             'id': 'dev-1',
-            'clientName': 'DontsKb macOS',
+            'clientName': 'DontsApp macOS',
             'createdAt': '2026-11-24T01:30:00Z',
             'expiresAt': '2026-12-24T01:30:00Z',
             'revokedAt': null,

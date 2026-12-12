@@ -183,9 +183,9 @@ jobs:
           out_dir="$RUNNER_TEMP/flutter-macos-artifacts"
           rm -rf "$out_dir"
           mkdir -p "$out_dir"
-          dmg_name="DontsKb-Flutter-${VERSION}-macos.dmg"
-          zip_name="DontsKb-Flutter-${VERSION}-macos.zip"
-          source_app="apps/flutter_client/build/macos/Build/Products/Release/DontsKb Flutter.app"
+          dmg_name="DontsApp-${VERSION}-macos.dmg"
+          zip_name="DontsApp-${VERSION}-macos.zip"
+          source_app="apps/flutter_client/build/macos/Build/Products/Release/DontsApp.app"
 
           apps/flutter_client/scripts/sign_macos.sh "$source_app" "$out_dir/$dmg_name" "$APPLE_SIGNING_IDENTITY"
 
@@ -203,10 +203,10 @@ jobs:
           mkdir -p "$mount_dir" "$app_stage"
           trap 'hdiutil detach "$mount_dir" -quiet >/dev/null 2>&1 || true; rm -rf "$app_stage"' EXIT
           hdiutil attach "$out_dir/$dmg_name" -nobrowse -readonly -mountpoint "$mount_dir"
-          ditto "$mount_dir/DontsKb Flutter.app" "$app_stage/DontsKb Flutter.app"
+          ditto "$mount_dir/DontsApp.app" "$app_stage/DontsApp.app"
           hdiutil detach "$mount_dir" -quiet
 
-          signed_app="$app_stage/DontsKb Flutter.app"
+          signed_app="$app_stage/DontsApp.app"
           codesign --verify --deep --strict --verbose=2 "$signed_app"
           if ! xcrun stapler staple "$signed_app"; then
             tmp_zip="$RUNNER_TEMP/flutter-app-notary.zip"
@@ -234,13 +234,13 @@ jobs:
           rm -rf "$out_dir" "$stage"
           mkdir -p "$out_dir" "$stage"
           trap 'rm -rf "$stage"' EXIT
-          source_app="apps/flutter_client/build/macos/Build/Products/Release/DontsKb Flutter.app"
-          dmg_name="DontsKb-Flutter-${VERSION}-macos-unsigned.dmg"
-          zip_name="DontsKb-Flutter-${VERSION}-macos-unsigned.zip"
+          source_app="apps/flutter_client/build/macos/Build/Products/Release/DontsApp.app"
+          dmg_name="DontsApp-${VERSION}-macos-unsigned.dmg"
+          zip_name="DontsApp-${VERSION}-macos-unsigned.zip"
 
-          ditto "$source_app" "$stage/DontsKb Flutter.app"
+          ditto "$source_app" "$stage/DontsApp.app"
           ln -s /Applications "$stage/Applications"
-          hdiutil create -volname 'DontsKb Flutter' -srcfolder "$stage" -format UDZO "$out_dir/$dmg_name"
+          hdiutil create -volname 'DontsApp' -srcfolder "$stage" -format UDZO "$out_dir/$dmg_name"
           ditto -c -k --sequesterRsrc --keepParent "$source_app" "$out_dir/$zip_name"
       - name: Sign Sparkle update and appcast
         if: ${{ startsWith(github.ref, 'refs/tags/flutter-macos-v') }}
@@ -252,8 +252,8 @@ jobs:
           set -euo pipefail
           test -n "$SPARKLE_PRIVATE_KEY"
           out_dir="$RUNNER_TEMP/flutter-macos-artifacts"
-          archive="$out_dir/DontsKb-Flutter-${VERSION}-macos.zip"
-          app_info="apps/flutter_client/build/macos/Build/Products/Release/DontsKb Flutter.app/Contents/Info.plist"
+          archive="$out_dir/DontsApp-${VERSION}-macos.zip"
+          app_info="apps/flutter_client/build/macos/Build/Products/Release/DontsApp.app/Contents/Info.plist"
           signer="apps/flutter_client/build/macos/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update"
           test -x "$signer"
           node scripts/generate-release-notes.mjs \
@@ -299,13 +299,13 @@ jobs:
             prerelease_flag=()
             latest_flag="--latest"
             is_signed="true"
-            title="DontsKb Flutter macOS $VERSION"
+            title="DontsApp macOS $VERSION"
           else
             tag="flutter-macos-v${VERSION}-${short_sha}"
             prerelease_flag=(--prerelease)
             latest_flag="--latest=false"
             is_signed="${{ inputs.signed }}"
-            title="DontsKb Flutter macOS $VERSION ($short_sha)"
+            title="DontsApp macOS $VERSION ($short_sha)"
           fi
           node scripts/generate-release-notes.mjs \
             --tag "$tag" \

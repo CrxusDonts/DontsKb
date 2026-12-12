@@ -75,7 +75,7 @@ export function DocumentLocalDraftError({
       <p>
         {unsupportedDraftError === undefined
           ? '本地草稿不可用。你可以重试读取，或明确选择继续编辑服务器版本。'
-          : `这份本地草稿使用了较新的内容版本（${unsupportedDraftError.contentSchemaVersion}），当前版本无法安全打开或编辑。草稿原始数据仍保留在本机；请升级 DontsKb 后重试。`}
+          : `这份本地草稿使用了较新的内容版本（${unsupportedDraftError.contentSchemaVersion}），当前版本无法安全打开或编辑。草稿原始数据仍保留在本机；请升级 DontsApp 后重试。`}
       </p>
       <div className="document-dialog-actions mt-4 flex flex-wrap gap-2">
         <Button type="button" onClick={onRetryDraftRead}>

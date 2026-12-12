@@ -29,7 +29,7 @@ export function DataSettings() {
         >
           <SettingsRow
             label="导入 Markdown"
-            description="导入 Markdown 文件、目录或 DontsKb 导出包，提交前先预览。"
+            description="导入 Markdown 文件、目录或 DontsApp 导出包，提交前先预览。"
             control={
               <Button size="sm" variant="primary" onClick={() => setImportOpen(true)}>
                 <Upload size={15} aria-hidden="true" />

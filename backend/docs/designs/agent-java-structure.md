@@ -1,4 +1,4 @@
-# DontsKb Agent 的 Java 工程结构
+# DontsApp Agent 的 Java 工程结构
 
 [首页](../../../README.md) / [后端文档](../README.md) / 设计记录
 
@@ -36,7 +36,7 @@
 
 ### 区分可以扩展的工具和种类有限的引用
 
-工具会持续增加，适合用一个行为接口。DontsKb 自有工具实现 `ToolHandler<I, O>`，公开自己的名称、参数描述和执行方法 `ToolOutcome<O> invoke(I input, ToolCall call)`。发布工具定义和实际调度都调用 `inputSchema(readOnly)`，保证 SDK 和入参解码看到相同的动作范围。包含写操作的系统工具按同一张参数表生成查询视图，调度前仍单独复核授权。`ToolCall` 限于本次可信调用身份、执行期限与取消信号。材料、文章或沙箱等依赖由工具构造器显式接收。工具对象可以是单例，同一次运行才有的状态由调用传入。SDK 原生工具在绑定处适配，业务工具可以在没有 Harness 的测试中直接调用。把散落在名称常量、枚举和工具工厂里的重复定义收成一份工具描述；准入策略仍独立决定这次能用哪些能力。
+工具会持续增加，适合用一个行为接口。DontsApp 自有工具实现 `ToolHandler<I, O>`，公开自己的名称、参数描述和执行方法 `ToolOutcome<O> invoke(I input, ToolCall call)`。发布工具定义和实际调度都调用 `inputSchema(readOnly)`，保证 SDK 和入参解码看到相同的动作范围。包含写操作的系统工具按同一张参数表生成查询视图，调度前仍单独复核授权。`ToolCall` 限于本次可信调用身份、执行期限与取消信号。材料、文章或沙箱等依赖由工具构造器显式接收。工具对象可以是单例，同一次运行才有的状态由调用传入。SDK 原生工具在绑定处适配，业务工具可以在没有 Harness 的测试中直接调用。把散落在名称常量、枚举和工具工厂里的重复定义收成一份工具描述；准入策略仍独立决定这次能用哪些能力。
 
 会话引用的种类由产品控制，采用 `sealed interface WorkRef`。例如 `MaterialRef(sourceTaskId, materialId)`、`DocumentRef(documentId, revision)`、`OutputRef(outputId, version)` 分别承载打开对象必需的字段；卡片、提案和任务各有自己的变体。模型使用由服务器签发并限定在当前可见范围的短引用。应用按可信记录解析出变体，`OpenReference` 只在一处用穷尽的 `switch` 分派，再核对当前权限。新增文章工具不需要改分派；新增一种资源则由编译器指出缺少的分支。数据库与 OpenAPI 中可有明确的类型标签，Java 业务方法直接接收具体类型。
 

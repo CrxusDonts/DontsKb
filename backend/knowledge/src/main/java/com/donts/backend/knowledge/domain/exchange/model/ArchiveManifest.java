@@ -4,7 +4,7 @@ import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.List;
 
 /**
- * DontsKb 离线 v2 清单；原生正文保留完整内容，Markdown 供独立阅读。
+ * DontsApp 离线 v2 清单；原生正文保留完整内容，Markdown 供独立阅读。
  *
  * @param formatVersion 固定2
  * @param documents     所选页面与相对层级

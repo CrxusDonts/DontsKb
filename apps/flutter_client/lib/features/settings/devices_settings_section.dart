@@ -141,7 +141,7 @@ class _DevicesSettingsSectionState extends State<DevicesSettingsSection> {
               children: <Widget>[
                 for (var i = 0; i < 3; i++)
                   const SettingsRow(
-                    title: 'DontsKb macOS 客户端',
+                    title: 'DontsApp macOS 客户端',
                     description: '创建 2026年11月24日 09:00 · 到期 2026年12月24日 09:00',
                     trailing: SizedBox(width: 54, height: 26),
                   ),

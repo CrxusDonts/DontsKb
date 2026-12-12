@@ -154,7 +154,7 @@ public class WorkspaceExporter {
     Paragraph introduction = new Paragraph();
     introduction.appendChild(
         new Text(
-            "DontsKb离线导出。manifest.json保存完整权威正文，documents提供可读Markdown。仅包含所选服务器快照与引用附件，不包含历史、本地草稿或凭据。"));
+            "DontsApp 离线导出。manifest.json 保存完整正文，documents 目录提供可读的 Markdown。导出包仅包含所选服务器快照与引用附件，不包含历史、本地草稿或凭据。"));
     readme.appendChild(introduction);
     BulletList list = new BulletList();
     readme.appendChild(list);

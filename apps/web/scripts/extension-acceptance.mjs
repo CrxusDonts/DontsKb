@@ -46,7 +46,7 @@ export async function runExtensionAcceptance({
       assert.equal(reply.ok, true, 'Built extension message must succeed');
       return reply.data;
     };
-    await popup.getByLabel('你的 DontsKb 服务器').fill(origin);
+    await popup.getByLabel('你的 DontsApp 服务器').fill(origin);
     await popup.getByRole('button', { name: '连接收集箱', exact: true }).click();
     await expect(popup.getByText('请在打开的页面确认授权。确认码', { exact: false })).toBeVisible();
     await expect

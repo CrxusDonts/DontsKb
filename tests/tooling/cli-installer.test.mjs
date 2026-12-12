@@ -18,8 +18,7 @@ async function makeRelease(
     skillText = 'test capture skill\n',
     includeSkill = true,
     version = '0.5.0',
-    protocol = true,
-    legacyHelp = false,
+    help = 'DontsApp CLI (独立 java-v1 配置与凭据)',
   } = {},
 ) {
   const release = join(root, 'release');
@@ -29,7 +28,7 @@ async function makeRelease(
   const binary = join(staging, 'dontskb');
   await writeFile(
     binary,
-    `#!/bin/sh\ncase "$1" in\n--version) printf '${version}\\n' ;;\n--help) printf '${protocol ? (legacyHelp ? 'DontsKb Java CLI (java-v1)' : 'DontsKb CLI (独立 java-v1 配置与凭据)') : 'DontsKb CLI (legacy)'}\\n' ;;\nesac\n`,
+    `#!/bin/sh\ncase "$1" in\n--version) printf '${version}\\n' ;;\n--help) printf '${help}\\n' ;;\nesac\n`,
     { mode: 0o755 },
   );
   const skillDir = join(staging, 'skills/dontskb-capture');
@@ -106,7 +105,7 @@ function runInstaller(env) {
 test('installer resolves one release tag, verifies the archive, and installs the CLI', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-'));
   try {
-    const release = await makeRelease(root);
+    const release = await makeRelease(root, { help: 'DontsKb CLI (独立 java-v1 配置与凭据)' });
     const fakeBin = await makeFakeTools(root, release);
     const installDir = join(root, 'installed');
     const log = join(root, 'gh.log');
@@ -125,7 +124,7 @@ test('installer resolves one release tag, verifies the archive, and installs the
     assert.match(calls, /api --paginate repos\/CrxusDonts\/DontsKb\/releases/);
     assert.match(calls, /release download v0\.5\.0 --repo CrxusDonts\/DontsKb/);
     assert.match(calls, /-p dontskb-linux-x64\.tar\.gz/);
-    assert.match(result.stdout, /Installed DontsKb CLI 0\.5\.0/);
+    assert.match(result.stdout, /Installed DontsApp CLI 0\.5\.0/);
     const installedSkill = join(installDir, '.dontskb-cli/current/skills/dontskb-capture/SKILL.md');
     assert.equal(await readFile(installedSkill, 'utf8'), 'test capture skill\n');
     assert.equal((await stat(installedSkill)).mode & 0o777, 0o644);
@@ -183,7 +182,7 @@ test('installer keeps the existing CLI when checksum verification fails', async 
 test('installer can install older binary-only releases and reports no bundled Skill', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-old-'));
   try {
-    const release = await makeRelease(root, { includeSkill: false, legacyHelp: true });
+    const release = await makeRelease(root, { includeSkill: false, help: 'DontsKb Java CLI (java-v1)' });
     const fakeBin = await makeFakeTools(root, release);
     const installDir = join(root, 'installed');
     const result = await runInstaller({
@@ -226,7 +225,7 @@ for (const failure of ['staging', 'publication']) {
         FAKE_GH_LOG: join(root, 'gh.log'),
       });
       assert.notEqual(result.code, 0);
-      assert.doesNotMatch(result.stdout, /Installed DontsKb CLI/);
+      assert.doesNotMatch(result.stdout, /Installed DontsApp CLI/);
       const { stdout } = await execFileAsync(installed, ['--version']);
       assert.equal(stdout.trim(), 'old');
       assert.deepEqual(await readdir(join(root, 'home')).catch(() => []), []);
@@ -239,7 +238,7 @@ for (const failure of ['staging', 'publication']) {
 test('installer rejects a legacy protocol artifact before replacing the existing CLI', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dontskb-installer-legacy-'));
   try {
-    const release = await makeRelease(root, { version: '0.1.0', protocol: false });
+    const release = await makeRelease(root, { version: '0.1.0', help: 'DontsKb CLI (legacy)' });
     const fakeBin = await makeFakeTools(root, release, '0.1.0');
     const installDir = join(root, 'installed');
     await mkdir(installDir, { recursive: true });

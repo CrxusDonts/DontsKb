@@ -184,7 +184,7 @@ it('keeps the exact same Sidebar DOM node mounted across /, /captures, /agent, /
     { timeout: 5000 },
   );
   const sidebarHost = container.querySelector('[data-shell-sidebar]')!;
-  const wordmark = screen.getByText('DontsKb');
+  const wordmark = screen.getByText('DontsApp');
   expect(sidebarHost).not.toBeNull();
   expect(wordmark).toHaveClass('font-kb-ui');
   expect(wordmark).not.toHaveClass('font-kb-serif');
@@ -197,7 +197,7 @@ it('keeps the exact same Sidebar DOM node mounted across /, /captures, /agent, /
     { timeout: 5000 },
   );
   expect(container.querySelector('[data-shell-sidebar]')).toBe(sidebarHost);
-  expect(screen.getByText('DontsKb')).toBe(wordmark);
+  expect(screen.getByText('DontsApp')).toBe(wordmark);
 
   // 3) Navigate to /agent -> exact same Sidebar DOM node, calm serif greeting
   fireEvent.click(within(initialNav).getByRole('link', { name: 'Agent' }));
@@ -205,7 +205,7 @@ it('keeps the exact same Sidebar DOM node mounted across /, /captures, /agent, /
   await screen.findByRole('heading', { name: '有什么可以帮你？' }, { timeout: 5000 });
   expect(within(initialNav).getByRole('link', { name: 'Agent' })).toHaveAttribute('aria-current', 'page');
   expect(container.querySelector('[data-shell-sidebar]')).toBe(sidebarHost);
-  expect(screen.getByText('DontsKb')).toBe(wordmark);
+  expect(screen.getByText('DontsApp')).toBe(wordmark);
 
   // 4) Navigate to /publishing -> exact same Sidebar DOM node, Cmd+J toggles Agent panel
   fireEvent.click(screen.getByRole('link', { name: '博客管理' }));

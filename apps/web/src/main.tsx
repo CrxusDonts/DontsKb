@@ -14,7 +14,7 @@ void start().catch(() => {
   panel.className = 'login-panel kb-glass-panel w-full max-w-sm rounded-kb-hero-panel p-8 max-sm:p-6';
   const title = document.createElement('h1');
   title.className = 'm-0 text-[28px] font-bold tracking-tight text-kb-ink';
-  title.textContent = '暂时无法打开 DontsKb';
+  title.textContent = '暂时无法打开 DontsApp';
   const message = document.createElement('p');
   message.setAttribute('role', 'alert');
   message.className = 'my-5 text-sm leading-7 text-kb-ink-2';

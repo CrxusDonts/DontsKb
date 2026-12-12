@@ -35,7 +35,7 @@ import {
 
 function CompactDocumentChrome(props: WorkspaceShellProps) {
   useEffect(() => {
-    postToolMessage({ type: 'title', title: props.documentTitle ?? 'DontsKb' });
+    postToolMessage({ type: 'title', title: props.documentTitle ?? 'DontsApp' });
   }, [props.documentTitle]);
   const live = useWorkspaceLiveContent(props.currentDocumentId);
   const history = live?.history ?? props.history;

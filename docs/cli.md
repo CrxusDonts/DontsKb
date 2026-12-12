@@ -2,7 +2,7 @@
 
 [首页](../README.md) / [文档中心](README.md) / 多端与设计系统
 
-`dontskb` 让终端脚本和外部编码助手直接读写知识库。它使用 [公开 API](../backend/backend-app/src/main/resources/static/openapi.yaml)，附带[五项 Skills](#在外部-agent-中启用-skills)。想用工作区内的对话助手，请看[个人 Agent](internal-agent.md)。
+DontsApp 沿用 `dontskb` 命令，已有脚本和本地配置可以继续使用。终端脚本和外部编码助手通过它搜索笔记、修改文章、整理收集箱。它使用 [公开 API](../backend/backend-app/src/main/resources/static/openapi.yaml)，附带[五项 Skills](#在外部-agent-中启用-skills)。想用工作区内的对话助手，请看[个人 Agent](internal-agent.md)。
 
 ## 先读一篇笔记
 
