@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DontsKb 收集箱",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "把链接与片刻想法放进自己的 DontsKb 收集箱。",
   "permissions": ["activeTab", "contextMenus", "scripting", "storage", "alarms"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
