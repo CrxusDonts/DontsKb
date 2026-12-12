@@ -21,6 +21,15 @@
 
 <p align="center"><sub>Web 工作区 · Pi Agent 源码笔记与模拟对话</sub></p>
 
+<details>
+<summary><strong>看 18 秒实录</strong> · 补一条追记，问问 Agent</summary>
+
+<img src="docs/assets/inbox-agent.webp" width="100%" alt="打开收集箱卡片，追记在第一次 turn_end 时关闭 SSE 后没收到回答。Agent 引用这张卡片，建议等到 agent_end 再关闭连接。收起详情后回到原卡片。">
+
+<p align="center"><sub><a href="docs/assets/inbox-agent.webp">查看原尺寸</a> · 示例卡片，真实模型回复。操作略有加速，已剪短等待时间。</sub></p>
+
+</details>
+
 读框架源码时，浏览器里开着十几个标签页，终端里有一段复现日志，聊天记录里还有个挺有说服力的解释。过了两周，再回头看笔记，最难找的往往是**当时凭什么得出这个结论**。
 
 DontsApp 把网页摘录、自己的推演和 Agent 查到的依据放在同一个工作区。你可以从一张收集卡片写起，边读代码边画时序图，让 Agent 核对其中一段，最后把定稿发布到自己的博客。
