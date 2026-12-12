@@ -11,9 +11,9 @@ import { EmptyState } from '../../ui/empty-state';
 import { getErrorMessage } from '../../ui/error-message';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
+import type { DocumentTreeItem } from '../documents/document-contract';
 import type { DocumentApi } from '../documents/use-document';
-import type { DocumentTreeItem } from '../workspace/tree/document-tree';
-import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
+import { documentTreeQueryOptions } from '../documents/use-document-tree';
 import { createWorkspaceExportApi, type WorkspaceExportApi } from './export-api';
 
 type ExportTreeApi = Pick<DocumentApi, 'listDocumentTree'>;
@@ -102,10 +102,7 @@ export function ExportDialog({
 }) {
   const apiClient = useBackendClient();
   const exportApi = useMemo(() => api ?? createWorkspaceExportApi(apiClient), [api, apiClient]);
-  const treeQuery = useQuery({
-    queryKey: documentTreeQueryKey,
-    queryFn: () => treeApi.listDocumentTree(),
-  });
+  const treeQuery = useQuery(documentTreeQueryOptions(treeApi));
   const items = treeQuery.data ?? [];
   const rows = useMemo(() => exportTreeRows(items), [items]);
   const [query, setQuery] = useState('');

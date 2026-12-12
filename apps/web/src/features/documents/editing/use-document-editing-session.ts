@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { invalidateDocumentMutationQueries, queryKeys } from '../../../app/query-keys';
 import { publishDocumentUndo } from '../../trash/document-undo';
 import type { TrashApi } from '../../trash/trash-api';
-import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
 import { PageCreation } from '../creation/page-creation';
 import type { DocumentVersionApi } from '../history/use-document-versions';
 import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from '../use-document';
@@ -23,6 +22,8 @@ import { cacheDocumentSnapshot, useConflictComparison } from './document-session
 import { type DocumentDraft, type DraftRepository, UnsupportedDraftContentVersionError } from './draft-store';
 import { SaveController } from './save-controller';
 
+const externalWritePendingMessage = '文章修改结果尚待核实，请完成后再操作。';
+
 type DraftRecoveryState =
   | { kind: 'checking' }
   | { kind: 'error'; error: Error }
@@ -34,7 +35,7 @@ export interface ConfirmedExternalWrite {
   status: 'pending' | 'applied' | 'finished';
 }
 
-interface EditingSessionOptions {
+export interface EditingSessionOptions {
   document: DocumentSnapshot;
   api: DocumentApi;
   drafts: DraftRepository;
@@ -79,7 +80,7 @@ export function useDocumentEditingSession({
   const externalWritePendingRef = useRef(externalWritePending);
   externalWritePendingRef.current = externalWritePending;
   const requireSettledExternalWrite = () => {
-    if (externalWritePendingRef.current) throw new Error('文章修改结果尚待核实，请完成后再操作。');
+    if (externalWritePendingRef.current) throw new Error(externalWritePendingMessage);
   };
   const newestServerSnapshot = useRef(document);
   if (document.revision > newestServerSnapshot.current.revision) newestServerSnapshot.current = document;
@@ -319,7 +320,7 @@ export function useDocumentEditingSession({
       // 正文已收到确认并保存；刷新缓存失败不能让这次提交重新进入恢复流程。
       await Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinks(document.id) }),
-        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.tree }),
       ]);
     } finally {
       finishReplacement();
@@ -513,12 +514,15 @@ export function useDocumentEditingSession({
     regularRecoveryDraft,
     revisionConflictDraft,
     unsupportedDraftError,
-    hasPendingUploads,
     editingDisabled:
-      draftCheckState !== 'ready' ||
-      recoveryDraft !== null ||
-      replacement !== 'idle' ||
-      (externalWrite?.status === 'applied' && handledApplication.current !== externalWrite.operationId),
+      draftCheckState !== 'ready' || recoveryDraft !== null || replacement !== 'idle' || externalWritePending,
+    restoreDisabledReason: externalWritePending
+      ? externalWritePendingMessage
+      : unsupportedDraftError !== undefined
+        ? '请先升级 DontsKb 并恢复较新版本的本地草稿。'
+        : hasPendingUploads
+          ? '请先完成或移除正在上传的文件。'
+          : undefined,
     conflictBusy,
     conflictActionError,
     applicationReadError,

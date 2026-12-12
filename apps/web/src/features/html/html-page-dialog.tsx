@@ -6,8 +6,6 @@ import { queryKeys } from '../../app/query-keys';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { collectDocumentAncestors } from '../documents/document-contract';
 import type { DocumentApi } from '../documents/use-document';
-import { type DocumentTreeItem } from '../workspace/tree/document-tree';
-import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import { HtmlDialog } from './html-dialog';
 import { type HtmlDraft, htmlDraftStore } from './html-draft-store';
 
@@ -28,12 +26,12 @@ export function HtmlPageDialog({
   const assetApi = useMemo(() => providedAssetApi ?? createAssetApi(client), [client, providedAssetApi]);
   const queryClient = useQueryClient();
   const tree = useQuery({
-    queryKey: documentTreeQueryKey,
+    queryKey: queryKeys.documents.tree,
     queryFn: () => api.listDocumentTree?.() ?? [],
     enabled: !!api.listDocumentTree,
     staleTime: 30_000,
   });
-  const items = (tree.data ?? []) as readonly DocumentTreeItem[];
+  const items = tree.data ?? [];
   const destinations = items.map(item => ({
     id: item.id,
     title: [...collectDocumentAncestors(items, item.id).map(parent => parent.title), item.title].join(' / '),
@@ -53,7 +51,7 @@ export function HtmlPageDialog({
       ...document,
       contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,
     });
-    void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.documents.tree });
     createdId.current = document.id;
   };
   return (

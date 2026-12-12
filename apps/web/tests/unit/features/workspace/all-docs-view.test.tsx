@@ -3,9 +3,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryKeys, workspaceContentQueryRoots } from '../../../../src/app/query-keys';
+import type { DocumentTreeItem } from '../../../../src/features/documents/document-contract';
 import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 import { type AllDocsDataApi, AllDocsView } from '../../../../src/features/workspace/all-docs-view';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 import { deferred } from '../../../support/deferred';
 
 afterEach(() => {

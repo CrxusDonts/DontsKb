@@ -19,6 +19,7 @@ import {
   workspaceTagsQueryKey,
 } from '../documents/tags/use-document-tags';
 import { createDocumentApi, type DocumentApi } from '../documents/use-document';
+import { useDocumentTree } from '../documents/use-document-tree';
 import { isUnnamedDocument, useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { useDocumentNavigation } from '../navigation/use-document-navigation';
 import { SearchSnippet } from '../search/search-snippet';
@@ -95,12 +96,7 @@ export function CommandPalette({
   const backend = useBackendClient();
   const documents = useMemo(() => documentApi ?? createDocumentApi(backend), [backend, documentApi]);
   const tags = useMemo(() => tagsApi ?? createDocumentTagsApi(backend), [backend, tagsApi]);
-  const tree = useQuery({
-    queryKey: queryKeys.documents.tree,
-    queryFn: () => documents.listDocumentTree(),
-    enabled: open && workspaceId !== undefined,
-    staleTime: 30_000,
-  });
+  const tree = useDocumentTree(documents, { workspaceId, enabled: open && workspaceId !== undefined });
   const tagOptions = useQuery({
     queryKey: workspaceTagsQueryKey(''),
     queryFn: () => tags.listWorkspaceTags(),
@@ -119,16 +115,14 @@ export function CommandPalette({
   const showingRecent = trimmedQuery.length === 0;
   const visibleItems = showingRecent ? (scope === 'captures' ? [] : recentItems) : search.items;
   const treeOptions = flattenDocumentTree(
-    (tree.data ?? [])
-      .filter(item => workspaceId === undefined || item.ownerId === undefined || item.ownerId === workspaceId)
-      .map(item => ({
-        ...item,
-        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
-      })),
+    tree.items.map(item => ({
+      ...item,
+      displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
+    })),
     new Set(),
   );
   const pathsByDocumentId = useMemo(() => {
-    const items = tree.data ?? [];
+    const { items } = tree;
     const byId = new Map(items.map(item => [item.id, item]));
     return new Map(
       items.map(
@@ -141,7 +135,7 @@ export function CommandPalette({
           ] as const,
       ),
     );
-  }, [tree.data, displayTitle]);
+  }, [tree.items, displayTitle]);
   const activeFilterCount = Number(Boolean(tag)) + Number(Boolean(rootDocumentId)) + Number(Boolean(updatedAfter));
 
   const hasQuery = trimmedQuery.length > 0;

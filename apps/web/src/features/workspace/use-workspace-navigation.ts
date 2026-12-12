@@ -3,16 +3,15 @@ import type { useRouter } from '@tanstack/react-router';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { documentNavigationTarget } from '../../app/document-navigation';
 import { queryKeys } from '../../app/query-keys';
-import { getPlatform } from '../../platform/runtime';
-import { matchesMediaQuery } from '../../ui/use-media-query';
-import type { DocumentApi } from '../documents/use-document';
-import type { ShellLayoutAction } from '../shell/shell-layout-state';
 import {
   type ReadingFontPreference,
   type ReadingWidthPreference,
   readingWidthWillChangeEvent,
-} from './reading-preference';
-import { documentTreeQueryKey } from './tree/use-document-tree';
+} from '../../app/reading-preference';
+import { getPlatform } from '../../platform/runtime';
+import { matchesMediaQuery } from '../../ui/use-media-query';
+import type { DocumentApi } from '../documents/use-document';
+import type { ShellLayoutAction } from '../shell/shell-layout-state';
 
 const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 
@@ -219,7 +218,7 @@ export function useWorkspaceNavigation({
             parentId: null,
           });
           queryClient.setQueryData(queryKeys.documents.detail(created.id), created);
-          void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.documents.tree });
           await onOpenDocument(created.id);
         }
       : undefined;

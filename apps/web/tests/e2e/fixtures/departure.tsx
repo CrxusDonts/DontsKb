@@ -1,3 +1,4 @@
+import type { DocumentTreeItem } from '../../../src/features/documents/document-contract';
 import '../../../src/styles/tailwind.css';
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -6,7 +7,6 @@ import { createRoot } from 'react-dom/client';
 import { createAppRouter, router as defaultRouter } from '../../../src/app/app';
 import type { DocumentVersionApi } from '../../../src/features/documents/history/use-document-versions';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
-import type { DocumentTreeItem } from '../../../src/features/workspace/tree/document-tree';
 import { freezeDesktopEditing } from '../../../src/platform/desktop-freeze';
 import {
   configureDesktopDeparture,

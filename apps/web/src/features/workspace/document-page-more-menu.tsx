@@ -1,7 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Spinner } from '@dontskb/ui/kit/spinner';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ChevronRight,
@@ -15,13 +15,14 @@ import {
   Undo2,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { queryKeys } from '../../app/query-keys';
 import { notify } from '../../ui/notifications';
 import { useMediaQuery } from '../../ui/use-media-query';
 import type { DocumentApi } from '../documents/use-document';
+import { useDocumentTree } from '../documents/use-document-tree';
 import type { ToolbarBinding } from '../editor/toolbars/format-toolbar';
 import { documentPageMenuItemClass } from '../shell/page-action-slot';
 import { copyDocumentPageLink, documentMoveTargets } from './tree/document-tree';
-import { documentTreeQueryKey } from './tree/use-document-tree';
 
 export function DocumentPageMoreMenu({
   documentId,
@@ -54,10 +55,8 @@ export function DocumentPageMoreMenu({
   const [choosingDestination, setChoosingDestination] = useState(false);
   const [moving, setMoving] = useState(false);
   const desktop = useMediaQuery('(min-width: 768px)', true);
-  const tree = useQuery({ queryKey: documentTreeQueryKey, queryFn: () => api.listDocumentTree(), staleTime: 30_000 });
-  const items = (tree.data ?? []).filter(
-    item => workspaceId === undefined || item.ownerId === undefined || item.ownerId === workspaceId,
-  );
+  const tree = useDocumentTree(api, { workspaceId });
+  const { items } = tree;
   const current = items.find(item => item.id === documentId);
   const run = (action: () => void, transferFocus = false) => {
     if (binding?.isComposing()) return;
@@ -73,8 +72,8 @@ export function DocumentPageMoreMenu({
         targetParentId,
         beforeDocumentId: null,
       });
-      client.setQueryData(documentTreeQueryKey, result);
-      void client.invalidateQueries({ queryKey: documentTreeQueryKey });
+      client.setQueryData(queryKeys.documents.tree, result);
+      void client.invalidateQueries({ queryKey: queryKeys.documents.tree });
       close();
     } catch {
       notify({ topic: 'page-move', tone: 'error', message: '无法移动页面，请重试' });
@@ -95,7 +94,7 @@ export function DocumentPageMoreMenu({
             正在加载页面…
           </p>
         ) : tree.error ? (
-          <Button variant="ghost" className={documentPageMenuItemClass} onClick={() => void tree.refetch()}>
+          <Button variant="ghost" className={documentPageMenuItemClass} onClick={tree.retry}>
             重试加载页面
           </Button>
         ) : (

@@ -2,15 +2,15 @@ import { backendData } from '@dontskb/api-client';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import type { AuthSession } from '../features/auth/auth-session';
 import { getDraftAccount } from '../features/auth/draft-account';
+import { AccountPreferencesStore, type PreferenceResponse } from './account-preferences';
+import { AccountPreferencesContext } from './preference-context';
+import { useBackendClient } from './providers';
 import {
   readReadingFontPreference,
   readReadingWidthPreference,
   setReadingFontPreference,
   setReadingWidthPreference,
-} from '../features/workspace/reading-preference';
-import { AccountPreferencesStore, type PreferenceResponse } from './account-preferences';
-import { AccountPreferencesContext } from './preference-context';
-import { useBackendClient } from './providers';
+} from './reading-preference';
 import { applyTheme, readThemePreference, setThemePreference } from './theme';
 
 function validate(response: unknown): PreferenceResponse {

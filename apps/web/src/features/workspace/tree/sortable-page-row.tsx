@@ -3,9 +3,10 @@ import { CSS } from '@dnd-kit/utilities';
 import type { ItemInstance } from '@headless-tree/core';
 import { ChevronRight, Ellipsis, Folder, FolderOpen, GripVertical } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import type { DocumentTreeItem } from '../../documents/document-contract';
 import { isUnnamedDocument } from '../../navigation/document-display-title';
 import { PageNameButton } from '../navigation/page-name-button';
-import type { DocumentTreeItem, DocumentTreeNode } from './document-tree';
+import type { DocumentTreeNode } from './document-tree';
 import { pageLabel } from './optimistic-tree';
 
 export function SortablePageRow({

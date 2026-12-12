@@ -1,4 +1,4 @@
-import type { DocumentTreeItem } from '../../workspace/tree/document-tree';
+import type { DocumentTreeItem } from '../../documents/document-contract';
 
 export interface InternalLinkItem {
   documentId: string;

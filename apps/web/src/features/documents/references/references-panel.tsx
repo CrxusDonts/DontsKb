@@ -1,10 +1,11 @@
 import type { EditorDocument } from '@dontskb/editor';
+import { Button } from '@dontskb/ui/kit/button';
 import { Link as LinkIcon } from 'lucide-react';
 import { getPlatform } from '../../../platform/runtime';
-import { Button } from '@dontskb/ui/kit/button';
 import { EmptyState } from '../../../ui/empty-state';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
-import { outgoingReferences, type ReferenceTargets } from './document-references';
+import type { DocumentTreeState } from '../use-document-tree';
+import { outgoingReferences } from './document-references';
 import { ReferenceList } from './reference-list';
 
 export function ReferencesPanel({
@@ -15,7 +16,7 @@ export function ReferencesPanel({
 }: {
   documentId?: string | undefined;
   content?: EditorDocument | undefined;
-  targets?: ReferenceTargets | undefined;
+  targets?: DocumentTreeState | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
 }) {
   if (!documentId) return <EmptyState icon={<LinkIcon size={24} />}>选择页面后查看它关联的内容。</EmptyState>;

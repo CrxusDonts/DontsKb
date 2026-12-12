@@ -1,4 +1,3 @@
-import type { EditorDocument } from '@dontskb/editor';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
@@ -6,12 +5,11 @@ import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Sparkles } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useReadingFontPreference, useReadingWidthPreference } from '../../app/reading-preference';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
 import type { SaveStatus } from '../documents/editing/save-controller';
 import { PeekDocumentContext } from '../documents/peek-document-context';
-import type { ReferenceTargets } from '../documents/references/document-references';
-import type { BacklinksState } from '../documents/references/use-backlinks';
 import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
 import { type DocumentApi, useDocumentApi } from '../documents/use-document';
 import { EditorToolbarHost, type ToolbarBinding } from '../editor/toolbars/format-toolbar';
@@ -25,7 +23,6 @@ import { useShellLayout } from '../shell/shell-layout-state';
 import type { ShellArea } from '../shell/sidebar';
 import type { TrashApi } from '../trash/trash-api';
 import type { ContextTab } from './panels/context-panel';
-import { useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
 import { useAgentDocumentBridge } from './use-agent-document-bridge';
 import { useWorkspaceNavigation } from './use-workspace-navigation';
 import {
@@ -38,6 +35,7 @@ import {
 } from './use-workspace-shell-helpers';
 import { useWorkspaceShellKeyboard } from './use-workspace-shell-keyboard';
 import { WorkspaceAgentToggleContext } from './workspace-agent-toggle';
+import type { WorkspaceLiveContent } from './workspace-live-content';
 import { WorkspaceOverlays } from './workspace-overlays';
 import { WorkspaceRightPanel } from './workspace-right-panel';
 import { WorkspaceSaveIndicator } from './workspace-save-indicator';
@@ -52,7 +50,7 @@ const WorkspacePageAction = lazy(() =>
   import('./workspace-content-regions').then(m => ({ default: m.WorkspacePageAction })),
 );
 
-export interface WorkspaceShellProps {
+export interface WorkspaceShellProps extends WorkspaceLiveContent {
   editor: ReactNode;
   sidebarContext?: ReactNode | ((closeSidebar: () => void) => ReactNode);
   pageTopBar?: ReactNode;
@@ -73,11 +71,8 @@ export interface WorkspaceShellProps {
   saveStatusDescription?: string | undefined;
   api?: DocumentApi | undefined;
   workspaceId?: string | undefined;
-  currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   onMoveDocument?: DocumentApi['moveDocument'] | undefined;
-  backlinks?: BacklinksState | undefined;
-  referenceTargets?: ReferenceTargets | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
@@ -87,9 +82,7 @@ export interface WorkspaceShellProps {
   searchQuery?: string | undefined;
   onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
   searchApi?: DocumentSearchApi | undefined;
-  documentContent?: EditorDocument | undefined;
   hasDocumentContent?: boolean | undefined;
-  history?: ReactNode | undefined;
   documentEditingDisabled?: boolean | undefined;
   activeContextTab?: ContextTab | undefined;
   onActiveContextTabChange?: ((tab: ContextTab) => void) | undefined;
@@ -98,7 +91,6 @@ export interface WorkspaceShellProps {
   exportDisabledReason?: string | undefined;
   importApi?: WorkspaceImportApi | undefined;
   trashApi?: TrashApi | undefined;
-  currentPageAction?: ReactNode | undefined;
   beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
   beforeAgentEdit?: (() => Promise<number>) | undefined;
 }

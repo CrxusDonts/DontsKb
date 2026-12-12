@@ -4,13 +4,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
+import type { DocumentTreeItem } from '../../../../src/features/documents/document-contract';
 
 import type { DocumentApi, MoveDocumentResult } from '../../../../src/features/documents/use-document';
 import { DocumentMoveConflictError } from '../../../../src/features/documents/use-document';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 import { PageTree } from '../../../../src/features/workspace/tree/page-tree';
 import { SortablePageTree } from '../../../../src/features/workspace/tree/sortable-page-tree';
-import { useDocumentTree } from '../../../../src/features/workspace/tree/use-document-tree';
+import { usePageTree } from '../../../../src/features/workspace/tree/use-page-tree';
 
 function treeItem(id: string, ownerId: string, sortOrder: string): DocumentTreeItem {
   return { id, ownerId, title: id, parentId: null, sortOrder, revision: 1 };
@@ -259,7 +259,7 @@ it('does not send a move when a keyboard drop keeps the parent and sibling posit
 });
 
 function MoveHarness({ api, optimisticItems }: { api: DocumentApi; optimisticItems: readonly DocumentTreeItem[] }) {
-  const tree = useDocumentTree(api, 'workspace-1');
+  const tree = usePageTree(api, 'workspace-1');
   return (
     <div>
       <ol aria-label="Query pages">

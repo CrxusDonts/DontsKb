@@ -3,10 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { collectDocumentAncestors } from '../../../../src/features/documents/document-contract';
+import { collectDocumentAncestors, type DocumentTreeItem } from '../../../../src/features/documents/document-contract';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import { DocumentBreadcrumbs } from '../../../../src/features/workspace/navigation/document-breadcrumbs';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 
 const item = (id: string, parentId: string | null): DocumentTreeItem => ({
   id,

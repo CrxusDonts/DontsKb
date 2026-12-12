@@ -3,8 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { type RefObject, useEffect, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
 import { updateNavigationTitle } from '../../navigation/use-document-navigation';
-import type { DocumentTreeItem } from '../../workspace/tree/document-tree';
-import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
+import type { DocumentTreeItem } from '../document-contract';
 import type { DocumentApi, DocumentSnapshot } from '../use-document';
 import type { DocumentDraft, DraftRepository } from './draft-store';
 import type { SaveController } from './save-controller';
@@ -27,7 +26,7 @@ export function cacheDocumentSnapshot(
         ? current
         : { ...current, ...snapshot };
   });
-  queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, items =>
+  queryClient.setQueryData<readonly DocumentTreeItem[]>(queryKeys.documents.tree, items =>
     items?.map(item =>
       item.id !== documentId || (item.revision !== undefined && item.revision > snapshot.revision)
         ? item

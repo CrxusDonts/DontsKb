@@ -1,3 +1,4 @@
+import type { DocumentTreeItem } from '../../../../src/features/documents/document-contract';
 import { confirmAction } from '../../../../src/ui/confirm-action';
 
 vi.mock('../../../../src/ui/confirm-action', () => ({ confirmAction: vi.fn(async () => false) }));
@@ -9,8 +10,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { queryKeys } from '../../../../src/app/query-keys';
 import type { AssetApi, AssetMetadata } from '../../../../src/features/assets/asset-api';
-import { DocumentPage } from '../../../../src/features/documents/document-page';
 import {
   type DocumentDraft,
   type DraftRepository,
@@ -36,8 +37,7 @@ import {
 import * as agentDocumentWrite from '../../../../src/features/personal-agent/approval/use-agent-document-write';
 import type { DocumentSearchApi } from '../../../../src/features/search/use-document-search';
 import type { TrashApi } from '../../../../src/features/trash/trash-api';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
-import { documentTreeQueryKey } from '../../../../src/features/workspace/tree/use-document-tree';
+import { DocumentPage } from '../../../../src/features/workspace/document-page';
 import { MemoryDraftRepository } from '../../../support/memory-draft-repository';
 import { placeCursorAtEnd } from '../../../support/selection';
 
@@ -666,12 +666,12 @@ describe('DocumentPage', () => {
       if (removal === 'clear') queryClient.clear();
       else {
         queryClient.removeQueries({ queryKey: ['document', 'doc-1'] });
-        queryClient.removeQueries({ queryKey: documentTreeQueryKey });
+        queryClient.removeQueries({ queryKey: queryKeys.documents.tree });
       }
       await act(async () => response.resolve({ revision: 4, content: serverContent }));
       await waitFor(() => expect(drafts.get('doc-1')).resolves.toBeUndefined());
       expect(queryClient.getQueryData(['document', 'doc-1'])).toBeUndefined();
-      expect(queryClient.getQueryData(documentTreeQueryKey)).toBeUndefined();
+      expect(queryClient.getQueryData(queryKeys.documents.tree)).toBeUndefined();
     },
   );
 
@@ -1828,7 +1828,7 @@ describe('DocumentPage', () => {
     expect(screen.getByLabelText('保存状态')).toHaveTextContent('已保存');
     expect(await drafts.get('doc-1')).toBeUndefined();
     expect(queryClient.getQueryData(['document', 'doc-1'])).toMatchObject({ title: 'Remote title', revision: 7 });
-    expect(queryClient.getQueryData(documentTreeQueryKey)).toEqual(
+    expect(queryClient.getQueryData(queryKeys.documents.tree)).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: 'doc-1', title: 'Remote title', revision: 7 })]),
     );
   });

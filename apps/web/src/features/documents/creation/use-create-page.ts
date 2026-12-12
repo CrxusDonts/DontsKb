@@ -3,8 +3,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
-import type { DocumentTreeItem } from '../../workspace/tree/document-tree';
-import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
+import type { DocumentTreeItem } from '../document-contract';
 import { type DocumentApi, useDocumentApi } from '../use-document';
 import { PageCreation } from './page-creation';
 
@@ -32,7 +31,7 @@ export async function createPage({
     parentId,
   });
   queryClient.setQueryData(queryKeys.documents.detail(document.id), document);
-  queryClient.setQueryData<readonly DocumentTreeItem[] | undefined>(documentTreeQueryKey, current => {
+  queryClient.setQueryData<readonly DocumentTreeItem[] | undefined>(queryKeys.documents.tree, current => {
     if (!Array.isArray(current) || current.some(item => item.id === document.id)) return current;
     const siblingPositions = current
       .filter(item => item.parentId === parentId)
@@ -56,7 +55,7 @@ export async function createPage({
     predicate: query => {
       const root = query.queryKey[0];
       return (
-        root === documentTreeQueryKey[0] ||
+        root === queryKeys.documents.tree[0] ||
         (root === queryKeys.documents.root[0] && query.queryKey[1] === queryKeys.documents.allDocsRoot[1])
       );
     },

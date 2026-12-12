@@ -2,8 +2,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { DocumentTreeItem } from '../../../src/features/documents/document-contract';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
-import type { DocumentTreeItem } from '../../../src/features/workspace/tree/document-tree';
 import { PageTree } from '../../../src/features/workspace/tree/page-tree';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/base.css';

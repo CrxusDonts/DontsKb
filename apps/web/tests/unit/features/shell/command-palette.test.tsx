@@ -116,6 +116,32 @@ afterEach(() => {
 });
 
 describe('CommandPalette', () => {
+  it('uses only visible ancestors for both search result hints and the preview path', async () => {
+    renderDialog({
+      initiallyOpen: true,
+      initialQuery: 'notes',
+      workspaceId: 'home',
+      api: { searchDocuments: async () => ({ items: [result()], nextCursor: null }) },
+      documentApi: {
+        listDocumentTree: async () => [
+          { id: 'other', ownerId: 'away', title: 'Other space', parentId: null, sortOrder: 'a' },
+          { id: 'parent', ownerId: 'home', title: 'Local folder', parentId: 'other', sortOrder: 'b' },
+          { id: 'document-1', title: 'Architecture notes', parentId: 'parent', sortOrder: 'c' },
+        ],
+        getDocument: vi.fn().mockRejectedValue(new Error('No preview')),
+        createDocument: vi.fn(),
+        updateDocument: vi.fn(),
+        moveDocument: vi.fn(),
+        listBacklinks: vi.fn(),
+      },
+      tagsApi: { listWorkspaceTags: async () => [], listDocumentTags: vi.fn(), replaceDocumentTags: vi.fn() },
+    });
+    const option = await screen.findByRole('option', { name: /Architecture notes/ });
+    await waitFor(() => expect(option).toHaveTextContent('Local folder'));
+    expect(screen.getByLabelText('结果预览')).toHaveTextContent('Local folder');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Other space');
+  });
+
   it('removes the old list and preview as soon as the query changes', async () => {
     vi.useFakeTimers();
     const pending = deferred<DocumentSearchPage>();

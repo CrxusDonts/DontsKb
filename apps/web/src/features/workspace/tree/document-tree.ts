@@ -1,29 +1,8 @@
 import { getPlatform } from '../../../platform/runtime';
-
 import { clamp } from '../../../ui/format-utils';
+import type { DocumentTreeItem } from '../../documents/document-contract';
 
-export interface DocumentTreeItem {
-  id: string;
-  ownerId?: string;
-  title: string;
-  displayTitle?: string;
-  previewText?: string;
-  parentId: string | null;
-  sortOrder: string;
-  position?: number;
-  manualSortOrder?: boolean;
-  revision?: number;
-}
-
-export interface DocumentTreeNode {
-  id: string;
-  title: string;
-  displayTitle?: string;
-  previewText?: string;
-  parentId: string | null;
-  sortOrder: string;
-  position?: number;
-  revision?: number;
+export interface DocumentTreeNode extends Omit<DocumentTreeItem, 'ownerId' | 'manualSortOrder'> {
   depth: number;
 }
 

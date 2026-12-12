@@ -4,10 +4,10 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { queryKeys } from '../../../../../src/app/query-keys';
 import { readAgentWrite } from '../../../../../src/features/personal-agent/approval/write-recovery';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
 import { ProposalViewer } from '../../../../../src/features/personal-agent/proposals/proposal-controller';
-import { documentTreeQueryKey } from '../../../../../src/features/workspace/tree/use-document-tree';
 
 vi.mock('../../../../../src/features/auth/account-scope', () => ({ useAccountId: () => 'owner' }));
 vi.mock('../../../../../src/platform/runtime', () => ({
@@ -262,7 +262,7 @@ it('previews a new page without a base revision and refreshes its receipt target
     { beforeConfirm },
     true,
   );
-  cache.setQueryData(documentTreeQueryKey, []);
+  cache.setQueryData(queryKeys.documents.tree, []);
   // Creation has no existing editor to guard; its operation ID is not a document ID.
   api.decide.mockResolvedValue({
     ...created,
@@ -287,7 +287,7 @@ it('previews a new page without a base revision and refreshes its receipt target
   fireEvent.click(within(screen.getByRole('region', { name: '审阅文章' })).getByRole('button', { name: '确认保存' }));
   await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1));
   await screen.findByText('已创建文章');
-  expect(cache.getQueryState(documentTreeQueryKey)?.isInvalidated).toBe(true);
+  expect(cache.getQueryState(queryKeys.documents.tree)?.isInvalidated).toBe(true);
   expect(props.refresh).toHaveBeenCalled();
   expect(readAgentWrite('http://local', 'owner', 'created-page')?.status).toBe('applied');
   expect(readAgentWrite('http://local', 'owner', 'create-operation')).toBeNull();

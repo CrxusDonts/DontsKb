@@ -7,7 +7,6 @@ import { Hash, Plus, X } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
-import { useWorkspaceLiveContent } from '../../workspace/workspace-live-content';
 import { countDocumentCharacters } from '../document-contract';
 import { TagEditor } from '../tags/tag-editor';
 import {
@@ -18,7 +17,8 @@ import {
   documentTagsQueryKey,
   workspaceTagsQueryRoot,
 } from '../tags/use-document-tags';
-import { outgoingReferences, type ReferenceTargets } from './document-references';
+import type { DocumentTreeState } from '../use-document-tree';
+import { outgoingReferences } from './document-references';
 import type { BacklinksState } from './use-backlinks';
 
 function optimisticTagList(names: readonly string[]): readonly DocumentTag[] {
@@ -160,7 +160,7 @@ export function ReferencesSummary({
 }: {
   documentId: string;
   content?: EditorDocument | undefined;
-  targets?: ReferenceTargets | undefined;
+  targets?: DocumentTreeState | undefined;
   backlinks?: BacklinksState | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   showTags?: boolean | undefined;
@@ -168,24 +168,20 @@ export function ReferencesSummary({
   onOpen: (tab: 'References' | 'Backlinks') => void;
 }) {
   const queryClient = useContext(QueryClientContext);
-  const live = useWorkspaceLiveContent(documentId);
-  const current = live?.documentContent ?? content;
-  const currentTargets = live?.referenceTargets ?? targets;
-  const incoming = live?.backlinks ?? backlinks;
   const outgoingCount = useMemo(
     () =>
-      current && currentTargets && !currentTargets.isPending && !currentTargets.error
-        ? outgoingReferences(documentId, current, currentTargets.items, getPlatform().apiOrigin).length
+      content && targets && !targets.isPending && !targets.error
+        ? outgoingReferences(documentId, content, targets.items, getPlatform().apiOrigin).length
         : undefined,
-    [documentId, current, currentTargets],
+    [documentId, content, targets],
   );
   const incomingCount =
-    incoming && !incoming.isPending && !incoming.error
-      ? new Set(incoming.items.map(item => item.sourceDocumentId)).size
+    backlinks && !backlinks.isPending && !backlinks.error
+      ? new Set(backlinks.items.map(item => item.sourceDocumentId)).size
       : undefined;
-  const characters = useMemo(() => (current ? countDocumentCharacters(current) : undefined), [current]);
+  const characters = useMemo(() => (content ? countDocumentCharacters(content) : undefined), [content]);
   const pending = characters === undefined || outgoingCount === undefined || incomingCount === undefined;
-  const failed = Boolean(currentTargets?.error || incoming?.error);
+  const failed = Boolean(targets?.error || backlinks?.error);
   const renderInlineTags = queryClient !== null && (showTags || tagsApi !== undefined);
 
   if (pending) {

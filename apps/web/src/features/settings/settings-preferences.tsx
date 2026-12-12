@@ -6,8 +6,8 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Check, Monitor, Moon, Sun, Type } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { useAccountPreferences } from '../../app/preference-context';
+import { useReadingFontPreference, useReadingWidthPreference } from '../../app/reading-preference';
 import { type ThemePreference, useThemePreference } from '../../app/theme';
-import { useReadingFontPreference, useReadingWidthPreference } from '../workspace/reading-preference';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
 const THEME_OPTIONS: ReadonlyArray<{

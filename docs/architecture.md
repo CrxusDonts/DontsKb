@@ -52,6 +52,10 @@ Web、Flutter、浏览器扩展和 CLI 共享 [HTTP 契约](../backend/backend-a
 
 跨 feature 引用必须登记在 `apps/web/feature-boundaries.json` 中，由 `corepack pnpm test:tooling` 守卫，防止功能间随意互相渗透。`platform/` 只提供网络传输、存储作用域、认证锁与离开生命周期钩子，不反向导入 `app/`、`features/` 或 `ui/`。
 
+文档页按 `workspace → documents` 单向装配。[页面入口](../apps/web/src/features/workspace/document-page.tsx)保留常驻外壳，切换文章时按文档 ID 重建[编辑会话](../apps/web/src/features/documents/editing/use-document-editing-session.ts)。工作区处理路由、面板和离开请求，文档模块决定能否编辑、保存、恢复或离开。文档模块不导入工作区，类型和懒加载也遵守这个方向。
+
+例如在正文里删除一条内部链接，[工作区](../apps/web/src/features/workspace/workspace-shell-regions.tsx)把当前文章的实时正文传给[引用摘要](../apps/web/src/features/documents/references/references-summary.tsx)，撤销后计数立即恢复。切换到另一篇文章时，只接收文档 ID 匹配的正文。面包屑和引用面板共用[文档树查询](../apps/web/src/features/documents/use-document-tree.ts)，只有[侧栏树](../apps/web/src/features/workspace/tree/use-page-tree.ts)需要拖拽移动与失败回滚。
+
 `apps/web` 与 `apps/editor-host` 共享 `@dontskb/editor` 的编辑命令与校验逻辑；浏览器专用代码按需从 `@dontskb/editor/browser/*` 导入。只读正文与 Agent Markdown 代码块复用同一套 `MermaidPreview` 与受控富块渲染。
 
 ## 首页活动统计口径（Workspace Activity）

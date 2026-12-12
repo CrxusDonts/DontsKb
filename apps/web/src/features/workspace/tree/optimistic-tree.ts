@@ -1,5 +1,5 @@
-import { formatDocumentAncestorPath } from '../../documents/document-contract';
-import { type DocumentTreeItem, type DocumentTreeNode, orderDocumentTreeSiblings } from './document-tree';
+import { type DocumentTreeItem, formatDocumentAncestorPath } from '../../documents/document-contract';
+import { type DocumentTreeNode, orderDocumentTreeSiblings } from './document-tree';
 
 export function optimisticTreeItems(
   items: readonly DocumentTreeItem[],

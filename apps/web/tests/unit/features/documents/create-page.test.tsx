@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { queryKeys } from '../../../../src/app/query-keys';
 import { PageCreation } from '../../../../src/features/documents/creation/page-creation';
 import { createPage } from '../../../../src/features/documents/creation/use-create-page';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
+import type { DocumentTreeItem } from '../../../../src/features/documents/document-contract';
 
 it('retries navigation using confirmed creation receipt after remount', async () => {
   const key = `navigation-${crypto.randomUUID()}`;

@@ -1,3 +1,4 @@
+import type { DocumentTreeItem } from '../../../src/features/documents/document-contract';
 import '../../../src/styles/tailwind.css';
 import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,7 +8,6 @@ import { createAppRouter, router as defaultRouter } from '../../../src/app/app';
 import { DocumentConflictError } from '../../../src/features/documents/editing/save-controller';
 import type { DocumentVersionApi } from '../../../src/features/documents/history/use-document-versions';
 import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
-import type { DocumentTreeItem } from '../../../src/features/workspace/tree/document-tree';
 import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/base.css';
 

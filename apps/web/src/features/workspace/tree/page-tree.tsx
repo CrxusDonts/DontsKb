@@ -9,7 +9,7 @@ import { prefetchDocument } from '../../../app/route-preload';
 import type { DocumentApi } from '../../documents/use-document';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
 import { SortablePageTree } from './sortable-page-tree';
-import { useDocumentTree } from './use-document-tree';
+import { usePageTree } from './use-page-tree';
 
 export interface PageTreeProps {
   allDocsHref?: string | undefined;
@@ -43,7 +43,7 @@ function ConnectedPageTree({
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
 }) {
-  const tree = useDocumentTree(api, workspaceId, onMoveDocument);
+  const tree = usePageTree(api, workspaceId, onMoveDocument);
   const queryClient = useContext(QueryClientContext);
   const displayTitle = useDocumentDisplayTitle();
   if (tree.isPending) {

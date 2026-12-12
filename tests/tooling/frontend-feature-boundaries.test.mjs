@@ -15,7 +15,7 @@ const entrypoints = {
 
 test('rejects private cross-feature imports, including type contracts and dynamic imports', () => {
   const imports = [
-    { from: 'features/documents/document-page.tsx', target: 'features/editor/clipboard/clipboard-codec.ts' },
+    { from: 'features/workspace/document-page.tsx', target: 'features/editor/clipboard/clipboard-codec.ts' },
     { from: 'app/app.tsx', target: 'features/editor/menus/slash-items.ts', typeOnly: true },
     {
       from: 'features/captures/capture-workbench.tsx',
@@ -37,7 +37,7 @@ test('allows declared entrypoints and imports within the same feature', () => {
   assert.deepEqual(
     findFeatureBoundaryViolations(
       [
-        { from: 'features/documents/document-page.tsx', target: 'features/editor/document-editor.tsx' },
+        { from: 'features/workspace/document-page.tsx', target: 'features/editor/document-editor.tsx' },
         { from: 'features/workspace/workspace-shell.tsx', target: 'features/editor/toolbars/format-toolbar.tsx' },
         { from: 'features/editor/document-editor.tsx', target: 'features/editor/clipboard/clipboard-codec.ts' },
       ],
@@ -108,6 +108,13 @@ test('current Web sources consume only declared feature entrypoints', async () =
   }
   const imports = await readRelativeImports(sourceRoot);
   assert.deepEqual(findFeatureBoundaryViolations(imports, publicEntrypoints), []);
+  assert.deepEqual(
+    imports.filter(
+      ({ from, target }) => from.startsWith('features/documents/') && target.startsWith('features/workspace/'),
+    ),
+    [],
+    'Document sessions and views must work without the workspace, including type-only and lazy imports',
+  );
   assert.equal(findRuntimeImportCycle(imports), undefined);
 });
 

@@ -2,7 +2,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import type { ReactNode } from 'react';
-import { containModalFocus } from '../workspace/modal-focus';
+import { containModalFocus } from '../../ui/modal-focus';
 import type { DocumentDraft, UnsupportedDraftContentVersionError } from './editing/draft-store';
 import type { SaveStatus } from './editing/save-controller';
 

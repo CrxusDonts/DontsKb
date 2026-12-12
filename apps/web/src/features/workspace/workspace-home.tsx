@@ -26,10 +26,13 @@ import { queryKeys } from '../../app/query-keys';
 import { useAccountId, useAccountUsername } from '../auth/account-scope';
 import { type CaptureApi, type CaptureCard, useCaptureApi } from '../captures/capture-api';
 import { captureKindNames } from '../captures/listing/capture-filter-model';
-import { formatDocumentAncestorPath, formatRelativeDocumentDate } from '../documents/document-contract';
+import {
+  type DocumentTreeItem,
+  formatDocumentAncestorPath,
+  formatRelativeDocumentDate,
+} from '../documents/document-contract';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { type NavigationApi, useDocumentNavigation } from '../navigation/use-document-navigation';
-import type { DocumentTreeItem } from './tree/document-tree';
 import { WorkspaceActivity } from './workspace-activity';
 import { useActivityClock } from './workspace-activity-date';
 

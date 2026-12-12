@@ -11,7 +11,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { useAccountId } from '../auth/account-scope';
-import { formatDocumentAncestorPath } from '../documents/document-contract';
+import { type DocumentTreeItem, formatDocumentAncestorPath } from '../documents/document-contract';
 import { PeekDocumentContext } from '../documents/peek-document-context';
 import {
   createDocumentTagsApi,
@@ -21,7 +21,6 @@ import {
 } from '../documents/tags/use-document-tags';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { AllDocsListContent, type AllDocsRowItem } from './all-docs-list-content';
-import type { DocumentTreeItem } from './tree/document-tree';
 
 export interface AllDocsSummaryItem {
   id: string;

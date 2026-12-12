@@ -1,58 +1,44 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
+import type { DocumentTreeItem } from '../../documents/document-contract';
 import { documentMutations } from '../../documents/editing/document-mutations';
 import { type DocumentApi, DocumentMoveConflictError, type MoveDocumentInput } from '../../documents/use-document';
-import type { DocumentTreeItem } from './document-tree';
-
-export const documentTreeQueryKey = queryKeys.documents.tree;
+import { treeItemsForWorkspace, useDocumentTree } from '../../documents/use-document-tree';
 
 export interface DocumentTreeMoveRequest extends MoveDocumentInput {
   optimisticItems: readonly DocumentTreeItem[];
 }
 
-export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordinateMove?: DocumentApi['moveDocument']) {
+export function usePageTree(api: DocumentApi, workspaceId?: string, coordinateMove?: DocumentApi['moveDocument']) {
   const queryClient = useQueryClient();
   const [moveError, setMoveError] = useState<string | null>(null);
-  const treeQuery = useQuery({
-    queryKey: documentTreeQueryKey,
-    queryFn: () => api.listDocumentTree(),
-    select: useCallback(
-      (items: readonly DocumentTreeItem[]) =>
-        workspaceId === undefined
-          ? items
-          : items.filter(item => item.ownerId === undefined || item.ownerId === workspaceId),
-      [workspaceId],
-    ),
-    staleTime: 30_000,
-  });
+  const tree = useDocumentTree(api, { workspaceId });
   const moveMutation = useMutation({
     mutationFn: ({ optimisticItems: _optimisticItems, ...input }: DocumentTreeMoveRequest) =>
       coordinateMove === undefined ? api.moveDocument(input) : coordinateMove(input),
     onMutate: async ({ documentId, optimisticItems }) => {
       setMoveError(null);
       await Promise.all([
-        queryClient.cancelQueries({ queryKey: documentTreeQueryKey }),
+        queryClient.cancelQueries({ queryKey: queryKeys.documents.tree }),
         queryClient.cancelQueries({ queryKey: queryKeys.documents.detail(documentId) }),
       ]);
-      const snapshot = queryClient.getQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey);
+      const snapshot = queryClient.getQueryData<readonly DocumentTreeItem[]>(queryKeys.documents.tree);
       queryClient.setQueryData<readonly DocumentTreeItem[]>(
-        documentTreeQueryKey,
-        workspaceId === undefined
-          ? optimisticItems
-          : optimisticItems.filter(item => item.ownerId === undefined || item.ownerId === workspaceId),
+        queryKeys.documents.tree,
+        treeItemsForWorkspace(optimisticItems, workspaceId),
       );
       return { snapshot };
     },
     onError: (error, _input, context) => {
-      queryClient.setQueryData(documentTreeQueryKey, context?.snapshot);
+      queryClient.setQueryData(queryKeys.documents.tree, context?.snapshot);
       setMoveError(error instanceof DocumentMoveConflictError ? '页面位置已变化，请重试' : '无法移动页面，请重试');
     },
     onSuccess: nodes => {
-      queryClient.setQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey, nodes);
+      queryClient.setQueryData<readonly DocumentTreeItem[]>(queryKeys.documents.tree, nodes);
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.documents.tree });
     },
   });
 
@@ -65,14 +51,5 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
       }
     });
 
-  return {
-    items: treeQuery.data ?? [],
-    isPending: treeQuery.isPending,
-    error: treeQuery.error,
-    retry: () => {
-      void treeQuery.refetch();
-    },
-    moveDocument,
-    moveError,
-  };
+  return { ...tree, moveDocument, moveError };
 }

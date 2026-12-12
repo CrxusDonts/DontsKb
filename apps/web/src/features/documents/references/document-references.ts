@@ -1,5 +1,5 @@
 import { type EditorDocument, extractInternalDocumentLinks, extractSearchBlocks } from '@dontskb/editor';
-import type { DocumentTreeItem } from '../../workspace/tree/document-tree';
+import type { DocumentTreeItem } from '../document-contract';
 import type { Backlink } from './use-backlinks';
 
 export interface ReferenceLocation {
@@ -12,12 +12,6 @@ export interface ReferencePage {
   documentId: string;
   title: string;
   locations: ReferenceLocation[];
-}
-export interface ReferenceTargets {
-  items: readonly DocumentTreeItem[];
-  isPending: boolean;
-  error: Error | null;
-  retry: () => void;
 }
 
 export function groupBacklinks(items: readonly Backlink[]): ReferencePage[] {

@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useCreatePage } from '../../features/documents/creation/use-create-page';
+import { useDocumentTree } from '../../features/documents/use-document-tree';
 import { AllDocsView } from '../../features/workspace/all-docs-view';
-import { useDocumentTree } from '../../features/workspace/tree/use-document-tree';
 import { WorkspaceContent } from '../../features/workspace/workspace-content';
-import { prefetchDocument } from '../route-preload';
 import { documentNavigationTarget } from '../document-navigation';
+import { prefetchDocument } from '../route-preload';
 
 const allDocsRoute = getRouteApi('/_workspace/all-docs');
 

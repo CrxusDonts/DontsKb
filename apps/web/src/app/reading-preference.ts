@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { useAccountPreferences } from '../../app/preference-context';
+import { useAccountPreferences } from './preference-context';
 
 export type ReadingWidthPreference = 'standard' | 'wide';
 

@@ -3,8 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DocumentTreeItem } from '../../../../src/features/documents/document-contract';
 import type { NavigationApi } from '../../../../src/features/navigation/use-document-navigation';
-import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 import { WorkspaceHome } from '../../../../src/features/workspace/workspace-home';
 
 const root: DocumentTreeItem = {

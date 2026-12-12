@@ -2,12 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useCreatePage } from '../../features/documents/creation/use-create-page';
-import { useDocumentTree } from '../../features/workspace/tree/use-document-tree';
+import { useDocumentTree } from '../../features/documents/use-document-tree';
 import { WorkspaceContent } from '../../features/workspace/workspace-content';
-import { PendingDialog } from '../../ui/pending-dialog';
 import { WorkspaceHome } from '../../features/workspace/workspace-home';
-import { prefetchDocument, preloadDocumentRoute } from '../route-preload';
+import { PendingDialog } from '../../ui/pending-dialog';
 import { documentNavigationTarget } from '../document-navigation';
+import { prefetchDocument, preloadDocumentRoute } from '../route-preload';
 
 const ImportDialog = lazy(() =>
   import('../../features/imports/import-dialog').then(m => ({ default: m.ImportDialog })),

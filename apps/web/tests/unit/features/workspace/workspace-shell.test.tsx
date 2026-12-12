@@ -4,12 +4,12 @@ import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@t
 import userEvent from '@testing-library/user-event';
 import { useContext } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { setReadingWidthPreference } from '../../../../src/app/reading-preference';
 import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 import { type AskAgentAction, AskAgentContext } from '../../../../src/features/editor/selection/ask-agent-context';
 import { PageActionTrigger } from '../../../../src/features/shell/page-action-slot';
-import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
 import { matchMediaStub } from '../../../support/match-media';
 

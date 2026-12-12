@@ -1,14 +1,12 @@
-import type { EditorDocument } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Minimize2 } from 'lucide-react';
-import { lazy, type ReactNode, type RefObject, Suspense } from 'react';
+import { type ComponentProps, lazy, type ReactNode, type RefObject, Suspense } from 'react';
+import type { ReadingFontPreference, ReadingWidthPreference } from '../../app/reading-preference';
 import type { ThemePreference } from '../../app/theme';
 import type { SaveStatus } from '../documents/editing/save-controller';
-import type { ReferenceTargets } from '../documents/references/document-references';
-import type { BacklinksState } from '../documents/references/use-backlinks';
 import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
 import type { DocumentApi } from '../documents/use-document';
 import { type AskAgentAction, AskAgentContext } from '../editor/selection/ask-agent-context';
@@ -20,11 +18,23 @@ import type { ShellLayoutAction } from '../shell/shell-layout-state';
 import { type ShellArea, Sidebar } from '../shell/sidebar';
 import { DocumentTitleInput } from './document-title-input';
 import type { ContextTab } from './panels/context-panel';
-import type { ReadingFontPreference, ReadingWidthPreference } from './reading-preference';
+import { useWorkspaceLiveContent, type WorkspaceDocumentContent } from './workspace-live-content';
 
 const ReferencesSummary = lazy(() =>
   import('../documents/references/references-summary').then(m => ({ default: m.ReferencesSummary })),
 );
+function WorkspaceReferencesSummary(props: ComponentProps<typeof ReferencesSummary>) {
+  const live = useWorkspaceLiveContent(props.documentId);
+  return (
+    <ReferencesSummary
+      {...props}
+      content={live?.documentContent ?? props.content}
+      targets={live?.referenceTargets ?? props.targets}
+      backlinks={live?.backlinks ?? props.backlinks}
+    />
+  );
+}
+
 const FloatingEdgeToc = lazy(() => import('./panels/floating-edge-toc').then(m => ({ default: m.FloatingEdgeToc })));
 const KnowledgeSidebar = lazy(() => import('../shell/knowledge-sidebar').then(m => ({ default: m.KnowledgeSidebar })));
 
@@ -235,7 +245,7 @@ export function WorkspaceDocumentCanvas({
   onSelectContextTab,
   onExpandContext,
   onExitFocusMode,
-}: {
+}: WorkspaceDocumentContent & {
   focusMode: boolean;
   htmlOpenError: string | null;
   saveStatus: SaveStatus;
@@ -246,14 +256,10 @@ export function WorkspaceDocumentCanvas({
   documentLayout: boolean;
   readingWidth: ReadingWidthPreference;
   readingFont: ReadingFontPreference;
-  currentDocumentId?: string | undefined;
   documentTitle: string;
   documentLoading: boolean;
   documentPreparing: boolean;
   documentEditingDisabled: boolean;
-  documentContent?: EditorDocument | undefined;
-  referenceTargets?: ReferenceTargets | undefined;
-  backlinks?: BacklinksState | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   shellRef: RefObject<HTMLDivElement | null>;
   toolbarBinding: ToolbarBinding | null;
@@ -353,7 +359,7 @@ export function WorkspaceDocumentCanvas({
                   </div>
                 }
               >
-                <ReferencesSummary
+                <WorkspaceReferencesSummary
                   documentId={currentDocumentId}
                   content={documentContent}
                   targets={referenceTargets}

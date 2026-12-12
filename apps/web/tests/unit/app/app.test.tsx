@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRouter } from '../../../src/app/app';
+import { queryKeys } from '../../../src/app/query-keys';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { createAuthSession } from '../../../src/features/auth/auth-session';
 import { createPage } from '../../../src/features/documents/creation/use-create-page';
@@ -19,7 +20,6 @@ import type {
 import { backlinksQueryKey } from '../../../src/features/documents/references/use-backlinks';
 import type { DocumentApi } from '../../../src/features/documents/use-document';
 import { documentSearchQueryKey } from '../../../src/features/search/use-document-search';
-import { documentTreeQueryKey } from '../../../src/features/workspace/tree/use-document-tree';
 import { matchMediaStub } from '../../support/match-media';
 
 Object.defineProperty(window, 'matchMedia', {
@@ -143,7 +143,7 @@ function seedNavigationDocuments(queryClient: QueryClient) {
   queryClient.setQueryData(backlinksQueryKey(first.id), []);
   queryClient.setQueryData(backlinksQueryKey(second.id), []);
   queryClient.setQueryData(
-    documentTreeQueryKey,
+    queryKeys.documents.tree,
     [first, second].map((document, index) => ({
       id: document.id,
       workspaceId: document.workspaceId,
@@ -628,7 +628,7 @@ it('opens the created page without waiting for the document tree refresh', async
     createDocument,
   } as Pick<DocumentApi, 'createDocument'>;
   const queryClient = new QueryClient();
-  queryClient.setQueryData(documentTreeQueryKey, []);
+  queryClient.setQueryData(queryKeys.documents.tree, []);
   const events: string[] = [];
   let finishTreeRefresh: (() => void) | undefined;
   const treeRefresh = new Promise<void>(resolve => {
@@ -673,7 +673,7 @@ it('navigates from the root workspace when a server page is clicked', async () =
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
-  queryClient.setQueryData(documentTreeQueryKey, [
+  queryClient.setQueryData(queryKeys.documents.tree, [
     {
       id: 'server-page',
       workspaceId: 'workspace-1',
@@ -751,7 +751,7 @@ it.each<QueryMirrorCase>([
         revision: 1,
         updatedAt: '2026-09-05T00:00:00.000Z',
       });
-      queryClient.setQueryData(documentTreeQueryKey, []);
+      queryClient.setQueryData(queryKeys.documents.tree, []);
       queryClient.setQueryData(backlinksQueryKey(documentId), []);
       queryClient.setQueryData(documentSearchQueryKey('架构', null), { items: [], nextCursor: null });
       queryClient.setQueryData(documentSearchQueryKey('认证', null), { items: [], nextCursor: null });
@@ -904,7 +904,7 @@ it.each<ClearsQCase>([
       revision: 1,
       updatedAt: searchResult.updatedAt,
     });
-    queryClient.setQueryData(documentTreeQueryKey, []);
+    queryClient.setQueryData(queryKeys.documents.tree, []);
     const history = createMemoryHistory({ initialEntries: [`/?q=${query}`] });
     const appRouter = createAppRouter({
       history,
@@ -944,7 +944,7 @@ it.each(['search result', 'backlink'] as const)(
       revision: 1,
       updatedAt: '2026-09-05T00:00:00.000Z',
     });
-    queryClient.setQueryData(documentTreeQueryKey, []);
+    queryClient.setQueryData(queryKeys.documents.tree, []);
     queryClient.setQueryData(backlinksQueryKey(documentId), [
       {
         sourceDocumentId: documentId,

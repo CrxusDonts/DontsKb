@@ -66,6 +66,8 @@ macOS 联调、打包与 Sparkle 更新看[Flutter 原生客户端](../apps/flut
 
 `apps/web/src/features/` 按共同演进的功能域划分，不按文件类型平铺。跨 feature 引用必须列在 `apps/web/feature-boundaries.json` 中，不暴露全量聚合 barrel；`platform/` 只承接传输、存储与原生桥接，不反向导入 `app/` 或业务 feature。新功能默认只允许内部引用。例如 `search` 可以在内部新增组件，`shell` 要引用它时，必须先在 `search` 的公开入口列表中登记具体文件。运行 `corepack pnpm test:tooling` 检查依赖方向和入口路径。Web 的静态运行时导入不能形成循环。纯类型引用与动态加载仍须走公开入口，但不计入同步加载链。
 
+文档页还要遵守[工作区与文档的依赖方向](architecture.md#web-模块组织与依赖方向)。页面装配留在 `workspace`，`documents` 通过参数接收所需的数据与回调。即使工作区文件已经公开，文档模块也不能导入它。
+
 ## OpenAPI 契约与类型生成
 
 服务端静态文件 [openapi.yaml](../backend/backend-app/src/main/resources/static/openapi.yaml) 是全仓唯一的 HTTP 协议源。改完后端接口后，运行这两条命令同步客户端类型与 CLI schema，不要手改生成产物：

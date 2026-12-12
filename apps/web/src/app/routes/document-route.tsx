@@ -2,9 +2,9 @@ import { getRouteApi, useLocation, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { useLogoutDeparture } from '../../features/auth/session-boundary';
 import { useCreatePage } from '../../features/documents/creation/use-create-page';
-import { DocumentPage } from '../../features/documents/document-page';
 import type { DocumentDepartureGuard } from '../../features/documents/editing/document-departure';
 import { useDocumentHistoryDepartureGuard } from '../../features/documents/editing/use-document-history-departure';
+import { DocumentPage } from '../../features/workspace/document-page';
 import { registerDesktopNavigationGuard } from '../../platform/desktop-lifecycle';
 import { documentNavigationTarget } from '../document-navigation';
 

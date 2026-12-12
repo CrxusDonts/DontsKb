@@ -8,13 +8,14 @@ import { ExternalLink, Hash, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
+import { useReadingFontPreference } from '../../app/reading-preference';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
-import { useReadingFontPreference } from '../workspace/reading-preference';
 import { countDocumentCharacters, formatDocumentAncestorPath, formatShortDateTime } from './document-contract';
 import { ReadOnlyDocumentContent } from './read-only-document-content';
 import { createDocumentTagsApi, type DocumentTagsApi, documentTagsQueryKey } from './tags/use-document-tags';
 import { type DocumentApi, DocumentNotFoundError, useDocumentApi } from './use-document';
+import { documentTreeQueryOptions } from './use-document-tree';
 
 export { PeekDocumentContext, type PeekDocumentController } from './peek-document-context';
 
@@ -61,10 +62,8 @@ export function PeekDocumentDialog({
   const checkingAccess = documentQuery.isPending || !documentQuery.isFetchedAfterMount;
 
   const treeQuery = useQuery({
-    queryKey: queryKeys.documents.tree,
-    queryFn: () => documentApi.listDocumentTree(),
+    ...documentTreeQueryOptions(documentApi),
     enabled: documentId !== null,
-    staleTime: 30_000,
     retry: false,
   });
 

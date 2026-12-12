@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { DocumentTreeItem } from '../../../../src/features/documents/document-contract';
 
 import {
-  type DocumentTreeItem,
   type DocumentTreeNode,
   flattenDocumentTree,
   projectDocumentDrop,

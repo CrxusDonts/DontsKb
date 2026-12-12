@@ -10,10 +10,10 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Check, Copy, FileText, Paperclip } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useReadingFontPreference } from '../../app/reading-preference';
 import { getPlatform } from '../../platform/runtime';
 import { MermaidPreview } from '../editor/node-views/mermaid-preview';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../rich-blocks';
-import { useReadingFontPreference } from '../workspace/reading-preference';
 
 function isSafeExternalHref(href: string): boolean {
   try {

@@ -1,14 +1,12 @@
-import type { EditorDocument } from '@dontskb/editor';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { PanelRight } from 'lucide-react';
 import { type ComponentProps, lazy, type ReactNode, type RefObject, Suspense } from 'react';
-import type { ReferenceTargets } from '../documents/references/document-references';
-import type { BacklinksState } from '../documents/references/use-backlinks';
 import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
 import { ShellAgentPanel } from '../shell/shared-shell';
 import type { ContextTab } from './panels/context-panel';
+import type { WorkspaceDocumentContent } from './workspace-live-content';
 
 const ContextPanel = lazy(() =>
   import('./workspace-content-regions').then(m => ({ default: m.WorkspaceContextPanel })),
@@ -44,19 +42,15 @@ export function WorkspaceRightPanel({
   onInsertToDocument,
   onCreatePageFromAnswer,
   hasActiveSelection,
-}: {
+}: WorkspaceDocumentContent & {
   detailsMounted: boolean;
   contextOpen: boolean;
   agentMounted: boolean;
   agentOpen: boolean;
   documentLayout: boolean;
   documentLoading: boolean;
-  currentDocumentId?: string | undefined;
   documentTitle: string;
   documentRevision?: number | undefined;
-  documentContent?: EditorDocument | undefined;
-  backlinks?: BacklinksState | undefined;
-  referenceTargets?: ReferenceTargets | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   history?: ReactNode | undefined;
   selectedContextTab: ContextTab;

@@ -7,11 +7,11 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, use
 import { EmptyState } from '../../../ui/empty-state';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { BacklinksPanel } from '../../documents/references/backlinks-panel';
-import type { ReferenceTargets } from '../../documents/references/document-references';
 import { ReferencesPanel } from '../../documents/references/references-panel';
 import type { BacklinksState } from '../../documents/references/use-backlinks';
 import { TagEditor } from '../../documents/tags/tag-editor';
 import type { DocumentTagsApi } from '../../documents/tags/use-document-tags';
+import type { DocumentTreeState } from '../../documents/use-document-tree';
 import { DocumentOutlinePanel } from './document-outline-panel';
 import { useContextPanelMotion } from './use-context-panel-motion';
 
@@ -27,7 +27,7 @@ interface ContextPanelProps {
   documentLoading?: boolean | undefined;
   documentRevision?: number | undefined;
   backlinks?: BacklinksState | undefined;
-  referenceTargets?: ReferenceTargets | undefined;
+  referenceTargets?: DocumentTreeState | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onOpenDocument?: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
   content?: EditorDocument | undefined;

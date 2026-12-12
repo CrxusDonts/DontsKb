@@ -1,10 +1,20 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { WorkspaceShellProps } from './workspace-shell';
+import type { EditorDocument } from '@dontskb/editor';
+import { createContext, type ReactNode, useContext, useSyncExternalStore } from 'react';
+import type { BacklinksState } from '../documents/references/use-backlinks';
+import type { DocumentTreeState } from '../documents/use-document-tree';
 
-export type WorkspaceLiveContent = Pick<
-  WorkspaceShellProps,
-  'currentDocumentId' | 'documentContent' | 'history' | 'currentPageAction' | 'referenceTargets' | 'backlinks'
->;
+export interface WorkspaceDocumentContent {
+  currentDocumentId?: string | undefined;
+  documentContent?: EditorDocument | undefined;
+  referenceTargets?: DocumentTreeState | undefined;
+  backlinks?: BacklinksState | undefined;
+}
+
+export interface WorkspaceLiveContent extends WorkspaceDocumentContent {
+  history?: ReactNode | undefined;
+  currentPageAction?: ReactNode | undefined;
+}
+
 export function createWorkspaceLiveContent() {
   let snapshot: WorkspaceLiveContent = {};
   const listeners = new Set<() => void>();

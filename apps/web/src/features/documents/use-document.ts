@@ -1,19 +1,17 @@
 import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { authSession } from '../auth/auth-client';
 import { getDraftAccount } from '../auth/draft-account';
-import type { DocumentTreeItem } from '../workspace/tree/document-tree';
+import type { DocumentSnapshot, DocumentTreeItem } from './document-contract';
 import { documentMutations, useDocumentMutationPending } from './editing/document-mutations';
 import type { DocumentSaveApi, DocumentUpdate, DocumentUpdateResult } from './editing/save-controller';
 import type { Backlink, BacklinksApi } from './references/use-backlinks';
 
 export type { DocumentSnapshot } from './document-contract';
-
-import type { DocumentSnapshot } from './document-contract';
 
 export class DocumentCreationRejectedError extends Error {
   readonly definitive = true;
@@ -155,14 +153,19 @@ export function useDocumentApi(providedApi?: DocumentApi): DocumentApi {
 export function useDocument(documentId: string, api: DocumentApi) {
   const queryClient = useQueryClient();
   const mutations = documentMutations(queryClient);
-  const pending = useDocumentMutationPending(documentId);
+  const mutationPending = useDocumentMutationPending(documentId);
   const configuredStaleTime = queryClient.getDefaultOptions().queries?.staleTime;
   const staleTime = typeof configuredStaleTime === 'number' ? configuredStaleTime : 30_000;
-  return useQuery({
+  const {
+    data: document,
+    isPending,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: queryKeys.documents.detail(documentId),
     staleTime,
     refetchOnMount: staleTime === Number.POSITIVE_INFINITY ? false : 'always',
-    enabled: !pending,
+    enabled: !mutationPending,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
@@ -172,4 +175,12 @@ export function useDocument(documentId: string, api: DocumentApi) {
       return api.getDocument(documentId, signal);
     },
   });
+  const reload = useCallback(async () => {
+    const result = await refetch();
+    if (!result.isSuccess || result.data === undefined) {
+      throw result.error ?? new Error('The document could not be reloaded.');
+    }
+    return result.data;
+  }, [refetch]);
+  return { document, isPending, error, mutationPending, reload };
 }

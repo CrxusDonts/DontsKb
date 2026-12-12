@@ -23,6 +23,17 @@ export interface AncestorTreeItem {
   parentId: string | null;
 }
 
+export interface DocumentTreeItem extends AncestorTreeItem {
+  ownerId?: string;
+  title: string;
+  displayTitle?: string;
+  previewText?: string;
+  sortOrder: string;
+  position?: number;
+  manualSortOrder?: boolean;
+  revision?: number;
+}
+
 export function collectDocumentAncestors<T extends AncestorTreeItem>(
   items: readonly T[] | ReadonlyMap<string, T>,
   currentId?: string,

@@ -1,10 +1,9 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { useMediaQuery } from '../../../ui/use-media-query';
-import { collectDocumentAncestors } from '../../documents/document-contract';
+import { collectDocumentAncestors, type DocumentTreeItem } from '../../documents/document-contract';
 import type { DocumentApi } from '../../documents/use-document';
+import { useDocumentTree } from '../../documents/use-document-tree';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
-import type { DocumentTreeItem } from '../tree/document-tree';
-import { useDocumentTree } from '../tree/use-document-tree';
 
 type Props = {
   currentId?: string | undefined;
@@ -88,8 +87,7 @@ export function DocumentBreadcrumbs(props: Props & { api?: DocumentApi | undefin
 }
 function ConnectedPath({ api, ...props }: Props & { api: DocumentApi }) {
   const displayTitle = useDocumentDisplayTitle();
-  const scope = props.accountScope ?? props.workspaceId;
-  const tree = useDocumentTree(api, scope);
+  const tree = useDocumentTree(api, { workspaceId: props.accountScope ?? props.workspaceId });
   return (
     <Path
       onOpen={props.onOpen}

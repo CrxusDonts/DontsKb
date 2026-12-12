@@ -137,14 +137,18 @@ it('keeps approved content read-only after a reload failure and allows retry', a
   view.rerender({ application: { ...view.application, status: 'applied' } });
   await waitFor(() => expect(view.result.current.applicationReadError).toBe(true));
   expect(view.result.current.editingDisabled).toBe(true);
+  expect(view.result.current.restoreDisabledReason).toContain('尚待核实');
   act(() => view.result.current.retryExternalWrite());
   await waitFor(() => expect(view.result.current.title).toBe('Approved'));
   expect(view.result.current.editingDisabled).toBe(false);
+  expect(view.result.current.restoreDisabledReason).toBeUndefined();
 });
 it('blocks revision-changing actions while the confirmed operation remains unresolved', async () => {
   const view = setup();
   await waitFor(() => expect(view.result.current.draftCheckState).toBe('ready'));
   view.rerender({ application: view.application });
+  expect(view.result.current.editingDisabled).toBe(true);
+  expect(view.result.current.restoreDisabledReason).toContain('尚待核实');
   await expect(view.result.current.restoreHistory('version')).rejects.toThrow('尚待核实');
   await expect(view.result.current.beforeTrash()).rejects.toThrow('尚待核实');
   await expect(view.result.current.trashDocument()).rejects.toThrow('尚待核实');

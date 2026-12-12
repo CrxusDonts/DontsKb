@@ -13,9 +13,8 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { hotkeysCoreFeature, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { collectDocumentAncestors } from '../../documents/document-contract';
+import { collectDocumentAncestors, type DocumentTreeItem } from '../../documents/document-contract';
 import {
-  type DocumentTreeItem,
   documentMoveTargets,
   flattenDocumentTree,
   orderDocumentTreeSiblings,
@@ -24,7 +23,7 @@ import {
 import { expandPages, optimisticTreeItems, pageLabel, parentPath } from './optimistic-tree';
 import { type PageMenuState, PageTreeMenu } from './page-tree-menu';
 import { SortablePageRow } from './sortable-page-row';
-import type { DocumentTreeMoveRequest } from './use-document-tree';
+import type { DocumentTreeMoveRequest } from './use-page-tree';
 import { usePageTreeMotion } from './use-page-tree-motion';
 
 // Let touch gestures scroll the tree; moving on touch uses the page menu.

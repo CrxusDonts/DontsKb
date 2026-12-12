@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
 import { createBackendClient } from '@dontskb/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { expect, it, vi } from 'vitest';
-
+import { createAppRouter } from '../../../src/app/app';
+import { queryKeys } from '../../../src/app/query-keys';
 import { createAuthSession } from '../../../src/features/auth/auth-session';
 import { sessionStorageKey } from '../../../src/features/auth/auth-storage';
 import { createAuthenticatedFetch } from '../../../src/features/auth/authenticated-fetch';
 import { backlinksQueryKey } from '../../../src/features/documents/references/use-backlinks';
 import { createDocumentApi } from '../../../src/features/documents/use-document';
-import { documentTreeQueryKey } from '../../../src/features/workspace/tree/use-document-tree';
-import { createAppRouter } from '../../../src/app/app';
 
 it('redirects a document route without a session to login and preserves the return path', async () => {
   const history = createMemoryHistory({ initialEntries: ['/documents/private-page'] });
@@ -113,7 +112,7 @@ it('loads a document route and centers its block search target', async () => {
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData(['document', snapshot.id], snapshot);
-  queryClient.setQueryData(documentTreeQueryKey, [
+  queryClient.setQueryData(queryKeys.documents.tree, [
     {
       id: snapshot.id,
       workspaceId: snapshot.workspaceId,
