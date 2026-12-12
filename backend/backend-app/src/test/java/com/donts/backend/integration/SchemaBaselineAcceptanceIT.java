@@ -52,14 +52,14 @@ class SchemaBaselineAcceptanceIT {
       assertThat(rows.next()).isTrue();
       assertThat(rows.getLong(1)).isZero();
     }
-    var nextVersion = Integer.parseInt(lastVersion) + 1;
+    // 追加测试用子版本，兼容整数和多段式迁移版本。
+    String nextVersion = lastVersion + ".1";
     Files.writeString(
         increments.resolve("V" + nextVersion + "__acceptance_increment.sql"),
         "CREATE TABLE baseline_increment_probe(id integer PRIMARY KEY);\n");
     var upgraded = flyway("classpath:db/migration", "filesystem:" + increments).load();
     assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
-    assertThat(upgraded.info().current().getVersion().getVersion())
-        .isEqualTo(Integer.toString(nextVersion));
+    assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo(nextVersion);
     upgraded.validate();
     assertThat(upgraded.migrate().migrationsExecuted).isZero();
   }

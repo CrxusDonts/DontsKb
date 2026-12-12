@@ -23,7 +23,8 @@ class MigrationBaselineContractTest {
             "V2__document_shares.sql",
             "V3__drop_db_business_logic_and_constraints.sql",
             "V4__agent_task_superseded_by.sql",
-            "V5__add_asset_reference_indexes.sql");
+            "V5__add_asset_reference_indexes.sql",
+            "V5_1__index_pending_temporary_uploads.sql");
 
     var v1 =
         java.util.Arrays.stream(resources)

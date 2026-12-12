@@ -39,16 +39,20 @@ class ManagedAssetPersistenceTest {
 
   @Test
   void restartReclaimsAnOrphanRunUploadAfterItsSevenDayDeadline() throws Exception {
-    String schema = "orphan_" + UUID.randomUUID().toString().replace("-", "");
+    // V1 显式写入 public。另建同一专用测试容器内的空库，避免影响备份用例的全库断言。
+    String url = System.getenv("TEST_DATABASE_URL");
+    String user = System.getenv("TEST_DATABASE_USER");
+    String password = System.getenv("TEST_DATABASE_PASSWORD");
+    String database = "agent_sandbox_test_" + UUID.randomUUID().toString().replace("-", "");
+    try (Connection admin = DriverManager.getConnection(url, user, password);
+        Statement sql = admin.createStatement()) {
+      sql.execute("CREATE DATABASE " + database);
+    }
     DataSource source =
         new DriverManagerDataSource(
-            System.getenv("TEST_DATABASE_URL") + "?currentSchema=" + schema,
-            System.getenv("TEST_DATABASE_USER"),
-            System.getenv("TEST_DATABASE_PASSWORD"));
+            url.substring(0, url.lastIndexOf('/') + 1) + database, user, password);
     Flyway.configure()
         .dataSource(source)
-        .schemas(schema)
-        .defaultSchema(schema)
         .cleanDisabled(true)
         .locations("classpath:db/migration")
         .load()

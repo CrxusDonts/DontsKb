@@ -54,7 +54,7 @@
 ## Agent 受控文件位置与临时对象
 
 - `AssetUploadApi.uploadOnce` 提供受控 placement 重载：`asset.api.placement` 由可信 owner 与规范化任务标识生成对象键，不接受任意路径；常规五参上传沿用 `objects/` 前缀。`operationId` 指纹包含冻结目的地，不同操作不可声明同一 `asset_upload_requests.managed_key`（冲突返回 409）；未知 PUT 沿原记录核验真实对象字节，正式 `assets` 与 `asset_placements` 在同一短事务写入。
-- `AssetMaintenanceApi` 管理 `runs` 与 `snapshots` 临时对象账本，默认 7 天过期、按原对象删除并保留审计，不进入不可变 `assets`，不触碰已持久化附件与产物。崩溃导致的孤立临时上传按原上传操作找回并交由过期流程回收；通用清理仅扫描到期 `runs`，`snapshots` 由 Agent 检查点领取协议保护，远端 I/O 均在数据库事务外执行。详细目录与限额见 [代码沙箱](agent-sandbox.md#权威状态与实际目录)。
+- `AssetMaintenanceApi` 管理 `runs` 与 `snapshots` 临时对象账本，默认 7 天过期、按原对象删除并保留审计，不进入不可变 `assets`，不触碰已持久化附件与产物。上传后、登记前崩溃的 `runs` 和 `snapshots` 都从待处理队列找回。轮询按下次处理时间和附件 ID 排序，每次最多取 32 条，[V5.1 部分索引](../../backend-app/src/main/resources/db/migration/V5_1__index_pending_temporary_uploads.sql)排除已结算的历史上传。完成登记后，通用清理仅扫描到期 `runs`，`snapshots` 由 Agent 检查点领取协议保护，远端 I/O 均在数据库事务外执行。详细目录与限额见 [代码沙箱](agent-sandbox.md#权威状态与实际目录)。
 
 ## 验证与官方参考
 

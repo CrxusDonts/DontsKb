@@ -75,7 +75,7 @@ public class MybatisDocuments implements DocumentRepository {
     if (mapper.insert(row) != 1) {
       throw new IllegalStateException("新文档未写入");
     }
-    // 当前投影通过外键依赖新文档。首次写入前没有旧行需要清理。
+    // 只有新文档插入成功才走此路径。新建时写入首版投影，替换旧集合由修订更新负责。
     insertProjections(document);
   }
 

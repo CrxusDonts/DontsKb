@@ -293,9 +293,11 @@ class SandboxSafetyPersistenceTest {
         .putTemporary(anyString(), anyString(), any(), anyString(), anyString(), uploads.capture());
     assertThat(uploads.getAllValues())
         .allSatisfy(upload -> assertThat(upload).hasSize(bytes.length));
-    verify(traced, times(1)).readTemporary(value.owner(), initial.temporaryObjectId());
-    assertThat(checkpoints.restore(value.lease()).orElseThrow())
+    // 指纹命中只复用元数据。实际恢复才读取最新检查点的独立归档。
+    verify(traced, never()).readTemporary(anyString(), anyString());
+    assertThat(service.restore(value.lease()).orElseThrow())
         .extracting(WorkspaceFile::relativePath)
         .containsExactly("main.py");
+    verify(traced).readTemporary(value.owner(), after.temporaryObjectId());
   }
 }
