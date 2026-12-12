@@ -57,7 +57,7 @@
 
 ## 公开页面交付与边缘代理
 
-- **Java 渲染与 Redis LRU 缓存**：Java 后端直接基于已确认的公开快照与正文 HTML 渲染公开页面、分页、RSS 与 Sitemap，发布与撤回无需外部构建器。公开 HTML 复用 Redis/Redisson 独立缓存（全应用最多 20 页 LRU、10 分钟 TTL、单页 UTF-8 ≤ 1 MiB）；超过单页上限的文章直接由 Java 实时渲染。发布、更新、文章撤回与站点关闭在事务提交后统一清空该 20 页缓存，并辅以本地代际标记隔离并发在途响应。预览、搜索、JSON/XML、非 GET、错误响应及携带 `Authorization`/`Cookie` 的请求均不走缓存。
+- **Java 渲染与 Redis LRU 缓存**：Java 后端直接基于已确认的公开快照与正文 HTML 渲染公开页面、分页、RSS 与 Sitemap，发布与撤回无需外部构建器。公开 HTML 复用 Redis/Redisson 独立缓存（全应用最多 20 页 LRU、10 分钟 TTL、单页 UTF-8 ≤ 1 MiB）；超过单页上限的文章直接由 Java 实时渲染。发布、更新、文章撤回与站点关闭在事务提交后先切换 Redis 共享版本，再清空页面。缓存键同时保留实例标记，隔离滚动发布中的不同静态资源。假设实例甲撤回文章，实例乙先前发起的渲染即使此时才写入缓存，也只能写到旧版本。版本读取失败时直接走数据库渲染。若提交后 Redis 不可用，其他实例在恢复后仍有读到旧缓存的风险，直至再次失效或条目过期。预览、搜索、JSON/XML、非 GET、错误响应及携带 `Authorization`/`Cookie` 的请求均不走缓存。
 - **Cloudflare Workers 边缘代理与源站转发**：主生产前端托管于 Cloudflare Workers + Static Assets（`apps/web/worker/index.ts`），边缘 Worker 将 `/blog`、`/blog/*`、`/blog-preview`、`/blog-preview/*`、`/blog-assets/*` 与 `/robots.txt` 统一代理至上游源站（Caddy → Java 后端）：
   - 转发前强制剥离 `Authorization` 与 `Cookie` 请求头（`redirect: 'manual'`），防止工作区应用凭据进入公开博客路径；
   - 响应中剥离 `Set-Cookie` 并净化重定向 `Location` 头（拦截内网主机与不安全明文 HTTP 跳转）；

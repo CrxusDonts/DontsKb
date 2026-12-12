@@ -15,6 +15,34 @@ import org.redisson.config.Config;
 @EnabledIfSystemProperty(named = "blog.cache.test.redis.port", matches = "[0-9]+")
 class RedisBlogPageCacheIntegrationTest {
   @Test
+  void lateRenderOnAnotherInstanceCannotRepublishWithdrawnHtml() {
+    Config config = new Config();
+    config
+        .useSingleServer()
+        .setAddress("redis://127.0.0.1:" + System.getProperty("blog.cache.test.redis.port"));
+    RedissonClient redis = Redisson.create(config);
+    try {
+      RedisBlogPageCache publisher = new RedisBlogPageCache(redis);
+      RedisBlogPageCache reader = new RedisBlogPageCache(redis);
+      String before = reader.generation();
+      String path = ":/blog/site/withdrawn";
+      publisher.invalidate();
+      // 另一实例的旧请求在撤回提交之后才完成渲染。
+      reader.put("site:" + before + path, "withdrawn");
+      String current = reader.generation();
+      assertThat(reader.get("site:" + current + path)).isEmpty();
+      assertThat(current).isNotEqualTo(before);
+      reader.put("site:" + current + path, "fresh");
+      assertThat(reader.get("site:" + reader.generation() + path)).contains("fresh");
+      redis.getBucket("dontskb:blog:html:generation:v1", StringCodec.INSTANCE).delete();
+      assertThat(reader.get("site:" + reader.generation() + path)).isEmpty();
+      publisher.invalidate();
+    } finally {
+      redis.shutdown();
+    }
+  }
+
+  @Test
   void enforcesLruTtlUtf8LimitAndKeepsSessionNamespaceSeparate() throws InterruptedException {
     Config config = new Config();
     config

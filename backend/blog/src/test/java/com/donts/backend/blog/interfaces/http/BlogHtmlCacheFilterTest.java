@@ -150,6 +150,16 @@ class BlogHtmlCacheFilterTest {
   }
 
   @Test
+  void missingSharedVersionBypassesCacheWithoutRefilling() throws Exception {
+    when(cache.generation()).thenThrow(new RedisException("unavailable"));
+    var page = request("/blog/site/post", this::render);
+    assertThat(page.getHeader("X-DontsKb-Blog-Cache")).isEqualTo("BYPASS");
+    assertThat(page.getContentAsString()).contains("已存正文");
+    verify(cache, never()).get(anyString());
+    verify(cache, never()).put(anyString(), anyString());
+  }
+
+  @Test
   void redisReadAndWriteFailuresStillReturnTheNormalPage() throws Exception {
     when(cache.get(anyString())).thenThrow(new RedisException("unavailable"));
     var readFailure = request("/blog/site/post", this::render);

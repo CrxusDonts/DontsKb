@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.EvictionMode;
+import org.redisson.api.RBucket;
 import org.redisson.api.RMapCache;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.codec.StringCodec;
@@ -18,17 +19,38 @@ public class RedisBlogPageCache implements BlogPageCache {
   private static final int MAX_BYTES = 1024 * 1024;
   private final RedissonClient redis;
   private volatile RMapCache<String, String> initialized;
-  private volatile String generation = UUID.randomUUID().toString();
+  private volatile String localGeneration = UUID.randomUUID().toString();
 
   @Override
   public String generation() {
-    return generation;
+    // 保留进程前缀，避免滚动发布时读到其他版本渲染的静态资源地址。
+    String local = localGeneration;
+    RBucket<String> shared = sharedGeneration();
+    String current = shared.get();
+    if (current == null) {
+      // 标记可能被单独淘汰，不能复用默认值，否则旧页面会重新可见。
+      String initial = UUID.randomUUID().toString();
+      current = shared.setIfAbsent(initial) ? initial : shared.get();
+      if (current == null) {
+        throw new IllegalStateException("博客缓存版本不可用");
+      }
+    }
+    return local + ":" + current;
   }
 
   @Override
   public void invalidate() {
-    generation = UUID.randomUUID().toString();
-    map().clear();
+    localGeneration = UUID.randomUUID().toString();
+    try {
+      // 先切换所有实例读取的版本，再清理旧页。在途请求只能回填旧版本。
+      sharedGeneration().set(UUID.randomUUID().toString());
+    } finally {
+      map().clear();
+    }
+  }
+
+  private RBucket<String> sharedGeneration() {
+    return redis.getBucket("dontskb:blog:html:generation:v1", StringCodec.INSTANCE);
   }
 
   @Override
