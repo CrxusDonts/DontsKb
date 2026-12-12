@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
@@ -28,7 +29,6 @@ import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.capture.api.CaptureSearchApi;
-import com.donts.backend.knowledge.api.KnowledgeApi;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.state.InMemoryAgentStateStore;
@@ -68,14 +68,12 @@ class SandboxEngineAdmissionTest {
     var handlers =
         new java.util.ArrayList<
             com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>();
-    handlers.add(new UnifiedSearchTool(fixture.search, captureSearch, references));
+    handlers.add(
+        new UnifiedSearchTool(
+            fixture.search, captureSearch, references, mock(SearchHandleIndex.class)));
     handlers.add(
         new UnifiedReadRefTool(
-            references,
-            fixture.materials,
-            fixture.materialStore,
-            mock(KnowledgeApi.class),
-            mock(ConversationDocumentReads.class)));
+            references, fixture.materials, fixture.materialStore, mock(ConversationStore.class)));
     handlers.addAll(UnifiedHarnessTest.systemToolHandlers(fixture.approvals));
     var dispatcher =
         new ToolDispatcher(
@@ -91,7 +89,7 @@ class SandboxEngineAdmissionTest {
     when(approvalProvider.getIfAvailable()).thenReturn(approvals);
     return new AgentScopeEngine(
         memory,
-        fixture.mcpDiscover,
+        fixture.toolSearch,
         fixture.mcpCall,
         fixture.authoringTools,
         fixture.diagramRenderTool,
@@ -182,7 +180,8 @@ class SandboxEngineAdmissionTest {
                   assertThat(tools)
                       .extracting(tool -> tool.getName())
                       .isSorted()
-                      .containsExactlyInAnyOrderElementsOf(frozenNames);
+                      .containsExactlyInAnyOrderElementsOf(
+                          CurrentEngineFixtures.initialTools(frozenNames));
                   return ChatResponse.builder()
                       .content(
                           List.of(

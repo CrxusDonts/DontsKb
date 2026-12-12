@@ -20,7 +20,6 @@ const agentBatchableReadTools = <String>{
   'read_ref',
   'web_search',
   'web_fetch',
-  'mcp_discover',
 };
 
 /// One visual entry on the execution timeline rail: either a single item or a

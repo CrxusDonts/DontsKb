@@ -31,7 +31,6 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthori
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
@@ -78,8 +77,8 @@ public class AgentScopeEngine implements AgentEngine {
   /** 用户主动确认的个人记忆存储，每次模型请求实时读取。 */
   private final PersonalMemoryStore personalMemory;
 
-  /** MCP 服务与工具发现工具（mcp_discover）。 */
-  private final McpDiscoverToolHandler mcpDiscoverTool;
+  /** 内置与外部工具的统一发现入口。 */
+  private final ToolSearch toolSearch;
 
   /** MCP 统一调用与授权申请工具（mcp_call）。 */
   private final McpCallToolHandler mcpCallTool;
@@ -338,7 +337,7 @@ public class AgentScopeEngine implements AgentEngine {
             session,
             guarded,
             personalMemory,
-            mcpDiscoverTool,
+            toolSearch,
             mcpCallTool,
             documentAuthoringTools,
             diagramRenderTool,

@@ -5809,6 +5809,8 @@ export interface components {
             /** @enum {string} */
             status: "queued" | "running" | "stopping" | "waiting_confirmation" | "completed" | "blocked" | "cancelled";
             modelId: string;
+            /** @description 当前任务固定版本的模型名称，切换会话模型不会改变此字段。无法确定时省略。 */
+            modelName?: string;
             answer?: string;
             /** @description 当前打开模型消息的独立文本；消息间及关闭后可为空 */
             currentText?: string;

@@ -92,7 +92,7 @@ class AgentSemanticContractsAndReliabilityTest {
 
     long batchableCount =
         AgentToolCatalog.all().values().stream().filter(AgentToolMetadata::batchable).count();
-    assertThat(batchableCount).isEqualTo(7L);
+    assertThat(batchableCount).isEqualTo(6L);
 
     assertThat(AgentToolCatalog.resolve("preparing:" + AgentToolNames.READ_FILE).displayLabel())
         .isEqualTo("读取代码文件");

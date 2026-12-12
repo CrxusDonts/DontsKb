@@ -95,9 +95,9 @@ class AgentPromptLayersTest {
             "ask_user",
             "delegate_tasks",
             "manage_schedule",
+            "tool_search",
             "load_skill",
             "memory",
-            "mcp_discover",
             "mcp_call");
     FrozenSkill skill =
         FrozenSkill.builder()

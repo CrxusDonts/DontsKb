@@ -187,17 +187,20 @@ public class CitationHandleResolver {
     }
     String docId = docRef.documentId();
     try {
-      Optional<MaterialContent> taskMaterial = findTaskMaterial(lease, docId);
+      Optional<MaterialContent> taskMaterial =
+          findTaskMaterial(lease, docId, docRef.revision())
+              .filter(m -> matchesRevision(docRef.revision(), m.metadata().revision()));
       if (taskMaterial.isPresent()
           && readMaterialIds(lease).contains(taskMaterial.get().metadata().id())) {
         return taskMaterial.get().metadata().id();
       }
       boolean readInTaskMaterial =
           taskMaterial.isPresent() && taskMaterial.get().metadata().readCharacters() > 0;
-      boolean readInConversation = hasConversationDocumentRead(lease, docId);
-      boolean authored = hasDocumentAuthoringEvidence(lease, docId);
+      boolean readInConversation = hasConversationDocumentRead(lease, docRef);
+      boolean authored = hasDocumentAuthoringEvidence(lease, docRef);
       Optional<ConversationReadMaterial> conversationMaterial =
-          findConversationReadMaterial(lease, docId, null);
+          findConversationReadMaterial(lease, docId, docRef.revision())
+              .filter(m -> matchesRevision(docRef.revision(), m.revision()));
       if (!readInTaskMaterial
           && !readInConversation
           && !authored
@@ -245,7 +248,9 @@ public class CitationHandleResolver {
     String capId = capRef.captureId();
     String sourceId = MaterialView.CAPTURE_PREFIX + capId;
     try {
-      Optional<MaterialContent> taskMaterial = findTaskMaterial(lease, sourceId);
+      Optional<MaterialContent> taskMaterial =
+          findTaskMaterial(lease, sourceId, capRef.revision())
+              .filter(m -> matchesRevision(capRef.revision(), m.metadata().revision()));
       if (taskMaterial.isPresent()
           && readMaterialIds(lease).contains(taskMaterial.get().metadata().id())) {
         return taskMaterial.get().metadata().id();
@@ -253,8 +258,9 @@ public class CitationHandleResolver {
       boolean readInTaskMaterial =
           taskMaterial.isPresent() && taskMaterial.get().metadata().readCharacters() > 0;
       Optional<ConversationReadMaterial> conversationMaterial =
-          findConversationReadMaterial(lease, null, capId);
-      boolean authored = hasCaptureAuthoringEvidence(lease, capId);
+          findConversationReadMaterial(lease, sourceId, capRef.revision())
+              .filter(m -> matchesRevision(capRef.revision(), m.revision()));
+      boolean authored = hasCaptureAuthoringEvidence(lease, capRef);
       if (!readInTaskMaterial && conversationMaterial.isEmpty() && !authored) {
         return null;
       }
@@ -297,11 +303,12 @@ public class CitationHandleResolver {
     return null;
   }
 
-  private Optional<MaterialContent> findTaskMaterial(RunLease lease, String sourceId) {
+  private Optional<MaterialContent> findTaskMaterial(
+      RunLease lease, String sourceId, long revision) {
     if (materialStore == null || StringUtils.isBlank(sourceId)) {
       return Optional.empty();
     }
-    Optional<MaterialContent> found = materialStore.material(lease, sourceId);
+    Optional<MaterialContent> found = materialStore.material(lease, sourceId, revision);
     return found == null ? Optional.empty() : found;
   }
 
@@ -315,17 +322,17 @@ public class CitationHandleResolver {
   }
 
   private Optional<ConversationReadMaterial> findConversationReadMaterial(
-      RunLease lease, String documentId, String captureId) {
+      RunLease lease, String sourceId, long revision) {
     if (materialStore == null) {
       return Optional.empty();
     }
     Optional<ConversationReadMaterial> found =
         materialStore.findConversationReadMaterial(
-            lease.ownerId(), lease.conversationId(), documentId, captureId);
+            lease.ownerId(), lease.conversationId(), sourceId, revision);
     return found == null ? Optional.empty() : found;
   }
 
-  private boolean hasConversationDocumentRead(RunLease lease, String docId) {
+  private boolean hasConversationDocumentRead(RunLease lease, DocumentRef expected) {
     if (workingSets == null) {
       return false;
     }
@@ -334,25 +341,28 @@ public class CitationHandleResolver {
       return false;
     }
     for (WorkRefSummary read : reads) {
-      if (read != null && read.ref() instanceof DocumentRef ref && docId.equals(ref.documentId())) {
+      if (read != null
+          && read.ref() instanceof DocumentRef ref
+          && expected.documentId().equals(ref.documentId())
+          && matchesRevision(expected.revision(), ref.revision())) {
         return true;
       }
     }
     return false;
   }
 
-  private boolean hasDocumentAuthoringEvidence(RunLease lease, String docId) {
+  private boolean hasDocumentAuthoringEvidence(RunLease lease, DocumentRef expected) {
     if (approvals != null) {
       List<ProposalSummary> taskProposals = approvals.listForTask(lease.ownerId(), lease.taskId());
       if (taskProposals != null) {
         for (ProposalSummary proposal : taskProposals) {
-          if (isAppliedDocumentProposal(proposal, docId)) {
+          if (isAppliedDocumentProposal(proposal, expected)) {
             return true;
           }
         }
       }
     }
-    if (workingSets != null) {
+    if (expected.revision() == 0 && workingSets != null) {
       List<WorkRefSummary> products =
           workingSets.productFacts(lease.ownerId(), lease.conversationId());
       if (products != null) {
@@ -361,7 +371,7 @@ public class CitationHandleResolver {
               && ProposalStatus.APPLIED.getCode().equals(product.status())
               && product.ref() instanceof ProposalRef propRef
               && ProposalKind.DOCUMENT_EDIT.getCode().equals(propRef.proposalKind())
-              && docId.equals(propRef.targetId())) {
+              && expected.documentId().equals(propRef.targetId())) {
             return true;
           }
         }
@@ -370,7 +380,7 @@ public class CitationHandleResolver {
     return false;
   }
 
-  private static boolean isAppliedDocumentProposal(ProposalSummary proposal, String docId) {
+  private static boolean isAppliedDocumentProposal(ProposalSummary proposal, DocumentRef expected) {
     if (proposal == null || !ProposalStatus.APPLIED.getCode().equals(proposal.status())) {
       return false;
     }
@@ -380,13 +390,13 @@ public class CitationHandleResolver {
     if (!isCreate && !isEdit) {
       return false;
     }
-    if (proposal.receipt() != null && docId.equals(proposal.receipt().targetId())) {
-      return true;
+    if (proposal.receipt() != null && expected.documentId().equals(proposal.receipt().targetId())) {
+      return matchesRevision(expected.revision(), proposal.receipt().revision());
     }
-    return isEdit && docId.equals(proposal.targetId());
+    return expected.revision() == 0 && isEdit && expected.documentId().equals(proposal.targetId());
   }
 
-  private boolean hasCaptureAuthoringEvidence(RunLease lease, String capId) {
+  private boolean hasCaptureAuthoringEvidence(RunLease lease, CaptureRef expected) {
     if (approvals == null) {
       return false;
     }
@@ -399,7 +409,8 @@ public class CitationHandleResolver {
           && ProposalStatus.APPLIED.getCode().equals(proposal.status())
           && ProposalKind.CAPTURE_NOTE.getCode().equals(proposal.kind())
           && proposal.receipt() != null
-          && capId.equals(proposal.receipt().targetId())) {
+          && expected.captureId().equals(proposal.receipt().targetId())
+          && matchesRevision(expected.revision(), proposal.receipt().revision())) {
         return true;
       }
     }
@@ -414,7 +425,11 @@ public class CitationHandleResolver {
     if (lease.taskId().equals(existing.ref().sourceTaskId())) {
       return false;
     }
-    return requiredRevision <= 0 || existing.revision() >= requiredRevision;
+    return matchesRevision(requiredRevision, existing.revision());
+  }
+
+  private static boolean matchesRevision(long expected, long observed) {
+    return expected == 0 || expected == observed;
   }
 
   private String recordReadOnExistingTaskMaterial(RunLease lease, MaterialContent existing) {

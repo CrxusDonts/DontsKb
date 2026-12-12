@@ -22,6 +22,13 @@ import reactor.core.scheduler.Schedulers;
 final class CurrentEngineFixtures {
   private CurrentEngineFixtures() {}
 
+  static Set<String> initialTools(Set<String> admitted) {
+    Set<String> visible = new HashSet<>(admitted);
+    visible.removeAll(
+        Set.of("capture", "manage_doc", "manage_blog", "workspace", "manage_schedule", "memory"));
+    return visible;
+  }
+
   static CapabilitySnapshot snapshot(RunLease lease, boolean sandbox, boolean tavily) {
     Set<String> names = new HashSet<>(AgentToolNames.MANDATORY_CORE_NAMES);
     if (tavily) {
@@ -152,10 +159,8 @@ final class CurrentEngineFixtures {
     return tool;
   }
 
-  static McpDiscoverToolHandler mcpDiscover(RunLease lease) {
-    var mcp = mock(McpDiscoverToolHandler.class);
-    when(mcp.toolkit(lease)).thenReturn(new Toolkit());
-    return mcp;
+  static ToolSearch toolSearch(RunLease lease) {
+    return new ToolSearch(null, (o, q, d) -> java.util.Map.of(), Schedulers.immediate());
   }
 
   static McpCallToolHandler mcpCall(RunLease lease) {

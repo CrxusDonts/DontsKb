@@ -28,7 +28,7 @@ String agentExecutionCategory(Map<String, dynamic> item) {
     'context_compaction' => 'compaction',
     'memory' => 'memory',
     'search' || 'web_search' => 'search',
-    'mcp_discover' || 'mcp_call' => 'mcp',
+    'mcp_call' => 'mcp',
     'capture' => 'capture',
     'manage_doc' => 'document',
     'manage_blog' => 'blog',
@@ -43,7 +43,7 @@ String agentExecutionCategory(Map<String, dynamic> item) {
     'read_ref' ||
     'web_fetch' ||
     'render_diagram' => 'read',
-    'ask_user' || 'load_skill' || _ => 'other',
+    'ask_user' || 'tool_search' || 'load_skill' || _ => 'other',
   };
 }
 
@@ -103,9 +103,9 @@ String agentExecutionToolLabel(String toolName) {
     'ask_user' => '向你确认',
     'delegate_tasks' => '分派子任务',
     'manage_schedule' => '管理定时计划',
+    'tool_search' => '发现工具',
     'load_skill' => '加载技能',
     'memory' => '个人记忆',
-    'mcp_discover' => '查看外部服务',
     'mcp_call' => '调用外部服务',
     'context_compaction' => '自动压缩上下文',
     _ => name.isEmpty ? '执行步骤' : name,

@@ -179,7 +179,7 @@ class SandboxFatalToolTest {
     var engine =
         new AgentScopeEngine(
             memory,
-            CurrentEngineFixtures.mcpDiscover(fixture.lease),
+            CurrentEngineFixtures.toolSearch(fixture.lease),
             CurrentEngineFixtures.mcpCall(fixture.lease),
             authoring,
             CurrentEngineFixtures.diagramRenderTool(fixture.lease),

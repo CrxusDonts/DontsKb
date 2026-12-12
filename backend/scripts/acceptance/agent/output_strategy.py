@@ -42,26 +42,9 @@ def cap_response(model, payload):
     assert any(CAP_GOAL in part.get('text', '') for entry in payload['contents'] for part in entry['parts'])
     config_without_cap = {key: value for key, value in config.items() if key != 'maxOutputTokens'}
     normalized = copy.deepcopy({**payload, 'generationConfig': config_without_cap})
-    task_ids = []
-    for entry in normalized['contents']:
-        for part in entry['parts']:
-            text = part.get('text', '')
-            if '"contextKind":"working_set"' not in text:
-                continue
-            # Each fresh task projects its own UUID and touchedAt into one working-set fact.
-            preamble, _, facts = text.partition('\n')
-            working_set = json.loads(facts)
-            assert working_set['contextKind'] == 'working_set' and len(working_set['data']) == 1
-            current = working_set['data'][0]
-            assert current['ref']['refType'] == 'task'
-            task_id = current['ref']['taskId']
-            assert current['sourceTaskId'] == task_id and current['touchedAt']
-            task_ids.append(task_id)
-            current['ref']['taskId'] = current['sourceTaskId'] = '<current-task-id>'
-            current['touchedAt'] = '<current-task-timestamp>'
-            part['text'] = preamble + '\n' + json.dumps(working_set, ensure_ascii=False, separators=(',', ':'))
-    assert len(task_ids) == 1, 'Expected exactly one current-task reference'
-    model.cap_task_ids.append(task_ids[0])
+    # Fresh tasks omit their own working-set entry, so only the output cap may vary.
+    assert all('"contextKind":"working_set"' not in part.get('text', '')
+               for message in normalized['contents'] for part in message['parts'])
     if model.cap_requests:
         differing = sorted(key for key in normalized.keys() | model.cap_first_payload.keys()
                            if normalized.get(key) != model.cap_first_payload.get(key))

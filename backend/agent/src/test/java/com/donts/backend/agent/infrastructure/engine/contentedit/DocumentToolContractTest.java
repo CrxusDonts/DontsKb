@@ -7,9 +7,12 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
+import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.infrastructure.engine.NativeToolFailure;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
@@ -17,6 +20,7 @@ import io.agentscope.core.tool.ToolCallParam;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,6 +67,56 @@ class DocumentToolContractTest {
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("operations[0]");
     }
+  }
+
+  @Test
+  void editsResolveTheSameConversationHandleAndRejectWrongRevisionsBeforeBypass() {
+    var lease = new RunLease("r", "t", "c", "owner", "session", 1, 1);
+    var authoring = mock(DocumentAuthoringService.class);
+    var reads = mock(ConversationDocumentReads.class);
+    when(reads.resolve(lease, "d1")).thenReturn(Optional.of(new DocumentRef("doc", 3)));
+    var tools =
+        new DocumentAuthoringTools(
+            authoring,
+            mock(KnowledgeApi.class),
+            mock(TaskFence.class),
+            reads,
+            Schedulers.immediate());
+    var edit =
+        tools.toolkit(lease, () -> true, ApprovalMode.BYPASS, null, null).getTool("edit_doc");
+    var use = ToolUseBlock.builder().id("call").name("edit_doc").input(Map.of()).build();
+    for (String target : List.of("d9", "c1", "d1")) {
+      var input =
+          Map.<String, Object>of(
+              "documentId", target, "baseRevision", 2, "title", "改名", "operations", List.of());
+      var result =
+          edit.callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build()).block();
+      assertThat(result.getState()).isEqualTo(ToolResultState.ERROR);
+      assertThat(NativeToolFailure.traceCode(result.getMetadata()))
+          .isEqualTo(target.equals("d1") ? "revision_conflict" : "not_found");
+    }
+    verifyNoInteractions(authoring);
+    when(authoring.edit(any(), any(), any(), any(), any()))
+        .thenReturn(
+            DocumentWriteResult.Applied.builder()
+                .documentId("doc")
+                .revision(4L)
+                .title("改名")
+                .changedBlockIds(List.of())
+                .build());
+    var input =
+        Map.<String, Object>of(
+            "documentId", "d1", "baseRevision", 3, "title", "改名", "operations", List.of());
+    var result =
+        edit.callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build()).block();
+    assertThat(result.getState()).isEqualTo(ToolResultState.SUCCESS);
+    verify(authoring)
+        .edit(
+            eq(lease),
+            eq("call"),
+            argThat(cmd -> "doc".equals(cmd.documentId()) && cmd.baseRevision() == 3),
+            eq(ApprovalMode.BYPASS),
+            isNull());
   }
 
   static Stream<Map<String, Object>> invalidOperations() {

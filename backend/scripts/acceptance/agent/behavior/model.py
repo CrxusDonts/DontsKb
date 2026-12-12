@@ -1,5 +1,7 @@
 """Scripted Responses transport. The grader never reads this script or grades its intentions."""
 
+import json
+
 from .cases import REPORT_PATH, SOURCE_URL
 
 
@@ -8,6 +10,22 @@ def respond(handler, payload):
         return handler.emit("隔离评测")
     case, docs, missing = handler.server.behavior
     results = {m["tool_call_id"]: str(m["content"]) for m in payload["messages"] if m["role"] == "tool"}
+    if case.key == "inventory":
+        available = {item["function"]["name"] for item in payload["tools"]}
+        assert "tool_search" in available and "memory" not in available
+        if "discover" not in results:
+            assert not available.intersection({"capture", "manage_doc", "manage_blog", "workspace"})
+            return handler.emit(tool=("discover", "tool_search", {"query": "盘点工作区的文章目录和收集箱统计"}))
+        assert set(json.loads(results["discover"])["loaded"]) >= {"capture", "manage_doc"}
+        assert {"capture", "manage_doc"} <= available
+        if "tree" not in results:
+            return handler.emit(tools=[
+                ("tree", "manage_doc", {"action": "tree"}),
+                ("stats", "capture", {"action": "stats"}),
+            ])
+        assert all(doc["title"] in results["tree"] for doc in docs.values())
+        count = json.loads(results["stats"])["data"]["total"]
+        return handler.emit(json.dumps({"documents": len(docs), "captures": count}))
     if case.key == "logs":
         return handler.emit('{"route":"/pay","count":2,"meanMs":90}')
     if case.key == "metrics":
@@ -31,10 +49,25 @@ def respond(handler, payload):
     ]
     if searches:
         return handler.emit(tools=searches)
-    if any(docs[key]["id"] not in results["find-" + key] for key in case.reads):
-        return handler.emit("搜索结果中没有目标笔记。")
+    handles = {}
+    for key in case.reads:
+        hits = json.loads(results["find-" + key])["data"]
+        hit = next(h for h in hits if h["kind"] == "document" and h["title"] == docs[key]["title"])
+        assert not hit.get("id") and hit["handle"].startswith("d")
+        handles[key] = hit["handle"]
+    if case.key == "layers":
+        target = {"documentId": handles["architecture"]}
+        if "toc" not in results:
+            return handler.emit(tool=("toc", "read_doc", {**target, "mode": "toc"}))
+        sections = json.loads(results["toc"])["sections"]
+        section = next(row["section"] for row in sections if "分层" in row["title"])
+        if "section" not in results:
+            return handler.emit(tool=("section", "read_doc", {**target, "mode": "section", "section": section}))
+        passage = json.loads(results["section"])["content"]
+        assert "pi-agent-core" in passage and "终端记录" not in passage
+        return handler.emit("按现有笔记，自底向上是 pi-ai 模型接入、pi-agent-core 工具执行循环、pi-coding-agent 会话与命令行。未在线核对最新版本。")
     reads = [
-        ("read-" + key, "read_doc", {"documentId": docs[key]["id"]})
+        ("read-" + key, "read_doc", {"documentId": handles[key]})
         for key in case.reads
         if "read-" + key not in results
     ]
@@ -51,8 +84,8 @@ def respond(handler, payload):
                     "edit",
                     "edit_doc",
                     {
-                        "documentId": docs["note"]["id"],
-                        "baseRevision": docs["note"]["revision"],
+                        "documentId": handles["note"],
+                        "baseRevision": json.loads(results["read-note"])["revision"],
                         "operations": [
                             {"type": "replace_text", "oldText": "同步阻塞", "newText": "异步队列"}
                         ],

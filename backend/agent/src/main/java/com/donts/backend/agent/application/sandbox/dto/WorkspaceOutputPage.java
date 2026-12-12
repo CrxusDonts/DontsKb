@@ -6,7 +6,7 @@ import lombok.Builder;
 /**
  * 按 OutputRef 校验归属与摘要后的工作区产物分页读取结果，供 open_reference 统一返回。
  *
- * @param output 产物权威元数据视图
+ * @param output 产物权威元数据视图，用户上传的输入文件没有产物标识
  * @param content 文本产物的当前分页内容；二进制文件时为空字符串
  * @param offset 本次分页起始字符偏移
  * @param nextOffset 下一页起始字符偏移

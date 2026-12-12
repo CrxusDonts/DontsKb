@@ -15,6 +15,9 @@ public class CaptureSearchRow {
    */
   private String captureId;
 
+  /** 搜索观察到的修订。 */
+  private long revision;
+
   /**
    * 材料分类编码。
    */

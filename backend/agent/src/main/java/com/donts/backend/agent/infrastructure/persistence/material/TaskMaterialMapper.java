@@ -22,8 +22,8 @@ public interface TaskMaterialMapper {
   List<MaterialRow> materialViews(String owner, String task);
 
   @Select(
-      "SELECT id,task_id,owner_id,document_id,title,revision,sha256,characters,read_characters,byte_size,body,asset_id,capture_id,external_source,card_json::text AS card_json FROM agent_task_materials WHERE task_id=#{task} AND COALESCE(document_id,'capture:'||capture_id,'external:'||id)=#{sourceId}")
-  MaterialRow materialBySource(String task, String sourceId);
+      "SELECT id,task_id,owner_id,document_id,title,revision,sha256,characters,read_characters,byte_size,body,asset_id,capture_id,external_source,card_json::text AS card_json FROM agent_task_materials WHERE task_id=#{task} AND COALESCE(document_id,'capture:'||capture_id,'external:'||id)=#{sourceId} AND (#{revision}=0 OR revision=#{revision}) ORDER BY revision DESC, id LIMIT 1")
+  MaterialRow materialBySource(String task, String sourceId, long revision);
 
   @Select(
       "SELECT id,task_id,owner_id,document_id,title,revision,sha256,characters,read_characters,byte_size,body,asset_id,capture_id,external_source,card_json::text AS card_json FROM agent_task_materials WHERE task_id=#{task} AND id=#{id} AND owner_id=#{owner}")
@@ -58,12 +58,12 @@ public interface TaskMaterialMapper {
           + "FROM agent_task_materials m "
           + "JOIN agent_tasks t ON t.id=m.task_id AND t.owner_id=m.owner_id "
           + "WHERE m.owner_id=#{owner} AND t.conversation_id=#{conversation} AND m.read_characters>0 "
-          + "AND ((#{documentId}::text IS NOT NULL AND m.document_id=#{documentId}) "
-          + "OR (#{captureId}::text IS NOT NULL AND m.capture_id=#{captureId})) "
+          + "AND COALESCE(m.document_id,'capture:'||m.capture_id)=#{sourceId} "
+          + "AND (#{revision}=0 OR m.revision=#{revision}) "
           + "ORDER BY m.last_touched_at DESC,m.id ASC LIMIT 1")
   MaterialRow findConversationReadMaterial(
       @Param("owner") String owner,
       @Param("conversation") String conversation,
-      @Param("documentId") String documentId,
-      @Param("captureId") String captureId);
+      @Param("sourceId") String sourceId,
+      @Param("revision") long revision);
 }

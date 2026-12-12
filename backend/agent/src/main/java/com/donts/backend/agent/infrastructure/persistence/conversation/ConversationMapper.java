@@ -470,4 +470,31 @@ public interface ConversationMapper extends ConversationForkStatements {
           + "ORDER BY touched_at ASC, id ASC")
   List<MaterialHandleRow> listMaterialHandles(
       @Param("owner") String owner, @Param("conversation") String conversation);
+
+  /** 在同一分配锁下批量查找同修订的搜索候选。 */
+  @Select(
+      "<script>"
+          + REFERENCE_SELECT
+          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND ref_type=#{type} AND object_key IN "
+          + "<foreach collection='keys' item='key' open='(' close=')' separator=','>#{key}</foreach></script>")
+  List<ConversationReferenceRow> matchSearchReferences(
+      @Param("owner") String owner,
+      @Param("conversation") String conversation,
+      @Param("type") String type,
+      @Param("keys") List<String> keys);
+
+  /** 只写入新的定位信息，不修改阅读记录。 */
+  @Insert(
+      """
+      <script>
+      INSERT INTO agent_conversation_references
+        (id,owner_id,conversation_id,ref_type,object_key,source_task_id,goal_revision,title,ref_json,touched_at,short_handle)
+      VALUES
+      <foreach collection="rows" item="r" separator=",">
+        (#{r.id},#{r.ownerId},#{r.conversationId},#{r.refType},#{r.objectKey},#{r.sourceTaskId},
+         #{r.goalRevision},#{r.title},CAST(#{r.refJson} AS jsonb),clock_timestamp(),#{r.shortHandle})
+      </foreach>
+      </script>
+      """)
+  void insertSearchReferences(@Param("rows") List<ConversationReferenceRow> rows);
 }

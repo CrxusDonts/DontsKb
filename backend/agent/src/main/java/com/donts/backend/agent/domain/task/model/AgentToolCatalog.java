@@ -92,7 +92,6 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.READ_FILE, "读取代码文件", ToolCategory.READ, true);
     register(map, AgentToolNames.WEB_SEARCH, "搜索互联网", ToolCategory.SEARCH, true);
     register(map, AgentToolNames.WEB_FETCH, "提取网页", ToolCategory.READ, true);
-    register(map, AgentToolNames.MCP_DISCOVER, "查看外部服务", ToolCategory.MCP, true);
 
     // 2. 沙箱写入、终端执行与工作区产物工具（4 个）。
     register(map, AgentToolNames.WRITE_FILE, "编写代码文件", ToolCategory.WRITE, false);
@@ -115,6 +114,7 @@ public final class AgentToolCatalog {
     register(map, AgentToolNames.MANAGE_SCHEDULE, "管理定时计划", ToolCategory.SCHEDULE, false);
     register(map, AgentToolNames.MEMORY, "管理个人记忆", ToolCategory.MEMORY, false);
     register(map, AgentToolNames.ASK_USER, "向用户确认", ToolCategory.OTHER, false);
+    register(map, AgentToolNames.TOOL_SEARCH, "发现工具", ToolCategory.OTHER, false);
     register(map, AgentToolNames.LOAD_SKILL, "加载技能", ToolCategory.OTHER, false);
     register(map, CONTEXT_COMPACTION, "自动压缩上下文", ToolCategory.COMPACTION, false);
     return Collections.unmodifiableMap(map);

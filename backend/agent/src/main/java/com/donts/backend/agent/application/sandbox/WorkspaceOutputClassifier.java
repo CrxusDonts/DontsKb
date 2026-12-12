@@ -1,6 +1,5 @@
 package com.donts.backend.agent.application.sandbox;
 
-import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.asset.api.placement.PlacementPaths;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -156,12 +155,13 @@ final class WorkspaceOutputClassifier {
   /**
    * 结合媒体类型、文件扩展名与头部字节探测判断产物是否可按 UTF-8 文本安全回读。
    *
-   * @param output 产物元数据
+   * @param fileName 文件名
+   * @param contentType 文件媒体类型
    * @param bytes 产物原始字节
    * @return 属于可读文本产物时返回 true
    */
-  static boolean isTextOutput(WorkspaceOutputView output, byte[] bytes) {
-    String mime = output.contentType() == null ? "" : output.contentType().toLowerCase(Locale.ROOT);
+  static boolean isTextFile(String fileName, String contentType, byte[] bytes) {
+    String mime = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
     boolean mimeText =
         mime.startsWith("text/")
             || mime.contains(EXT_JSON)
@@ -169,7 +169,7 @@ final class WorkspaceOutputClassifier {
             || mime.contains("javascript")
             || mime.contains(EXT_YAML);
     if (!mimeText) {
-      String ext = extensionOf(output.relativePath());
+      String ext = extensionOf(fileName);
       if (ext.isEmpty() || !TEXT_EXTENSIONS.contains(ext)) {
         return false;
       }

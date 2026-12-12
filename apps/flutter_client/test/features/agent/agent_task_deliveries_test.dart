@@ -328,6 +328,36 @@ void main() {
     expect(state.canResume, isFalse);
   });
 
+  test('cancelled delivery shows only retained content and terminal gaps', () {
+    final task = {
+      'status': 'cancelled',
+      'deliveries': [
+        {...unfinished, 'status': 'pending'},
+        {...unfinished, 'kind': 'output', 'label': '报告文件', 'status': 'pending'},
+      ],
+    };
+    final empty = AgentTaskDeliveries.fromTask(task);
+    expect(empty.gapMessage, contains('已停止 · 尚未生成回答'));
+    expect(empty.gapMessage, isNot(contains('回答用户问题')));
+    expect(empty.gapMessage, contains('报告文件（未完成）'));
+    expect(empty.gapIsDanger, isFalse);
+    final partial = AgentTaskDeliveries.fromTask({
+      ...task,
+      'currentText': '部分回答',
+    });
+    expect(partial.gapMessage, contains('已保留生成的回答'));
+    final unknown = AgentTaskDeliveries.fromTask({
+      ...task,
+      'canResume': true,
+      'deliveries': [
+        {...unfinished, 'kind': 'output', 'status': 'unknown'},
+      ],
+    });
+    expect(unknown.gapMessage, contains('外部操作结果尚未核实'));
+    expect(unknown.canResume, isFalse);
+    expect(unknown.gapIsDanger, isTrue);
+  });
+
   test('stopped or unverified delivery cannot use the resume action', () {
     expect(
       AgentTaskDeliveries.fromTask({

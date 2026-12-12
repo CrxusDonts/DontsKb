@@ -21,6 +21,9 @@ import com.donts.backend.agent.application.approval.dto.SystemActionDetail;
 import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capability.TaskToolCatalog;
+import com.donts.backend.agent.application.conversation.OpenReference;
+import com.donts.backend.agent.application.conversation.dto.SearchCandidate;
+import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.ToolTracePreview;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
@@ -32,6 +35,8 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolCatalog;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.blog.api.BlogManageApi;
 import com.donts.backend.blog.api.BlogManageApi.PostDetail;
 import com.donts.backend.capture.api.CaptureManageApi;
@@ -107,14 +112,14 @@ class SystemToolsAndProposalsTest {
   @Test
   void toolCatalogExposesOnlyCurrentPrimitives() {
     assertThat(AgentToolNames.MANDATORY_CORE_NAMES)
-        .hasSize(9)
+        .hasSize(10)
         .contains(
             AgentToolNames.CAPTURE,
             AgentToolNames.MANAGE_DOC,
             AgentToolNames.MANAGE_BLOG,
             AgentToolNames.WORKSPACE)
         .doesNotContain("create_capture");
-    assertThat(AgentToolNames.CORE_NAMES).hasSize(12);
+    assertThat(AgentToolNames.CORE_NAMES).hasSize(13);
     assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).hasSize(19);
     assertThat(TaskToolCatalog.allows(AgentToolNames.CAPTURE)).isTrue();
     assertThat(TaskToolCatalog.allows(AgentToolNames.MANAGE_DOC)).isTrue();
@@ -271,9 +276,37 @@ class SystemToolsAndProposalsTest {
 
     CaptureToolHandler captureTool = new CaptureToolHandler(captures, approvals);
     ManageDocToolHandler docTool = new ManageDocToolHandler(knowledgeManage, knowledge, approvals);
+    var references = mock(OpenReference.class);
     WorkspaceToolHandler workspaceTool =
         new WorkspaceToolHandler(
-            activityProvider, knowledgeManage, prefs, skills, conversations, schedules, approvals);
+            activityProvider,
+            knowledgeManage,
+            prefs,
+            skills,
+            conversations,
+            schedules,
+            references,
+            approvals);
+
+    var recent =
+        VisibleWorkRef.builder()
+            .handle("d1")
+            .ref(new DocumentRef("private-doc-id", 4L))
+            .sourceTaskId("private-task")
+            .title("设计")
+            .build();
+    when(references.search(LEASE, null, WorkRefType.DOCUMENT, 10)).thenReturn(List.of(recent));
+    var listArgs =
+        workspaceTool
+            .inputSchema(true)
+            .decode(Map.of("action", "references_list", "refType", "document"));
+    var listed =
+        (ToolOutcome.Succeeded<Object>)
+            workspaceTool.invoke(listArgs, call("workspace", ApprovalMode.DEFAULT));
+    assertThat(listed.value()).isEqualTo(List.of(SearchCandidate.fromReference(recent)));
+    assertThat(listed.value().toString())
+        .contains("d1", "设计")
+        .doesNotContain("private-doc-id", "private-task");
 
     // Reads execute directly without proposals
     assertThat(captureTool.invoke(Map.of("action", "stats"), call("capture", ApprovalMode.DEFAULT)))

@@ -23,8 +23,9 @@ import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactSources;
-import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
@@ -50,12 +51,12 @@ import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
+import com.donts.backend.agent.infrastructure.engine.ToolSearch;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DiagramRenderTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthoringTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
@@ -419,14 +420,15 @@ class UserInputHitlTest {
     var handlers =
         new java.util.ArrayList<
             com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>();
-    handlers.add(new UnifiedSearchTool(mock(KnowledgeSearchApi.class), captureSearch, references));
+    handlers.add(
+        new UnifiedSearchTool(
+            mock(KnowledgeSearchApi.class),
+            captureSearch,
+            references,
+            mock(SearchHandleIndex.class)));
     handlers.add(
         new UnifiedReadRefTool(
-            references,
-            materials,
-            materialStore,
-            mock(KnowledgeApi.class),
-            mock(ConversationDocumentReads.class)));
+            references, materials, materialStore, mock(ConversationStore.class)));
     handlers.addAll(UnifiedHarnessTest.systemToolHandlers(approvalService));
     var dispatcher =
         new ToolDispatcher(
@@ -439,8 +441,11 @@ class UserInputHitlTest {
     AgentScopeEngine engine =
         new AgentScopeEngine(
             memory,
-            new McpDiscoverToolHandler(
-                mock(McpConnectionStore.class), fence, Schedulers.immediate()),
+            new ToolSearch(
+                new com.donts.backend.agent.infrastructure.engine.mcp.McpToolDirectory(
+                    mock(McpConnectionStore.class), fence),
+                null,
+                Schedulers.immediate()),
             new McpCallToolHandler(
                 mock(McpConnectionStore.class),
                 mock(McpGateway.class),

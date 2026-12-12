@@ -111,26 +111,27 @@ SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: 
 
 任务受理时由 `CapabilityAdmission` 按账号实际配置冻结工具目录、审批角色、作品能力、MCP 范围与可用技能版本，后续恢复沿用同一快照，不隐式扩权。工具名、显示信息和准入校验分别由 `AgentToolNames`、`AgentToolCatalog` 和 `TaskToolCatalog` 维护。
 
-[ModelToolCatalog](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/ModelToolCatalog.java) 在模型调用前给已准入的工具和嵌套字段固定顺序，减少不同进程生成的[请求前缀差异](features/agent-prompts.md#同一个任务为什么工具定义要保持稳定)。它保留整个工具集、字段约束与数组顺序，不修改注册表。
+[ModelToolCatalog](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/ModelToolCatalog.java) 在模型调用前给已准入的工具和嵌套字段固定顺序，减少不同进程生成的[请求前缀差异](features/agent-prompts.md#同一个任务为什么工具定义要保持稳定)。每轮只给模型发送当前可见的工具定义，保留字段约束与数组顺序。管理工具[按需加载](features/agent-prompts.md#管理工具怎样按需加载)，注册表与任务权限不随加载而变化。
 
 `executionInputs.readOnly` 优先于 Bypass。准入时或收紧权限时，`CapabilitySnapshot` 只保留 `ReadOnlyPolicy` 允许的查询。[ToolActionSchema](../agent/src/main/java/com/donts/backend/agent/application/execution/tool/ToolActionSchema.java) 从允许的查询动作生成混合工具的只读参数表，`AgentScopeToolBridge` 发布该视图，`ToolDispatcher` 在执行前独立复核参数。只读限制随任务持久化，提案存储层再检查任务状态，记忆回顾也排除这些任务。以下目录描述普通任务。
 
-- **常驻核心（12 个，定时触发任务移除 `manage_schedule` 剩 11 个）**：
-  - 文档读写：`read_doc`（`markdown`/`outline`/`block` 三视图 16 KiB 分页）、`write_doc`（无状态一步建文）、`edit_doc`（6 种局部编辑原语 `replace_text`/`replace_block`/`insert_after`/`insert_before`/`delete_block`/`edit_table`）。
-  - 知识与引用：`search`（统一检索文档/收集/工作集引用，返回 `sourceUrl`）、`read_ref`（按 `handle`/`captureId`/`documentId` 32 KiB 分页读取并透传 `sourceUrl`）。
-  - 领域系统工具（4 个）：
+- **核心工具（默认准入 13 个，定时触发任务移除 `manage_schedule` 后剩 12 个）**：
+  - 文档读写：[`read_doc`](features/agent-prompts.md#从搜索结果读到一段正文)（默认概览，可按目录、章节、关键词、Markdown、大纲或单块读取）、`write_doc`（无状态一步建文）、`edit_doc`（6 种局部编辑原语 `replace_text`/`replace_block`/`insert_after`/`insert_before`/`delete_block`/`edit_table`）。
+  - 知识与引用：`search`（按非空关键词检索文档、收集卡片和会话引用，返回 `handle` 及可用的 `sourceUrl`）、`read_ref`（按 `handle`/`captureId`/`documentId` 32 KiB 分页读取并透传 `sourceUrl`）。
+  - `tool_search` 支持按名称或用途发现管理工具和已授权的外部工具。以上 5 个工具，加上 `tool_search`、`ask_user`、`delegate_tasks`，构成首轮可见的 8 个核心工具。
+  - 按需加载的管理工具包括下列 4 个以及 `manage_schedule`。
     - `capture`：收集箱只读查询（`list`/`stats`/`get`/`list_tags`）与 11 项可逆写操作（`create`/`update`/`add_entry`/`update_entry`/`delete_entry`/`add_tag`/`remove_tag`/`trash`/`restore`/`promote`/`refresh_snapshot`）。
     - `manage_doc`：文档树/标签/双向链接/版本/回收站/附件只读查询（`tree`/`tags_list`/`doc_tags`/`links`/`versions`/`version_detail`/`attachments_list`/`trash_list`）与 11 项可逆写操作（`move`/`create_tag`/`rename_tag`/`set_tags`/`checkpoint`/`restore_version`/`favorite`/`trash`/`restore`/`attach_asset`/`detach_asset`）。
     - `manage_blog`：博客与分享只读查询（`list`/`get`/`tags_list`/`share_list`）、3 项可逆内部写操作（`unpublish`/`update_meta`/`share_revoke`）与 2 项高敏对外操作（`publish`/`share_create`，强制人工显式确认）。
-    - `workspace`：工作区只读查询（`activity`/`navigation`/`preferences_get`/`skills_list`/`conversations_list`/`schedules_list`）与 2 项可逆写操作（`preferences_update`/`skill_save`）；`activity` 经由 `WorkspaceActivityPort` 与 `backend-app` 适配器解耦，严禁暴露认证/会话/凭据/审批模式切换。
-  - 控制编排：`ask_user`、`delegate_tasks`、`manage_schedule`。
-- **条件挂载（最多 12 个）**
+    - `workspace`：工作区只读查询（`activity`/`navigation`/`preferences_get`/`skills_list`/`conversations_list`/`references_list`/`schedules_list`）与 2 项可逆写操作（`preferences_update`/`skill_save`）；`activity` 经由 `WorkspaceActivityPort` 与 `backend-app` 适配器解耦，严禁暴露认证/会话/凭据/审批模式切换。
+  - `manage_schedule` 管理本会话的定时计划。
+- **条件挂载（最多 11 个）**
   - `render_diagram`：仅账号配置 E2B 且 `AssetUploadApi` 可用时挂载；离线渲染 Mermaid / draw.io / HTML 并优先复用任务当前活跃沙箱，返回 `ImageDownscaler` 缩放预览图（长边 ≤ 1280px，≤ 150 KB）与永久私有资产 ID（不再作为写文强制前置闸门）。
-  - 沙箱工作区（5 个，仅 `sandboxEnabled=true` 挂载）：`read_file`（自动识别图片并缩放为 `ImageBlock`，文本 16 KiB 分页）、`write_file`、`edit_file`、`execute`（头 4 KiB + 尾 12 KiB 截断，兼顾目录/文本检索）、`publish_output`。
+  - 沙箱工作区（5 个，仅 `sandboxEnabled=true` 挂载）：`read_file`（自动识别图片并缩放为 `ImageBlock`，文本 16 KiB 分页）、`write_file`、`edit_file`、`execute`（保留输出的头 4 KiB 和尾 12 KiB，见[工具与代码如何组合](features/agent-prompts.md#在同一轮任务中使用工具和代码)）、`publish_output`。
   - 联网检索（2 个，仅账号配置 Tavily 挂载）：`web_search`、`web_fetch`（批量最多 3 URL，单份材料返回至多 32 KiB并冻结带 `sourceUrl` 的任务材料；已彻底下线 `tavily_crawl` 与异步 `tavily_research`）。
   - `load_skill`：仅 `snapshot.skills()` 非空时挂载；由 `SkillToolHandler` 一次返回 `SKILL.md` 与附带文件清单，沙箱任务同步经 R2 预签名 URL 拉取校验解压到 `/home/user/workspace/skills/<name>/` 并幂等落库 `agent_tasks.activated_skills`，路径访问兜底防并行竞态。
-  - `memory`：仅账号开启个人记忆时挂载；单工具按 `action`（`save`/`correct`/`forget`/`list`/`recall`）统一路由。
-  - `mcp_discover`、`mcp_call`：仅账号存在活跃 MCP 连接或任务授权时挂载。
+  - `memory`：仅账号开启个人记忆时准入，通过 `tool_search` 加载，按 `action`（`save`/`correct`/`forget`/`list`/`recall`）统一路由。
+  - `mcp_call` 仅在账号存在活跃 MCP 连接或任务授权时挂载，此时 `tool_search` 也提供外部目录。
 
 普通对话按实际操作记录交付。指定[交付清单](../../docs/agent-protocol.md#同一份调研两种不同的要求)时，恢复执行前会核对同任务、同目标的历史证据。只读模式下，混合工具从同一组动作规则生成查询参数和解码器，派发前再校验权限。
 
@@ -180,9 +181,9 @@ Harness v3 彻底废除 `document_candidates` / `document_artifacts` 多步草�
 
 ## 经审批的外部服务操作
 
-受控远程工具由 `McpDiscoverToolHandler`（`mcp_discover`）与 `McpCallToolHandler`（`mcp_call`）统一承载，所有远端写入与查询均受服务端业务 ACL 约束（远端 `readOnlyHint` 仅作提示，不授予只读权限）：
+受控远程工具由 `ToolSearch`（`tool_search`）与 `McpCallToolHandler`（`mcp_call`）统一承载，所有远端写入与查询均受服务端业务 ACL 约束（远端 `readOnlyHint` 仅作提示，不授予只读权限）：
 
-1. 任务通过 `mcp_discover` 查看账号活跃连接并按意图获取已授权只读/写入工具原生参数 Schema；缺少范围时经 `mcp_call(mode="request_access")` 抛 `ToolSuspendException` 挂起等待用户选择连接与业务范围（GitHub 按批准仓库校验，自定义服务器按连接校验）。
+1. 任务通过 `tool_search({"query":"list_issues","kind":"read"})` 等调用 查看账号活跃连接并按意图获取已授权只读/写入工具原生参数 Schema；缺少范围时经 `mcp_call(mode="request_access")` 抛 `ToolSuspendException` 挂起等待用户选择连接与业务范围（GitHub 按批准仓库校验，自定义服务器按连接校验）。
 2. `mcp_call(mode="action")` 冻结端点、工具契约、完整原生参数及防篡改摘要并抛 `ToolSuspendException` 挂起；`default` 模式需人工确认，`bypass` 模式自动标记并在任务进入 `WAITING_CONFIRMATION` 时同事务入队 `agent_external_operations`。
 3. `ExternalActionWorker` 领取租约后在确认、领取与实际 HTTP 派发边界逐次复核账号、设备会话、连接状态与授权范围；发送前预留 1 次工具调用与最多 `60s` 主动时间。
 4. 响应丢失、工具报错或运行中断均保留 `unknown` 状态，绝不自动重派写请求，由用户在远端核实。GitHub `issue_write` 缺失标准资源链接时，仅将匹配已批准仓库与目标的真实返回 URL 映射为可打开链接。

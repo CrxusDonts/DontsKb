@@ -11,10 +11,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
-import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
+import com.donts.backend.agent.application.conversation.dto.SearchCandidate;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -25,7 +27,7 @@ import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.mcp.McpAccessRequests;
 import com.donts.backend.agent.application.mcp.McpBusinessAccess;
-import com.donts.backend.agent.application.mcp.dto.McpConnectionView;
+import com.donts.backend.agent.application.mcp.dto.McpToolCatalog;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
@@ -34,14 +36,13 @@ import com.donts.backend.agent.domain.task.model.ApprovalMode;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.research.UnifiedReadRefTool;
 import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.capture.api.CaptureSearchApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.knowledge.api.KnowledgeApi;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.google.common.base.Utf8;
 import io.agentscope.core.message.ToolResultBlock;
@@ -57,7 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.scheduler.Schedulers;
 
-/** Task 7 统一高组合原语工具（search / read_ref / mcp_discover / mcp_call）核心契约单测。 */
+/** Task 7 统一高组合原语工具（search / read_ref / tool_search / mcp_call）核心契约单测。 */
 class UnifiedToolsV3Test {
   private static final RunLease LEASE =
       RunLease.builder()
@@ -116,7 +117,19 @@ class UnifiedToolsV3Test {
                     .touchedAt(Instant.EPOCH)
                     .build()));
 
-    UnifiedSearchTool tool = new UnifiedSearchTool(knowledgeSearch, captureProvider, openReference);
+    SearchHandleIndex handles = mock(SearchHandleIndex.class);
+    when(handles.register(eq(LEASE), any()))
+        .thenAnswer(
+            invocation -> {
+              Map<com.donts.backend.agent.domain.task.model.WorkRef, String> titles =
+                  invocation.getArgument(1);
+              return titles.keySet().stream()
+                  .collect(
+                      java.util.stream.Collectors.toMap(
+                          ref -> ref, ref -> ref.type().getHandlePrefix() + "1"));
+            });
+    UnifiedSearchTool tool =
+        new UnifiedSearchTool(knowledgeSearch, captureProvider, openReference, handles);
     UnifiedSearchTool.Input input = tool.inputSchema(false).decode(Map.of("query", "架构"));
     ToolCall call =
         ToolCall.builder()
@@ -126,14 +139,16 @@ class UnifiedToolsV3Test {
             .inputHash("h1")
             .active(() -> true)
             .build();
-    ToolOutcome<List<UnifiedSearchTool.Candidate>> outcome = tool.invoke(input, call);
+    ToolOutcome<List<SearchCandidate>> outcome = tool.invoke(input, call);
 
     assertThat(outcome).isInstanceOf(ToolOutcome.Succeeded.class);
-    List<UnifiedSearchTool.Candidate> hits =
-        ((ToolOutcome.Succeeded<List<UnifiedSearchTool.Candidate>>) outcome).value();
+    List<SearchCandidate> hits = ((ToolOutcome.Succeeded<List<SearchCandidate>>) outcome).value();
     assertThat(hits).hasSize(3);
+    assertThat(hits.getFirst().handle()).isEqualTo("d1");
+    assertThat(hits.get(1).handle()).isEqualTo("c1");
+    assertThat(JsonUtils.toJson(hits)).doesNotContain("doc-1", "cap-1");
     assertThat(hits)
-        .extracting(UnifiedSearchTool.Candidate::kind)
+        .extracting(SearchCandidate::kind)
         .containsExactly("document", "capture", "reference:material");
     assertThat(hits.get(1).sourceUrl()).isEqualTo("https://example.org/arch");
     assertThat(hits.get(2).sourceUrl()).isEqualTo("https://example.org/research");
@@ -144,8 +159,6 @@ class UnifiedToolsV3Test {
     OpenReference openReference = mock(OpenReference.class);
     KnowledgeMaterials materials = mock(KnowledgeMaterials.class);
     TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
-    KnowledgeApi knowledge = mock(KnowledgeApi.class);
-    ConversationDocumentReads documentReads = mock(ConversationDocumentReads.class);
 
     String hugeChinese = "架构设计说明😀".repeat(2500);
     String captureId = UUID.randomUUID().toString();
@@ -164,7 +177,8 @@ class UnifiedToolsV3Test {
     when(materials.content("owner-1", frozen)).thenReturn(hugeChinese);
 
     UnifiedReadRefTool tool =
-        new UnifiedReadRefTool(openReference, materials, materialStore, knowledge, documentReads);
+        new UnifiedReadRefTool(
+            openReference, materials, materialStore, mock(ConversationStore.class));
     UnifiedReadRefTool.Input input = tool.inputSchema(false).decode(Map.of("captureId", captureId));
     ToolCall call =
         ToolCall.builder()
@@ -187,36 +201,32 @@ class UnifiedToolsV3Test {
   }
 
   @Test
-  void mcpDiscoverHintsRequestAccessAndMcpCallRejectsRetiredArgsJsonKey() {
+  void toolSearchHintsRequestAccessAndMcpCallRejectsRetiredArgsJsonKey() {
     McpConnectionStore connections = mock(McpConnectionStore.class);
     TaskFence fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
-    when(connections.scopes(LEASE)).thenReturn(List.of());
-    when(connections.list("owner-1"))
-        .thenReturn(
-            List.of(
-                McpConnectionView.builder()
-                    .id("conn-1")
-                    .name("Linear")
-                    .profile("linear")
-                    .endpoint("https://mcp.linear.app")
-                    .build()));
+    when(connections.discover(LEASE, null))
+        .thenReturn(List.of(new McpToolCatalog("conn-1", "Linear", "linear", false, List.of())));
 
-    McpDiscoverToolHandler discover =
-        new McpDiscoverToolHandler(connections, fence, Schedulers.immediate());
-    Toolkit discoverKit = discover.toolkit(LEASE);
+    ToolSearch discover =
+        new ToolSearch(
+            new com.donts.backend.agent.infrastructure.engine.mcp.McpToolDirectory(
+                connections, fence),
+            null,
+            Schedulers.immediate());
+    Toolkit discoverKit = discover.toolkit(LEASE, java.util.Set.of(AgentToolNames.MCP_CALL), false);
     ToolResultBlock discovered =
         discoverKit
-            .getTool(AgentToolNames.MCP_DISCOVER)
+            .getTool(AgentToolNames.TOOL_SEARCH)
             .callAsync(
                 ToolCallParam.builder()
                     .toolUseBlock(
                         ToolUseBlock.builder()
                             .id("disc-1")
-                            .name(AgentToolNames.MCP_DISCOVER)
-                            .input(Map.of())
+                            .name(AgentToolNames.TOOL_SEARCH)
+                            .input(Map.of("query", "Linear"))
                             .build())
-                    .input(Map.of())
+                    .input(Map.of("query", "Linear"))
                     .build())
             .block();
     assertThat(discovered.getOutput().toString()).contains("Linear", "request_access", "mcp_call");

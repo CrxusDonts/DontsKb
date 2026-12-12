@@ -7,9 +7,14 @@ from urllib.parse import urlsplit
 
 def configure(parser, args, runtime):
     if args.scenario != "behavior":
-        if args.eval_model_file or args.eval_rates or args.eval_baseline:
+        if args.eval_model_file or args.eval_rates or args.eval_baseline or args.eval_case or args.eval_api_style:
             parser.error("--eval-* 只能与 --scenario behavior 一起使用")
         return
+    from .cases import CASES
+    runtime.eval_cases = (args.eval_case,) if args.eval_case else tuple(CASES)
+    if args.eval_api_style and not args.eval_model_file:
+        parser.error("--eval-api-style 只用于显式提供配置的真实模型")
+    runtime.eval_api_style = args.eval_api_style or "responses"
     runtime.real_model = bool(args.eval_model_file)
     runtime.sandbox_environment = {}
     runtime.eval_rates = args.eval_rates
@@ -45,7 +50,7 @@ def configure(parser, args, runtime):
 
         try:
             runtime.eval_baseline = load(
-                Path(args.eval_baseline), SUITE, "real" if runtime.real_model else "scripted"
+                Path(args.eval_baseline), SUITE, "real" if runtime.real_model else "scripted", runtime.eval_cases
             )
         except (OSError, ValueError, KeyError, TypeError):
-            parser.error("请提供相同模式和场景版本的完整 report.json")
+            parser.error("请提供相同模式、题目和场景版本的 report.json")

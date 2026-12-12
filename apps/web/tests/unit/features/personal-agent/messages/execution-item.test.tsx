@@ -351,7 +351,7 @@ it.each([
   ['manage_schedule', 'sparkles'],
   ['load_skill', 'sparkles'],
   ['memory', 'database'],
-  ['mcp_discover', 'plug'],
+  ['tool_search', 'sparkles'],
   ['mcp_call', 'plug'],
   ['prepare_document_create', 'wrench'],
   ['tavily_search', 'wrench'],
@@ -514,7 +514,6 @@ it('groupExecutionItems merges 2+ consecutive completed read-only tools and neve
   });
 
   expect([...BATCHABLE_READ_TOOLS].sort()).toEqual([
-    'mcp_discover',
     'read_doc',
     'read_file',
     'read_ref',

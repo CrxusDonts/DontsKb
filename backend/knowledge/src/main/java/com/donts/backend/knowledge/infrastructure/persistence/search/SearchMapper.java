@@ -30,7 +30,7 @@ public interface SearchMapper {
         JOIN subtree p ON n.parent_id = p.id
         WHERE d.owner_id = #{ownerId} AND d.trashed_at IS NULL
       ), matches AS (
-        SELECT d.id AS document_id, d.title, d.updated_at,
+        SELECT d.id AS document_id, d.title, d.updated_at, d.revision,
           CASE WHEN strpos(lower(d.title), lower(#{q})) &gt; 0 THEN 'title'
             WHEN qt.matched THEN 'tag' ELSE 'body' END AS matched_by,
           CASE WHEN strpos(lower(d.title), lower(#{q})) &gt; 0 THEN 3
@@ -60,7 +60,7 @@ public interface SearchMapper {
             WHERE dt.document_id = d.id AND dt.owner_id = d.owner_id AND lower(t.name) = lower(#{tag}))
         </if>
       )
-      SELECT document_id, title, snippet, source_block_id, matched_by, score, updated_at FROM matches
+      SELECT document_id, title, snippet, source_block_id, matched_by, score, updated_at, revision FROM matches
       <if test="after != null">
         WHERE score &lt; #{after.score} OR (score = #{after.score} AND
           (updated_at &lt; #{after.updatedAt} OR (updated_at = #{after.updatedAt} AND

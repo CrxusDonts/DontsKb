@@ -45,6 +45,7 @@ class CapabilityAdmissionV3Test {
           "edit_doc",
           "search",
           "read_ref",
+          "tool_search",
           "capture",
           "manage_doc",
           "manage_blog",
@@ -66,6 +67,7 @@ class CapabilityAdmissionV3Test {
           "publish_output",
           "search",
           "read_ref",
+          "tool_search",
           "capture",
           "manage_doc",
           "manage_blog",
@@ -77,7 +79,6 @@ class CapabilityAdmissionV3Test {
           "manage_schedule",
           "load_skill",
           "memory",
-          "mcp_discover",
           "mcp_call");
 
   private static final Set<String> LEGACY_NAMES =
@@ -283,7 +284,7 @@ class CapabilityAdmissionV3Test {
     CapabilitySnapshot schedSnapshot = schedCaptor.getAllValues().getLast();
     assertThat(schedSnapshot.toolNames())
         .doesNotContain(AgentToolNames.MANAGE_SCHEDULE)
-        .hasSize(11);
+        .hasSize(12);
   }
 
   @Test

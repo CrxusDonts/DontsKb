@@ -152,9 +152,9 @@ class AgentMaterialStorageAcceptanceIT {
             frozen.body().getBytes(StandardCharsets.UTF_8));
     jdbc.update(
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
-    String documentId = doc.id();
+    String materialId = frozen.metadata().id();
     String uploadedAssetId = uploaded.id();
-    assertThatThrownBy(() -> taskMaterials.materialBlob(lease, documentId, uploadedAssetId))
+    assertThatThrownBy(() -> taskMaterials.materialBlob(lease, materialId, uploadedAssetId))
         .isInstanceOf(BusinessException.class);
     tasks.recoverExpired();
     tasks.resume(session, task.id(), UUID.randomUUID().toString(), 1);

@@ -47,7 +47,12 @@ public interface TaskMaterialStore {
    * @param sourceId 来源键（文档标识、capture: 前缀或 external: 前缀）
    * @return 冻结材料内容，未冻结时返回空
    */
-  Optional<MaterialContent> material(RunLease lease, String sourceId);
+  default Optional<MaterialContent> material(RunLease lease, String sourceId) {
+    return material(lease, sourceId, 0);
+  }
+
+  /** 查指定来源修订，0 表示任务中该来源的最高修订。 */
+  Optional<MaterialContent> material(RunLease lease, String sourceId, long revision);
 
   /**
    * 在租约围栏内为当前任务幂等冻结一份新材料，同来源优先复用原记录并校验数量与字节预算。
@@ -62,11 +67,11 @@ public interface TaskMaterialStore {
    * 在租约围栏内将内联冻结正文切换为私有附件引用（上传须在事务外完成）。
    *
    * @param lease 当前运行租约
-   * @param sourceId 材料来源键
+   * @param materialId 本任务冻结材料的唯一标识
    * @param assetId 私有附件标识
    * @return 切换后的材料内容
    */
-  MaterialContent materialBlob(RunLease lease, String sourceId, String assetId);
+  MaterialContent materialBlob(RunLease lease, String materialId, String assetId);
 
   /**
    * 按账号、任务和材料标识读取冻结材料（校验归属）。
@@ -102,12 +107,10 @@ public interface TaskMaterialStore {
    *
    * @param ownerId 可信账号标识
    * @param conversationId 会话标识
-   * @param documentId 来源知识文档标识（与 {@code captureId} 二选一）
-   * @param captureId 来源收集卡片标识（与 {@code documentId} 二选一）
+   * @param sourceId 来源文档标识或带 capture: 前缀的卡片标识
+   * @param revision 已选来源修订，0 表示未指定
    * @return 具备阅读证据的冻结材料摘要，未命中返回空
    */
-  default Optional<ConversationReadMaterial> findConversationReadMaterial(
-      String ownerId, String conversationId, String documentId, String captureId) {
-    return Optional.empty();
-  }
+  Optional<ConversationReadMaterial> findConversationReadMaterial(
+      String ownerId, String conversationId, String sourceId, long revision);
 }

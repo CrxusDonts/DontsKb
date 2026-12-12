@@ -97,6 +97,9 @@ class AgentInitialInputAssembler {
                   PromptContextData.render(AgentPrompt.EXECUTION_INPUTS, session.getInputs()))
               .build();
       input.add(executionInputs);
+    } else if (!snapshot.sandboxEnabled()
+        && !snapshot.executionInputs().inputAssetIds().isEmpty()) {
+      input.add(outputInputs.inputFiles(lease));
     }
     List<String> pinnedSkills =
         snapshot.skills().stream().filter(FrozenSkill::pinned).map(FrozenSkill::name).toList();

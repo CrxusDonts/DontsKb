@@ -35,9 +35,9 @@ class ExperienceAcceptanceTest(unittest.TestCase):
                                    skip_format_check=False, api_style='responses')
             self.module().exercise(args, Runtime, Path(tmp))
             runs = [call for call in calls if call != 'closed']
-            self.assertEqual([call[0] for call in runs], ['all', 'history', 'model-settings'])
-            self.assertEqual([call[1] for call in runs], [True, False, False])
+            self.assertEqual([call[0] for call in runs], ['delivery', 'queue', 'conversation', 'model-settings'])
+            self.assertEqual([call[1] for call in runs], [True, False, False, False])
             self.assertTrue(all(call[2] for call in runs))
-            self.assertEqual(calls.count('closed'), 3)
-            self.assertEqual(runs[1][3], runs[2][3])
+            self.assertEqual(calls.count('closed'), 4)
+            self.assertEqual({run[3] for run in runs[1:]}, {runs[1][3]})
             self.assertEqual(runs[1][3].read_bytes(), b'verified-test-jar')

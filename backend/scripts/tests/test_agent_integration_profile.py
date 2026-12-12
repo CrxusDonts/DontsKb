@@ -12,6 +12,10 @@ class AgentIntegrationProfileTest(unittest.TestCase):
                        if profile.findtext('m:id', namespaces=ns) == 'agent-integration')
         includes = {node.text for node in profile.findall('.//m:include', ns)}
         self.assertIn('**/AgentQueueSignalIT.java', includes)
+        ordinary = next(profile for profile in root.findall('m:profiles/m:profile', ns)
+                        if profile.findtext('m:id', namespaces=ns) == 'integration')
+        excludes = {node.text for node in ordinary.findall('.//m:exclude', ns)}
+        self.assertTrue({'**/AgentQueueSignalIT.java', '**/AgentStreamPerformanceIT.java'} <= excludes)
 
     def test_schema_baseline_acceptance_is_wired_for_local_runner(self):
         root = Path(__file__).resolve().parents[2]

@@ -155,7 +155,7 @@ class AgentWorkerReactorCancellationTest {
         var engine =
             new AgentScopeEngine(
                 mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class),
-                CurrentEngineFixtures.mcpDiscover(lease),
+                CurrentEngineFixtures.toolSearch(lease),
                 CurrentEngineFixtures.mcpCall(lease),
                 authoring,
                 CurrentEngineFixtures.diagramRenderTool(lease),

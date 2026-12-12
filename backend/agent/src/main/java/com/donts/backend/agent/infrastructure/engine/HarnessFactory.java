@@ -284,6 +284,7 @@ public final class HarnessFactory {
             .model(model)
             .stateStore(state)
             .toolkit(toolkit)
+            .middleware(new ModelToolCatalog())
             .middleware(new ResponseLanguage())
             .maxIters(remaining == null ? (sandbox ? 30 : 12) : remaining.maxIterations())
             .maxRetries(1);

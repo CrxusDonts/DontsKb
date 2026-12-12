@@ -58,8 +58,9 @@ def model(handler, payload):
     if "grant" not in receipts:
         return call(
             "grant",
-            "request_mcp_access",
+            "mcp_call",
             {
+                "mode": "request_access",
                 "service": "github",
                 "resource": repository,
                 "reason": "查询仓库 Issue 并准备创建验收记录",
@@ -67,38 +68,25 @@ def model(handler, payload):
         )
     assert json.loads(receipts["grant"])["status"] == "applied"
     if "reads" not in receipts:
-        return call("reads", "list_connection_tools", {"query": "list_issues"})
-    read = next(
-        t for t in json.loads(receipts["reads"]) if t["toolName"] == "list_issues"
-    )
+        return call("reads", "tool_search", {"query": "list_issues", "kind": "read"})
+    read = next(t for t in json.loads(receipts["reads"])["tools"] if t["toolName"] == "list_issues")
     if "issues" not in receipts:
-        args = handler.structured_input(
-            payload,
-            "query_connection",
-            "args",
-            {"owner": owner, "repo": repo, "perPage": 1},
-        )
-        return call(
-            "issues",
-            "query_connection",
-            {"connectionId": read["connectionId"], "tool": "list_issues", **args},
-        )
+        return call("issues", "mcp_call", {
+            "mode": "query", "connectionId": read["connectionId"], "toolName": "list_issues",
+            "arguments": {"owner": owner, "repo": repo, "perPage": 1},
+        })
     assert json.loads(receipts["issues"])["material"]["id"]
     if "writes" not in receipts:
-        return call("writes", "list_connection_actions", {"query": "issue_write"})
-    write = next(
-        t for t in json.loads(receipts["writes"]) if t["toolName"] == "issue_write"
-    )
+        return call("writes", "tool_search", {
+            "query": "issue_write", "kind": "action", "connectionId": read["connectionId"],
+        })
+    write = next(t for t in json.loads(receipts["writes"])["tools"] if t["toolName"] == "issue_write")
+    assert write["connectionId"] == read["connectionId"]
     if "create" not in receipts:
-        values = write_arguments(repository, marker, issue)
-        args = handler.structured_input(
-            payload, "prepare_connection_action", "args", values
-        )
-        return call(
-            "create",
-            "prepare_connection_action",
-            {"connectionId": write["connectionId"], "tool": "issue_write", **args},
-        )
+        return call("create", "mcp_call", {
+            "mode": "action", "connectionId": write["connectionId"], "toolName": "issue_write",
+            "arguments": write_arguments(repository, marker, issue),
+        })
     receipt = handler.approval_receipt(receipts["create"], "mcp_action")
     assert receipt["externalResult"]
     handler.emit("已完成仓库查询并收到 GitHub 的 Issue 操作回执。")

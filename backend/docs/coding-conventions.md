@@ -184,7 +184,7 @@ public enum TaskStatus {
 
 示例使用 Lombok 生成纯赋值构造与 getter，仍在源码中显式声明并注释 code、desc。注解不能替代业务编码、枚举含义或转换规则。
 
-Agent 固定工具的 21 个高组合原语与审批规则由 `domain.task.model.AgentToolNames` 和 `AgentToolCatalog` 定义。准入（`CapabilityAdmission`）按账号实际配置与开关条件挂载并冻结任务快照，`application.capability.TaskToolCatalog` 校验冻结目录。Harness 在 SDK 装配前后核对实际注册名称，协议传输继续使用稳定的工具编码。动态 MCP 工具仍由连接目录及服务端权限校验。
+Agent 的内置工具及审批规则由 `domain.task.model.AgentToolNames` 和 `AgentToolCatalog` 定义。准入（`CapabilityAdmission`）按账号实际配置与开关条件挂载并冻结任务快照，`application.capability.TaskToolCatalog` 校验冻结目录。Harness 在 SDK 装配前后核对实际注册名称，协议传输继续使用稳定的工具编码。按需加载的管理工具在 `AgentTool` 中用 `ToolExposure.deferred` 声明分组与用途，模型可见性由 `ModelToolCatalog` 根据实际加载回执计算。动态 MCP 工具仍由连接目录及服务端权限校验。
 
 枚举与协议、数据库之间的转换遵循以下约定：
 

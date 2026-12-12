@@ -11,7 +11,7 @@ Agent 根据任务需要调用远端文件与执行工具。只有首次实际�
 
 ## 工作流与产物桥接
 
-1. **提交材料与技能**：通过 `POST /api/v1/agent/conversations/{id}/messages` 发送任务时，可用 `contextRefs` / `targetRef` 传入文章或收集卡片，用 `executionInputs.inputAssetIds` 附带客户端直传的本地文件，并用 `skillIds` 指定最多 5 项优先挂载的技能。本地上传附件单文件不超过 6 MiB、最多 5 个，加上下文引用与目标合计不超过 16 个、总计 32 MiB。服务端冻结所选资产版本，经 `WorkspaceInputNaming` 清洗文件名后投影到只读目录 `inputs/files/`，同时把文章内嵌 `assetImage` 提取到 `_assets/`；任务中途读取的新材料会在下次沙箱 I/O 前自动增量同步并刷新 `inputs/manifest.json`。
+1. **提交材料与技能**：通过 `POST /api/v1/agent/conversations/{id}/messages` 发送任务时，可用 `contextRefs` / `targetRef` 传入文章或收集卡片，用 `executionInputs.inputAssetIds` 附带客户端直传的本地文件，并用 `skillIds` 指定最多 5 项优先挂载的技能。本地上传附件单文件不超过 6 MiB、最多 5 个，加上下文引用与目标合计不超过 16 个、总计 32 MiB。服务端冻结所选资产版本，经 `WorkspaceInputNaming` 清洗文件名后投影到只读目录 `inputs/files/`，同时把文章内嵌 `assetImage` 提取到 `_assets/`；运行期间新增的冻结材料会在下一次 `read_file` 或 `execute` 前尝试增量同步。同步失败不会阻止命令启动，脚本应按 `inputs/manifest.json` 中的实际路径读取。
 2. **在 E2B 中执行代码**：Agent 默认在断网的 E2B 工作区编写、运行和调试代码。账号在「设置 / 连接与授权 / E2B」显式开启 `allowInternet` 后才会放开出网，但仍禁止公网入站，也不会透传业务凭据；图表与 HTML 视觉渲染则始终保持完全离线。镜像预装了 `/opt/dontskb-python`（依赖清单位于 `/opt/dontskb-requirements.txt`）与 Playwright `1.62.0`。命令默认超时 60 秒（`timeout` 参数最高 180 秒）；遇到 SDK 超时（`ExecTimeoutException`）时，后端按可恢复退出码 `124` / `failed` 记账，保留当前沙箱继续修复或加时重试，不会直接锁定为未知错误。
 3. **自动采集与版本化产物**：每回合沙箱工具批量收尾与任务暂停/结束时，后端执行单次条件增量检查点，自动扫描 `outputs/` 与工作区脚本（单文件 ≤ 6 MiB、每任务 ≤ 32 个），按 `sha256` 去重存入私有 S3 资产，并通过 SSE 推送 `workspace_output` 与 `sandbox_command` 事件。模型也可调用 `publish_output` 主动将工作区文件发布到产物栏，或直接用 `read_file` 读取并经 `ImageDownscaler` 缩放检查刚生成的图片。同一路径再次产出时，会按 `agent_workspace_output_versions` 递增版本号，避免覆盖旧版本字节。
 4. **预览与文章写入桥接**：客户端工作台聚合展示任务输入、自动采集与显式发布的产物、文件树与终端日志，支持 HTML 隔离预览/源码切换、光栅图与惰性 SVG 预览、Markdown、CSV/TSV 表格、代码高亮及原字节下载。沙箱文件与图稿通过以下原语工具桥接至文档（仍须用户审批或遵循会话 Bypass 模式与 `baseRevision` CAS，不绕过正文校验）：
@@ -82,6 +82,12 @@ agent/{ownerId}/
 - SDK 的 `delete()` 为空实现，不能视作释放。控制面按原远端 ID 或创建操作核实后发 `DELETE` 并确认 `GET 404`；失败保留占用槽位与清理租约，由持久回收器继续收敛。
 - SDK 连接状态使用独立 AES-256-GCM 加密（`owner` 与 `run` 作为 AAD），明文 token 仅驻留当前 Java 进程内存，不写入框架 checkpoint、任务快照、SSE 或日志。
 
+### 只读任务怎样读附件
+
+用户上传 `gateway.csv` 并选择「本次只读」。模型能看到文件名、类型、大小和任务内句柄 `input:1`，通过 `read_ref({"handle":"input:1"})` 分页读取文本。支持的图片可作为图片返回，其他二进制文件会收到无法直接读取的提示。这条路径也适用于没有启用沙箱的任务。
+
+句柄按任务受理时的附件顺序分配，读取时重新校验归属。只有一个文件时，`input:2` 不可用。文件失效后其他文件也不会递补到这个位置。读取附件不会开放命令、文件写入或发布权限。可用[只读与引用验收](../../scripts/acceptance/agent/reading.py)核对这一过程。
+
 ### 文件边界、检查点与按需技能投影
 
 - 沙箱输入投影 `WorkspaceInputNaming` 清洗本地文件名并拦截路径穿越及 `.env`、`.ssh`、`.aws`、`.npmrc`、`id_rsa`、`id_ed25519`、`agent-model.env` 等敏感名称。工作区产物与交付包限制为最多 32 文件、总计 32 MiB、单文件与 checkpoint tar 最多 6 MiB；相对路径最多 256 个 UTF-16 单元、8 段，拒绝符号链接、硬链接、设备节点、归档炸弹及输入/技能目录回写。
@@ -117,9 +123,11 @@ Java 通用沙箱运行依赖以下配置：
 
 ## 验证入口
 
+从仓库根目录运行。真实 E2B 用例上传一份 JSON，用 Python 读值绘图，按工作台返回的附件 ID 下载 PNG 和 JSON 并复核摘要、原值和跨账号隔离。使用脚本模型时，还会中断当前测试进程并从已保存的回合检查点继续，核对删除和改名仍生效。只有 `remote-cleanup.json` 中 `verified` 为真且 `forced` 为 0 才算产品自行完成回收。
+
 ```sh
 # 离线单测与架构/契约检查（无需 Docker 或外部凭据）
-./mvnw -q -pl agent -am -Dspotless.check.skip=true -Dtest='*Sandbox*Test,*Skill*Test,*Workspace*Test' test
+(cd backend && ./mvnw -q -pl agent -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest='*Sandbox*Test,*Skill*Test,*Workspace*Test' test)
 python3 -m unittest discover -s backend/scripts/tests -v
 
 # 隔离 PostgreSQL / S3 / Redis 验收（需先构建当前 JAR 与运行中的 Docker）

@@ -274,7 +274,8 @@ final class DeliveryVerdictResolver {
         .append(unread.size())
         .append(" 个材料引用缺少本轮阅读证据：")
         .append(listed)
-        .append("。请从工作集或 search(scope=\"references\", refType=\"material\") 取得匹配的 handle，用 ")
+        .append(
+            "。请从工作集或按需加载的 workspace(action=\"references_list\", refType=\"material\") 取得匹配的 handle，用 ")
         .append(AgentToolNames.READ_REF)
         .append(" 读取正文。若已知来源文章或收集卡片，可用 ")
         .append(AgentToolNames.READ_DOC)

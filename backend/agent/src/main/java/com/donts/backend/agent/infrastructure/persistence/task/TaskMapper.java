@@ -43,6 +43,7 @@ public interface TaskMapper {
       "SELECT t.id,t.conversation_id,t.owner_id,t.operation_id,t.session_digest,t.goal,"
           + "COALESCE((t.attributes->'capabilities'->'executionInputs'->>'readOnly')::boolean,false) AS read_only,"
           + "t.goal_revision,t.status,t.model_id,t.model_version,t.thinking_bytes,t.answer,"
+          + "(SELECT v.model_name FROM agent_model_profile_versions v WHERE v.owner_id=t.owner_id AND v.version_id=t.model_version) AS model_name,"
           + "t.blocker,t.fence,t.context_ids::text AS context_ids,t.original_goal,t.plan,"
           + "t.current_action,t.budget_epoch,t.expected_selection_revision,t.expected_approval_mode,"
           + "t.in_flight_model_request::text AS in_flight_model_request,"

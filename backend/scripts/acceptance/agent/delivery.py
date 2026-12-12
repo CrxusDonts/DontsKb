@@ -4,6 +4,8 @@ import json
 import urllib.request
 import uuid
 
+from scripts.acceptance.agent import reading
+
 ADVICE = '给我 README.md 的修改建议，不要生成文件'
 COMPARISON = '给我 Node.js 和 Spring Boot 的对比'
 MISSING = '请修改这篇文章并保存'
@@ -35,6 +37,9 @@ def measure_request(samples, payload):
         mode = 'normal'
     else:
         mode = 'readonly'
+    if 'capture' in functions:
+        assert mode == 'readonly' and 'tool_search' in functions
+        mode += '+capture'
     # Keep the wire order in the digest. Sorting here would hide cross-process drift.
     wire = json.dumps(tools, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     digest = hashlib.sha256(wire).hexdigest()
@@ -65,6 +70,8 @@ def respond(handler, payload):
     mode = measure_request(handler.server.request_sizes, payload)
     names = {t['function']['name'] for t in payload['tools']}
     assert 'declare_delivery' not in names
+    if any(goal in reading.GOALS for goal in goals):
+        return reading.respond(handler, messages, names)
     if MIXED in goals:
         calls = {m['tool_call_id']: m['content'] for m in messages if m['role'] == 'tool'}
         doc = handler.server.delivery_document
@@ -87,6 +94,15 @@ def respond(handler, payload):
     if TWO in str(messages):
         return respond_to_pair(handler, messages)
     if mode == 'readonly':
+        assert not names.intersection({'manage_doc', 'capture', 'manage_blog', 'workspace', 'memory', 'manage_schedule'})
+        loader = next(t['function'] for t in payload['tools'] if t['function']['name'] == 'tool_search')
+        assert loader['parameters']['required'] == ['query']
+        assert set(loader['parameters']['properties']) == {'query'}
+        assert all(t in loader['description'] for t in ('manage_doc', 'capture', 'manage_blog', 'workspace'))
+        assert all(t not in loader['description'] for t in ('memory', 'manage_schedule'))
+        return handler.emit(tool=('load-capture', 'tool_search', {'query': 'capture'}))
+    if mode == 'readonly+capture':
+        assert not names.intersection({'manage_doc', 'manage_blog', 'workspace'})
         assert {'search', 'read_doc', 'read_ref'} <= names
         assert not names.intersection({'write_doc', 'edit_doc', 'memory', 'mcp_call', 'manage_schedule',
                                        'execute', 'publish_output', 'render_diagram', 'delegate_tasks'})
@@ -388,10 +404,11 @@ def exercise(runtime, token, checks, model):
     checks.append('One real edit satisfies only its own explicit target. Missing create blocks the unsupported final answer.')
 
     checks.append('Both resumed and bypass edits expose only verified changes. A rename includes no body text.')
+    reading.exercise(runtime, token, model, start, checks)
     verify_mixed(runtime, token, model, content)
     checks.append('Both free chat and explicit targets produce exactly one edit and one verified download, without an extra turn.')
 
-    assert set(model.request_sizes) == {'normal', 'readonly', 'sandbox'}
+    assert set(model.request_sizes) == {'normal', 'readonly', 'readonly+capture', 'sandbox'}
     checks.append('Tool definitions and their order stay identical within each fixture mode.')
     (runtime.directory / 'report.json').write_text(json.dumps({
         'toolDefinitionSha256': {mode: sample['digest'] for mode, sample in model.request_sizes.items()},

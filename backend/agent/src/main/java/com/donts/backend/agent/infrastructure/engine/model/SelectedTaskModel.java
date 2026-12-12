@@ -35,6 +35,7 @@ import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * 每次订阅独立提交选择与预算绑定，网络流只使用该次不可变绑定。
@@ -387,9 +388,12 @@ public class SelectedTaskModel implements Model {
     Duration idle = selected.idleDeadline(binding.remaining().activeMillis());
     GenerateOptions effective =
         requestAssembler.requestOptions(options, binding, total, compaction);
-    Flux<ChatResponse> provider =
-        Flux.defer(() -> model.stream(safeHistory, tools, effective))
-            .doOnNext(observation::acceptResponse);
+    Flux<ChatResponse> provider = Flux.defer(() -> model.stream(safeHistory, tools, effective));
+    if (model instanceof OpenAIResponsesChatModel) {
+      // SDK 的 close 会等待 readLine 的锁。只把传输层取消移出控制线程，租约、计量与任务收尾仍同步响应停止。
+      provider = provider.cancelOn(Schedulers.boundedElastic());
+    }
+    provider = provider.doOnNext(observation::acceptResponse);
     boolean gemini = model instanceof GeminiChatModel;
     if (gemini || model instanceof OpenAIResponsesChatModel) {
       provider = TaskModelStreamGuard.requireProviderTerminal(provider, gemini);

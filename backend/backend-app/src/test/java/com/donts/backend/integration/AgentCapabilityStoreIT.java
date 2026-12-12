@@ -92,15 +92,10 @@ class AgentCapabilityStoreIT {
     var task = tasks.enqueue(command);
     CapabilitySnapshot snapshot = capabilities.find(owner, task.id()).orElseThrow();
     assertThat(snapshot.toolNames())
-        .contains("read_ref", "search", "read_doc", "write_doc", "edit_doc", "capture")
+        .contains(
+            "tool_search", "read_ref", "search", "read_doc", "write_doc", "edit_doc", "capture")
         .doesNotContain(
-            "execute",
-            "write_file",
-            "mcp_discover",
-            "mcp_call",
-            "web_search",
-            "web_fetch",
-            "render_diagram");
+            "execute", "write_file", "mcp_call", "web_search", "web_fetch", "render_diagram");
     assertThat(snapshot.askToolNames()).contains("write_doc", "edit_doc", "capture");
     assertThat(capabilities.find(UUID.randomUUID().toString(), task.id())).isEmpty();
     assertThatCode(() -> capabilities.insert(owner, snapshot)).doesNotThrowAnyException();

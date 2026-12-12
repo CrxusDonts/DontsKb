@@ -18,7 +18,7 @@ def model(handler, payload):
     handler.send_header('Content-Type', 'text/event-stream')
     handler.end_headers()
     handler.response_event('response.reasoning_summary_text.delta', delta='先确认问题范围。', item_id='rs_native', output_index=0, summary_index=0)
-    handler.response_event('response.output_item.added', output_index=1, item={'id': 'fc_native', 'type': 'function_call', 'call_id': 'native-search', 'name': 'search_knowledge', 'arguments': ''})
+    handler.response_event('response.output_item.added', output_index=1, item={'id': 'fc_native', 'type': 'function_call', 'call_id': 'native-search', 'name': 'search', 'arguments': ''})
     handler.response_event('response.function_call_arguments.delta', output_index=1, item_id='fc_native', delta='{"query":')
     handler.server.native_stream_started.set()
     assert handler.server.native_stream_release.wait(60), 'Test must release the preterminal model gate'
@@ -46,10 +46,10 @@ def exercise(runtime, token, checks, provider, browser=None):
                     continue
                 assert event['schemaVersion'] == 2, event
                 observed.append(event)
-                if (event.get('payload', {}).get('task') or {}).get('currentAction') == 'preparing:search_knowledge':
+                if event['payload'].get('currentAction') == 'preparing:search':
                     break
         assert any(event['kind'] == 'thinking_delta' for event in observed)
-        assert observed[-1]['payload']['task']['currentAction'] == 'preparing:search_knowledge'
+        assert observed[-1]['payload']['currentAction'] == 'preparing:search'
         held = runtime.snapshot(token, conversation)['tasks'][0]
         assert held['status'] == 'running' and held['toolCalls'] == 0 and held['modelRequests'] == 1
         assert not held.get('answer') and not provider.native_stream_release.is_set()

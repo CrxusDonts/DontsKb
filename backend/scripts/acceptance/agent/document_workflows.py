@@ -7,12 +7,23 @@ import time
 import urllib.request
 import uuid
 
-from .artifacts import source as artifact_source
 
 URL = 'https://usemagpie.ai/zh/'
 KINDS = ('note', 'link', 'mermaid', 'drawio', 'chat')
 BEFORE = '这一段在图表之前，必须保留。'
 AFTER = '这一段在图表之后，也必须保留。'
+
+
+def drawio_source():
+    def page(identifier, label):
+        return (
+            f'<diagram id="{identifier}" name="{label}"><mxGraphModel><root>'
+            '<mxCell id="0"/><mxCell id="1" parent="0"/>'
+            f'<mxCell id="a" vertex="1" value="{label}" parent="1" style="rounded=1;">'
+            '<mxGeometry x="10" y="10" width="180" height="80" as="geometry"/>'
+            '</mxCell></root></mxGraphModel></diagram>'
+        )
+    return '<mxfile>' + page('one', '第一页') + page('two', '第二页') + '</mxfile>'
 
 
 def operation():
@@ -21,7 +32,7 @@ def operation():
 
 def configure(runtime, token, values):
     base = '/api/v1/agent/model-profiles'
-    provider_id = runtime.create_responses_provider(token, '验收端点', values['TEST_MODEL_BASE_URL'], values['TEST_MODEL_API_KEY'])
+    provider_id = runtime.create_test_provider(token, '验收端点', values['TEST_MODEL_BASE_URL'], values['TEST_MODEL_API_KEY'])
     profile = runtime.call('POST', base, token, {
         'operationId': operation(), 'baseRevision': 0, 'name': '工作流验收模型',
         'enabled': True, 'supportsVision': True, 'supportedEfforts': ['low'], 'reasoningEffort': 'low',
@@ -83,7 +94,7 @@ def seed(runtime, token, kind, run):
                  'content': [{'type': 'text', 'text':
                      'flowchart LR\n  A[客户端] --> B[SQL 层]\n  B --> C[InnoDB]\n  C --> D[数据文件]'}]}
     else:
-        xml = artifact_source('drawio').encode()
+        xml = drawio_source().encode()
         png = base64.b64decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8/x8AAwMCAO+aC1cAAAAASUVORK5CYII=')
         source = upload(runtime, token, 'original.drawio', 'text/plain', xml)

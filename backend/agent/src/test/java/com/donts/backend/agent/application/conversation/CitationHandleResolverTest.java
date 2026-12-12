@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,12 +96,27 @@ class CitationHandleResolverTest {
             .build();
     when(conversations.findMaterialHandleMap(OWNER, CONV)).thenReturn(Map.of());
     when(materialStore.readMaterialIds(OWNER, TASK, 1L)).thenReturn(Set.of());
-    when(materialStore.material(eq(lease), any())).thenReturn(Optional.empty());
-    when(materialStore.findConversationReadMaterial(eq(OWNER), eq(CONV), any(), any()))
+    when(materialStore.material(eq(lease), any(), anyLong())).thenReturn(Optional.empty());
+    when(materialStore.findConversationReadMaterial(eq(OWNER), eq(CONV), any(), anyLong()))
         .thenReturn(Optional.empty());
     when(workingSets.documentReads(OWNER, CONV)).thenReturn(List.of());
     when(workingSets.productFacts(OWNER, CONV)).thenReturn(List.of());
     when(approvals.listForTask(OWNER, TASK)).thenReturn(List.of());
+  }
+
+  @Test
+  void aSearchHitCannotBorrowEvidenceFromAnOlderRevision() {
+    DocumentRef hit = new DocumentRef(DOC_ID, 3L);
+    when(conversations.findReferenceByHandle(OWNER, CONV, "d3"))
+        .thenReturn(Optional.of(new IndexedWorkRef("row-d3", "d3", summary(hit, "未读版本", "r3"))));
+    when(workingSets.documentReads(OWNER, CONV))
+        .thenReturn(List.of(summary(new DocumentRef(DOC_ID, 2), "旧版", "r2")));
+    when(materialStore.findConversationReadMaterial(OWNER, CONV, DOC_ID, 3L))
+        .thenReturn(
+            Optional.of(
+                new ConversationReadMaterial(new MaterialRef(PREV_TASK, MAT_ID, "hash"), 2L, 88)));
+    assertThat(resolver.liveResolver(lease).apply("d3")).isNull();
+    verify(materialStore, never()).saveMaterial(any(), any());
   }
 
   @Test
@@ -177,7 +193,7 @@ class CitationHandleResolverTest {
                 .build(),
             "正文",
             null);
-    when(materialStore.material(lease, DOC_ID)).thenReturn(Optional.of(preFrozenUnread));
+    when(materialStore.material(lease, DOC_ID, 1L)).thenReturn(Optional.of(preFrozenUnread));
 
     String resolved = resolver.liveResolver(lease).apply("d1");
 
@@ -205,7 +221,7 @@ class CitationHandleResolverTest {
                 .build(),
             "已冻内容",
             null);
-    when(materialStore.material(lease, DOC_ID)).thenReturn(Optional.of(existing));
+    when(materialStore.material(lease, DOC_ID, 2L)).thenReturn(Optional.of(existing));
     when(materialStore.readMaterialIds(OWNER, TASK, 1L)).thenReturn(Set.of(MAT_ID));
 
     String resolved = resolver.liveResolver(lease).apply("d3");
@@ -221,7 +237,8 @@ class CitationHandleResolverTest {
     when(conversations.findReferenceByHandle(OWNER, CONV, "c2"))
         .thenReturn(Optional.of(new IndexedWorkRef("row-c2", "c2", summary(capRef, "收集卡片", "r2"))));
     MaterialRef prevRef = new MaterialRef(PREV_TASK, MAT_ID, "sha-cap");
-    when(materialStore.findConversationReadMaterial(OWNER, CONV, null, CAP_ID))
+    when(materialStore.findConversationReadMaterial(
+            OWNER, CONV, MaterialView.CAPTURE_PREFIX + CAP_ID, 2L))
         .thenReturn(Optional.of(new ConversationReadMaterial(prevRef, 2L, 88)));
 
     String resolved = resolver.liveResolver(lease).apply("c2");
@@ -343,7 +360,10 @@ class CitationHandleResolverTest {
             .updatedAt(Instant.EPOCH)
             .tags(List.of())
             .build();
-    when(knowledge.readSnapshot(OWNER, docId)).thenReturn(snapshot);
+    when(knowledge.readRevision(OWNER, docId, snapshot.revision()))
+        .thenReturn(
+            new KnowledgeApi.DocumentRevisionSnapshot(
+                snapshot.id(), snapshot.title(), snapshot.content(), snapshot.revision()));
     when(knowledge.renderMarkdown(content))
         .thenReturn(new KnowledgeApi.MarkdownText(markdown, List.of()));
   }

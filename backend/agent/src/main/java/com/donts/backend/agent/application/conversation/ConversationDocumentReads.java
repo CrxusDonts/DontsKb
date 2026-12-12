@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import java.time.Instant;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +23,15 @@ public class ConversationDocumentReads {
 
   /** 当前任务的会话与租约围栏。 */
   private final TaskFence tasks;
+
+  /** 在本账号的本次会话解析文档句柄。调用方仍须通过知识库重新校验文档可见性。 */
+  public Optional<DocumentRef> resolve(RunLease lease, String handle) {
+    return conversations
+        .findReferenceByHandle(lease.ownerId(), lease.conversationId(), handle)
+        .map(row -> row.summary().ref())
+        .filter(DocumentRef.class::isInstance)
+        .map(DocumentRef.class::cast);
+  }
 
   /**
    * 在当前运行租约保护下记录本次授权读取到的正式知识文档及修订，刷新会话引用索引并返回其会话短句柄（若有）。

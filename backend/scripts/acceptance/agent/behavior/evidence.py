@@ -11,6 +11,37 @@ from .cases import REPORT_PATH
 from .grading import costs
 
 
+def _fields(raw):
+    if not isinstance(raw, str):
+        return {}
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def locator_metrics(locator):
+    target = locator.get("documentId") or locator.get("handle")
+    if isinstance(target, str):
+        return {"shortHandle": bool(re.fullmatch(r"[a-z][0-9]+", target))}
+    return {}
+
+
+def read_metrics(tool, detail):
+    """Keep sizes and known classifications only, never arguments, identifiers or document text."""
+    result = {}
+    output = detail.get("output")
+    locator = _fields(detail.get("input"))
+    mode = locator.get("mode", "default" if tool == "read_doc" else "reference")
+    if isinstance(output, str) and not detail.get("outputTruncated"):
+        result["readBytes"] = len(output.encode("utf-8"))
+        mode = _fields(output).get("mode") or mode
+    if mode in ("default", "overview", "markdown", "outline", "block", "toc", "section", "matches", "reference"):
+        result["view"] = mode
+    return {**result, **locator_metrics(locator)}
+
+
 def tool_history(runtime, token, task_id):
     # The public projection joins a suspended call to its final proposal receipt.
     path = f"/api/v1/agent/tasks/{task_id}/execution-items"
@@ -30,6 +61,24 @@ def tool_history(runtime, token, task_id):
             if row["name"] in {"write_file", "read_file", "publish_output"}:
                 # Keep the match, never an arbitrary workspace path supplied by the model.
                 step["reportPath"] = row.get("workspacePath") == REPORT_PATH
+            if row["name"] in ("tool_search", "manage_doc", "capture") and row.get("id"):
+                detail = runtime.call("GET", path + "/" + row["id"], token)
+                if row["name"] == "tool_search":
+                    names = _fields(detail.get("output")).get("loaded")
+                    if isinstance(names, list):
+                        step["loaded"] = [n for n in names if n in (
+                            "manage_doc", "capture", "manage_blog", "workspace", "memory", "manage_schedule"
+                        )]
+                else:
+                    action = _fields(detail.get("input")).get("action")
+                    if action in ("stats", "tree"):
+                        step["target"] = action
+            if row["name"] in ("read_doc", "read_ref", "edit_doc") and row.get("id"):
+                detail = runtime.call("GET", path + "/" + row["id"], token)
+                if row["name"] == "edit_doc":
+                    step.update(locator_metrics(_fields(detail.get("input"))))
+                else:
+                    step.update(read_metrics(row["name"], detail))
             items.append(step)
         cursor = page.get("nextCursor")
         if not cursor:

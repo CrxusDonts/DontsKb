@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionOptions;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionView;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
+import com.donts.backend.agent.application.mcp.dto.McpToolCatalog;
 import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpBusinessAccessStore;
@@ -26,9 +27,13 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.OwnerLockApi;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -238,6 +243,49 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
   }
 
   @Override
+  public List<McpToolCatalog> discover(RunLease lease, String connectionId) {
+    active(new SessionReference(lease.ownerId(), lease.sessionDigest()));
+    Map<String, List<McpScope>> grants =
+        scopes(lease).stream().collect(Collectors.groupingBy(McpScope::connectionId));
+    List<McpToolCatalog> result = new ArrayList<>();
+    for (McpConnectionData connection : mapper.list(lease.ownerId())) {
+      if (connection.revokedAt() != null
+          || (connectionId != null && !connectionId.equals(connection.id()))) {
+        continue;
+      }
+      boolean ready =
+          connection.testedAt() != null && connection.errorCode() == null && authorized(connection);
+      List<McpScope> allowed = grants.getOrDefault(connection.id(), List.of());
+      List<McpToolView> visible =
+          ready && !allowed.isEmpty() ? authorizedTools(connection, allowed) : List.of();
+      result.add(
+          new McpToolCatalog(
+              connection.id(), connection.name(), connection.profile(), ready, visible));
+    }
+    return List.copyOf(result);
+  }
+
+  private static List<McpToolView> authorizedTools(
+      McpConnectionData connection, List<McpScope> scopes) {
+    String digest = hash(connection.catalog());
+    Set<String> allowed =
+        scopes.stream()
+            .filter(scope -> digest.equals(scope.catalogHash()))
+            .map(McpScope::toolName)
+            .collect(Collectors.toSet());
+    if (allowed.isEmpty()) {
+      return List.of();
+    }
+    return tools(connection).stream()
+        .filter(tool -> allowed.contains(tool.name()))
+        .filter(
+            tool ->
+                McpToolRisk.findByCode(tool.risk()).orElse(McpToolRisk.DENIED)
+                    != McpToolRisk.DENIED)
+        .toList();
+  }
+
+  @Override
   public McpConnectionData resolve(RunLease l, String connection, String tool) {
     active(new SessionReference(l.ownerId(), l.sessionDigest()));
     // 先核对准入冻结范围，再比对当前目录摘要，防止工具定义变化扩大授权。
@@ -373,10 +421,14 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
             entry -> entry.name().equals(tool) && McpToolRisk.READ.getCode().equals(entry.risk()));
   }
 
+  private static boolean authorized(McpConnectionData c) {
+    return c.revokedAt() == null
+        && (!AUTH_OAUTH.equals(c.authMode())
+            || (c.credential() != null && (!expired(c) || c.refreshCredential() != null)));
+  }
+
   private static void ensureAuthorized(McpConnectionData c) {
-    if (c.revokedAt() != null
-        || AUTH_OAUTH.equals(c.authMode())
-            && (c.credential() == null || expired(c) && c.refreshCredential() == null)) {
+    if (!authorized(c)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
   }

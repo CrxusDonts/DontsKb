@@ -139,7 +139,7 @@ class TavilyHarnessTest {
     when(approval.input(any(), any(), any())).thenAnswer(i -> i.getArgument(2));
     return new AgentScopeEngine(
         memory,
-        CurrentEngineFixtures.mcpDiscover(lease),
+        CurrentEngineFixtures.toolSearch(lease),
         CurrentEngineFixtures.mcpCall(lease),
         authoring,
         CurrentEngineFixtures.diagramRenderTool(lease),

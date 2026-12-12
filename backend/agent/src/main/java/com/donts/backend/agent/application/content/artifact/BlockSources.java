@@ -316,7 +316,7 @@ public class BlockSources {
       AssetApi.AssetView stored =
           uploader.uploadOnce(
               lease.ownerId(), id, "agent-block-source.txt", MediaType.TEXT_PLAIN_VALUE, bytes);
-      tasks.materialBlob(lease, saved.metadata().sourceId(), stored.id());
+      tasks.materialBlob(lease, saved.metadata().id(), stored.id());
     }
     return saved.metadata().id();
   }

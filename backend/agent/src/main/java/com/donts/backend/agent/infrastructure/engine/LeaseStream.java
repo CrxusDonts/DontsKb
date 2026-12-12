@@ -27,7 +27,6 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthori
 import com.donts.backend.agent.infrastructure.engine.context.ContextCompactionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.observability.AgentTracer;
 import com.donts.backend.agent.infrastructure.engine.observability.LangfuseAgentMiddleware;
@@ -87,8 +86,8 @@ public class LeaseStream {
   /** 个人长期记忆存储端口。 */
   private final PersonalMemoryStore personalMemory;
 
-  /** MCP 服务与工具发现工具（mcp_discover）。 */
-  private final McpDiscoverToolHandler mcpDiscoverTool;
+  /** 内置与外部工具的统一发现入口。 */
+  private final ToolSearch toolSearch;
 
   /** MCP 统一调用与授权申请工具（mcp_call）。 */
   private final McpCallToolHandler mcpCallTool;
@@ -355,8 +354,8 @@ public class LeaseStream {
     if (diagramRenderTool != null && snapshot.toolNames().contains(AgentToolNames.RENDER_DIAGRAM)) {
       sources.add(diagramRenderTool.toolkit(lease, active, session, vision));
     }
-    if (mcpDiscoverTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_DISCOVER)) {
-      sources.add(mcpDiscoverTool.toolkit(lease));
+    if (toolSearch != null && snapshot.toolNames().contains(AgentToolNames.TOOL_SEARCH)) {
+      sources.add(toolSearch.toolkit(lease, snapshot.toolNames(), snapshot.readOnly()));
     }
     if (mcpCallTool != null && snapshot.toolNames().contains(AgentToolNames.MCP_CALL)) {
       sources.add(mcpCallTool.toolkit(lease, snapshot.approvalMode(), externalActions));

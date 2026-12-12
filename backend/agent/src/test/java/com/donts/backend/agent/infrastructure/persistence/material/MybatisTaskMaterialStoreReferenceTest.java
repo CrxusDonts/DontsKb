@@ -79,7 +79,7 @@ class MybatisTaskMaterialStoreReferenceTest {
             .body("冻结正文")
             .build();
 
-    when(materials.materialBySource("task-1", "external:mat-1")).thenReturn(null, persisted);
+    when(materials.materialById("owner-1", "task-1", "mat-1")).thenReturn(persisted);
     when(tasks.task("owner-1", "task-1")).thenReturn(taskRow);
 
     MaterialContent saved = store.saveMaterial(lease, input);
@@ -136,7 +136,7 @@ class MybatisTaskMaterialStoreReferenceTest {
             .byteSize(20)
             .body("原文")
             .build();
-    when(materials.materialBySource("task-1", "doc-1")).thenReturn(existing);
+    when(materials.materialBySource("task-1", "doc-1", 1L)).thenReturn(existing);
 
     MaterialContent returned = store.saveMaterial(lease, new MaterialContent(metadata, "原文", null));
 

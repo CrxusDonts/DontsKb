@@ -151,7 +151,7 @@ public class McpCallToolHandler {
     properties.put(
         FIELD_ARGUMENTS,
         ToolSchemas.described(
-            ToolSchemas.openObject(), "按 mcp_discover 返回 schema 构造的参数对象（query/action 必填）"));
+            ToolSchemas.openObject(), "按 tool_search 返回 schema 构造的参数对象（query/action 必填）"));
     properties.put(
         FIELD_SERVICE,
         ToolSchemas.described(ToolSchemas.stringRange(1, 80), "需要授权的服务名（request_access 必填）"));

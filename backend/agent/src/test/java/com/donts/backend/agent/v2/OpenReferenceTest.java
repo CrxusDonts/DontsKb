@@ -28,6 +28,7 @@ import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
@@ -235,23 +236,32 @@ class OpenReferenceTest {
   void searchAndReadRejectMixedModesAndInvalidPageSizesBeforeDispatch() {
     var search =
         new UnifiedSearchTool(
-                mock(KnowledgeSearchApi.class), mock(ObjectProvider.class), openReference)
+                mock(KnowledgeSearchApi.class),
+                mock(ObjectProvider.class),
+                openReference,
+                mock(SearchHandleIndex.class))
             .inputSchema(false);
     var open =
         new UnifiedReadRefTool(
-                openReference, knowledgeMaterials, taskMaterials, knowledge, documentReads)
+                openReference, knowledgeMaterials, taskMaterials, mock(ConversationStore.class))
             .inputSchema(false);
-    assertThat(search.decode(Map.of("scope", "references")).limit()).isEqualTo(10);
+    assertThat(search.jsonSchema().get("required")).isEqualTo(List.of("query"));
+    assertThatThrownBy(() -> search.decode(Map.of("scope", "references")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> search.decode(Map.of("query", " ")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(search.decode(Map.of("scope", "references", "query", "文章")).limit()).isEqualTo(10);
     assertThat(open.decode(Map.of("handle", HANDLE_M1)).offset()).isZero();
     assertThatThrownBy(() -> search.decode(Map.of("offset", 1)))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> search.decode(Map.of("scope", "references", "limit", 21)))
+    assertThatThrownBy(
+            () -> search.decode(Map.of("scope", "references", "query", "文章", "limit", 21)))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> open.decode(Map.of("query", "文章")))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> open.decode(Map.of("handle", HANDLE_M1, "captureId", CAPTURE_UUID)))
         .isInstanceOf(IllegalArgumentException.class);
-    for (Object invalidSize : List.of(1, 1.5, Long.MAX_VALUE, "2")) {
+    for (Object invalidSize : List.of(1, 2, 3, 1.5, Long.MAX_VALUE, "2")) {
       assertThatThrownBy(() -> open.decode(Map.of("handle", HANDLE_M1, "limit", invalidSize)))
           .isInstanceOf(IllegalArgumentException.class);
     }
@@ -285,9 +295,9 @@ class OpenReferenceTest {
 
     assertThatThrownBy(() -> openReference.open(lease, HANDLE_M1, 0, 1))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> openReference.open(lease, HANDLE_M1, Integer.MAX_VALUE, 2))
+    assertThatThrownBy(() -> openReference.open(lease, HANDLE_M1, Integer.MAX_VALUE, 4))
         .isInstanceOf(BusinessException.class);
-    OpenReferenceResult crossResult = openReference.open(lease, HANDLE_M1, 0, 5);
+    OpenReferenceResult crossResult = openReference.open(lease, HANDLE_M1, 0, 15);
     assertThat(crossResult.handle()).isEqualTo(HANDLE_M1);
     assertThat(crossResult.ref()).isEqualTo(crossTaskRef);
     assertThat(crossResult.status()).isEqualTo("frozen");
@@ -303,6 +313,8 @@ class OpenReferenceTest {
     assertThat(sameResult.content()).isEqualTo(body);
     assertThat(sameResult.hasMore()).isFalse();
     verify(taskMaterials).recordRead(lease, MATERIAL_UUID, 0, body.length());
+    assertThat(openReference.open(lease, "m2", body.length(), 100).content()).isEmpty();
+    verify(taskMaterials, never()).recordRead(lease, MATERIAL_UUID, body.length(), body.length());
   }
 
   @Test
@@ -340,6 +352,29 @@ class OpenReferenceTest {
     assertThat(opened.versionLabel()).isEqualTo(REV_TWO);
     assertThat(opened.ref()).isEqualTo(historicalRef);
     verify(documentReads).record(lease, DOC_UUID, "旧版架构笔记", 2L);
+    org.mockito.Mockito.clearInvocations(documentReads);
+    assertThatThrownBy(() -> openReference.open(lease, "d2", 9999, 500))
+        .isInstanceOf(BusinessException.class);
+    assertThat(openReference.open(lease, "d2", opened.content().length(), 500).content()).isEmpty();
+    assertThat(
+            openReference
+                .openCurrentDocument(lease, DOC_UUID, current.content().length(), 500)
+                .content())
+        .isEmpty();
+    when(knowledge.renderMarkdown(docContent))
+        .thenReturn(new KnowledgeApi.MarkdownText("  版本😀", List.of()));
+    OpenReferenceResult blank = openReference.open(lease, HANDLE_D1, 0, 4);
+    assertThat(blank.content()).isEqualTo("  ");
+    assertThat(blank.nextOffset()).isEqualTo(2);
+    org.mockito.Mockito.verifyNoInteractions(documentReads);
+    OpenReferenceResult text = openReference.open(lease, HANDLE_D1, blank.nextOffset(), 6);
+    assertThat(text.content()).isEqualTo("版本");
+    assertThat(openReference.open(lease, HANDLE_D1, text.nextOffset(), 4).content())
+        .isEqualTo("😀");
+    when(knowledge.renderMarkdown(docContent))
+        .thenReturn(new KnowledgeApi.MarkdownText("# 架构笔记\n\n最新内容", List.of()));
+    when(documentReads.record(lease, DOC_UUID, DOC_TITLE, 3L)).thenReturn(HANDLE_D1);
+    assertThat(openReference.openCurrentDocument(lease, DOC_UUID, 0, 500)).isEqualTo(current);
   }
 
   @Test
@@ -393,8 +428,6 @@ class OpenReferenceTest {
             .entries(List.of())
             .build();
     when(captures.read(OWNER_ID, CAPTURE_UUID)).thenReturn(latest);
-    when(taskMaterials.material(eq(lease), eq(MaterialView.CAPTURE_PREFIX + CAPTURE_UUID)))
-        .thenReturn(Optional.empty());
     when(taskMaterials.saveMaterial(eq(lease), any()))
         .thenAnswer(inv -> inv.getArgument(1, MaterialContent.class));
 

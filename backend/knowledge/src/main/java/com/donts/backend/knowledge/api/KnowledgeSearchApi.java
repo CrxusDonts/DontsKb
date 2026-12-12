@@ -39,6 +39,7 @@ public interface KnowledgeSearchApi {
    * @param sourceBlockId 实际命中的正文块，标题或标签匹配可为空
    * @param matchedBy     title、tag或body
    * @param score         与匹配来源一致的优先级3、2或1
+   * @param revision 搜索命中时观察到的修订号
    * @param updatedAt     当前文档更新时间
    */
   @Builder
@@ -49,5 +50,6 @@ public interface KnowledgeSearchApi {
       String sourceBlockId,
       String matchedBy,
       int score,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      long revision) {}
 }

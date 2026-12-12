@@ -74,6 +74,7 @@ public class CaptureSearchAdapter implements CaptureSearchApi {
     for (CaptureSearchRow row : rows) {
       SearchHit.SearchHitBuilder builder = SearchHit.builder();
       builder.captureId(row.getCaptureId());
+      builder.revision(row.getRevision());
       builder.kind(row.getKind());
       builder.title(resolveDisplayTitle(row));
       builder.snippet(resolveSnippet(row, lowerQuery));

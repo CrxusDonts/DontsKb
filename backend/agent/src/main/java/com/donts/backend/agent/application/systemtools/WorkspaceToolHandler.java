@@ -14,7 +14,9 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.SystemActionChange;
 import com.donts.backend.agent.application.approval.dto.SystemActionDetail;
 import com.donts.backend.agent.application.approval.dto.SystemActionPayload;
+import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
+import com.donts.backend.agent.application.conversation.dto.SearchCandidate;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
@@ -26,6 +28,7 @@ import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.schedule.port.ScheduleStore;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.identity.api.AccountPreferencesApi;
 import com.donts.backend.identity.api.AccountPreferencesApi.PreferencesUpdate;
 import com.donts.backend.identity.api.AccountPreferencesApi.PreferencesView;
@@ -33,6 +36,7 @@ import com.donts.backend.knowledge.api.KnowledgeManageApi;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +69,12 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
   /** 只读操作：列出近期会话。 */
   static final String ACTION_CONVERSATIONS_LIST = "conversations_list";
 
+  /** 只读操作：列出当前会话最近引用。 */
+  static final String ACTION_REFERENCES_LIST = "references_list";
+
+  /** 可选的会话引用类型过滤条件。 */
+  private static final String REF_TYPE = "refType";
+
   /** 只读操作：分页列出账号定时计划。 */
   static final String ACTION_SCHEDULES_LIST = "schedules_list";
 
@@ -95,6 +105,7 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
               SystemActionFields.BASE_REVISION,
               SystemActionFields.ENABLED)
           .action(ACTION_CONVERSATIONS_LIST, List.of(), SystemActionFields.LIMIT)
+          .action(ACTION_REFERENCES_LIST, List.of(), REF_TYPE, SystemActionFields.LIMIT)
           .action(
               ACTION_SCHEDULES_LIST,
               List.of(),
@@ -120,6 +131,9 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
   /** 账号定时计划只读端口。 */
   private final ScheduleStore scheduleStore;
 
+  /** 仅访问当前账号和当前会话的引用索引。 */
+  private final OpenReference references;
+
   /** 审批与提案准备服务。 */
   private final ApprovalService approvals;
 
@@ -130,7 +144,7 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
 
   @Override
   public String description() {
-    return "查询工作区活动、导航、会话和计划，管理外观偏好与个人技能。";
+    return "查询工作区活动、导航、会话和计划，管理外观偏好与个人技能。references_list 列出本会话最近引用，最多 20 条。";
   }
 
   @Override
@@ -165,6 +179,16 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
               List.of(),
               Map.of());
       case ACTION_CONVERSATIONS_LIST -> readConversations(ownerId, args);
+      case ACTION_REFERENCES_LIST -> {
+        String type = optString(args, REF_TYPE);
+        WorkRefType filter = type == null ? null : WorkRefType.fromCode(type);
+        int limit = defaultInt(optInt(args, SystemActionFields.LIMIT), 10);
+        List<SearchCandidate> hits =
+            references.search(call.lease(), null, filter, limit).stream()
+                .map(SearchCandidate::fromReference)
+                .toList();
+        yield new ToolOutcome.Succeeded<>(hits, "已列出本会话最近引用", List.of(), Map.of());
+      }
       case ACTION_SCHEDULES_LIST ->
           new ToolOutcome.Succeeded<>(
               scheduleStore.accountSchedules(
@@ -321,6 +345,10 @@ public class WorkspaceToolHandler implements ToolHandler<Map<String, Object>, Ob
             ToolSchemas.described(ToolSchemas.string(), "完整 SKILL.md")),
         Map.entry(SystemActionFields.ENABLED, ToolSchemas.bool()),
         Map.entry(SystemActionFields.QUERY, ToolSchemas.string()),
+        Map.entry(
+            REF_TYPE,
+            ToolSchemas.stringEnum(
+                Arrays.stream(WorkRefType.values()).map(WorkRefType::getCode).toList())),
         Map.entry(SystemActionFields.LIMIT, ToolSchemas.integerRange(1, 100)),
         Map.entry(SystemActionFields.PAGE, ToolSchemas.integerRange(1, Integer.MAX_VALUE)),
         Map.entry(SystemActionFields.PAGE_SIZE, ToolSchemas.integerRange(1, 100)));

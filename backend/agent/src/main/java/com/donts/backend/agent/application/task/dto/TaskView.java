@@ -27,6 +27,7 @@ import lombok.Builder;
  * @param goal 当前执行目标
  * @param goalRevision 目标修订号，防止旧目标结果覆盖新目标
  * @param status 当前处理状态的稳定字符串编码
+ * @param modelName 任务绑定版本的模型名，不随会话切换而变化
  * @param modelId 固定到本次任务的模型标识
  * @param answer 已通过完成检查的回答，未完成时为 null
  * @param currentText 当前模型响应正文，不含早前执行说明
@@ -76,6 +77,7 @@ public record TaskView(
     long goalRevision,
     String status,
     String modelId,
+    String modelName,
     String answer,
     String currentText,
     String blocker,

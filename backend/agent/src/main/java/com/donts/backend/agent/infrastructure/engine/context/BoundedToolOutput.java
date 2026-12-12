@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.context;
 
+import com.donts.backend.agent.domain.task.service.TextPage;
 import com.google.common.base.Utf8;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -17,22 +18,13 @@ public final class BoundedToolOutput {
   public static final int MAX_READ_BYTES = 16 * 1024;
 
   /** 材料与网页提取单页最大返回字节数（32 KiB UTF-8，减少长文串行翻页）。 */
-  public static final int MAX_MATERIAL_READ_BYTES = 32 * 1024;
+  public static final int MAX_MATERIAL_READ_BYTES = TextPage.MAX_READ_BYTES;
 
   /** 命令输出保留头部最大字节数（4 KiB UTF-8）。 */
   public static final int HEAD_BYTES = 4 * 1024;
 
   /** 命令输出保留尾部最大字节数（12 KiB UTF-8）。 */
   public static final int TAIL_BYTES = 12 * 1024;
-
-  /** 单字节 ASCII 码点上界。 */
-  private static final int UTF8_ONE_BYTE_MAX = 0x7F;
-
-  /** 双字节 UTF-8 码点上界。 */
-  private static final int UTF8_TWO_BYTE_MAX = 0x7FF;
-
-  /** 三字节 UTF-8 码点上界。 */
-  private static final int UTF8_THREE_BYTE_MAX = 0xFFFF;
 
   /**
    * 按默认 16 KiB UTF-8 上限从指定字符偏移处读取文本切片。
@@ -66,21 +58,9 @@ public final class BoundedToolOutput {
     if (start > 0 && start < totalChars && Character.isLowSurrogate(text.charAt(start))) {
       start++;
     }
-    int pos = start;
-    int usedBytes = 0;
-    while (pos < totalChars) {
-      int codePoint = text.codePointAt(pos);
-      int byteLen = utf8ByteLength(codePoint);
-      if (usedBytes + byteLen > maxUtf8Bytes) {
-        break;
-      }
-      usedBytes += byteLen;
-      pos += Character.charCount(codePoint);
-    }
-    boolean truncated = pos < totalChars;
-    String slice = start == 0 && !truncated ? text : text.substring(start, pos);
-    Integer nextOffset = truncated ? pos : null;
-    return new TextSlice(slice, truncated, totalChars, nextOffset);
+    TextPage page = TextPage.bytes(text, start, maxUtf8Bytes);
+    return new TextSlice(
+        page.text(), page.hasMore(), totalChars, page.hasMore() ? page.nextOffset() : null);
   }
 
   /**
@@ -102,7 +82,7 @@ public final class BoundedToolOutput {
     int headBytes = 0;
     while (headEnd < text.length()) {
       int codePoint = text.codePointAt(headEnd);
-      int byteLen = utf8ByteLength(codePoint);
+      int byteLen = TextPage.utf8ByteLength(codePoint);
       if (headBytes + byteLen > HEAD_BYTES) {
         break;
       }
@@ -114,7 +94,7 @@ public final class BoundedToolOutput {
     int tailBytes = 0;
     while (tailStart > headEnd) {
       int codePoint = text.codePointBefore(tailStart);
-      int byteLen = utf8ByteLength(codePoint);
+      int byteLen = TextPage.utf8ByteLength(codePoint);
       if (tailBytes + byteLen > TAIL_BYTES) {
         break;
       }
@@ -130,19 +110,6 @@ public final class BoundedToolOutput {
         + omittedBytes
         + " 字节，完整输出可重定向到文件后用 read_file 分页查看]\n"
         + text.substring(tailStart);
-  }
-
-  private static int utf8ByteLength(int codePoint) {
-    if (codePoint <= UTF8_ONE_BYTE_MAX) {
-      return 1;
-    }
-    if (codePoint <= UTF8_TWO_BYTE_MAX) {
-      return 2;
-    }
-    if (codePoint <= UTF8_THREE_BYTE_MAX) {
-      return 3;
-    }
-    return 4;
   }
 
   /**

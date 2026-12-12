@@ -73,7 +73,7 @@
 ## 记忆、MCP 与 Tavily 适配
 
 - **分层记忆**：统一通过 `memory` 工具（`action = save | correct | forget | recall`）路由至受账号、来源与任务租约约束的 PostgreSQL 记忆服务与情景召回服务；会话开启记忆时由上下文注入有界个人偏好，详见 [分层记忆设计](../../docs/designs/agent-layered-memory.md)。
-- **远程 MCP**：使用正式 `McpAsyncClientWrapper` / `McpTool`（传递 MCP SDK `0.17.2`，[mcp-core sources](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-core/0.17.2/mcp-core-0.17.2-sources.jar)）。由于 JDK 默认 `HttpClient` 无法将解析后的公开 IP 固定到 socket，MCP 传输通过有界适配复用 Apache HttpClient `5.6.5` 的 DNS/TLS 能力（支持账号出站代理 `/proxy`）。统一通过 `mcp_discover` 与 `mcp_call`（`query`/`action`/`request_access`）接入，需人工确认的写入或授权通过 `ToolSuspendException` 单跳挂起并进入产品外部操作状态机，详见 [经审批的外部服务操作](agent-runtime.md#经审批的外部服务操作)。
+- **远程 MCP**：使用正式 `McpAsyncClientWrapper` / `McpTool`（传递 MCP SDK `0.17.2`，[mcp-core sources](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-core/0.17.2/mcp-core-0.17.2-sources.jar)）。由于 JDK 默认 `HttpClient` 无法将解析后的公开 IP 固定到 socket，MCP 传输通过有界适配复用 Apache HttpClient `5.6.5` 的 DNS/TLS 能力（支持账号出站代理 `/proxy`）。统一通过 `tool_search` 与 `mcp_call`（`query`/`action`/`request_access`）接入，需人工确认的写入或授权通过 `ToolSuspendException` 单跳挂起并进入产品外部操作状态机，详见 [经审批的外部服务操作](agent-runtime.md#经审批的外部服务操作)。
 - **Tavily 联网工具**：直接使用 Java 25 的 `java.net.http.HttpClient`（不新增第三方 SDK），支持走账号出站代理 `/proxy`，响应经 `JsonUtils` 解析为 JDK 值，收敛为 `web_search` 与 `web_fetch` 两个原语工具，详见 [Tavily 联网工具](features/tavily.md)。
 
 ## E2B 远端沙箱与作品渲染

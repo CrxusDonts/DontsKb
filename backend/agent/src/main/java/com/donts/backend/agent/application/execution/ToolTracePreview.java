@@ -293,7 +293,7 @@ public final class ToolTracePreview {
       case AgentToolNames.WEB_FETCH -> extractWebFetch(input);
       case AgentToolNames.READ_REF ->
           firstText(input, "handle", FIELD_CAPTURE_ID, FIELD_DOCUMENT_ID);
-      case AgentToolNames.MCP_DISCOVER -> firstText(input, FIELD_QUERY, FIELD_CONNECTION_ID);
+      case AgentToolNames.TOOL_SEARCH -> firstText(input, FIELD_QUERY, FIELD_CONNECTION_ID);
       case AgentToolNames.MCP_CALL ->
           firstText(input, FIELD_TOOL_NAME, FIELD_TOOL, "service", FIELD_CONNECTION_ID, "mode");
       case AgentToolNames.MEMORY -> firstText(input, "topic", FIELD_QUERY, FIELD_ACTION);

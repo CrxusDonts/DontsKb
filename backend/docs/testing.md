@@ -17,9 +17,9 @@
 | Agent 隔离验收 | `python3 scripts/test_agent.py --client-root /abs/path/DontsKb` | `agent-integration` 真实持久层 + 合成模型 HTTP/SSE + Web 浏览器场景 | Docker、Playwright |
 | 博客与缓存专项 | `python3 scripts/test_blog.py --client-root /abs/path/DontsKb --caddy` | 博客预览/发布/撤回、Caddy 公开路径、PG 停机缓存 HIT 与 Redis 故障降级 | Docker、Playwright |
 | 代码沙箱专项 | `python3 scripts/test_agent_sandbox.py --client-root /abs/path/DontsKb` | 沙箱业务归档/拒绝边界；加 `--real-e2b` / `--real-model` 启用真实远端验收 | Docker（真实模式需显式私有环境文件） |
-| 富文本与迁移专项 | `python3 scripts/test_rich_content.py [--test-class <类名>]` | 独立空库运行 `SchemaBaselineAcceptanceIT`、`AgentUxMigrationIT`、`ModelProfilesPersistenceTest` 等 | Docker |
+| 模型配置与迁移专项 | `python3 scripts/test_rich_content.py --test-class <类名>` | 独立空库运行 `SchemaBaselineAcceptanceIT`、`AgentUxMigrationIT`、`ModelProfilesPersistenceTest` 等 | Docker |
 | Tavily 联网专项 | `python3 scripts/test_tavily.py` | 独立 PG 验收 Tavily 持久化；加 `--live --agent-env <文件>` 实测四类接口 | Docker |
-| 文档与脚本检查 | `python3 scripts/check_docs.py` 与 `python3 -m unittest discover -s scripts/tests` | 后端 Markdown 相对链接检查与运维/开发脚本单测 | Python `3.10+` |
+| 文档与脚本检查 | `python3 scripts/check_docs.py` 与 `PYTHONPATH=.. python3 -m unittest discover -s scripts/tests` | 后端 Markdown 相对链接检查与运维、开发脚本单测 | Python 3 |
 
 ## 快速回归与架构守卫
 
@@ -61,7 +61,13 @@
 | `MaintenanceIT` | 停写式联合备份（`pg_dump` + S3 全量对象）与空目标恢复、损坏归档和非空目标拒绝 |
 | `ContainerStartupIT` | 使用本地运行时 [Dockerfile](../Dockerfile) 与本次 JAR 构建临时镜像，验收迁移、readiness、登录拒绝及 UID `10001` |
 
-普通 `-Pintegration` 显式排除以下两类需专用脚本注入环境的用例：`Agent*AcceptanceIT`（由 `agent-integration` profile 运行），以及 `SchemaBaselineAcceptanceIT`、`EmailUsernameMigrationIT`、`AgentUxMigrationIT`（由 `scripts/test_rich_content.py --test-class <类名>` 独立运行）。
+以下测试需要专用环境，普通 `-Pintegration` 不收集它们。请在 `backend/` 按表运行。缺少隔离库时直接执行 Agent 集成类会失败。
+
+| 测试 | 运行入口 |
+| --- | --- |
+| `Agent*AcceptanceIT`、`AgentQueueSignalIT` | `python3 scripts/test_agent.py` 创建隔离库、Redis 和本地协议服务后运行 `-Pagent-integration` |
+| `AgentStreamPerformanceIT` | `python3 scripts/test_agent.py --scenario performance` 单独创建测量库并采集流式写入指标 |
+| `SchemaBaselineAcceptanceIT`、`EmailUsernameMigrationIT`、`AgentUxMigrationIT` | `python3 scripts/test_rich_content.py --test-class <类名>` 每次创建独立空库 |
 
 ### Agent 持久层集成（`-Pagent-integration`）
 
@@ -96,6 +102,10 @@ python3 scripts/test_blog.py --client-root /absolute/path/to/DontsKb --caddy
 
 ### Agent 端到端与专项场景（`test_agent.py`）
 
+改动工具发现时，用 `ToolSearchTest` 检查名称、中文用途和可见范围，用 `AgentHybridMemoryAcceptanceIT` 验证真实 pgvector 计算与候选隔离。后者使用本地可控的 Embedding 响应。
+
+改动[沙箱的工具参数和输入材料](features/agent-prompts.md#在同一轮任务中使用工具和代码)时，用 `PromptSnapshotHarnessTest` 检查模型看到的命令参数和清单提示，用 `SandboxWorkspaceEvolutionTest` 核对初始附件与增量材料在清单中的路径和实际文件。
+
 要对比 Prompt、模型或工具变化，运行 `python3 scripts/test_agent.py --scenario behavior`。参见[行为评测场景、基线与真实模型选项](features/agent-behavior.md)。
 
 改提示词、工具参数或审批恢复时，先运行 `AgentBehaviorTest`、`DocumentToolContractTest` 和 `SystemToolsAndProposalsTest`，再从 `backend/` 执行下面的命令。
@@ -114,23 +124,25 @@ python3 scripts/test_agent.py --client-root "$(cd .. && pwd)" --scenario deliver
 | 仅改文章标题 | 错误参数先被拒绝。同一提案重复确认只产生一个新版本，正文不变，恢复后的[编辑摘要](features/agent-prompts.md#怎么知道编辑有没有改对)不重复发送正文。先收到 `approval`，再收到完成任务的 `result` |
 | 免审批删除指定文字 | 缺少 `newText` 不落库，显式传空字符串才删除。保留原段落 ID，同时核对模型实际收到的修改前后文本 |
 
-该场景使用真实 HTTP、数据库与 SSE。模型响应由脚本提供，沙箱使用本地测试实现。文件经过发布和鉴权下载，校验实际内容与 SHA-256。`report.json` 除任务状态、模型请求次数、工具次数和事件顺序外，还按普通、只读、沙箱三种模式记录模型输入。
+该场景使用真实 HTTP、数据库与 SSE。模型响应由脚本提供，沙箱使用本地测试实现。文件经过发布和鉴权下载，校验实际内容与 SHA-256。`report.json` 除任务状态、模型请求次数、工具次数和事件顺序外，还按普通、只读、只读加载收集箱后、沙箱四种状态记录模型输入。
 
 | 字段 | 如何解读 |
 | --- | --- |
 | `toolDefinitionBytes` | 首个带工具请求中每个 `function` 对象的 UTF-8 紧凑 JSON 字节数及总和，不含外层封装 |
-| `toolDefinitionSha256` | 首个带工具请求的整个 `tools` 数组按原字段顺序重新编码为紧凑 JSON 后计算的指纹。相同配置、相同构建分两次启动，比较同一模式的指纹可发现顺序漂移 |
+| `toolDefinitionSha256` | 首个带工具请求的整个 `tools` 数组按原字段顺序重新编码为紧凑 JSON 后计算的指纹。相同配置、相同构建分两次启动，比较同一权限和加载状态下的指纹可发现顺序漂移 |
 | `messageContentBytes` | 首个带工具请求中各条消息的角色和正文 UTF-8 字节数，按消息顺序记录 |
 
-脚本还要求同一模式下各次带工具请求的指纹相同，覆盖读取、编辑、审批恢复和发布。不同模式的可用权限有差异，指纹允许不同。这些指标不保留请求正文。字节数和指纹无法说明模型是否选对工具或命中缓存，实际 token 用量见[行为评测](features/agent-behavior.md)。
+脚本要求权限和加载状态不变时各次请求的工具指纹相同，覆盖读取、编辑、审批恢复和发布。只读任务加载收集箱后，`readonly+capture` 比 `readonly` 多出一份查询定义。脚本会尝试创建卡片，检查服务端拒绝写入。这些指标不保留请求正文。字节数和指纹无法说明模型是否选对工具或命中缓存，实际 token 用量见[行为评测](features/agent-behavior.md)。
 
 `--scenario memory` 验证跨会话保存、修正、撤回和召回。账号关闭个人记忆后，模型看不到 `memory`，读写请求均不应触发工具调用。`--scenario memory-consolidation` 另外检查后台任务。用户原话和回复摘录分开传入，只有原话可作为偏好证据。前台工具已成功修改记忆时，后台领取任务后直接结束，不再发起模型分析。
 
-> `agent` 和默认的 `all` 仍会经过旧的 `prepare_document_create` 夹具。`history` 也依赖已移除的 `create_capture_note` 和候选编辑工具，可能在浏览器启动前就中断。`experience` 串联了这些场景。验证上表用 `delivery`，验证排队、刷新和补充用 `queue`。这两个专项没有覆盖旧脚本里的富文本和历史定位全流程。
+默认场景 `experience` 依次运行 `delivery`、`queue`、`conversation` 和 `model-settings`。只在第一项执行 JDBC 测试，四项使用同一份 JAR，分别创建隔离环境。查看本次证据目录中的 `experience-report.json`，可以核对每项结果和 JAR 摘要。综合验收需要完整运行，局部重跑请显式指定单个场景。
+
+例如，排查“点击停止后还能看到回答吗”，可运行 `python3 scripts/test_agent.py --scenario conversation`。脚本在工具参数尚未接收完整时检查桌面和窄屏页面。然后在两条独立会话中分别停止正在输出的回答和只发出工具参数的请求。后者上游仍在等待，页面应能结束停止流程。刷新后核对保留的文字、空回答提示和执行详情中的模型。脚本也验证执行记录、状态查询、取消和进程重启后的恢复。若只想验证停止后的下一条排队消息能否编辑或撤回，选择 `queue`。
 
 - `--api-style` 仅保留 `responses`（默认值，已移除历史 `chat` 协议）。
-- `--scenario` 可选：`all`、`behavior`、`delivery`、`agent`、`conversation`、`queue`、`gemini-stream`、`delegation`、`github-mcp`、`memory`、`memory-consolidation`、`history`、`rich-content`、`artifacts`、`model-settings`、`service-settings`、`performance`、`experience`（其中 `experience` 串联 `all`、`history`、`model-settings` 并复用同一冻结 JAR）。
-- 常用标志：`--skip-browser`（仅跑后端 HTTP/SSE）、`--skip-jdbc`（仅在复用已验证构建重跑 HTTP/浏览器时使用，不能与 `performance` 同用）、`--skip-format-check`（工作树存在无关 Spotless 差异时仅跳过格式检查，不跳过单测与 JDBC）。
+- 用 `python3 scripts/test_agent.py --help` 查看当前的场景列表。真实模型和外部 MCP 写入均需单独选择和配置。
+- 单场景可用 `--skip-browser` 只跑后端，或在已验证构建上加 `--skip-jdbc` 重跑 HTTP 和浏览器检查。`performance` 必须运行 JDBC。`--skip-format-check` 仅跳过 Spotless。
 - 合成模型与回环 MCP 服务验证真实 Java / JDBC / SSE / 审批 / 队列 / 浏览器交互，不替代真实第三方模型或外部 MCP 服务实测。证据输出至 `.local/agent-tests/<run-id>/`。
 
 ### 沙箱、迁移、联网与性能专项

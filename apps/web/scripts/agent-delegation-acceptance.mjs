@@ -7,7 +7,7 @@ assert.ok(conversation && process.env.DONTS_TEST_PASSWORD);
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 960, height: 840 } });
   await page.goto(new URL('/login', origin).href);
   await page.getByLabel('用户名').fill(process.env.DONTS_TEST_USERNAME);
   await page.getByLabel('密码', { exact: true }).fill(process.env.DONTS_TEST_PASSWORD);
@@ -16,17 +16,23 @@ try {
   await page.goto(new URL('/agent?c=' + encodeURIComponent(conversation), origin).href);
 
   const verifyDetails = async () => {
-    await page.getByRole('button', { name: '执行详情', exact: true }).click();
-    const detail = page.getByRole('dialog', { name: '任务详情', exact: true });
-    await expect(detail).toContainText('核对采摘记录');
-    await expect(detail).toContainText('核对装箱记录');
-    await expect(detail).toContainText(/回执-[a-f0-9]{12}/);
-    const receipts = (await detail.innerText()).match(/回执-[a-f0-9]{12}/g);
-    assert.equal(new Set(receipts).size, 2);
+    const receipts = new Set();
+    for (const role of ['采摘调研', '装箱对照']) {
+      await page.getByRole('button', { name: /^概览/ }).click({ timeout: 6000 });
+      const overview = page.getByRole('dialog', { name: '概览' });
+      await overview.getByRole('button', { name: new RegExp(role) }).click();
+      const output = page.getByRole('region', { name: '子任务产出' });
+      await expect(output).toContainText(/回执-[a-f0-9]{12}/);
+      receipts.add((await output.innerText()).match(/回执-[a-f0-9]{12}/)[0]);
+      await page.keyboard.press('Escape');
+      await expect(output).toBeHidden();
+    }
+    assert.equal(receipts.size, 2);
+    return receipts;
   };
-  await verifyDetails();
+  const first = await verifyDetails();
   await page.reload();
-  await verifyDetails();
+  assert.deepEqual(await verifyDetails(), first);
 } finally {
   await browser.close();
 }

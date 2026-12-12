@@ -29,9 +29,9 @@ export const TOOL_DISPLAY_LABELS: Record<string, string> = {
   ask_user: '向用户确认',
   delegate_tasks: '分派子任务',
   manage_schedule: '管理定时计划',
+  tool_search: '发现工具',
   load_skill: '加载技能',
   memory: '个人记忆',
-  mcp_discover: '查看外部服务',
   mcp_call: '调用外部服务',
   context_compaction: '自动压缩上下文',
 };

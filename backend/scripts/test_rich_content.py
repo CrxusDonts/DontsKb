@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run document candidate persistence against a fresh explicitly configured test database."""
+"""Run migration or model persistence checks against a fresh explicitly configured test database."""
 import argparse
 import os
 from pathlib import Path
@@ -12,8 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def run() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--schema-target', help='Optional baseline migration target for a RED migration check')
-    parser.add_argument('--test-class', choices=['DocumentCandidatePersistenceTest', 'ModelProfilesPersistenceTest', 'SchemaBaselineAcceptanceIT', 'EmailUsernameMigrationIT', 'AgentUxMigrationIT'], default='DocumentCandidatePersistenceTest')
+    parser.add_argument('--test-class', choices=['ModelProfilesPersistenceTest', 'SchemaBaselineAcceptanceIT', 'EmailUsernameMigrationIT', 'AgentUxMigrationIT'], required=True)
     args = parser.parse_args()
     suffix = secrets.token_hex(6)
     database = 'rich_content_test_' + suffix
@@ -40,8 +39,6 @@ def run() -> int:
         port = subprocess.check_output(['docker', 'port', container, '5432/tcp'], text=True).strip().rsplit(':', 1)[1]
         environment.update(TEST_DATABASE_URL=f'jdbc:postgresql://127.0.0.1:{port}/{database}',
                            TEST_DATABASE_USER=environment['POSTGRES_USER'], TEST_DATABASE_PASSWORD=environment['POSTGRES_PASSWORD'])
-        if args.schema_target:
-            environment['RICH_TEST_SCHEMA_TARGET'] = args.schema_target
         command = [str(ROOT / 'mvnw'), '-q', '-pl', 'backend-app', '-am', '-Dspotless.check.skip=true',
                    '-Dtest=' + args.test_class, '-Dsurefire.failIfNoSpecifiedTests=false', 'test']
         result = subprocess.run(command, cwd=ROOT, env=environment)

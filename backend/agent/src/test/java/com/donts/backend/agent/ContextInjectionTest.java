@@ -37,7 +37,7 @@ class ContextInjectionTest {
   private static AgentScopeEngine engine(UnifiedHarnessTest fixture, AgentStateStore checkpoint) {
     return new AgentScopeEngine(
         mock(PersonalMemoryStore.class),
-        fixture.mcpDiscover,
+        fixture.toolSearch,
         fixture.mcpCall,
         fixture.authoringTools,
         fixture.diagramRenderTool,

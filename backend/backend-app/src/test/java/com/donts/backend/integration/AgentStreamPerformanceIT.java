@@ -22,7 +22,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,10 +29,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Deterministic stream load, runnable only with the disposable acceptance database. */
-@EnabledIfEnvironmentVariable(
-    named = "TEST_DATABASE_URL",
-    matches = "jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/agent_test_[a-f0-9]+")
-@EnabledIfEnvironmentVariable(named = "AGENT_PERFORMANCE_OUTPUT", matches = ".+")
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
@@ -50,6 +45,7 @@ class AgentStreamPerformanceIT {
 
   @DynamicPropertySource
   static void environment(DynamicPropertyRegistry registry) {
+    AgentPersistenceAcceptanceIT.required("AGENT_PERFORMANCE_OUTPUT");
     AgentPersistenceAcceptanceIT.environment(registry);
   }
 

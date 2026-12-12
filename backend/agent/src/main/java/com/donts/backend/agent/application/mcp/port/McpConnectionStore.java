@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionOptions;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionView;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
+import com.donts.backend.agent.application.mcp.dto.McpToolCatalog;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -37,6 +38,9 @@ public interface McpConnectionStore {
   void freeze(String owner, String task, String session);
 
   List<McpScope> scopes(RunLease lease);
+
+  /** 在租约内批量读取发现目录，调用时仍按单项实时复核。 */
+  List<McpToolCatalog> discover(RunLease lease, String connectionId);
 
   McpConnectionData resolve(RunLease lease, String connection, String tool);
 

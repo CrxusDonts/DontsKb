@@ -16,7 +16,7 @@ public interface CaptureSearchMapper {
       <script>
       WITH candidates AS (
         SELECT
-          c.id AS capture_id,
+          c.id AS capture_id, c.revision,
           c.kind AS kind,
           c.title AS title,
           cs.title AS snapshot_title,
@@ -92,7 +92,7 @@ public interface CaptureSearchMapper {
       ),
       scored AS (
         SELECT
-          capture_id,
+          capture_id, revision,
           kind,
           title,
           snapshot_title,
@@ -120,7 +120,7 @@ public interface CaptureSearchMapper {
       ),
       paged AS (
         SELECT
-          capture_id,
+          capture_id, revision,
           kind,
           title,
           snapshot_title,
@@ -155,7 +155,7 @@ public interface CaptureSearchMapper {
         LIMIT #{limit}
       )
       SELECT
-        p.capture_id,
+        p.capture_id, p.revision,
         p.kind,
         p.title,
         p.snapshot_title,

@@ -14000,6 +14000,9 @@ components:
             - cancelled
         modelId:
           type: string
+        modelName:
+          type: string
+          description: 当前任务固定版本的模型名称，切换会话模型不会改变此字段。无法确定时省略。
         answer:
           type: string
         currentText:

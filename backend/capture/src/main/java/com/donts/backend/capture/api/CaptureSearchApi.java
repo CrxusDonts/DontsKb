@@ -32,6 +32,7 @@ public interface CaptureSearchApi {
    * @param sourceUrl 移除 query 和 fragment 的来源，可能为空
    * @param matchedBy title、note 或 raw
    * @param score     标题 3、追记/标签/AI摘要 2、原文/来源站点/网页正文 1
+   * @param revision 搜索命中时观察到的修订号
    * @param updatedAt 用户修改时间
    */
   @Builder
@@ -43,5 +44,6 @@ public interface CaptureSearchApi {
       String sourceUrl,
       String matchedBy,
       int score,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      long revision) {}
 }

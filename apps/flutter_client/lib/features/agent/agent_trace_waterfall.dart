@@ -50,6 +50,7 @@ class AgentTraceWaterfall extends StatefulWidget {
   const AgentTraceWaterfall({
     super.key,
     required this.result,
+    this.modelName,
     this.active = true,
     this.loadingSubagentIds = const <String>{},
     this.selectedSpanId,
@@ -58,6 +59,7 @@ class AgentTraceWaterfall extends StatefulWidget {
   });
 
   final AgentTraceBuildResult result;
+  final String? modelName;
   final bool active;
   final Set<String> loadingSubagentIds;
   final String? selectedSpanId;
@@ -193,6 +195,8 @@ class _AgentTraceWaterfallState extends State<AgentTraceWaterfall> {
     );
 
     final summaryParts = <String>[
+      if (widget.modelName?.trim() case final String name when name.isNotEmpty)
+        name,
       if (result.subagentCount > 0) '${result.subagentCount} 子智能体',
       if (result.modelRequests > 0) '模型 ${result.modelRequests} 次',
       '工具 ${result.toolCalls} 次',

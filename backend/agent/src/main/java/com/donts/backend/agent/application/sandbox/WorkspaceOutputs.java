@@ -1,10 +1,12 @@
 package com.donts.backend.agent.application.sandbox;
 
+import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventView;
 import com.donts.backend.agent.application.sandbox.dto.TaskWorkspaceView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceFile;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputPage;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
@@ -27,6 +29,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.commons.io.FilenameUtils;
@@ -209,6 +212,21 @@ public class WorkspaceOutputs {
   /** 为模型提供有界正文摘要或完整的有界图片，HTML 只提取可读文字。 */
   public WorkspaceOutputPage readExcerpt(String ownerId, OutputRef ref, int limit) {
     return reader.readContent(ownerId, ref, 0, limit, true);
+  }
+
+  /** 返回只在当前任务内解析的附件清单。 */
+  public Map<String, WorkspaceInputAssetView> inputFiles(RunLease lease) {
+    fence.assertActive(lease);
+    return reader.inputFiles(lease.ownerId(), lease.taskId());
+  }
+
+  /** 只读取用户交给本次任务的附件，不创建远端工作区。 */
+  public OpenReferenceResult readInput(RunLease lease, String handle, int offset, int limit) {
+    fence.assertActive(lease);
+    OpenReferenceResult result =
+        reader.readInput(lease.ownerId(), lease.taskId(), handle, offset, limit);
+    fence.assertActive(lease);
+    return result;
   }
 
   /** 读取单任务右侧工作台完整快照（输入、产物、文件树与终端命令）。 */

@@ -14,6 +14,7 @@ public final class ReadOnlyPolicy {
           AgentToolNames.READ_REF,
           AgentToolNames.WEB_SEARCH,
           AgentToolNames.WEB_FETCH,
+          AgentToolNames.TOOL_SEARCH,
           AgentToolNames.LOAD_SKILL);
 
   /** 混合工具只开放列出的查询动作。 */
@@ -38,6 +39,7 @@ public final class ReadOnlyPolicy {
                   "preferences_get",
                   "skills_list",
                   "conversations_list",
+                  "references_list",
                   "schedules_list"));
 
   private ReadOnlyPolicy() {}

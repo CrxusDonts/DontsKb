@@ -117,9 +117,9 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
 
   @Override
   @Transactional
-  public Optional<MaterialContent> material(RunLease lease, String sourceId) {
+  public Optional<MaterialContent> material(RunLease lease, String sourceId, long revision) {
     fence.assertActive(lease);
-    MaterialRow row = materials.materialBySource(lease.taskId(), sourceId);
+    MaterialRow row = materials.materialBySource(lease.taskId(), sourceId, revision);
     return Optional.ofNullable(row).map(MaterialRow::content);
   }
 
@@ -127,9 +127,10 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
   @Transactional
   public MaterialContent saveMaterial(RunLease lease, MaterialContent material) {
     fence.assertActive(lease);
-    // 1. 同来源优先复用既有冻结材料，避免重复扣减数量和字节预算。
+    // 1. 同来源同修订优先复用既有冻结材料，避免重复扣减数量和字节预算。
     MaterialRow duplicate =
-        materials.materialBySource(lease.taskId(), material.metadata().sourceId());
+        materials.materialBySource(
+            lease.taskId(), material.metadata().sourceId(), material.metadata().revision());
     if (duplicate != null) {
       return duplicate.content();
     }
@@ -145,21 +146,22 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
     TaskView view = TaskRow.resolveView(row, temporaryAssets, ownedAssets);
     EventPayload payload = new EventPayload(view, null, null);
     events.append(row, ConversationEventKind.ACTIVITY, payload);
-    MaterialRow saved = materials.materialBySource(lease.taskId(), material.metadata().sourceId());
+    MaterialRow saved =
+        materials.materialById(lease.ownerId(), lease.taskId(), material.metadata().id());
     return saved.content();
   }
 
   @Override
   @Transactional
-  public MaterialContent materialBlob(RunLease lease, String sourceId, String assetId) {
+  public MaterialContent materialBlob(RunLease lease, String materialId, String assetId) {
     fence.assertActive(lease);
-    MaterialRow material = materials.materialBySource(lease.taskId(), sourceId);
+    MaterialRow material = materials.materialById(lease.ownerId(), lease.taskId(), materialId);
     if (material == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     // 上传须在事务外完成；仅在当前租约仍有效时切换内联正文到稳定私有附件。
     materials.offloadMaterialBlob(lease.taskId(), material.id(), assetId);
-    MaterialRow saved = materials.materialBySource(lease.taskId(), sourceId);
+    MaterialRow saved = materials.materialById(lease.ownerId(), lease.taskId(), materialId);
     return saved.content();
   }
 
@@ -197,18 +199,12 @@ public class MybatisTaskMaterialStore implements TaskMaterialStore {
 
   @Override
   public Optional<ConversationReadMaterial> findConversationReadMaterial(
-      String ownerId, String conversationId, String documentId, String captureId) {
-    if (StringUtils.isBlank(ownerId)
-        || StringUtils.isBlank(conversationId)
-        || (StringUtils.isBlank(documentId) && StringUtils.isBlank(captureId))) {
+      String ownerId, String conversationId, String sourceId, long revision) {
+    if (StringUtils.isAnyBlank(ownerId, conversationId, sourceId)) {
       return Optional.empty();
     }
     MaterialRow row =
-        materials.findConversationReadMaterial(
-            ownerId,
-            conversationId,
-            StringUtils.stripToNull(documentId),
-            StringUtils.stripToNull(captureId));
+        materials.findConversationReadMaterial(ownerId, conversationId, sourceId, revision);
     if (row == null) {
       return Optional.empty();
     }

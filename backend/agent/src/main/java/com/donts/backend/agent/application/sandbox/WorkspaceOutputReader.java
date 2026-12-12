@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.sandbox;
 
+import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.dto.OutputImage;
 import com.donts.backend.agent.application.sandbox.dto.RasterImage;
@@ -17,13 +18,13 @@ import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.OutputRef;
+import com.donts.backend.agent.domain.task.service.TextPage;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -42,14 +43,14 @@ import org.springframework.beans.factory.ObjectProvider;
 @RequiredArgsConstructor
 final class WorkspaceOutputReader {
   /**
-   * 产物文本分页读取默认字符数。
+   * 产物文本分页默认字节数。
    */
   private static final int DEFAULT_READ_LIMIT = 8000;
 
   /**
-   * 产物文本分页读取最大字符数。
+   * 首轮摘要的最大字符数。
    */
-  private static final int MAX_READ_LIMIT = 32000;
+  private static final int MAX_EXCERPT_CHARS = 32000;
 
   /**
    * 工作区产物仓储。
@@ -86,10 +87,48 @@ final class WorkspaceOutputReader {
       String ownerId, OutputRef ref, Integer offset, Integer limit, boolean excerpt) {
     WorkspaceOutputView output =
         findByRef(ownerId, ref).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    byte[] bytes = readOwnedAssetBytes(ownerId, output);
-    if (!WorkspaceOutputClassifier.isTextOutput(output, bytes)) {
-      RasterImage image =
-          RasterImage.supports(output.contentType()) ? RasterImage.read(bytes) : null;
+    return readPage(
+        output,
+        output.fileName(),
+        output.contentType(),
+        readOwnedAssetBytes(ownerId, output.assetId()),
+        offset,
+        limit,
+        excerpt);
+  }
+
+  /** 按本任务冻结的文件清单解析，读取字节时由资产服务再次校验归属。 */
+  OpenReferenceResult readInput(String owner, String task, String handle, int offset, int limit) {
+    WorkspaceInputAssetView file = inputFiles(owner, task).get(handle);
+    if (file == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    byte[] bytes = readOwnedAssetBytes(owner, file.assetId());
+    WorkspaceOutputPage page =
+        readPage(null, file.fileName(), file.contentType(), bytes, offset, limit, false);
+    return OpenReferenceResult.builder()
+        .handle(handle)
+        .title(file.fileName())
+        .status("input")
+        .content(page.content())
+        .offset(page.offset())
+        .nextOffset(page.nextOffset())
+        .hasMore(page.hasMore())
+        .image(page.image())
+        .diagnostic(page.diagnostic())
+        .build();
+  }
+
+  private static WorkspaceOutputPage readPage(
+      WorkspaceOutputView output,
+      String fileName,
+      String contentType,
+      byte[] bytes,
+      Integer offset,
+      Integer limit,
+      boolean excerpt) {
+    if (!WorkspaceOutputClassifier.isTextFile(fileName, contentType, bytes)) {
+      RasterImage image = RasterImage.supports(contentType) ? RasterImage.read(bytes) : null;
       return WorkspaceOutputPage.builder()
           .output(output)
           .content("")
@@ -104,25 +143,19 @@ final class WorkspaceOutputReader {
 
     // 按字符范围分页，避免截断 UTF-16 代理对。
     String text = new String(bytes, StandardCharsets.UTF_8);
-    if (excerpt && output.contentType() != null && output.contentType().startsWith("text/html")) {
+    if (excerpt && contentType != null && contentType.startsWith("text/html")) {
       text = Jsoup.parse(text).body().text();
     }
-    int safeOffset = offset == null ? 0 : Math.clamp(offset, 0, text.length());
-    int safeLimit = limit == null ? DEFAULT_READ_LIMIT : Math.clamp(limit, 1, MAX_READ_LIMIT);
-    int end = Math.min(text.length(), safeOffset + safeLimit);
-    if (end < text.length()
-        && end > safeOffset
-        && Character.isHighSurrogate(text.charAt(end - 1))) {
-      end--;
-    }
-    String slice = text.substring(safeOffset, end);
-    boolean hasMore = end < text.length();
+    int start = offset == null ? 0 : offset;
+    int maximum = excerpt ? MAX_EXCERPT_CHARS : TextPage.MAX_READ_BYTES;
+    int size = limit == null ? DEFAULT_READ_LIMIT : Math.min(limit, maximum);
+    TextPage page = excerpt ? TextPage.chars(text, start, size) : TextPage.bytes(text, start, size);
     return WorkspaceOutputPage.builder()
         .output(output)
-        .content(slice)
-        .offset(safeOffset)
-        .nextOffset(end)
-        .hasMore(hasMore)
+        .content(page.text())
+        .offset(start)
+        .nextOffset(page.nextOffset())
+        .hasMore(page.hasMore())
         .binary(false)
         .build();
   }
@@ -134,7 +167,7 @@ final class WorkspaceOutputReader {
             .task(ownerId, taskId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     SandboxTaskView sandboxView = resolveSandboxView(ownerId, taskId, task);
-    List<WorkspaceInputAssetView> inputAssets = resolveInputAssets(ownerId, taskId);
+    List<WorkspaceInputAssetView> inputAssets = List.copyOf(inputFiles(ownerId, taskId).values());
     List<WorkspaceOutputView> outputs = task.workspaceOutputs();
     List<WorkspaceFileEntryView> files =
         outputs.stream()
@@ -185,12 +218,12 @@ final class WorkspaceOutputReader {
         .build();
   }
 
-  private byte[] readOwnedAssetBytes(String ownerId, WorkspaceOutputView output) {
+  private byte[] readOwnedAssetBytes(String ownerId, String assetId) {
     AssetApi api = assets.getIfAvailable();
     if (api == null) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    AssetDownload download = api.read(ownerId, output.assetId());
+    AssetDownload download = api.read(ownerId, assetId);
     byte[] bytes = download.bytes();
     if (bytes == null || bytes.length > WorkspaceOutputClassifier.MAX_FILE_BYTES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
@@ -198,22 +231,25 @@ final class WorkspaceOutputReader {
     return bytes;
   }
 
-  private List<WorkspaceInputAssetView> resolveInputAssets(String ownerId, String taskId) {
+  /** 清单和读取共用冻结序号。附件丢失时保留空位，不能让后一个文件接替其句柄。 */
+  Map<String, WorkspaceInputAssetView> inputFiles(String ownerId, String taskId) {
     ExecutionInputs inputs = sandboxes.options(ownerId, taskId);
     if (inputs == null || inputs.inputAssetIds().isEmpty()) {
-      return List.of();
+      return Map.of();
     }
     AssetApi api = assets.getIfAvailable();
     if (api == null) {
-      return List.of();
+      return Map.of();
     }
     Map<String, AssetView> byId = new LinkedHashMap<>();
     for (AssetView asset : api.listOwned(ownerId, inputs.inputAssetIds())) {
       byId.put(asset.id(), asset);
     }
     Set<String> usedNames = new HashSet<>();
-    List<WorkspaceInputAssetView> views = new ArrayList<>();
+    Map<String, WorkspaceInputAssetView> views = new LinkedHashMap<>();
+    int position = 0;
     for (String assetId : inputs.inputAssetIds()) {
+      position++;
       AssetView asset = byId.get(assetId);
       if (asset == null) {
         continue;
@@ -229,8 +265,8 @@ final class WorkspaceOutputReader {
               .sha256(asset.sha256())
               .sandboxPath(sandboxPath)
               .build();
-      views.add(item);
+      views.put("input:" + position, item);
     }
-    return List.copyOf(views);
+    return views;
   }
 }

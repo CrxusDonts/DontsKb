@@ -174,6 +174,7 @@ export function resolveToolIcon(toolName: string, serverCategory?: ServerExecuti
   } else if (normalized === 'memory') {
     fallbackCategory = 'database';
   } else if (
+    normalized === 'tool_search' ||
     normalized === 'load_skill' ||
     normalized === 'delegate_tasks' ||
     normalized === 'manage_schedule' ||
@@ -186,7 +187,7 @@ export function resolveToolIcon(toolName: string, serverCategory?: ServerExecuti
     fallbackCategory = 'image';
   } else if (normalized === 'write_doc' || normalized === 'edit_doc') {
     fallbackCategory = 'file-pen';
-  } else if (normalized === 'mcp_discover' || normalized === 'mcp_call') {
+  } else if (normalized === 'mcp_call') {
     fallbackCategory = 'plug';
   } else if (normalized === 'ask_user') {
     fallbackCategory = 'question';

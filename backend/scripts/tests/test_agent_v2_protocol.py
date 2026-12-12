@@ -135,11 +135,14 @@ class AgentV2ProtocolTest(unittest.TestCase):
 
     def test_backend_agent_scripts_have_no_retired_v1_endpoints_or_fields(self):
         scripts_root = Path(__file__).resolve().parents[1]
-        targets = [scripts_root / 'test_agent.py', *sorted((scripts_root / 'acceptance/agent').glob('*.py'))]
+        targets = [scripts_root / 'test_agent.py', *sorted((scripts_root / 'acceptance/agent').rglob('*.py'))]
         retired = (
             r'/conversations/[^\'"]+/tasks',
             r'/tasks/[^\'"]+/steer',
             r'/tasks/[^\'"]+/resume',
+            r'\b(?:prepare_document_(?:create|edit|artifact)|(?:inspect|revise|apply)_document_candidate|create_capture_note)\b',
+            r'\b(?:search_knowledge|read_document(?:_blocks)?|search_references|open_reference|choose_task_kind)\b',
+            r'\b(?:request_mcp_access|list_connection_(?:tools|actions)|query_connection|prepare_connection_action)\b',
             r'contextDocumentIds',
             r'contextCaptureIds',
             r"task\['outcome'\]",

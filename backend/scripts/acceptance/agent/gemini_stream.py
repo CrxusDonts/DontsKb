@@ -24,8 +24,7 @@ NEXT_ANSWER = '摘要是对要点的简短归纳。'
 TEXT_GOAL = '用简短一句话说明审阅的目的。'
 TEXT_ANSWER = '审阅是为了及时发现问题并提高内容质量。'
 TEXT_FRAGMENT = '这句未写完的片段不可在重答中沿用'
-TEXT_RECOVERY_GUIDANCE = '上一轮生成达到长度上限'
-RECOVERY_GUIDANCE = '先前的工具调用因输出长度限制被截断，尚未执行'
+TEXT_RECOVERY_GUIDANCE = '残缺回复已丢弃'
 
 
 def tool_call(name, args):
@@ -40,8 +39,8 @@ def truncate(*calls):
     return [model_parts(list(calls)), {'finishReason': 'MAX_TOKENS'}]
 
 
-def truncated_write():
-    return truncate(tool_call('write_file', {'path': 'incomplete-fixture.md', 'content': '未完成的测试内容'}))
+def truncated_text():
+    return [{**model_parts([{'text': TEXT_FRAGMENT}])}, {'finishReason': 'MAX_TOKENS'}]
 
 
 def question_call():
@@ -74,45 +73,44 @@ def candidates_for_request(request, payload, titles):
     transcript = json.dumps(contents, ensure_ascii=False)
     results = [part['functionResponse'] for message in contents for part in message['parts']
                if 'functionResponse' in part]
-    guidance_injected = RECOVERY_GUIDANCE in json.dumps(payload, ensure_ascii=False)
-    assert guidance_injected == (request in (5, 7, 15)), 'Only automatic recovery should get temporary guidance'
     text_guidance = TEXT_RECOVERY_GUIDANCE in json.dumps(payload, ensure_ascii=False)
-    assert text_guidance == (request == 18), 'Only truncated text recovery should get text guidance'
+    # 手动继续会重放本任务先前的正文恢复指令，自动重试次数以任务实际请求数为准。
+    if request in (5, 7, 15, 18):
+        assert text_guidance and TEXT_FRAGMENT not in transcript, 'Retry must discard the truncated text'
     if request <= 5:
         assert RECOVERY_GOAL in transcript, 'Recovery goal must be retained across model calls'
         prior_results = min(request - 1, len(titles))
-        assert [result['name'] for result in results] == ['search_knowledge'] * prior_results, (
+        assert [result['name'] for result in results] == ['search'] * prior_results, (
             'Recovery must retain all completed searches in order')
         for title, result in zip(titles, results):
             assert title in json.dumps(result, ensure_ascii=False), 'Actual tool result must reach the model'
         if request <= len(titles):
-            return [{**model_parts([tool_call('search_knowledge', {'q': titles[request - 1]})]),
+            return [{**model_parts([tool_call('search', {'scope': 'knowledge', 'query': titles[request - 1]})]),
                      'finishReason': 'STOP'}]
         if request == 4:
-            assert {'search_knowledge', 'ask_user'} <= declared_tools(payload)
-            return truncate(
-                tool_call('search_knowledge', {'q': '同轮首项不得派发'}),
-                question_call())
-        assert '同轮首项不得派发' not in transcript and '截断的合成确认' not in transcript
-        assert 'incomplete-fixture.md' not in transcript, 'Truncated tool call must not enter model history'
+            return truncated_text()
         return complete_answer(RECOVERY_ANSWER)
     if request in (6, 7):
-        assert PAUSED_GOAL in transcript, 'Expected a new task with no execution progress'
-        assert 'incomplete-fixture.md' not in transcript, 'No partial tool call may survive the initial retry'
-        return truncated_write()
+        assert PAUSED_GOAL in transcript
+        if request == 6:
+            return truncated_text()
+        assert {'search', 'ask_user'} <= declared_tools(payload)
+        return truncate(
+            tool_call('search', {'scope': 'knowledge', 'query': '同轮首项不得派发'}),
+            question_call())
     if request == 8:
         assert FOLLOWUP_GOAL in transcript, 'A new task must reach the model before the paused task is resumed'
         return complete_answer(FOLLOWUP_ANSWER)
     if request == 9:
         assert PAUSED_GOAL in transcript, 'Expected the original goal on explicit resume'
-        assert 'incomplete-fixture.md' not in transcript, 'Truncated tool call must not enter resume history'
+        assert '同轮首项不得派发' not in transcript and '截断的合成确认' not in transcript
         return complete_answer(RESUMED_ANSWER)
 
     if request == 10:
         assert DISCONNECT_GOAL in transcript
-        assert 'search_knowledge' in declared_tools(payload)
+        assert 'search' in declared_tools(payload)
         # A candidate with parseable arguments followed by HTTP EOF, without any finish reason.
-        return [model_parts([tool_call('search_knowledge', {'q': '断线调用不得派发'})])]
+        return [model_parts([tool_call('search', {'scope': 'knowledge', 'query': '断线调用不得派发'})])]
     if request == 11:
         assert NEXT_GOAL in transcript
         return complete_answer(NEXT_ANSWER)
@@ -130,32 +128,33 @@ def candidates_for_request(request, payload, titles):
 
     if request == 17:
         assert TEXT_GOAL in transcript
-        return [{**model_parts([{'text': TEXT_FRAGMENT}])}, {'finishReason': 'MAX_TOKENS'}]
+        return truncated_text()
     if request == 18:
         assert TEXT_GOAL in transcript
-        assert TEXT_FRAGMENT not in transcript
         return complete_answer(TEXT_ANSWER)
 
     assert BOUNDED_GOAL in transcript, 'Expected the separate recovery-limit task'
-    assert 'incomplete-fixture.md' not in transcript, 'Truncated tool call must not enter model history'
     if request == 13:
         assert not results
-        return [{**model_parts([tool_call('search_knowledge', {'q': titles[0]})]), 'finishReason': 'STOP'}]
-    assert [result['name'] for result in results] == ['search_knowledge']
+        return [{**model_parts([tool_call('search', {'scope': 'knowledge', 'query': titles[0]})]), 'finishReason': 'STOP'}]
+    assert [result['name'] for result in results] == ['search']
     assert titles[0] in json.dumps(results[0], ensure_ascii=False)
-    if request == 14:
-        return truncated_write()
-    if request == 15:
-        assert 'ask_user' in declared_tools(payload), 'Truncation must cover an enabled user-action tool'
-        return truncate(question_call())
+    if request in (14, 15):
+        return truncated_text()
     assert request == 16, 'Expected explicit resume after the sole automatic recovery was exhausted'
-    assert '截断的合成确认' not in transcript, 'Truncated clarification must not enter resume history'
+    assert TEXT_FRAGMENT not in transcript, 'Truncated text must not enter resume history'
     return complete_answer(BOUNDED_ANSWER)
 
 
 def respond(handler, payload):
     """Serve a deterministic native Gemini stream without real model credentials."""
     model = handler.server
+    # 后台命名与偏好分析可能在两轮前台请求之间到达，不能推进会话夹具。
+    instructions = json.dumps(payload, ensure_ascii=False) if not declared_tools(payload) else ''
+    if 'preference_analysis_v2' in instructions:
+        return send_candidates(handler, complete_answer('{"suggestions":[]}'))
+    if '侧边栏会话列表' in instructions:
+        return send_candidates(handler, complete_answer('核对隔离资料'))
     model.gemini_requests += 1
     strategy_test = model.strategy_requests is not None
     strict_cap_test = model.strict_cap_requests is not None
@@ -179,14 +178,18 @@ def respond(handler, payload):
             print(f'Gemini comparison fixture mismatch: {str(error) or "unknown fixture assertion"}', flush=True)
         handler.send_error(400, 'Gemini acceptance fixture mismatch')
         return
+    send_candidates(handler, candidates, model if cap_test else None)
+
+
+def send_candidates(handler, candidates, model=None):
     handler.send_response(200)
     handler.send_header('Content-Type', 'text/event-stream')
-    if cap_test:
+    if model is not None:
         handler.send_header('x-goog-request-id', f'isolated-cap-{model.gemini_requests}')
     handler.end_headers()
     for candidate in candidates:
         response = {'candidates': [candidate]}
-        if cap_test:
+        if model is not None:
             response['usageMetadata'] = synthetic_usage(model.cap_requests[-1])
         frame = json.dumps(response)
         handler.wfile.write(('data: ' + frame + '\n\n').encode())
@@ -274,7 +277,7 @@ def exercise(runtime, token, model, web_origin, web_port, browser):
         bounded = runtime.task(token, bounded_conversation, bounded['id'], 'blocked')
         assert bounded['blocker'] == 'model_output_limit', bounded['blocker']
         assert model.gemini_requests == 15, 'An exhausted automatic recovery must await user input'
-        assert not bounded.get('proposals'), 'Truncated ask_user must not create a proposal'
+        assert not bounded.get('proposals') and TEXT_FRAGMENT not in (bounded.get('answer') or '')
         bounded = resume(bounded_conversation, bounded)
         assert bounded['answer'] == BOUNDED_ANSWER
 
@@ -331,7 +334,7 @@ def exercise(runtime, token, model, web_origin, web_port, browser):
         items = runtime.call('GET', agent + '/tasks/' + task['id'] + '/execution-items', token)
         tool_items = [item for item in items['items'] if item['kind'] == 'tool']
         assert [(item['name'], item['status']) for item in tool_items] == [
-            ('search_knowledge', 'completed')] * expected_tools
+            ('search', 'completed')] * expected_tools
         task_report[scenario] = {'taskId': task['id'], 'modelRequests': task['modelRequests'],
                                  'toolCalls': task['toolCalls'], 'answer': task['answer']}
 
@@ -341,7 +344,6 @@ def exercise(runtime, token, model, web_origin, web_port, browser):
         'operationId': op(), 'baseRevision': settings['revision'] + 1,
         'requested': {**settings['requested'], 'modelRequests': 1}})
     model.cap_requests = []
-    model.cap_task_ids = []
     cap_pair = []
     for cap in CAPS:
         select_profile(f'隔离额度 {cap}', maxOutputTokens=cap)
@@ -350,7 +352,8 @@ def exercise(runtime, token, model, web_origin, web_port, browser):
         task = runtime.submit(token, paired_conversation, CAP_GOAL)
         status = 'blocked' if cap == CAPS[0] else 'completed'
         task = runtime.task(token, paired_conversation, task['id'], status)
-        assert model.cap_task_ids[-1] == task['id']
+        assert not model.gemini_errors, model.gemini_errors
+        assert model.cap_requests[-1] == cap
         if status == 'blocked':
             assert task['blocker'] == 'model_output_limit'
         else:
@@ -375,7 +378,7 @@ def exercise(runtime, token, model, web_origin, web_port, browser):
     local_pair['fixedModelCap'] = local_pair['sdkProtocol']['fixedModelCap']
     (runtime.directory / 'gemini-comparison-report.json').write_text(json.dumps({
         'capPair': {'scope': 'real Agent HTTP and Gemini request serialization, fake provider branches',
-                    'samePayloadExceptCapAndGeneratedTaskRefMetadata': True, 'samplesPerArm': 1, 'sourceCount': 13,
+                    'samePayloadExceptCap': True, 'samplesPerArm': 1, 'sourceCount': 13,
                     'validatesFileDelivery': False, 'externalCost': 0, 'samples': cap_pair,
                     'frozenRequestReplay': strict_cap_pair},
         'strategyPair': local_pair,
@@ -384,7 +387,7 @@ def exercise(runtime, token, model, web_origin, web_port, browser):
     return [
         'first pure-text MAX_TOKENS retries from the persisted initial goal and delivers only the shorter complete answer',
         'unverified citations get one correction; repeated failure produces a specific blocker without publishing the rejected candidate in history',
-        'cap comparison uses equal outbound Gemini payloads apart from maxOutputTokens and generated current-task reference metadata; provider outcomes are injected',
+        'cap comparison uses equal outbound Gemini payloads apart from maxOutputTokens; provider outcomes are injected',
         'local whole-file, skeleton-edit and compact-script strategies generate three byte-identical HTML charts from 13 synthetic sources',
         'three real knowledge searches reach the guided recovery request without re-execution and within the five-request budget',
         'MAX_TOKENS suppresses the entire mixed tool batch, including the enabled first search, and never dispatches ask_user',

@@ -91,7 +91,7 @@ class LayeredMemoryHarnessTest {
             new LoopProgressGuard(),
             identity,
             Clock.systemUTC());
-    var toolkit = fixture.toolkit();
+    var toolkit = fixture.toolkit(snapshot);
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
     bridge.attach(
         toolkit,
@@ -140,12 +140,29 @@ class LayeredMemoryHarnessTest {
         .thenReturn(PreferenceReceipt.saved(id, 2L, "已更正个人记忆并立即生效。"));
     when(preferences.forgetReceipt(lease, id, 2)).thenReturn(PreferenceReceipt.forgotten(id, 3L));
     when(preferences.recall(lease))
-        .thenReturn("", "旧偏好 [" + id + " r1]", "旧偏好 [" + id + " r1]", "刚更正后的样本", "", "");
+        .thenReturn("", "", "旧偏好 [" + id + " r1]", "旧偏好 [" + id + " r1]", "刚更正后的样本", "", "");
 
-    var turn = new AtomicInteger();
+    var turn = new AtomicInteger(-1);
     var model =
         fixture.model(
             (messages, tools) -> {
+              if (turn.get() < 0) {
+                turn.incrementAndGet();
+                assertThat(tools)
+                    .extracting(ToolSchema::getName)
+                    .contains(AgentToolNames.TOOL_SEARCH)
+                    .doesNotContain(AgentToolNames.MEMORY);
+                var load =
+                    ToolUseBlock.builder()
+                        .id("load-memory")
+                        .name(AgentToolNames.TOOL_SEARCH)
+                        .input(Map.of("query", AgentToolNames.MEMORY))
+                        .build();
+                return ChatResponse.builder()
+                    .content(List.of(load))
+                    .finishReason("tool_calls")
+                    .build();
+              }
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .contains(AgentToolNames.MEMORY)
@@ -246,7 +263,7 @@ class LayeredMemoryHarnessTest {
     verify(preferences).listActive(lease, "周报", 0, 50);
     verify(preferences).correctReceipt(lease, id, 1, corrected);
     verify(preferences).forgetReceipt(lease, id, 2);
-    verify(preferences, times(6)).recall(lease);
+    verify(preferences, times(7)).recall(lease);
     verify(episodes).search(owner, conversation, List.of("周报"), null);
 
     var items = ArgumentCaptor.forClass(ExecutionItemDetail.class);

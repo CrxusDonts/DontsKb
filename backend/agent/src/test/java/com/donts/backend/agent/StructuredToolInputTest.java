@@ -8,8 +8,8 @@ import com.donts.backend.agent.application.mcp.McpBusinessAccess;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.infrastructure.engine.ToolSearch;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import io.agentscope.core.tool.Toolkit;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class StructuredToolInputTest {
   @Test
   void schemasExposeCurrentObjects() {
-    McpDiscoverToolHandler discover = new McpDiscoverToolHandler(null, null, null);
+    ToolSearch discover = new ToolSearch(null, null, null);
     McpCallToolHandler call =
         new McpCallToolHandler(
             null,
@@ -30,9 +30,10 @@ class StructuredToolInputTest {
             mock(McpAccessRequests.class),
             null);
     RunLease lease = mock(RunLease.class);
-    Toolkit discoverToolkit = discover.toolkit(lease);
+    Toolkit discoverToolkit =
+        discover.toolkit(lease, java.util.Set.of(AgentToolNames.MCP_CALL), false);
     Toolkit callToolkit = call.toolkit(lease, ApprovalMode.DEFAULT, null);
-    assertThat(property(discoverToolkit, AgentToolNames.MCP_DISCOVER, "query"))
+    assertThat(property(discoverToolkit, AgentToolNames.TOOL_SEARCH, "query"))
         .containsEntry("type", "string");
     assertThat(property(callToolkit, AgentToolNames.MCP_CALL, "arguments"))
         .containsEntry("type", "object");

@@ -1,15 +1,18 @@
 package com.donts.backend.agent.infrastructure.engine.research;
 
 import com.donts.backend.agent.application.conversation.OpenReference;
+import com.donts.backend.agent.application.conversation.dto.SearchCandidate;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolCall;
-import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
@@ -19,9 +22,11 @@ import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.google.common.base.Utf8;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import lombok.Builder;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -31,7 +36,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class UnifiedSearchTool
-    implements ToolHandler<UnifiedSearchTool.Input, List<UnifiedSearchTool.Candidate>> {
+    implements ToolHandler<UnifiedSearchTool.Input, List<SearchCandidate>> {
   /** 参数名：搜索关键词。 */
   private static final String FIELD_QUERY = "query";
 
@@ -73,8 +78,7 @@ public class UnifiedSearchTool
       ToolInputSchema.object(
           Map.of(
               FIELD_QUERY,
-              ToolSchemas.described(
-                  ToolSchemas.stringRange(1, MAX_QUERY_CODE_POINTS), "仅 references 可省略以列出最近引用"),
+              ToolSchemas.stringRange(1, MAX_QUERY_CODE_POINTS),
               FIELD_SCOPE,
               ToolSchemas.described(
                   ToolSchemas.stringEnum(
@@ -87,7 +91,7 @@ public class UnifiedSearchTool
                   "只过滤会话引用"),
               FIELD_LIMIT,
               ToolSchemas.described(ToolSchemas.integerRange(1, MAX_LIMIT), "默认 10")),
-          List.of(),
+          List.of(FIELD_QUERY),
           UnifiedSearchTool::decodeInput);
 
   /** 知识库公开搜索入口。 */
@@ -99,6 +103,9 @@ public class UnifiedSearchTool
   /** 会话工作集与历史引用索引服务。 */
   private final OpenReference openReference;
 
+  /** 为实际返回的文档、卡片命中登记定位信息。 */
+  private final SearchHandleIndex handles;
+
   @Override
   public String name() {
     return AgentToolNames.SEARCH;
@@ -106,7 +113,7 @@ public class UnifiedSearchTool
 
   @Override
   public String description() {
-    return "检索知识库文章、收集卡片或本会话引用。返回 ID、句柄与摘要，全文用 read_doc 或 read_ref。";
+    return "本地内容统一检索。默认同时搜索知识库文章、收集卡片和本会话引用。按相关性选择来源，无需逐条打开。用 read_doc(documentId=d1) 读文章，read_ref(handle=c1) 读卡片。";
   }
 
   @Override
@@ -125,20 +132,11 @@ public class UnifiedSearchTool
   }
 
   @Override
-  public ToolOutcome<List<Candidate>> invoke(Input input, ToolCall call) {
-    String query = StringUtils.stripToNull(input.query());
+  public ToolOutcome<List<SearchCandidate>> invoke(Input input, ToolCall call) {
+    String query = input.query();
     String scope = input.scope();
-    if (!SCOPE_REFERENCES.equals(scope) && query == null) {
-      return new ToolOutcome.Failed<>(
-          ToolFailureCategory.INVALID_ARGUMENTS,
-          "missing_query",
-          "scope=" + scope + " 时必须提供非空 query。",
-          true,
-          "传入关键词 query，或将 scope 设为 references 以列举本会话引用。");
-    }
     int limit = input.limit();
-    List<Candidate> collected = new ArrayList<>(limit);
-    List<WorkRef> refs = new ArrayList<>();
+    List<Hit> collected = new ArrayList<>(limit);
 
     if (SCOPE_ALL.equals(scope) || SCOPE_KNOWLEDGE.equals(scope)) {
       appendKnowledgeHits(call.lease().ownerId(), query, limit, collected);
@@ -147,89 +145,109 @@ public class UnifiedSearchTool
       appendCaptureHits(call.lease().ownerId(), query, limit, collected);
     }
     if (SCOPE_ALL.equals(scope) || SCOPE_REFERENCES.equals(scope)) {
-      appendReferenceHits(call, query, input.refType(), limit, collected, refs);
+      appendReferenceHits(call, query, input.refType(), limit, collected);
     }
 
-    List<Candidate> bounded = boundCandidates(collected, limit);
+    List<Hit> bounded = boundCandidates(collected, limit);
+    Map<WorkRef, String> titles = new LinkedHashMap<>();
+    List<WorkRef> visible = new ArrayList<>();
+    for (Hit hit : bounded) {
+      if (hit.candidate().handle() == null) {
+        titles.put(hit.ref(), hit.candidate().title());
+      } else {
+        visible.add(hit.ref());
+      }
+    }
+    Map<WorkRef, String> issued =
+        titles.isEmpty() ? Map.of() : handles.register(call.lease(), titles);
+    List<SearchCandidate> results =
+        bounded.stream()
+            .map(
+                hit ->
+                    hit.candidate().handle() != null
+                        ? hit.candidate()
+                        : hit.candidate().toBuilder().handle(issued.get(hit.ref())).build())
+            .toList();
     return new ToolOutcome.Succeeded<>(
-        bounded, "命中 " + bounded.size() + " 条候选（scope=" + scope + "）", List.copyOf(refs), Map.of());
+        results,
+        "命中 " + results.size() + " 条候选（scope=" + scope + "）",
+        List.copyOf(visible),
+        Map.of());
   }
 
-  private void appendKnowledgeHits(
-      String ownerId, String query, int limit, List<Candidate> target) {
-    if (knowledgeSearch == null || query == null) {
+  private void appendKnowledgeHits(String ownerId, String query, int limit, List<Hit> target) {
+    if (knowledgeSearch == null) {
       return;
     }
     KnowledgeSearchApi.Query apiQuery =
         KnowledgeSearchApi.Query.builder().q(query).limit(limit).build();
     for (KnowledgeSearchApi.SearchHit hit : knowledgeSearch.search(ownerId, apiQuery)) {
-      Candidate candidate =
-          Candidate.builder()
-              .id(hit.documentId())
+      SearchCandidate candidate =
+          SearchCandidate.builder()
               .kind("document")
               .title(hit.title())
               .snippet(compactSnippet(hit.snippet()))
               .build();
-      target.add(candidate);
+      target.add(new Hit(candidate, new DocumentRef(hit.documentId(), hit.revision())));
     }
   }
 
-  private void appendCaptureHits(String ownerId, String query, int limit, List<Candidate> target) {
+  private void appendCaptureHits(String ownerId, String query, int limit, List<Hit> target) {
     CaptureSearchApi api = captureSearch == null ? null : captureSearch.getIfAvailable();
-    if (api == null || query == null) {
+    if (api == null) {
       return;
     }
     for (CaptureSearchApi.SearchHit hit : api.search(ownerId, query, null, null, limit)) {
-      Candidate candidate =
-          Candidate.builder()
-              .id(hit.captureId())
+      SearchCandidate candidate =
+          SearchCandidate.builder()
               .kind("capture")
               .title(hit.title())
               .sourceUrl(StringUtils.stripToNull(hit.sourceUrl()))
               .snippet(compactSnippet(hit.snippet()))
               .build();
-      target.add(candidate);
+      target.add(new Hit(candidate, new CaptureRef(hit.captureId(), hit.revision())));
     }
   }
 
   private void appendReferenceHits(
-      ToolCall call,
-      String query,
-      WorkRefType refType,
-      int limit,
-      List<Candidate> target,
-      List<WorkRef> refs) {
+      ToolCall call, String query, WorkRefType refType, int limit, List<Hit> target) {
     if (openReference == null) {
       return;
     }
     for (VisibleWorkRef ref : openReference.search(call.lease(), query, refType, limit)) {
-      refs.add(ref.ref());
-      Candidate candidate =
-          Candidate.builder()
-              .handle(ref.handle())
-              .kind("reference:" + ref.ref().type().getCode())
-              .title(ref.title())
-              .sourceUrl(ref.sourceUrl())
-              .versionLabel(ref.versionLabel())
-              .status(ref.status())
-              .build();
-      target.add(candidate);
+      target.add(new Hit(SearchCandidate.fromReference(ref), ref.ref()));
     }
   }
 
-  private static List<Candidate> boundCandidates(List<Candidate> all, int limit) {
-    List<Candidate> result = new ArrayList<>(Math.min(all.size(), limit));
-    for (Candidate item : all) {
-      if (result.size() >= limit) {
+  /** 资源标识仅用于服务端定位，工具输出只公开句柄。
+   * @param candidate 模型可见的候选
+   * @param ref 服务端定位信息
+   */
+  private record Hit(SearchCandidate candidate, WorkRef ref) {}
+
+  private static List<Hit> boundCandidates(List<Hit> all, int limit) {
+    List<Hit> result = new ArrayList<>(limit);
+    int bytes = 2;
+    Set<WorkRef> seen = new HashSet<>();
+    for (Hit hit : all) {
+      if (!seen.add(hit.ref())) {
+        continue;
+      }
+      SearchCandidate candidate = hit.candidate();
+      // 分配前按单字母前缀和最大整型序号预留空间，避免为未返回的结果分配句柄。
+      if (candidate.handle() == null) {
+        candidate = candidate.toBuilder().handle("d" + Integer.MAX_VALUE).build();
+      }
+      bytes += Utf8.encodedLength(JsonUtils.toJson(candidate)) + 1;
+      if (bytes > BoundedToolOutput.MAX_READ_BYTES) {
         break;
       }
-      result.add(item);
-      if (Utf8.encodedLength(JsonUtils.toJson(result)) > BoundedToolOutput.MAX_READ_BYTES) {
-        result.removeLast();
+      result.add(hit);
+      if (result.size() == limit) {
         break;
       }
     }
-    return List.copyOf(result);
+    return result;
   }
 
   private static String compactSnippet(String raw) {
@@ -249,7 +267,7 @@ public class UnifiedSearchTool
 
   private static Input decodeInput(Map<String, Object> args) {
     String query = ToolInputSchema.text(args, FIELD_QUERY);
-    if (query != null && query.codePointCount(0, query.length()) > MAX_QUERY_CODE_POINTS) {
+    if (query.codePointCount(0, query.length()) > MAX_QUERY_CODE_POINTS) {
       throw new IllegalArgumentException("query 长度超过 200 字符上限");
     }
     String rawScope = ToolInputSchema.text(args, FIELD_SCOPE);
@@ -266,33 +284,10 @@ public class UnifiedSearchTool
   /**
    * 统一检索入参。
    *
-   * @param query 检索关键词，scope=references 时可为空
+   * @param query 必填的非空检索关键词
    * @param scope 检索范围（all/knowledge/captures/references）
    * @param refType 可选会话引用类型过滤
    * @param limit 返回上限（1..20）
    */
   public record Input(String query, String scope, WorkRefType refType, int limit) {}
-
-  /**
-   * 紧凑统一搜索候选条目。
-   *
-   * @param id 文档或收集卡片 ID（纯会话引用可为空）
-   * @param handle 会话工作集短句柄（供 read_ref 读取，非引用候选可为空）
-   * @param kind 候选类别（document / capture / reference:*）
-   * @param title 可读标题
-   * @param sourceUrl 来源公开 URL（若有）
-   * @param snippet 简短命中摘要（若有）
-   * @param versionLabel 可读版本标签（若有）
-   * @param status 当前状态（若有）
-   */
-  @Builder
-  public record Candidate(
-      String id,
-      String handle,
-      String kind,
-      String title,
-      String sourceUrl,
-      String snippet,
-      String versionLabel,
-      String status) {}
 }

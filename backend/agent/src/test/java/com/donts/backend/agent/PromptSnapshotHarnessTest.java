@@ -109,11 +109,12 @@ class PromptSnapshotHarnessTest {
               assertThat(messages.getFirst().getTextContent())
                   .startsWith(AgentPromptComposer.compose(snapshot))
                   .contains("write_doc", "edit_doc", "read_doc")
-                  .doesNotContain("## 图形检查", "## 可用技能", "query_connection");
+                  .doesNotContain("## 图形检查", "## 可用技能", "query_connection", "inputs/manifest.json");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .isSorted()
-                  .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
+                  .containsExactlyInAnyOrderElementsOf(
+                      CurrentEngineFixtures.initialTools(snapshot.toolNames()));
               ToolSchema writeDoc =
                   tools.stream()
                       .filter(tool -> "write_doc".equals(tool.getName()))
@@ -162,11 +163,20 @@ class PromptSnapshotHarnessTest {
               String prompt = messages.getFirst().getTextContent();
               assertThat(prompt)
                   .startsWith(AgentPromptComposer.compose(snapshot))
-                  .contains("## 沙箱工作区");
+                  .contains("## 沙箱工作区", "inputs/manifest.json");
+              ToolSchema execute =
+                  tools.stream()
+                      .filter(tool -> "execute".equals(tool.getName()))
+                      .findFirst()
+                      .orElseThrow();
+              Map<?, ?> fields = (Map<?, ?>) execute.getParameters().get("properties");
+              assertThat(fields.keySet().stream().map(Object::toString).toList())
+                  .containsExactlyInAnyOrder("command", "working_directory", "timeout");
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .isSorted()
-                  .containsExactlyInAnyOrderElementsOf(snapshot.toolNames());
+                  .containsExactlyInAnyOrderElementsOf(
+                      CurrentEngineFixtures.initialTools(snapshot.toolNames()));
               if (skills) {
                 assertThat(prompt).contains("## 可用技能", "<available_skills>", "fixture skill");
               } else {

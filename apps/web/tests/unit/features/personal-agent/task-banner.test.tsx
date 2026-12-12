@@ -39,9 +39,17 @@ it.each([
   expect(screen.getByRole('status')).toHaveTextContent(message);
   expect(screen.getByRole('status')).not.toHaveTextContent(/受阻|预算|派发/);
 });
-it('shows stopped content retention and no decision buttons', () => {
-  render(<TaskBanner {...props} status="cancelled" />);
-  expect(screen.getByRole('status')).toHaveTextContent('已停止');
+it('distinguishes empty and partial stops without leaving a pending answer', () => {
+  const deliveries = [
+    { deliveryId: 'a', kind: 'answer', label: '回答用户问题', required: true, status: 'pending' },
+    { deliveryId: 'b', kind: 'output', label: '报告文件', required: true, status: 'pending' },
+  ] as const;
+  const view = render(<TaskBanner {...props} status="cancelled" deliveries={[...deliveries]} />);
+  expect(screen.getByRole('status')).toHaveTextContent('已停止 · 尚未生成回答');
+  expect(screen.getByRole('status')).not.toHaveTextContent(/待处理|回答用户问题|保留/);
+  expect(screen.getByRole('status')).toHaveTextContent('报告文件未完成');
+  view.rerender(<TaskBanner {...props} status="cancelled" hasAnswer />);
+  expect(screen.getByRole('status')).toHaveTextContent('已停止 · 已保留生成的回答');
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
 it('reports only confirmed edit progress after a timeout', () => {
@@ -140,12 +148,13 @@ it('keeps real gaps while hiding duplicate reasons and internal actions', () => 
 
 it.each(['cancelled', 'completed'] as const)('never offers resume for a final %s task with a gap', status => {
   render(<TaskBanner {...props} status={status} deliveries={[answerGap]} />);
-  expect(screen.getByRole('status')).toHaveTextContent('回答用户问题');
+  expect(screen.getByRole('status')).toHaveTextContent(status === 'cancelled' ? '尚未生成回答' : '回答用户问题');
   expect(screen.queryByRole('button', { name: '继续任务' })).not.toBeInTheDocument();
 });
 
-it('offers reconciliation guidance instead of resume for an unverified delivery', () => {
-  render(<TaskBanner {...props} status="blocked" deliveries={[{ ...answerGap, status: 'unknown' }]} />);
+it.each(['blocked', 'cancelled'] as const)('preserves reconciliation guidance when %s', status => {
+  render(<TaskBanner {...props} status={status} deliveries={[{ ...answerGap, status: 'unknown' }]} />);
+  expect(screen.getByRole('status')).toHaveTextContent('外部操作结果尚未核实');
   expect(screen.queryByRole('button', { name: '继续任务' })).not.toBeInTheDocument();
 });
 

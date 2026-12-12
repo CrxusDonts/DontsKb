@@ -137,9 +137,9 @@ class AgentPromptComposerTest {
           .isInstanceOf(IllegalStateException.class);
     }
     Set<String> names = new HashSet<>(valid.toolNames());
-    names.add(AgentToolNames.MCP_DISCOVER);
-    CapabilitySnapshot halfGroup = valid.toBuilder().toolNames(names).build();
-    assertThatThrownBy(() -> AgentPromptComposer.compose(halfGroup))
+    names.remove(AgentToolNames.TOOL_SEARCH);
+    CapabilitySnapshot missingDiscovery = valid.toBuilder().toolNames(names).build();
+    assertThatThrownBy(() -> AgentPromptComposer.compose(missingDiscovery))
         .isInstanceOf(IllegalStateException.class);
   }
 }

@@ -13,7 +13,7 @@
 | `test_agent_sandbox.py` | E2B 沙箱持久化、远端 SDK 与端到端链路验收（真实外部调用需显式开启） |
 | `test_client.py` | 客户端联调验收，以及各验收脚本共用的隔离容器与进程生命周期管理 |
 | `test_blog.py` | Java 博客资源打包、公开站点与预览页面验收 |
-| `test_tavily.py`、`test_rich_content.py` | Tavily 联网搜索、富媒体正文、模型配置与 SQL 基线专项验收 |
+| `test_tavily.py`、`test_rich_content.py` | Tavily 联网搜索、模型配置与 SQL 基线专项验收 |
 | `agent_performance_acceptance.py` | 流式负载性能验证（`test_agent.py --scenario performance` 内部也调用它） |
 | `acceptance/agent/` | 按场景拆分的 Agent 验收模块与合成协议服务（由 `test_agent.py` 调度，不直接执行） |
 | `agent_config.py` | 读取开发及验收的私有配置，并过滤子进程环境变量 |
@@ -30,7 +30,7 @@
 在 `backend/` 目录执行：
 
 ```bash
-python3 scripts/test_agent.py --client-root .. --scenario agent
+python3 scripts/test_agent.py --client-root .. --scenario conversation
 python3 scripts/test_agent.py --client-root .. --scenario service-settings
 python3 scripts/test_agent_sandbox.py --client-root ..
 python3 scripts/refresh_model_context_windows.py --help

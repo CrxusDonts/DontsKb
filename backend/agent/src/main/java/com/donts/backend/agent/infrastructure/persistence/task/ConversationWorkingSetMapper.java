@@ -61,7 +61,7 @@ public interface ConversationWorkingSetMapper {
   List<String> outputs(String owner, String conversation);
 
   @Insert(
-      "INSERT INTO agent_conversation_document_reads(owner_id,conversation_id,task_id,goal_revision,document_id,title,revision) VALUES(#{l.ownerId},#{l.conversationId},#{l.taskId},#{l.goalRevision},#{id},#{title},#{revision}) ON CONFLICT(owner_id,task_id,goal_revision,document_id) DO UPDATE SET title=excluded.title,revision=excluded.revision,touched_at=clock_timestamp()")
+      "INSERT INTO agent_conversation_document_reads(owner_id,conversation_id,task_id,goal_revision,document_id,title,revision) VALUES(#{l.ownerId},#{l.conversationId},#{l.taskId},#{l.goalRevision},#{id},#{title},#{revision}) ON CONFLICT(owner_id,task_id,goal_revision,document_id,revision) DO UPDATE SET title=excluded.title,touched_at=clock_timestamp()")
   void record(
       @Param("l") RunLease lease,
       @Param("id") String document,

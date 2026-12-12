@@ -12,6 +12,7 @@ afterEach(cleanup);
 function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
   return {
     id: 'task-trace',
+    modelName: 'historical-model',
     conversationId: 'conv-1',
     goal: '并行审阅两篇文章并汇总修订建议',
     goalRevision: 1,
@@ -394,6 +395,7 @@ describe('TraceTab lazy loading & interactions', () => {
 
     await waitFor(() => expect(executionItems).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('编写代码文件')).toBeVisible();
+    expect(screen.getByText('historical-model')).toBeVisible();
     expect(readDelegatedTaskDetail).not.toHaveBeenCalled();
 
     // Expand subagent chevron -> lazily fetches delegatedTaskDetail and displays nested step

@@ -1,6 +1,5 @@
 package com.donts.backend.agent.infrastructure.engine.research;
 
-import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
@@ -18,19 +17,15 @@ import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
-import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
+import com.donts.backend.agent.domain.task.service.TextPage;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
-import com.donts.backend.agent.infrastructure.engine.context.BoundedToolOutput;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.knowledge.api.KnowledgeApi;
-import com.google.common.base.Utf8;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,6 +33,7 @@ import org.springframework.stereotype.Component;
  * {@code documentId} 读取，单页上限 32 KiB UTF-8 码点安全截断，并在元数据中保留 {@code sourceUrl}。
  */
 @Component
+@RequiredArgsConstructor
 public class UnifiedReadRefTool
     implements ToolHandler<UnifiedReadRefTool.Input, OpenReferenceResult> {
   /** 参数名：会话工作集短句柄。 */
@@ -46,7 +42,7 @@ public class UnifiedReadRefTool
   /** 参数名：收集卡片 ID。 */
   private static final String FIELD_CAPTURE_ID = "captureId";
 
-  /** 参数名：知识文档 ID（透明兼容转发读取）。 */
+  /** 参数名：知识文档 ID（读取当前修订）。 */
   private static final String FIELD_DOCUMENT_ID = "documentId";
 
   /** 参数名：起始字符偏移。 */
@@ -73,8 +69,7 @@ public class UnifiedReadRefTool
                   ToolSchemas.integerRange(0, Integer.MAX_VALUE), "续读传 nextOffset（UTF-16）"),
               FIELD_LIMIT,
               ToolSchemas.described(
-                  ToolSchemas.integerRange(
-                      OpenReference.MIN_PAGE_CHARS, BoundedToolOutput.MAX_MATERIAL_READ_BYTES),
+                  ToolSchemas.integerRange(TextPage.MIN_READ_BYTES, TextPage.MAX_READ_BYTES),
                   "每页 UTF-8 字节数，默认取上限")),
           List.of(),
           UnifiedReadRefTool::decodeInput);
@@ -88,39 +83,8 @@ public class UnifiedReadRefTool
   /** 任务材料阅读进度回写端口。 */
   private final TaskMaterialStore materialStore;
 
-  /** 知识库公开读取与渲染入口。 */
-  private final KnowledgeApi knowledge;
-
-  /** 文档阅读工作集登记服务。 */
-  private final ConversationDocumentReads documentReads;
-
-  /** 可选注入的会话存储端口，用于查询新冻结材料的永久短句柄。 */
-  private final ObjectProvider<ConversationStore> conversations;
-
-  @Autowired
-  public UnifiedReadRefTool(
-      OpenReference openReference,
-      KnowledgeMaterials materials,
-      TaskMaterialStore materialStore,
-      KnowledgeApi knowledge,
-      ConversationDocumentReads documentReads,
-      ObjectProvider<ConversationStore> conversations) {
-    this.openReference = openReference;
-    this.materials = materials;
-    this.materialStore = materialStore;
-    this.knowledge = knowledge;
-    this.documentReads = documentReads;
-    this.conversations = conversations;
-  }
-
-  public UnifiedReadRefTool(
-      OpenReference openReference,
-      KnowledgeMaterials materials,
-      TaskMaterialStore materialStore,
-      KnowledgeApi knowledge,
-      ConversationDocumentReads documentReads) {
-    this(openReference, materials, materialStore, knowledge, documentReads, null);
-  }
+  /** 冻结收集材料对应的会话短句柄。 */
+  private final ConversationStore conversations;
 
   @Override
   public String name() {
@@ -129,7 +93,7 @@ public class UnifiedReadRefTool
 
   @Override
   public String description() {
-    return "分页读材料、卡片、文档、产物或提案。会话句柄 handle、captureId、documentId 三选一。需块大纲用 read_doc。";
+    return "分页读材料、任务附件、卡片、文档、产物或提案。句柄 handle、captureId、documentId 三选一。需块大纲用 read_doc。";
   }
 
   @Override
@@ -150,21 +114,24 @@ public class UnifiedReadRefTool
   @Override
   public ToolOutcome<OpenReferenceResult> invoke(Input input, ToolCall call) {
     try {
-      if (input.handle() != null) {
-        return readByHandle(input, call.lease());
-      }
       if (input.captureId() != null) {
         return readByCaptureId(input, call.lease());
       }
-      return readByDocumentId(input, call.lease());
+      OpenReferenceResult raw =
+          input.handle() != null
+              ? openReference.open(call.lease(), input.handle(), input.offset(), input.limit())
+              : openReference.openCurrentDocument(
+                  call.lease(),
+                  UuidStrings.require(input.documentId()),
+                  input.offset(),
+                  input.limit());
+      return result(raw);
     } catch (BusinessException failure) {
       return mapBusinessFailure(failure);
     }
   }
 
-  private ToolOutcome<OpenReferenceResult> readByHandle(Input input, RunLease lease) {
-    OpenReferenceResult raw =
-        openReference.open(lease, input.handle(), input.offset(), input.limit());
+  private ToolOutcome<OpenReferenceResult> result(OpenReferenceResult raw) {
     if (STATUS_UNAVAILABLE.equals(raw.status())) {
       return new ToolOutcome.Failed<>(
           ToolFailureCategory.NOT_FOUND,
@@ -173,11 +140,10 @@ public class UnifiedReadRefTool
           false,
           "可调用 search 查找当前会话或知识库中的可用对象。");
     }
-    OpenReferenceResult bounded = boundUtf8(raw, input.limit());
     return new ToolOutcome.Succeeded<>(
-        bounded,
-        "已读取 " + bounded.handle(),
-        bounded.ref() == null ? List.of() : List.of(bounded.ref()),
+        raw,
+        "已读取 " + StringUtils.defaultIfBlank(raw.handle(), raw.title()),
+        raw.ref() == null ? List.of() : List.of(raw.ref()),
         Map.of());
   }
 
@@ -185,17 +151,21 @@ public class UnifiedReadRefTool
     String captureId = UuidStrings.require(input.captureId());
     MaterialContent frozen = materials.freeze(lease, MaterialView.CAPTURE_PREFIX + captureId);
     String body = materials.content(lease.ownerId(), frozen);
-    BoundedToolOutput.TextSlice slice =
-        BoundedToolOutput.readText(body, input.offset(), input.limit());
-    int nextOffset =
-        slice.nextOffset() == null ? input.offset() + slice.text().length() : slice.nextOffset();
-    if (materialStore != null) {
+    TextPage slice = TextPage.bytes(body, input.offset(), input.limit());
+    int nextOffset = slice.nextOffset();
+    if (materialStore != null && StringUtils.isNotBlank(slice.text())) {
       materialStore.recordRead(lease, frozen.metadata().id(), input.offset(), nextOffset);
     }
     MaterialView meta = frozen.metadata();
     CaptureRef ref = new CaptureRef(captureId, Math.max(0L, meta.revision()));
     String handle =
-        lookupHandle(lease, WorkRefType.MATERIAL.getCode(), lease.taskId() + ":" + meta.id());
+        conversations
+            .findReferenceHandle(
+                lease.ownerId(),
+                lease.conversationId(),
+                WorkRefType.MATERIAL.getCode(),
+                lease.taskId() + ":" + meta.id())
+            .orElse(null);
     OpenReferenceResult result =
         OpenReferenceResult.builder()
             .handle(handle)
@@ -207,65 +177,11 @@ public class UnifiedReadRefTool
             .content(slice.text())
             .offset(input.offset())
             .nextOffset(nextOffset)
-            .hasMore(slice.truncated())
+            .hasMore(slice.hasMore())
             .stale(false)
             .build();
     return new ToolOutcome.Succeeded<>(
         result, "已读取收集卡片 " + meta.title(), List.of(ref), Map.of("materialId", meta.id()));
-  }
-
-  private ToolOutcome<OpenReferenceResult> readByDocumentId(Input input, RunLease lease) {
-    String documentId = UuidStrings.require(input.documentId());
-    KnowledgeApi.DocumentSnapshot snapshot = knowledge.readSnapshot(lease.ownerId(), documentId);
-    String markdown = knowledge.renderMarkdown(snapshot.content()).markdown();
-    if (documentReads != null) {
-      documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
-    }
-    BoundedToolOutput.TextSlice slice =
-        BoundedToolOutput.readText(markdown, input.offset(), input.limit());
-    int nextOffset =
-        slice.nextOffset() == null ? input.offset() + slice.text().length() : slice.nextOffset();
-    DocumentRef ref = new DocumentRef(snapshot.id(), snapshot.revision());
-    String handle = lookupHandle(lease, WorkRefType.DOCUMENT.getCode(), ref.objectKey());
-    OpenReferenceResult result =
-        OpenReferenceResult.builder()
-            .handle(handle)
-            .ref(ref)
-            .title(snapshot.title())
-            .versionLabel("r" + snapshot.revision())
-            .status("current")
-            .sourceUrl(null)
-            .content(slice.text())
-            .offset(input.offset())
-            .nextOffset(nextOffset)
-            .hasMore(slice.truncated())
-            .stale(false)
-            .build();
-    return new ToolOutcome.Succeeded<>(result, "已读取文档 " + snapshot.title(), List.of(ref), Map.of());
-  }
-
-  private String lookupHandle(RunLease lease, String refType, String objectKey) {
-    ConversationStore store = conversations == null ? null : conversations.getIfAvailable();
-    if (store == null) {
-      return null;
-    }
-    return store
-        .findReferenceHandle(lease.ownerId(), lease.conversationId(), refType, objectKey)
-        .orElse(null);
-  }
-
-  private static OpenReferenceResult boundUtf8(OpenReferenceResult raw, int maxBytes) {
-    String content = raw.content();
-    if (StringUtils.isEmpty(content) || Utf8.encodedLength(content) <= maxBytes) {
-      return raw;
-    }
-    BoundedToolOutput.TextSlice slice = BoundedToolOutput.readText(content, 0, maxBytes);
-    int nextOffset = raw.offset() + slice.text().length();
-    return raw.toBuilder()
-        .content(slice.text())
-        .nextOffset(nextOffset)
-        .hasMore(raw.hasMore() || slice.truncated())
-        .build();
   }
 
   private static ToolOutcome<OpenReferenceResult> mapBusinessFailure(BusinessException failure) {
@@ -302,9 +218,9 @@ public class UnifiedReadRefTool
         ToolInputSchema.integer(
             args,
             FIELD_LIMIT,
-            BoundedToolOutput.MAX_MATERIAL_READ_BYTES,
-            OpenReference.MIN_PAGE_CHARS,
-            BoundedToolOutput.MAX_MATERIAL_READ_BYTES);
+            TextPage.MAX_READ_BYTES,
+            TextPage.MIN_READ_BYTES,
+            TextPage.MAX_READ_BYTES);
     return new Input(handle, captureId, documentId, offset, limit);
   }
 

@@ -66,15 +66,12 @@ python3 -m venv .local/e2b-build-tools
 
 ## 验证入口
 
+从仓库根目录运行 `python3 backend/scripts/test_agent.py --scenario delivery`，用本地模拟模型验证局部修改、审批和回执。检查改标题的结果时，除了标题和版本，还要确认原有正文完全保留。
+
+验证图表源码、渲染器与文档工具契约，可在 `backend/` 运行以下测试。
+
 ```sh
-# 离线局部编辑、原文不匹配、修订冲突、审批与幂等回执回归（确定性模型夹具）
-python3 backend/scripts/test_agent.py --client-root . --scenario rich-content
-
-# 富文本相关独立回归
-python3 backend/scripts/test_rich_content.py
-
-# 真实 E2B 图表/HTML 渲染验收（需显式测试 E2B Key 与模板 ID，隔离 PG/Redis/S3）
-python3 backend/scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario artifacts
+./mvnw -pl agent -am -Dtest=ArtifactSourceTest,ArtifactRendererTest,E2bArtifactRendererTest,DocumentToolContractTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-离线模拟与开发机浏览器测试不替代真实模型推理、外部 MCP、原生端、物理输入法及屏幕阅读器验收。
+要验证真实模型读图、修改图表和写入正文，请按[测试说明](../../../docs/testing-and-environments.md)准备私有环境文件，选择 `document-workflows` 的 `mermaid` 或 `drawio` 场景。离线测试不调用真实 E2B。

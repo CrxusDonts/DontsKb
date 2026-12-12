@@ -426,6 +426,7 @@ export const TaskMessage = memo(function TaskMessage({
               blocker={task.blocker}
               blockerMessage={task.blockerMessage}
               deliveries={deliveries}
+              hasAnswer={Boolean(text.trim() || closedMessages.length || unclosedText.trim())}
               editProgress={task.editProgress}
               busy={busy}
               cancel={cancel ?? NOOP}

@@ -215,7 +215,7 @@ public class KnowledgeMaterials {
         existing.isPresent()
             ? existing.get()
             : tasks.saveMaterial(lease, freeze(lease.ownerId(), document));
-    return offloadIfNeeded(lease, document, material, true);
+    return offloadIfNeeded(lease, material, true);
   }
 
   /**
@@ -231,16 +231,12 @@ public class KnowledgeMaterials {
     }
     MaterialContent candidate =
         switch (ref) {
-          case DocumentRef document ->
-              citationDocumentMaterial(lease.ownerId(), document.documentId());
-          case CaptureRef capture -> citationCaptureMaterial(lease.ownerId(), capture.captureId());
+          case DocumentRef document -> citationDocumentMaterial(lease.ownerId(), document);
+          case CaptureRef capture -> citationCaptureMaterial(lease.ownerId(), capture);
           default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
         };
-    String sourceId = candidate.metadata().sourceId();
-    Optional<MaterialContent> existing = tasks.material(lease, sourceId);
-    MaterialContent material =
-        existing.isPresent() ? existing.get() : tasks.saveMaterial(lease, candidate);
-    material = offloadIfNeeded(lease, sourceId, material, false);
+    MaterialContent saved = tasks.saveMaterial(lease, candidate);
+    MaterialContent material = offloadIfNeeded(lease, saved, false);
     if (material != null && material.metadata().characters() > 0) {
       tasks.recordRead(lease, material.metadata().id(), 0, material.metadata().characters());
     }
@@ -259,11 +255,8 @@ public class KnowledgeMaterials {
       return;
     }
     try {
-      String sourceId = formatted.metadata().sourceId();
-      Optional<MaterialContent> existing = tasks.material(lease, sourceId);
-      MaterialContent saved =
-          existing.isPresent() ? existing.get() : tasks.saveMaterial(lease, formatted);
-      saved = offloadIfNeeded(lease, sourceId, saved, false);
+      MaterialContent saved = tasks.saveMaterial(lease, formatted);
+      saved = offloadIfNeeded(lease, saved, false);
       if (saved == null || saved.metadata().characters() <= 0) {
         return;
       }
@@ -276,8 +269,9 @@ public class KnowledgeMaterials {
     }
   }
 
-  private MaterialContent citationDocumentMaterial(String owner, String documentId) {
-    DocumentSnapshot doc = knowledge.readSnapshot(owner, documentId);
+  private MaterialContent citationDocumentMaterial(String owner, DocumentRef ref) {
+    KnowledgeApi.DocumentRevisionSnapshot doc =
+        knowledge.readRevision(owner, ref.documentId(), ref.revision());
     String rendered = knowledge.renderMarkdown(doc.content()).markdown();
     String title = StringUtils.defaultIfBlank(doc.title(), doc.id());
     String bounded = MaterialBodyFormatter.boundCitationBody(rendered, title);
@@ -290,8 +284,8 @@ public class KnowledgeMaterials {
         MaterialCards.document(doc.revision(), bounded));
   }
 
-  private MaterialContent citationCaptureMaterial(String owner, String captureId) {
-    Snapshot capture = captures.read(owner, captureId);
+  private MaterialContent citationCaptureMaterial(String owner, CaptureRef ref) {
+    Snapshot capture = captureSnapshot(owner, ref);
     String title = StringUtils.defaultIfBlank(capture.title(), capture.id());
     String body = MaterialBodyFormatter.buildCaptureBody(capture, capture.text());
     String bounded = MaterialBodyFormatter.boundCitationBody(body, title);
@@ -300,7 +294,7 @@ public class KnowledgeMaterials {
   }
 
   private MaterialContent offloadIfNeeded(
-      RunLease lease, String sourceId, MaterialContent material, boolean requireUploadApi) {
+      RunLease lease, MaterialContent material, boolean requireUploadApi) {
     if (material == null
         || material.body() == null
         || material.metadata().byteSize() <= INLINE_MATERIAL_LIMIT_BYTES) {
@@ -320,7 +314,7 @@ public class KnowledgeMaterials {
             "agent-material-" + material.metadata().id() + ".md",
             "text/markdown",
             material.body().getBytes(StandardCharsets.UTF_8));
-    return tasks.materialBlob(lease, sourceId, stored.id());
+    return tasks.materialBlob(lease, material.metadata().id(), stored.id());
   }
 
   public MaterialContent external(
@@ -414,7 +408,7 @@ public class KnowledgeMaterials {
               "agent-mcp-material.txt",
               MediaType.TEXT_PLAIN_VALUE,
               bytes);
-      saved = tasks.materialBlob(lease, saved.metadata().sourceId(), asset.id());
+      saved = tasks.materialBlob(lease, saved.metadata().id(), asset.id());
     }
     tasks.recordRead(lease, saved.metadata().id(), 0, saved.metadata().characters());
     Optional<MaterialContent> stored = tasks.material(lease, saved.metadata().sourceId());
@@ -443,7 +437,7 @@ public class KnowledgeMaterials {
    * @param lease 当前运行租约
    * @param ref 材料引用
    * @param offset 起始 UTF-16 偏移
-   * @param limit 单页字符上限
+   * @param limit 单页 UTF-8 字节上限
    * @return 材料分页结果
    */
   public MaterialPage readByRef(RunLease lease, MaterialRef ref, int offset, int limit) {

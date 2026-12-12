@@ -329,7 +329,7 @@ it.each([
   ['manage_schedule', '管理定时计划'],
   ['load_skill', '加载技能'],
   ['memory', '个人记忆'],
-  ['mcp_discover', '查看外部服务'],
+  ['tool_search', '发现工具'],
   ['mcp_call', '调用外部服务'],
   ['unknown_tool', '工具操作'],
 ])('renders the execution label for %s', (currentAction, label) => {

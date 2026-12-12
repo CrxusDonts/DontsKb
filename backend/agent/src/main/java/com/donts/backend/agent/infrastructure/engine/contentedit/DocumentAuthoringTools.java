@@ -277,7 +277,7 @@ public class DocumentAuthoringTools {
       SandboxFiles sandbox) {
     DocumentOperationSchema operations = new DocumentOperationSchema(sandbox != null);
     Map<String, Object> properties = new LinkedHashMap<>();
-    properties.put(FIELD_DOCUMENT_ID, ToolSchemas.string());
+    properties.put(FIELD_DOCUMENT_ID, DocumentLocator.schema());
     properties.put(
         FIELD_BASE_REVISION,
         ToolSchemas.described(ToolSchemas.integerMin(1), "已用 read_doc 读取的当前修订号"));
@@ -381,9 +381,16 @@ public class DocumentAuthoringTools {
       return NativeToolFailure.ERROR.result(
           callId, AgentToolNames.EDIT_DOC, CODE_INVALID_ARGUMENT, invalid.getMessage());
     }
+    DocumentLocator target = DocumentLocator.resolve(documentReads, lease, documentId);
+    if (target == null) {
+      return DocumentLocator.unknown(callId, AgentToolNames.EDIT_DOC);
+    }
+    if (!target.matchesRevision(baseRevision)) {
+      return DocumentLocator.conflict(callId, AgentToolNames.EDIT_DOC);
+    }
     DocumentEditCommand command =
         DocumentEditCommand.builder()
-            .documentId(documentId)
+            .documentId(target.documentId())
             .baseRevision(baseRevision)
             .title(optionalString(input, FIELD_TITLE))
             .operations(ops)

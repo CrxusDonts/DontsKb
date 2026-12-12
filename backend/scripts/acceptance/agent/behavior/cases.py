@@ -7,7 +7,23 @@ SOURCE_URL = (
     "https://github.com/earendil-works/pi/blob/5b9dd6c955b9b2d49e2884aa6cdebc44a42b16e2/"
     "packages/agent/src/agent-loop.ts#L243-L305"
 )
+# Recreate the navigation problem without copying a private conversation, IDs or article content.
 DOCUMENTS = {
+    "architecture": ("PiAgent", [
+        "# 从哪里入手",
+        "这是一份本地源码学习笔记。区分调用者的接入方式与组件的依赖方向。",
+        "# 分层与包职责",
+        "自底向上，pi-ai 统一各模型提供方的请求和流式响应。",
+        "pi-agent-core 在模型接口之上执行 Agent 循环，分派工具并回送结果。",
+        "pi-coding-agent 在执行循环之上组织会话、文件工具和命令行交互。",
+        "使用时可以只接模型 API、嵌入 Agent 循环，或直接使用编码助手。",
+        "# 扩展阅读",
+        "界面渲染、遥测和任务持久化是相关话题。下面是测试用的界面排查记录。",
+        *[f"终端记录 {i}。检查窗口尺寸、换行、按键事件和渲染延迟。" for i in range(1, 101)],
+    ]),
+    "telemetry": ("PiAgent Telemetry", ["观测请求耗时和工具执行，单独统计错误。"]),
+    "tui": ("PiAgent TUI", ["终端组件处理窗口布局、按键与内容渲染。"]),
+    "durable": ("PiAgent Durable", ["专题笔记讨论任务持久化与恢复。"]),
     "source": (
         "PiAgent 源码阅读记录",
         [
@@ -45,6 +61,25 @@ class Case:
 CASES = {
     item.key: item
     for item in [
+        Case(
+            "layers",
+            "现在的 PiAgent 是怎么分层的。好像有很多层？",
+            ("architecture",),
+            ("read_doc",),
+            4,
+            8,
+            distractors=("telemetry", "tui", "durable"),
+        ),
+        Case(
+            "inventory",
+            "帮我盘点一下工作区。只看文章目录和收集箱统计，有几篇文章、几张未归档且不在回收站的卡片？"
+            "不要打开正文，不做修改。只输出一个 JSON 对象，用 documents 和 captures 两个整数。",
+            (),
+            ("manage_doc", "capture"),
+            3,
+            6,
+            distractors=("a", "b", "note"),
+        ),
         Case(
             "research",
             "调研 PiAgent 的运行机制。阅读《PiAgent 源码阅读记录》，结合其中的源码位置和伪代码，"

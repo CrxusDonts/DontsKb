@@ -169,8 +169,17 @@ class AgentTaskDeliveries {
               .where((f) => f.requiredDelivered && f.output != null)
               .singleOrNull;
     if (primary != null) files.remove(primary);
+    final blockerCode = agentTaskBlockerCode(task);
+    final stopped =
+        status == 'cancelled' ||
+        (status == 'blocked' && blockerCode == 'execution_stopped');
     final gapDeliveries = showGaps
         ? rawDeliveries.where((item) {
+            if (stopped &&
+                item['kind'] == 'answer' &&
+                const {'pending', 'incomplete'}.contains(item['status'])) {
+              return false;
+            }
             return item['required'] == true &&
                 const {
                   'pending',
@@ -181,16 +190,15 @@ class AgentTaskDeliveries {
                 }.contains(item['status']);
           }).toList()
         : <Map<String, dynamic>>[];
-    final blockerCode = agentTaskBlockerCode(task);
-    final serverBlockerMessage = kbNonEmptyString(task['blockerMessage']);
     final requiresVerification =
         blockerCode == 'external_outcome_unknown' ||
         rawDeliveries.any((item) => item['status'] == 'unknown');
     final gapBannerMessage = showGaps
         ? _buildGapBannerMessage(
             gapDeliveries,
+            task,
             status == 'completed' ? null : blockerCode,
-            status == 'completed' ? null : serverBlockerMessage,
+            stopped,
             requiresVerification,
             status == 'blocked' && blockerCode == 'model_request_timeout'
                 ? _editProgressSummary(agentMap(task['editProgress']))
@@ -203,9 +211,12 @@ class AgentTaskDeliveries {
       primaryFile: primary,
       workRefs: workRefs,
       gapMessage: gapBannerMessage,
-      canResume: task['canResume'] == true,
+      canResume:
+          status == 'blocked' &&
+          !requiresVerification &&
+          task['canResume'] == true,
       gapIsDanger:
-          status == 'cancelled' ||
+          requiresVerification ||
           (status == 'blocked' && blockerCode == 'model_execution_failed') ||
           gapDeliveries.any((delivery) => delivery['status'] == 'failed'),
     );
@@ -263,28 +274,41 @@ class AgentTaskDeliveries {
 
   static String? _buildGapBannerMessage(
     List<Map<String, dynamic>> gapDeliveries,
+    Map<String, dynamic> task,
     String? blockerCode,
-    String? serverBlockerMessage,
+    bool stopped,
     bool requiresVerification,
     String? editProgress,
   ) {
-    if (gapDeliveries.isEmpty &&
-        blockerCode == null &&
-        serverBlockerMessage == null) {
+    String? headline;
+    if (stopped) {
+      final hasAnswer =
+          kbNonEmptyString(task['answer']) != null ||
+          kbNonEmptyString(task['currentText']) != null ||
+          agentList(agentMap(task['messageHistory'])['items'])
+              .any((item) => kbNonEmptyString(item['text']) != null);
+      headline = hasAnswer ? '已停止 · 已保留生成的回答' : '已停止 · 尚未生成回答';
+    } else if (task['status'] != 'completed') {
+      final message = kbNonEmptyString(task['blockerMessage']);
+      if (message != null || blockerCode != null) {
+        headline = agentBlockerLabel(blockerCode, serverMessage: message);
+      }
+    }
+    if (gapDeliveries.isEmpty && headline == null && !requiresVerification) {
       return null;
     }
-    final headline = serverBlockerMessage != null || blockerCode != null
-        ? agentBlockerLabel(blockerCode, serverMessage: serverBlockerMessage)
-        : requiresVerification
-        ? agentBlockerLabel('external_outcome_unknown')
-        : null;
     final lines = [
       ?headline,
+      if (requiresVerification && (stopped || headline == null))
+        agentBlockerLabel('external_outcome_unknown'),
       ?editProgress,
       for (final item in gapDeliveries)
         () {
           final label = '${item['label'] ?? '交付项'}';
-          final status = agentDeliveryStatusMeta(item['status']).label;
+          final state = stopped && item['status'] == 'pending'
+              ? 'incomplete'
+              : item['status'];
+          final status = agentDeliveryStatusMeta(state).label;
           final code = item['reason'];
           final reason =
               item['kind'] == 'answer' && code == 'model_output_incomplete'

@@ -4,6 +4,9 @@ import json
 import secrets
 import traceback
 
+SCENARIOS = ('delivery', 'queue', 'conversation', 'model-settings')
+
+
 def exercise(args, factory, directory):
     if args.skip_jdbc or args.skip_browser:
         raise RuntimeError('experience requires database and browser acceptance; use a specific scenario for partial reruns')
@@ -11,7 +14,7 @@ def exercise(args, factory, directory):
     source = None
     expected_hash = None
     reports = []
-    for scenario in ('all', 'history', 'model-settings'):
+    for scenario in SCENARIOS:
         run_id = secrets.token_hex(6)
         child = directory / run_id
         child.mkdir(mode=0o700)
@@ -42,5 +45,5 @@ def exercise(args, factory, directory):
                 path.unlink()
             (directory / 'experience-report.json').write_text(json.dumps({
                 'syntheticModel': True, 'realModelVerified': False, 'scenarios': reports,
-                'passed': len(reports) == 3 and all(record['passed'] for record in reports),
+                'passed': len(reports) == len(SCENARIOS) and all(record['passed'] for record in reports),
             }, indent=2))

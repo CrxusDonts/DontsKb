@@ -1294,7 +1294,6 @@ it('covers the 24 authoritative system/Harness tool names plus context_compactio
     'manage_doc',
     'manage_schedule',
     'mcp_call',
-    'mcp_discover',
     'memory',
     'publish_output',
     'read_doc',
@@ -1302,6 +1301,7 @@ it('covers the 24 authoritative system/Harness tool names plus context_compactio
     'read_ref',
     'render_diagram',
     'search',
+    'tool_search',
     'web_fetch',
     'web_search',
     'workspace',
@@ -1310,6 +1310,7 @@ it('covers the 24 authoritative system/Harness tool names plus context_compactio
   ];
   expect(Object.keys(TOOL_DISPLAY_LABELS).sort()).toEqual(authoritative);
   expect(toolDisplayLabel('write_doc', '服务端权威标签')).toBe('服务端权威标签');
+  expect(toolDisplayLabel('preparing:tool_search')).toBe('发现工具');
   expect(toolDisplayLabel('preparing:render_diagram')).toBe('渲染图表');
   expect(toolDisplayLabel('manage_blog')).toBe('管理博客与分享');
   expect(toolDisplayLabel('prepare_document_create')).toBe('prepare_document_create');

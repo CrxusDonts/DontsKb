@@ -77,7 +77,7 @@ def task_summary(task):
 def exercise(runtime, token, pg, runs, browser_run, configuration):
     """Keep every failed independent run; never repair the prompt or continue a blocked task."""
     # The owned test account declares its verified image capability through the normal public API.
-    provider_id = runtime.create_responses_provider(token, '验收端点', configuration['TEST_MODEL_BASE_URL'], configuration['TEST_MODEL_API_KEY'])
+    provider_id = runtime.create_test_provider(token, '验收端点', configuration['TEST_MODEL_BASE_URL'], configuration['TEST_MODEL_API_KEY'])
     profile = runtime.call('POST', '/api/v1/agent/model-profiles', token, {
         'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': '真实 MySQL 验收模型', 'enabled': True,
         'providerId': provider_id, 'modelName': configuration['TEST_MODEL_NAME'],

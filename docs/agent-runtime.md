@@ -51,6 +51,18 @@
 - **会话目录与 `attention` 提示**：`GET /api/v1/agent/conversations` 返回最近 50 个本人会话，按本地日期（今天、昨天、过去 7 天、更早）分组并支持按标题搜索。每个会话只通过 `attention` 列出具体需要留意的入口：正在排队、运行或停止中的任务，以及当前目标修订下未过期且等待用户决定的 `pending` 提案（`executing` 和 `unknown` 不算待确认）。
 - **标题生成、重命名与深链定位**：新会话首条消息会先清洗 Markdown/链接后截取不超过 36 个 Unicode 码点作为即时占位标题；非派生会话在首轮任务完成后若仍未手动命名，服务端异步触发一次性低思考轻量模型调用生成 6–18 字精炼标题，原子写入（`WHERE NOT title_manually_set`）并通过 `title_changed` SSE 事件实时同步各端侧栏与标题栏。`PUT /api/v1/agent/conversations/{id}/title` 支持把已保存会话改名为 1 至 80 个 Unicode 码点（同样推送 `title_changed`），后续自动命名或消息不会覆盖手动标题。Web 通过 `/agent?c=<conversationId>&task=<taskId>&proposal=<proposalId>` 定位到指定任务或提案；跳转后只聚焦内容区域，不会把焦点放到写入按钮上，防止误触确认。
 
+## Agent 怎么选取阅读范围
+
+问「PiAgent 是怎么分层的」时，搜索结果提供会话内可直接使用的短句柄。Agent 可以先看主笔记的概览，需要时只读对应章节或关键词附近的片段。若笔记足以解释分层，回答应交代依据。用户要求修改时，Agent 可沿用同一短句柄和读到的版本提交修改。遇到版本冲突要重新读取。确认上游最新版本则需要能反映当前状态的来源。详见[检索和分段阅读示例](../backend/docs/features/agent-prompts.md#从搜索结果读到一段正文)。
+
+## 为什么进度里会出现“发现工具”
+
+问“PiAgent 是怎么分层的”，Agent 可以直接搜索、读笔记、给出判断。问“工作区有几篇文章，收集箱有多少张卡片”，它要查两个地方。Agent 可以一次找到文章管理和收集箱工具，再分别查目录与卡片统计。
+
+开启语义检索后，按用途发现工具时也会将查询和内置工具摘要发给你配置的向量模型。外部服务的工具目录只在服务端匹配。
+
+进度里的“发现工具”只表示拿到了调用说明。若此时停止任务，不能把加载记录当成已查到数量或已修改数据的证据。选择“本次只读”后，加载的工具也只提供查询操作。要回顾这段对话最近引用过的资料，可以直接请 Agent 列出会话引用，无需提供搜索词。详见[一次盘点的工具轨迹](../backend/docs/features/agent-prompts.md#管理工具怎样按需加载)。
+
 ## 任务只读与交付清单
 
 在 Web 或 Flutter 输入框的「＋」中选择「本次只读」，可以先请 Agent 评审文章或查阅资料。普通发送只约束新任务。想收紧正在执行或等待审批的任务，选择补充到当前任务，并以「任务只读」标记确认生效。只读任务后续不能恢复写入，需要写入时另开任务。
@@ -62,6 +74,8 @@
 | 普通聊天 | 模型自行决定执行步骤。服务端根据实际提案、回执和发布记录展示结果。仅提到文件名或引用一条命令不会生成验收项 |
 
 两种用户约束互斥，也不能与专用工作流、文章草稿或返工组合。仅在文字中写“别修改”依赖模型理解。需要强制限制时使用开关。参见[两组请求示例](agent-protocol.md#同一份调研两种不同的要求)。
+
+例如，附上 `gateway.csv`，选择「本次只读」并问“哪条路由最慢”。Agent 可按本次附件清单读取 CSV 并直接回答，无需启动沙箱。若文件只能通过运行程序解析，任务仍保持只读，不能执行命令。附件的读取范围见[任务输入](../backend/docs/features/agent-sandbox.md#只读任务怎样读附件)。
 
 ## 审批模式、提案体系与 Bypass 恢复
 
@@ -140,7 +154,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 在「设置 → 连接与授权」或聊天授权卡片里，可以接入 GitHub 官方远程 MCP（`https://api.githubcopilot.com/mcp/`，支持访问令牌和浏览器 OAuth/PKCE）或通过出站安全校验的自定义 HTTPS MCP 服务。详细流程与回调配置见[远程 MCP 连接设计](designs/agent-mcp-connections.md)。
 
-- 凭据按账号加密存在服务端，仅在账号存在 MCP 连接或授权时挂载 `mcp_discover` 与 `mcp_call`；模型通过 `mcp_discover` 按意图查询连接概览与授权工具原生参数 Schema。
+- 凭据按账号加密存在服务端，账号存在 MCP 连接或授权后，Agent 可以用 `tool_search` 按用途或名称查看已授权工具，再用 `mcp_call` 执行。
 - 首次需要连某个服务或扩大仓库权限时，Agent 通过 `mcp_call(mode="request_access")` 在对话框里发起授权并单跳挂起；你确认具体范围后，原任务自动恢复。
 - 受信只读工具通过 `mcp_call(mode="query")` 直接查询、16 KiB 有界截断并返回冻结证据；所有外部写入操作走 `mcp_call(mode="action")` 提案确认（或 Bypass 下针对已授权资源的自动派发）。
 
@@ -222,6 +236,6 @@ Gemini 适配器按模型系列使用 `thinkingLevel` 或 `thinkingBudget`。模
 ## 前端接入与验证入口
 
 - **前端交互与代码结构**：Web 与 Flutter 的页面布局、Cuelark 组件、上下文表盘、草稿持久化与超时护栏见[Agent 工作区](agent-frontend.md)。
-- **后端集成与场景验收**：准备好 Java 构建和隔离容器环境后，在仓库根目录运行 `python3 backend/scripts/test_agent.py --client-root "$PWD"`（可按需加 `--scenario delivery`、`rich-content`、`memory`、`memory-consolidation`、`history`、`github-mcp` 等场景），详见[后端测试说明](../backend/docs/testing.md)。
+- **后端集成与场景验收**：在仓库根目录运行 `corepack pnpm test:agent`。单独检查会话的流式进度、停止与恢复可运行 `python3 backend/scripts/test_agent.py --scenario conversation`。详见[后端测试说明](../backend/docs/testing.md)。
 - **Web 前端 E2E 回归**：`apps/web/tests/e2e/redesign/` 包含 `agent.spec.ts`、`agent-workspace.spec.ts` 和 `agent-bypass.spec.ts` 等 Playwright 隔离用例（全 Mock `/api/**`，无需真实模型或账号），按常规本地开发流（默认 `http://localhost:5173`）运行，详见[测试与环境说明](testing-and-environments.md)。
 - **跨端验收与真机边界**：Web/Flutter 联调验收脚本见[Agent 工作区](agent-frontend.md#复现跨端验收)。浏览器窄屏模拟和合成模型不能替代真机物理输入法、移动端软键盘或真实外部服务连通性验收。

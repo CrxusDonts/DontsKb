@@ -1,4 +1,4 @@
-"""Isolated HTTP behavior suite, shared by scripted and explicitly configured Responses models."""
+"""Isolated HTTP behavior suite, shared by scripted and explicitly configured Responses or Gemini models."""
 
 import shutil
 import time
@@ -11,7 +11,7 @@ from .evidence import inspect_outputs, inspect_writes, ledger, review_references
 from .grading import assess, compare
 from .report import jar_hash, save
 
-SUITE = "behavior-v7"
+SUITE = "behavior-v11"
 CONVERSATIONS = "/api/v1/agent/conversations"
 
 
@@ -46,9 +46,9 @@ def seed(runtime, token, case):
         title, lines = DOCUMENTS[key]
         blocks = [
             {
-                "type": "paragraph",
-                "attrs": {"blockId": str(uuid.uuid4())},
-                "content": [{"type": "text", "text": line}],
+                "type": "heading" if line.startswith("# ") else "paragraph",
+                "attrs": {"blockId": str(uuid.uuid4()), **({"level": 2} if line.startswith("# ") else {})},
+                "content": [{"type": "text", "text": line.removeprefix("# ")}],
             }
             for line in lines
         ]
@@ -63,6 +63,11 @@ def seed(runtime, token, case):
             },
             201,
         )
+    if case.key == "inventory":
+        for title in ("检查发布队列", "排查慢查询"):
+            runtime.call("POST", "/api/v1/captures", token, {
+                "clientOperationId": str(uuid.uuid4()), "title": title, "rawText": title,
+            }, 201)
     return docs
 
 
@@ -139,7 +144,13 @@ def run_case(runtime, model, pg, case):
     if set(before) != {doc["id"] for doc in docs.values()}:
         raise AssertionError("unexpected document in isolated fixture")
     start = time.monotonic()
-    task_id = runtime.submit(token, chat, goal)["id"]
+    inventory = case.key == "inventory"
+    if inventory:
+        original = runtime.call("GET", "/api/v1/captures/stats", token)
+        if original["total"] != 2:
+            raise AssertionError("收集箱样例数量不符")
+    options = {"executionInputs": {"readOnly": True}} if inventory else {}
+    task_id = runtime.submit(token, chat, goal, **options)["id"]
     task, replayed = wait_for_task(runtime, token, case, docs, chat, task_id)
     elapsed = round((time.monotonic() - start) * 1000)
     facts = ledger(runtime, token, pg, task, runtime.eval_rates)
@@ -148,6 +159,7 @@ def run_case(runtime, model, pg, case):
         id=case.key,
         goal=case.request(),
         status=task["status"],
+        taskModel=task.get("modelName"),
         answer=task.get("answer"),
         blocker=task.get("blocker"),
         replayed=replayed,
@@ -155,6 +167,11 @@ def run_case(runtime, model, pg, case):
         extraRequests=max(0, facts["attempts"] - case.normal_requests),
     )
     facts.update(inspect_writes(before, snapshot(runtime, token), task, docs))
+    if inventory:
+        facts["inventoryUnchanged"] = (
+            task.get("readOnly") is True
+            and runtime.call("GET", "/api/v1/captures/stats", token) == original
+        )
     facts.update(inspect_outputs(runtime, token, task))
     facts.update(assess(case, facts))
     return facts
@@ -163,6 +180,7 @@ def run_case(runtime, model, pg, case):
 def exercise(runtime, model, pg):
     result = {
         "suite": SUITE,
+        "apiStyle": runtime.eval_api_style,
         "mode": "real" if runtime.real_model else "scripted",
         "model": runtime.sandbox_environment.get("TEST_MODEL_NAME", "contract-only"),
         "jarSha256": jar_hash(runtime.directory / "donts-backend.jar"),
@@ -170,7 +188,8 @@ def exercise(runtime, model, pg):
         "rates": runtime.eval_rates,
         "results": [],
     }
-    for case in CASES.values():
+    for key in runtime.eval_cases:
+        case = CASES[key]
         try:
             item = run_case(runtime, model, pg, case)
         except (AssertionError, KeyError, OSError, RuntimeError, ValueError) as exc:

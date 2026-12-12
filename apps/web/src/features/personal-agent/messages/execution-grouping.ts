@@ -32,15 +32,7 @@ export const executionStatusLabels: Record<ExecutionItem['status'], string> = {
   final_candidate: '',
 };
 
-export const BATCHABLE_READ_TOOLS = new Set([
-  'read_doc',
-  'read_file',
-  'search',
-  'read_ref',
-  'web_search',
-  'web_fetch',
-  'mcp_discover',
-]);
+export const BATCHABLE_READ_TOOLS = new Set(['read_doc', 'read_file', 'search', 'read_ref', 'web_search', 'web_fetch']);
 
 export type ExecutionTimelineEntry =
   | { kind: 'single'; id: string; item: ExecutionItem }

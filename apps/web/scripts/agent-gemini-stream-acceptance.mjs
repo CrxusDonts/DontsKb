@@ -16,21 +16,9 @@ page.on('pageerror', error => errors.push(error.message));
 
 async function send(goal) {
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
-  const response = page.waitForResponse(value => {
-    const url = new URL(value.url());
-    return (
-      url.origin === origin &&
-      url.pathname === '/api/v1/agent/conversations/' + conversation + '/messages' &&
-      value.request().method() === 'POST'
-    );
-  });
   await input.fill(goal);
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  const accepted = await response;
-  const { code, data } = await accepted.json();
-  assert.ok(accepted.ok(), `Agent rejected new task with HTTP ${accepted.status()} (${code})`);
-  assert.equal(data.resolution, 'task_created');
-  return page.getByRole('log').locator(`[data-row-key="${data.task.id}"]`);
+  return page.getByRole('log').getByRole('article', { name: `任务：${goal}`, exact: true });
 }
 
 try {

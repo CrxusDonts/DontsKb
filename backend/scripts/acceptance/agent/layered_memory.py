@@ -41,7 +41,12 @@ def model(handler, payload, goal):
         handler.emit('本周采摘了七筐青梅。')
         return True
     messages = payload['messages']
-    if not any(t['function']['name'] == 'memory' for t in payload['tools']):
+    tools = {t['function']['name']: t['function'] for t in payload['tools']}
+    if 'memory' not in tools:
+        loader = tools.get('tool_search')
+        if loader and 'memory' in loader['description']:
+            handler.emit(tool=('load-memory', 'tool_search', {'query': 'memory'}))
+            return True
         assert not preference_projection(messages)
         handler.emit(UNAVAILABLE)
         return True

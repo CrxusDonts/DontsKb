@@ -77,6 +77,7 @@ class AgentHybridMemoryAcceptanceIT {
   @Autowired PersonalMemoryStore personalMemories;
   @Autowired EmbeddingSettingsService embeddingSettings;
   @Autowired MemoryEmbeddingIndexer embeddingIndexer;
+  @Autowired com.donts.backend.agent.application.embedding.port.ToolSemanticSearch toolSearch;
   @Autowired ModelProviders modelProviders;
   @Autowired ModelProfiles modelProfiles;
   @Autowired ConversationStore conversations;
@@ -107,6 +108,20 @@ class AgentHybridMemoryAcceptanceIT {
   @DynamicPropertySource
   static void isolated(DynamicPropertyRegistry registry) {
     AgentEpisodeMemoryAcceptanceIT.isolated(registry);
+  }
+
+  @Test
+  void toolCosineUsesConfiguredSpaceAndOnlyCurrentCandidates() throws Exception {
+    String owner = newOwner().toString();
+    var session = SandboxDatabase.liveSession(owner);
+    var tools = Map.of("a", "收集箱与卡片", "b", "目录与标签");
+    assertThat(toolSearch.similarities(owner, "暂存的灵感", tools)).isEmpty();
+    var provider = createEmbeddingProvider(session, "EmbedTools", mockBaseUrlV1);
+    saveEmbedding(session, 1L, true, provider.id(), MODEL_GENERIC_512, null);
+    assertThat(toolSearch.similarities(owner, "暂存的灵感", tools))
+        .containsExactlyInAnyOrderEntriesOf(Map.of("a", 1.0, "b", 0.0));
+    assertThat(toolSearch.similarities(owner, "暂存的灵感", Map.of("b", "目录与标签")))
+        .containsExactlyInAnyOrderEntriesOf(Map.of("b", 0.0));
   }
 
   @Test
@@ -542,7 +557,7 @@ class AgentHybridMemoryAcceptanceIT {
 
   private static List<Double> semanticVector(String text, int dimensions) {
     String lower = text.toLowerCase(Locale.ROOT);
-    int axis = 15;
+    int axis = lower.contains("收集箱") || lower.contains("暂存的灵感") ? 5 : 15;
     if (lower.contains("死锁")
         || lower.contains("锁表")
         || lower.contains("innodb")

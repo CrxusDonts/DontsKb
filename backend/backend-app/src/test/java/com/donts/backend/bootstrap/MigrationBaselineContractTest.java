@@ -25,7 +25,8 @@ class MigrationBaselineContractTest {
             "V4__agent_task_superseded_by.sql",
             "V5__add_asset_reference_indexes.sql",
             "V5_1__index_pending_temporary_uploads.sql",
-            "V6__agent_delivery_revision_identity.sql");
+            "V6__agent_delivery_revision_identity.sql",
+            "V7__agent_revision_scoped_evidence.sql");
 
     var v1 =
         java.util.Arrays.stream(resources)
@@ -109,6 +110,17 @@ class MigrationBaselineContractTest {
             .orElseThrow();
     assertThat(v6.getContentAsString(StandardCharsets.UTF_8))
         .contains("ADD PRIMARY KEY (task_id, goal_revision, id)");
+
+    var v7 =
+        java.util.Arrays.stream(resources)
+            .filter(r -> "V7__agent_revision_scoped_evidence.sql".equals(r.getFilename()))
+            .findFirst()
+            .orElseThrow();
+    assertThat(v7.getContentAsString(StandardCharsets.UTF_8))
+        .contains(
+            "ADD PRIMARY KEY (owner_id, task_id, goal_revision, document_id, revision)",
+            "(task_id, document_id, revision)",
+            "(task_id, capture_id, revision)");
   }
 
   private static int countMatches(Pattern pattern, String input) {

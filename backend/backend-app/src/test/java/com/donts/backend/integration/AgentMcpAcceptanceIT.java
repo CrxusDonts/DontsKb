@@ -11,8 +11,8 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.infrastructure.engine.ToolSearch;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpCallToolHandler;
-import com.donts.backend.agent.infrastructure.engine.mcp.McpDiscoverToolHandler;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthPending;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthStates;
@@ -56,7 +56,7 @@ class AgentMcpAcceptanceIT {
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired McpConnectionStore connections;
   @Autowired McpOAuthStates oauthStates;
-  @Autowired McpDiscoverToolHandler mcpDiscover;
+  @Autowired ToolSearch toolSearch;
   @Autowired McpCallToolHandler mcpCall;
   @Autowired com.donts.backend.agent.application.mcp.McpBusinessAccess businessAccess;
   @Autowired IdentityApi identity;
@@ -259,15 +259,15 @@ class AgentMcpAcceptanceIT {
     }
     McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
     var lease = lease();
-    var toolkit = mcpDiscover.toolkit(lease);
+    var toolkit = toolSearch.toolkit(lease, java.util.Set.of(AgentToolNames.MCP_CALL), false);
     String directory =
         text(
             toolkit
-                .getTool(AgentToolNames.MCP_DISCOVER)
+                .getTool(AgentToolNames.TOOL_SEARCH)
                 .callAsync(
                     param(
                         "catalog",
-                        AgentToolNames.MCP_DISCOVER,
+                        AgentToolNames.TOOL_SEARCH,
                         Map.of("query", "lookup", "kind", "read")))
                 .block(java.time.Duration.ofSeconds(10)));
     assertThat(directory)

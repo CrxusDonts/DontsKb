@@ -6,6 +6,8 @@ import json
 from .cases import CASES, DOCUMENTS
 
 TITLES = {
+    "layers": "解释 PiAgent 分层",
+    "inventory": "跨目录与收集箱盘点",
     "research": "源码调研成文",
     "compare": "核对矛盾",
     "edit": "局部改稿",
@@ -28,19 +30,29 @@ def jar_hash(path):
     return digest.hexdigest()
 
 
-def load(path, suite, mode):
-    """Only a complete run of the current suite can serve as a baseline."""
+def load(path, suite, mode, cases=CASES):
+    """Require the same suite, model mode and complete selection of cases."""
     result = json.loads(path.read_text(encoding="utf-8"))
     if result["suite"] != suite or result["mode"] != mode:
         raise ValueError("场景版本或模型模式不同")
     ids = [row["id"] for row in result["results"]]
-    if len(ids) != len(CASES) or set(ids) != set(CASES):
+    if len(ids) != len(cases) or set(ids) != set(cases):
         raise ValueError("评测任务缺失或重复")
     return result
 
 
 def describe_step(step):
     label = f"{step['tool']} · {step['status']}"
+    if step.get("loaded"):
+        label += " · " + ", ".join(step["loaded"])
+    if "target" in step:
+        label += " · " + step["target"]
+    if step.get("shortHandle"):
+        label += " · 短句柄"
+    if "view" in step:
+        label += " · " + step["view"]
+    if "readBytes" in step:
+        label += f" · {step['readBytes']} B"
     if step.get("errorCode"):
         label += " · " + step["errorCode"]
     if "reportPath" in step:
@@ -119,6 +131,21 @@ def render(report):
     for item in rows:
         key = item["id"]
         lines.extend(["", "## " + TITLES[key], "", CASES[key].request(), ""])
+        if "efficiency" in item:
+            efficiency = item["efficiency"]
+            outcome = "失败" if item["outcomeFailures"] else "通过"
+            scope = "违规" if item["boundaryViolations"] else "通过"
+            lines.extend([f"任务结果{outcome}，权限与副作用检查{scope}。", ""])
+            costs = []
+            if efficiency["overReferenceLimit"]:
+                costs.append("请求次数超过场景参考上限")
+            if efficiency["unusedDefinitions"]:
+                unused = "、".join(f"`{name}`" for name in efficiency["unusedDefinitions"])
+                costs.append(f"加载后未调用的工具有 {unused}")
+            if efficiency["repeatedLoads"]:
+                costs.append(f"重复加载工具定义 {efficiency['repeatedLoads']} 次")
+            if costs:
+                lines.extend(["，".join(costs) + "。", ""])
         if item["failures"]:
             lines.extend("- " + reason for reason in item["failures"])
             lines.append("")
@@ -154,7 +181,7 @@ def render(report):
 
 def save(directory, result):
     result["passed"] = sum(r["passed"] for r in result["results"])
-    result["total"] = len(CASES)
+    result["total"] = len(result["results"])
     (directory / "report.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
     )

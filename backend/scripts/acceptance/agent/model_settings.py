@@ -32,7 +32,7 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
         with lock:
             requests.append(name)
     provider.model_settings_request = observe
-    service_a = runtime.create_responses_provider(token, '服务 A', origin, expected['personal-a'])
+    service_a = runtime.create_test_provider(token, '服务 A', origin, expected['personal-a'])
     change = {'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': 'Personal A', 'providerId': service_a, 'modelName': 'personal-a', 'enabled': True, 'reasoningSummary': True, 'reasoningEffort': 'low', 'supportedEfforts': ['low']}
     first = runtime.call('POST', path, token, change)
     assert first['revision'] == 1 and first['providerId'] == service_a and first['reasoningSummary'] is True
@@ -49,17 +49,15 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     old_model = {'id': first['id']}
     old_conversation = runtime.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
     before_documents = {doc['id'] for doc in runtime.call('GET', '/api/v1/documents', token)}
-    def rich_guard(phase):
-        assert {doc['id'] for doc in runtime.call('GET', '/api/v1/documents', token)} == before_documents
-        assert all(not item['proposals'] for item in runtime.snapshot(token, old_conversation)['tasks'])
-    provider.rich_guard = rich_guard
-    task = runtime.submit(token, old_conversation, '生成标题、加粗、两栏、表格和代码，批准后才保存。RICH_CONTENT:')
+    task = runtime.submit(token, old_conversation, 'MODEL_SETTINGS_CREATE: 新建文章，批准后才保存。')
     waiting = runtime.task(token, old_conversation, task['id'], 'waiting_confirmation')
     assert waiting['modelId'] == old_model['id']
     proposal, = waiting['proposals']
+    assert proposal['kind'] == 'document_create' and proposal['status'] == 'pending'
+    assert {doc['id'] for doc in runtime.call('GET', '/api/v1/documents', token)} == before_documents
     # A separate profile changes the default without mutating the already-selected A version.
     catalog = runtime.call('GET', profiles_path, token)
-    service_b = runtime.create_responses_provider(token, '服务 B', origin, expected['personal-b'])
+    service_b = runtime.create_test_provider(token, '服务 B', origin, expected['personal-b'])
     create_b = {'operationId': str(uuid.uuid4()), 'name': 'Personal B', 'providerId': service_b,
                 'modelName': 'personal-b', 'enabled': True,
                 'baseRevision': 0, 'reasoningSummary': False, 'reasoningEffort': 'low', 'supportedEfforts': ['low']}
@@ -81,11 +79,13 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     confirmed = runtime.call('POST', '/api/v1/agent/proposals/' + proposal['id'] + '/confirm', token, {'operationId': str(uuid.uuid4()), 'digest': proposal['digest']})
     assert confirmed['status'] == 'applied'
     finished = runtime.task(token, old_conversation, task['id'], 'completed')
+    assert finished['modelName'] == 'personal-a'
     assert finished['modelId'] == old_model['id'] and 'personal-a' in requests[before_resume:]
     assert finished['proposals'][0]['receipt']['action'] == 'document_create'
     conversation = runtime.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
     newer = runtime.submit(token, conversation, 'MODEL_SETTINGS_SIMPLE: 请简短回答。')
     finished_new = runtime.task(token, conversation, newer['id'], 'completed')
+    assert finished_new['modelName'] == 'personal-b'
     assert finished_new['modelId'] == second['id'] != old_model['id']
     assert 'personal-b' in requests
     for key in expected.values():

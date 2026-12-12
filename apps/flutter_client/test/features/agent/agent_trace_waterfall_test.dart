@@ -273,6 +273,7 @@ void main() {
         'id': 't1',
         'conversationId': 'c1',
         'goal': '并行调研并输出结论',
+        'modelName': 'pinned-model-v2',
         'goalRevision': 1,
         'status': 'completed',
         'createdAt': '2026-12-05T10:00:00Z',
@@ -420,6 +421,7 @@ void main() {
 
       // Verify zero fake `$` cost rendered anywhere
       expect(find.textContaining('\$'), findsNothing);
+      expect(find.textContaining('pinned-model-v2'), findsOneWidget);
 
       // Verify execution-items were fetched lazily for trace tab, and subagent detail NOT fetched yet
       expect(

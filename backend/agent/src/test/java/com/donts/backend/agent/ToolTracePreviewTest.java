@@ -140,7 +140,7 @@ class ToolTracePreviewTest {
             ToolTracePreview.inputPreview(
                 "mcp_call", Map.of("mode", "action", "connectionId", "conn-2")))
         .isEqualTo("conn-2");
-    assertThat(ToolTracePreview.inputPreview("mcp_discover", Map.of("query", "linear")))
+    assertThat(ToolTracePreview.inputPreview("tool_search", Map.of("query", "linear")))
         .isEqualTo("linear");
   }
 
@@ -155,7 +155,7 @@ class ToolTracePreviewTest {
     onlyContent.put("content", "very long content ".repeat(100));
     onlyContent.put("body", "more body");
     assertThat(ToolTracePreview.inputPreview("custom_tool", onlyContent)).isEmpty();
-    assertThat(ToolTracePreview.inputPreview("mcp_discover", Map.of())).isEmpty();
+    assertThat(ToolTracePreview.inputPreview("tool_search", Map.of())).isEmpty();
     assertThat(ToolTracePreview.inputPreview("custom_tool", null)).isEmpty();
   }
 

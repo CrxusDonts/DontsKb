@@ -74,6 +74,9 @@ public class TaskRow {
   /** 任务准入时冻结的模型标识。 */
   private String modelId;
 
+  /** 本任务准入时固定的模型版本名称。 */
+  private String modelName;
+
   /** 任务准入时冻结的模型版本。 */
   private String modelVersion;
 
@@ -393,6 +396,7 @@ public class TaskRow {
         .goalRevision(goalRevision)
         .status(status)
         .modelId(modelId)
+        .modelName(modelName)
         .answer(answer)
         .currentText(currentText)
         .workflow(workflowView())

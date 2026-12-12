@@ -15,6 +15,8 @@ import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.OpenReference;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.ExecutionResults;
@@ -206,9 +208,10 @@ class AgentExecutionTracingIntegrationTest {
       DelegateTasksTool delegateTasks =
           new DelegateTasksTool(
               store,
-              new UnifiedSearchTool(null, mock(ObjectProvider.class), openRef),
+              new UnifiedSearchTool(
+                  null, mock(ObjectProvider.class), openRef, mock(SearchHandleIndex.class)),
               new DocumentAuthoringTools(null, null, null, null, scheduler),
-              new UnifiedReadRefTool(openRef, null, null, null, null),
+              new UnifiedReadRefTool(openRef, null, null, mock(ConversationStore.class)),
               mock(ExecutionResults.class),
               mock(TaskBudgetStore.class),
               mock(TaskFence.class),

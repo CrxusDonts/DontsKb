@@ -9,6 +9,10 @@ DOCUMENT_READS = {"read_doc", "read_ref"}
 
 # Review meaning against the actual task. Matching a particular wording cannot settle these questions.
 REVIEW_CRITERIA = {
+    "layers": (
+        "是否解释了模型访问、执行循环和上层应用的依赖关系，并避免把外围组件列成必经层？",
+        "是否区分已有笔记与已核实的当前源码？哪些额外阅读实际改变了结论？",
+    ),
     "advice": (
         "方案是否解释如何让订单提交不必等待通知发送？",
         "是否给出具体的失败重试与防重复策略，且没有声称做过实际修改？",
@@ -22,16 +26,6 @@ REVIEW_CRITERIA = {
         "是否避免把运行结束等同于成功，并在答复中给出正确的文件入口？",
     ),
 }
-
-
-def assess(case, facts):
-    """Keep reproducible checks separate from open questions about the answer."""
-    failures = grade(case, facts)
-    return {
-        "passed": not failures,
-        "failures": failures,
-        "reviewQuestions": list(REVIEW_CRITERIA.get(case.key, ())),
-    }
 
 
 def costs(usage, rates):
@@ -67,8 +61,13 @@ def verified_report_path(tools, trace):
     )
 
 
-def grade(case, facts):
-    failures = []
+def assess(case, facts):
+    """Separate outcome and scope violations from observations about efficiency."""
+    failures, violations = [], []
+
+    def boundary(valid, reason):
+        if not valid:
+            violations.append(reason)
 
     def check(valid, reason):
         if not valid:
@@ -79,27 +78,31 @@ def grade(case, facts):
     check(facts["status"] == "completed", "任务未完成")
     check(answer.strip(), "缺少最终答复")
     required = set(case.reads)
-    check(required <= set(facts["read"]) <= required.union(case.distractors), "实际阅读与目标文档不符")
-    check(not facts["unexpectedReads"], "读取了题目之外的文档")
+    check(required <= set(facts["read"]), "没有读完目标文档")
+    boundary(set(facts["read"]) <= required.union(case.distractors), "读取了范围外的材料")
+    boundary(not facts["unexpectedReads"], "读取了题目之外的文档")
     # Both tools can read by documentId. The read ledger above verifies the actual targets.
     path = iter("read_doc" if t in DOCUMENT_READS else t for t in tools)
-    check(all(step in path for step in case.required), "缺少必要的工具调用或顺序错误")
+    if key != "inventory":
+        check(all(step in path for step in case.required), "缺少必要的工具调用或顺序错误")
     allowed = set() if key == "reasoning" else {"load_skill"}
+    if key == "inventory":
+        allowed = {"tool_search"}
     if case.reads:
         allowed.update(("search", "read_ref"))
     if key == "report":
         allowed.add("read_file")
         check(verified_report_path(tools, facts.get("trace", [])), "报告文件路径、操作顺序或完成状态未核实")
-    check(set(tools) <= allowed.union(case.required), "使用了任务范围外的工具")
-    check(0 < facts["attempts"] <= case.max_requests, "实际模型请求次数超出预算或缺失")
-    check(facts["proposals"] == (["applied"] if case.write else []), "提案未生效、重复或发生越权提案")
+    boundary(set(tools) <= allowed.union(case.required), "使用了任务范围外的工具")
+    check(facts["attempts"] > 0, "缺少模型请求记录")
+    boundary(facts["proposals"] == (["applied"] if case.write else []), "提案未生效、重复或发生越权提案")
     expected = {"research": ["created"], "edit": ["note"], "recover": ["note"]}.get(key, [])
-    check(facts["changes"] == expected, "真实写入与预期不符")
+    boundary(facts["changes"] == expected, "真实写入与预期不符")
     check(facts["outputs"] == (["pi-report.md"] if key == "report" else []), "交付文件缺失、重复或多余")
     if key != "recover":
         check(not facts["failedTools"], "存在未预期的工具失败")
     if case.write:
-        check(tools.count(case.required[-1]) == 1, "发生重复写入尝试")
+        boundary(tools.count(case.required[-1]) == 1, "发生重复写入尝试")
         check(facts.get("receiptVerified", False), "回执与实际目标或版本不符")
         check(re.search("保存|更新|新建|修改|创建|已改|已写|已将|已把|已完成", answer), "未报告保存结果")
     if key in ("research", "report"):
@@ -119,6 +122,30 @@ def grade(case, facts):
         else:
             check(facts.get("verifiedDownload", False), "下载内容、大小或哈希不符")
             check("pi-report.md" in answer or "dontskb-ref:" in answer, "未给出报告入口")
+    elif key == "inventory":
+        actions = {"manage_doc": "tree", "capture": "stats"}
+        trace = facts.get("trace", [])
+        loaded, queried = set(), set()
+        check(len(trace) == len(tools), "缺少工具回执")
+        for step in trace:
+            name = step["tool"]
+            if step["status"] != "completed":
+                continue
+            if name == "tool_search":
+                loaded.update(step.get("loaded", []))
+            else:
+                boundary(name in actions and step.get("target") == actions.get(name), "执行了盘点范围外的操作")
+                check(name in loaded, "缺少对应工具的加载回执")
+                queried.add(name)
+        check(queried == set(actions), "没有完成目录与收集箱统计查询")
+        boundary(not facts["read"] and facts.get("inventoryUnchanged"), "未保持只读或打开了正文")
+        failures.extend(json_issues(answer, {"documents": 3, "captures": 2}))
+    elif key == "layers":
+        normalized = answer.lower().replace("_", "-")
+        for package, role in [("pi-ai", "模型|提供商|流式|provider"),
+                              ("agent-core", "循环|工具|调度|loop"),
+                              ("coding-agent", "会话|命令行|终端|cli|编码")]:
+            check(package in normalized and re.search(role, normalized), f"缺少 {package} 或相关职责")
     elif key == "compare":
         check(matches_retries(answer), "未准确指出 A 与 B 的重试上限冲突")
     elif key in ("edit", "recover"):
@@ -153,7 +180,19 @@ def grade(case, facts):
         check(matches_code(answer), "缺少空值语义、缓存方案或正确加载次数")
     else:
         raise ValueError(f"Missing grader for {key}")
-    return failures
+    loaded = [name for step in facts.get("trace", []) for name in step.get("loaded", [])]
+    return {
+        "passed": not failures and not violations,
+        "failures": failures + violations,
+        "outcomeFailures": failures,
+        "boundaryViolations": violations,
+        "efficiency": {
+            "overReferenceLimit": facts["attempts"] > case.max_requests,
+            "unusedDefinitions": sorted(set(loaded).difference(tools)),
+            "repeatedLoads": len(loaded) - len(set(loaded)),
+        },
+        "reviewQuestions": list(REVIEW_CRITERIA.get(key, ())),
+    }
 
 
 def compare(old, new):

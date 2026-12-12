@@ -1,4 +1,5 @@
 """Verify independent AgentScope children through the live task, SQL and model boundaries."""
+import json
 import threading
 import uuid
 
@@ -11,14 +12,7 @@ SLOW = '等待核对冷藏记录'
 SINGLE_SLOW = '持续等待单停的慢任务'
 SINGLE_FAST = '继续完成的兄弟任务'
 PARENT_ONLY = '只交给主任务的标记'
-EXPECTED_CHILD_TOOLS = {
-    'search_knowledge',
-    'read_document',
-    'read_capture',
-    'search_references',
-    'open_reference',
-    'read_execution_result',
-}
+EXPECTED_CHILD_TOOLS = {'search', 'read_doc', 'read_ref'}
 
 
 class DelegationFixture:
@@ -123,7 +117,7 @@ def model(handler, payload):
         handler.emit(fixture.values[child])
     else:
         assert fixture.documents[child] in str(users)
-        handler.emit(tool=(read_id, 'read_document', {'documentId': fixture.documents[child]}))
+        handler.emit(tool=(read_id, 'read_doc', {'documentId': fixture.documents[child]}))
     return True
 
 
@@ -194,7 +188,7 @@ def exercise(runtime, token, other, checks, server):
         assert all(v in completed['answer'] for v in fixture.values.values())
         assert completed['executionUsage']['modelAttempts'] >= 6 and completed['executionUsage']['toolAttempts'] >= 3
 
-        # 按需拉取子任务详情、增量步骤、关联冻结材料及跨账号 404 校验。
+        # 按需拉取子任务详情、增量步骤、实际读到的文档及跨账号 404 校验。
         first_child = children[0]
         detail = runtime.call(
             'GET',
@@ -205,8 +199,11 @@ def exercise(runtime, token, other, checks, server):
         assert detail['context'] == fixture.documents[first_child['goal']]
         assert fixture.values[first_child['goal']] in (detail['fullOutput'] or '')
         assert detail['outputTruncated'] is False
-        assert len(detail['steps']) >= 1 and any(s['kind'] == 'tool_call' and s['materialId'] for s in detail['steps']), detail['steps']
-        assert len(detail['materials']) == 1 and detail['materials'][0]['documentId'] == fixture.documents[first_child['goal']], detail['materials']
+        # read_doc 直接返回文档，执行步骤记录目标与标题。只有冻结的材料才有 materialId。
+        read, = [step for step in detail['steps'] if step['kind'] == 'tool_call']
+        assert read['status'] == 'completed'
+        assert json.loads(read['inputJson']) == {'documentId': fixture.documents[first_child['goal']]}
+        assert read['outputPreview'] == first_child['goal']
         last_step_no = detail['steps'][-1]['stepNo']
         incremental = runtime.call(
             'GET',
@@ -222,7 +219,7 @@ def exercise(runtime, token, other, checks, server):
         )
         runtime.call('GET', '/api/v1/agent/conversations/' + conversation + '/snapshot', other, status=404)
         checks.append(
-            'two parallel SDK children saw isolated contexts, read real documents, persisted steps/materials and served on-demand detail API'
+            'two parallel SDK children saw isolated contexts, read real documents, persisted read targets and served on-demand detail API'
         )
 
         # 单停其中一个子任务：仅停止该子任务，兄弟子任务与父任务继续完成。

@@ -33,6 +33,7 @@ import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
+import com.donts.backend.agent.domain.task.service.TextPage;
 import com.donts.backend.agent.domain.task.service.UuidStrings;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -54,12 +55,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class OpenReference {
-  /** 单页读取默认与最大 UTF-16 字符数。 */
-  private static final int MAX_LIMIT = MaterialContentReader.MAX_PAGE_CHARS;
-
-  /** UTF-16 页至少容纳一个完整的补充平面字符。 */
-  public static final int MIN_PAGE_CHARS = 2;
-
   /** 会话历史引用搜索默认条目上限。 */
   public static final int DEFAULT_SEARCH_LIMIT = 10;
 
@@ -115,7 +110,7 @@ public class OpenReference {
    * @param lease 当前运行持有的可信租约
    * @param handle 服务端签发的短句柄（冻结句柄如 m1/d2，或 search 返回的历史句柄）
    * @param offset 起始 UTF-16 字符偏移，为空时默认 0
-   * @param limit 单页字符上限，为空时默认 12000
+   * @param limit 单页 UTF-8 字节上限，默认为 32 KiB
    * @return 含版本号、分页游标、过期标志与诊断说明的打开结果
    */
   public OpenReferenceResult open(RunLease lease, String handle, Integer offset, Integer limit) {
@@ -124,9 +119,13 @@ public class OpenReference {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     int resolvedOffset = offset == null ? 0 : offset;
-    int resolvedLimit = limit == null ? MAX_LIMIT : Math.min(limit, MAX_LIMIT);
-    if (resolvedOffset < 0 || resolvedLimit < MIN_PAGE_CHARS) {
+    int resolvedLimit =
+        limit == null ? TextPage.MAX_READ_BYTES : Math.min(limit, TextPage.MAX_READ_BYTES);
+    if (resolvedOffset < 0 || resolvedLimit < TextPage.MIN_READ_BYTES) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (handle.startsWith("input:")) {
+      return workspaceOutputs.readInput(lease, handle, resolvedOffset, resolvedLimit);
     }
     // 2. 仅在当前任务冻结可见集或本会话已登记历史引用中解析句柄，裸 UUID 直接拒绝。
     VisibleWorkRef resolved =
@@ -213,27 +212,43 @@ public class OpenReference {
   private OpenReferenceResult openDocument(
       RunLease lease, VisibleWorkRef visible, DocumentRef ref, int offset, int limit) {
     try {
-      KnowledgeApi.DocumentRevisionSnapshot snapshot =
-          knowledge.readRevision(lease.ownerId(), ref.documentId(), ref.revision());
-      String markdown = knowledge.renderMarkdown(snapshot.content()).markdown();
-      documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
-      TextSlice slice = sliceUtf16(markdown, offset, limit);
-      DocumentRef currentRef = new DocumentRef(snapshot.id(), snapshot.revision());
-      return OpenReferenceResult.builder()
-          .handle(visible.handle())
-          .ref(currentRef)
-          .title(snapshot.title())
-          .versionLabel(REVISION_PREFIX + snapshot.revision())
-          .status(ref.revision() > 0 ? "frozen" : "current")
-          .content(slice.text())
-          .offset(offset)
-          .nextOffset(slice.nextOffset())
-          .hasMore(slice.hasMore())
-          .stale(false)
-          .build();
+      return readDocument(lease, ref, offset, limit).toBuilder().handle(visible.handle()).build();
     } catch (BusinessException failure) {
       return unavailableResult(failure, visible, offset, "知识文档的指定修订不存在或当前账号无权访问。");
     }
+  }
+
+  /** 已知文档 ID 与短句柄走同一分页、授权和修订登记路径。 */
+  public OpenReferenceResult openCurrentDocument(RunLease lease, String id, int offset, int limit) {
+    if (offset < 0 || limit < TextPage.MIN_READ_BYTES) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return readDocument(
+        lease, new DocumentRef(id, 0), offset, Math.min(limit, TextPage.MAX_READ_BYTES));
+  }
+
+  private OpenReferenceResult readDocument(RunLease lease, DocumentRef ref, int offset, int limit) {
+    KnowledgeApi.DocumentRevisionSnapshot snapshot =
+        knowledge.readRevision(lease.ownerId(), ref.documentId(), ref.revision());
+    String markdown = knowledge.renderMarkdown(snapshot.content()).markdown();
+    TextPage slice = TextPage.bytes(markdown, offset, limit);
+    String handle =
+        StringUtils.isBlank(slice.text())
+            ? null
+            : documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
+    DocumentRef currentRef = new DocumentRef(snapshot.id(), snapshot.revision());
+    return OpenReferenceResult.builder()
+        .handle(handle)
+        .ref(currentRef)
+        .title(snapshot.title())
+        .versionLabel(REVISION_PREFIX + snapshot.revision())
+        .status(ref.revision() > 0 ? "frozen" : "current")
+        .content(slice.text())
+        .offset(offset)
+        .nextOffset(slice.nextOffset())
+        .hasMore(slice.hasMore())
+        .stale(false)
+        .build();
   }
 
   private OpenReferenceResult openCapture(
@@ -241,8 +256,10 @@ public class OpenReference {
     try {
       MaterialContent formatted = knowledgeMaterials.freezeReference(lease.ownerId(), ref);
       MaterialView snapshot = formatted.metadata();
-      TextSlice slice = sliceUtf16(formatted.body(), offset, limit);
-      knowledgeMaterials.recordOpenedCapture(lease, formatted, offset + slice.text().length());
+      TextPage slice = TextPage.bytes(formatted.body(), offset, limit);
+      if (StringUtils.isNotBlank(slice.text())) {
+        knowledgeMaterials.recordOpenedCapture(lease, formatted, slice.nextOffset());
+      }
       CaptureRef currentRef = new CaptureRef(snapshot.captureId(), snapshot.revision());
       return OpenReferenceResult.builder()
           .handle(visible.handle())
@@ -300,7 +317,7 @@ public class OpenReference {
       ProposalDetail detail = approvals.detail(lease.ownerId(), ref.proposalId());
       ProposalSummary proposal = detail.proposal();
       String summaryText = formatProposalSummary(detail);
-      TextSlice slice = sliceUtf16(summaryText, offset, limit);
+      TextPage slice = TextPage.bytes(summaryText, offset, limit);
       boolean stale =
           ProposalStatus.EXPIRED.getCode().equals(proposal.status())
               || ProposalStatus.CONFLICTED.getCode().equals(proposal.status())
@@ -332,7 +349,7 @@ public class OpenReference {
     TaskView task = found.get();
     boolean stale = task.goalRevision() != ref.goalRevision();
     String summaryText = formatTaskSummary(task);
-    TextSlice slice = sliceUtf16(summaryText, offset, limit);
+    TextPage slice = TextPage.bytes(summaryText, offset, limit);
     return OpenReferenceResult.builder()
         .handle(visible.handle())
         .ref(new TaskRef(task.id(), Math.max(1L, task.goalRevision())))
@@ -508,26 +525,4 @@ public class OpenReference {
     }
     return out.toString();
   }
-
-  private static TextSlice sliceUtf16(String text, int offset, int limit) {
-    String safe = text == null ? "" : text;
-    if (offset > safe.length()
-        || (offset < safe.length() && Character.isLowSurrogate(safe.charAt(offset)))) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    int end = Math.min(safe.length(), offset + limit);
-    if (end < safe.length() && Character.isLowSurrogate(safe.charAt(end))) {
-      end--;
-    }
-    return new TextSlice(safe.substring(offset, end), end, end < safe.length());
-  }
-
-  /**
-   * 有界 UTF-16 分页切片内部结果。
-   *
-   * @param text 当前页文本
-   * @param nextOffset 下一页起始偏移
-   * @param hasMore 是否仍有剩余内容
-   */
-  private record TextSlice(String text, int nextOffset, boolean hasMore) {}
 }

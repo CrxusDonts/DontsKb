@@ -253,6 +253,7 @@ export function TraceTab({
   const subagentCount = task.delegatedTasks?.length ?? 0;
   const durationLabel = formatCompactDuration(task.activeMillis ?? 0);
   const summaryStats = [
+    task.modelName?.trim() || null,
     durationLabel ? `总耗时 ${durationLabel}` : null,
     subagentCount > 0 ? `${subagentCount} 子智能体` : null,
     `模型 ${built.modelAttempts} 次`,
@@ -267,7 +268,10 @@ export function TraceTab({
         <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="kb-tabular flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-kb-ink-2">
             {summaryStats.map((stat, idx) => (
-              <span key={stat} className={cn(idx === 0 && 'font-semibold text-kb-ink')}>
+              <span
+                key={stat}
+                className={cn('min-w-0 [overflow-wrap:anywhere]', idx === 0 && 'font-semibold text-kb-ink')}
+              >
                 {idx > 0 ? `· ${stat}` : stat}
               </span>
             ))}

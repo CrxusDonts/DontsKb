@@ -324,6 +324,7 @@ void main() {
       expect(agentExecutionItemLabel(serverItem), '服务端自定义标签');
       expect(agentExecutionCategory(serverItem), 'search');
       expect(agentExecutionFilePath(serverItem), 'work/report.md');
+      expect(agentExecutionToolLabel('preparing:tool_search'), '发现工具');
       expect(agentExecutionToolLabel('manage_schedule'), '管理定时计划');
 
       // All 24 current tools cover label + category + batchable sets cleanly.
@@ -348,9 +349,9 @@ void main() {
         'ask_user': 'other',
         'delegate_tasks': 'delegation',
         'manage_schedule': 'schedule',
+        'tool_search': 'other',
         'load_skill': 'other',
         'memory': 'memory',
-        'mcp_discover': 'mcp',
         'mcp_call': 'mcp',
       };
       for (final entry in expectedTools.entries) {
@@ -372,7 +373,6 @@ void main() {
         'read_ref',
         'web_search',
         'web_fetch',
-        'mcp_discover',
       });
       for (final legacy in const [
         'prepare_document_create',

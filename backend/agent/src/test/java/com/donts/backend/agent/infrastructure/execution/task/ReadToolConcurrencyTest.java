@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.conversation.OpenReference;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -33,14 +35,17 @@ class ReadToolConcurrencyTest {
   @Test
   void unifiedReadToolsDeclareParallelSafetyAndWriteToolsStaySerial() {
     UnifiedSearchTool search =
-        new UnifiedSearchTool(mock(KnowledgeSearchApi.class), null, mock(OpenReference.class));
+        new UnifiedSearchTool(
+            mock(KnowledgeSearchApi.class),
+            null,
+            mock(OpenReference.class),
+            mock(SearchHandleIndex.class));
     UnifiedReadRefTool readRef =
         new UnifiedReadRefTool(
             mock(OpenReference.class),
             mock(KnowledgeMaterials.class),
             mock(TaskMaterialStore.class),
-            mock(KnowledgeApi.class),
-            null);
+            mock(ConversationStore.class));
     assertThat(search.concurrencySafe()).isTrue();
     assertThat(readRef.concurrencySafe()).isTrue();
 

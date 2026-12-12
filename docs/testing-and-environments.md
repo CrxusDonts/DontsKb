@@ -43,8 +43,8 @@ python3 backend/scripts/test_blog.py --client-root "$PWD" --caddy # 隔离博客
 
 | 验证目标 | 命令入口 | 隔离方式与覆盖要点 |
 | --- | --- | --- |
-| Agent 提示词、模型与工具 | `python3 backend/scripts/test_agent.py --scenario behavior` | [11 项行为评测](../backend/docs/features/agent-behavior.md)覆盖日志与代码分析、只读、审批、失败恢复、交付和费用对比。每题使用独立账号，默认使用脚本模拟模型。 |
-| Agent 综合体验（功能 + 历史 + 模型设置） | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario experience` | 包含仍使用旧工具名的夹具，默认的 `corepack pnpm test:agent` 也受影响。参见[场景限制和专项入口](../backend/docs/testing.md#agent-端到端与专项场景test_agentpy)。 |
+| Agent 提示词、模型与工具 | `python3 backend/scripts/test_agent.py --scenario behavior` | [13 项行为评测](../backend/docs/features/agent-behavior.md)覆盖日志与代码分析、只读、审批、失败恢复、交付和费用对比。每题使用独立账号，默认使用脚本模拟模型。 |
+| Agent 综合体验 | `corepack pnpm test:agent` | 对同一份 JAR 验证交付与审批、队列、会话流式输出与恢复、模型设置。见[场景与专项入口](../backend/docs/testing.md#agent-端到端与专项场景test_agentpy)。 |
 | 派生子 Agent（Web） | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario delegation` | 双账号隔离、并行阅读、父任务汇总、取消与分栏详情 |
 | 派生子 Agent（macOS 原生） | `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-delegation --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"` | macOS 原生界面发起分工并重进会话核对 |
 | 排队与引导交互 | `python3 backend/scripts/test_agent.py --client-root "$PWD" --scenario queue` | 真实 HTTP + 桌面/移动 Chromium 验证队列编辑与补充 |

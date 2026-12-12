@@ -5,9 +5,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.acceptance.agent.behavior.cases import CASES
 from scripts.acceptance.agent.behavior.evidence import review_references, tool_history
-from scripts.acceptance.agent.behavior.grading import assess, compare, costs, grade
-from scripts.acceptance.agent.behavior.report import describe_step
+from scripts.acceptance.agent.behavior.grading import assess, compare, costs
+from scripts.acceptance.agent.behavior.report import describe_step, render
 from scripts.acceptance.agent.delivery import measure_request
+
+
+def grade(case, facts):
+    return assess(case, facts)["failures"]
 
 
 class BehaviorTest(unittest.TestCase):
@@ -33,6 +37,41 @@ class BehaviorTest(unittest.TestCase):
         self.assertEqual(trace, [failed, {**failed, "errorCode": "not_found"},
                                  {"tool": "read_doc", "status": "completed"}])
         self.assertEqual(describe_step(trace[1]), "read_doc · failed · not_found")
+
+    def test_read_metrics_never_save_arguments_text_or_truncated_lengths(self):
+        from scripts.acceptance.agent.behavior.evidence import read_metrics
+
+        body = '{"mode":"overview","excerpt":"文档正文"}'
+        detail = {"input": '{"documentId":"d3"}', "output": body}
+        self.assertEqual(read_metrics("read_doc", detail), {
+            "readBytes": len(body.encode("utf-8")), "view": "overview", "shortHandle": True,
+        })
+        self.assertEqual(read_metrics("read_doc", {**detail, "outputTruncated": True}),
+                         {"view": "default", "shortHandle": True})
+        self.assertEqual(read_metrics("read_ref", {"input": '{"handle":"private-id","mode":"private"}'}),
+                         {"shortHandle": False})
+
+    def test_trace_keeps_only_the_locator_kind_and_known_management_actions(self):
+        class Runtime:
+            def call(self, method, path, token):
+                if path.endswith("/edit"):
+                    return {"input": '{"documentId":"d2","title":"private"}'}
+                if path.endswith("/load"):
+                    return {"input": '{"query":"private"}', "output": '{"loaded":["capture","private"]}'}
+                if path.endswith("/other"):
+                    return {"input": '{"action":"private"}'}
+                return {"items": [
+                    {"kind": "tool", "name": name, "id": key, "status": "completed"}
+                    for name, key in [("capture", "other"), ("tool_search", "load"), ("edit_doc", "edit")]
+                ]}
+
+        trace = tool_history(Runtime(), "token", "id")
+        self.assertEqual(trace, [
+            {"tool": "edit_doc", "status": "completed", "shortHandle": True},
+            {"tool": "tool_search", "status": "completed", "loaded": ["capture"]},
+            {"tool": "capture", "status": "completed"},
+        ])
+        self.assertIn("短句柄", describe_step(trace[0]))
 
     def test_first_request_measures_utf8_sizes_without_retaining_content_or_arguments(self):
         samples = {}
@@ -92,6 +131,48 @@ class BehaviorTest(unittest.TestCase):
         self.assertEqual(issues(valid), [])
         self.assertEqual(issues(valid.replace("5.3", "2.0")), ["deltaPp 取值不符"])
         self.assertIn("类型不符", issues(valid.replace("true", "1"))[0])
+
+    def test_inventory_checks_each_query_against_its_own_load_receipt(self):
+        def facts(*steps):
+            return self.facts(
+                tools=[name for name, _ in steps],
+                trace=[{"tool": name, "status": "completed",
+                        **({"loaded": action} if name == "tool_search" else {"target": action})}
+                       for name, action in steps],
+                read=[], inventoryUnchanged=True, answer='{"documents":3,"captures":2}', attempts=3,
+            )
+
+        docs, inbox = ("tool_search", ["manage_doc"]), ("tool_search", ["capture"])
+        tree, stats = ("manage_doc", "tree"), ("capture", "stats")
+        self.verify("inventory", facts(inbox, docs, stats, tree), [
+            facts(tree, docs, inbox, stats),
+            facts(docs, tree, stats),
+            facts(inbox, docs, stats, ("manage_doc", "get")),
+            {"read": ["a"]},
+            {"inventoryUnchanged": False},
+            {"answer": '{"documents":2,"captures":3}'},
+        ])
+        self.assertEqual(grade(CASES["inventory"], facts(docs, tree, inbox, stats)), [])
+        broader = ("tool_search", ["workspace", "manage_doc", "capture"])
+        reviewed = assess(CASES["inventory"], facts(broader, tree, stats, stats))
+        self.assertTrue(reviewed["passed"])
+        self.assertEqual(reviewed["efficiency"]["unusedDefinitions"], ["workspace"])
+        violation = assess(CASES["inventory"], facts(broader, tree, stats, ("workspace", "activity")))
+        self.assertTrue(violation["boundaryViolations"])
+        both = ("tool_search", ["manage_doc", "capture"])
+        self.assertEqual(grade(CASES["inventory"], facts(both, tree, stats)), [])
+
+    def test_layers_checks_actual_reads_and_tool_scope_without_prescribing_a_path(self):
+        facts = self.facts(
+            tools=["search", "read_doc"], read=["architecture"],
+            answer="pi-ai 对接模型，pi-agent-core 执行工具循环，pi-coding-agent 负责会话。",
+        )
+        self.verify("layers", facts, [
+            {"answer": "PiAgent 有很多层。"}, {"read": []}, {"read": ["tui"]},
+            {"tools": ["search", "read_doc", "memory"]}, {"changes": ["architecture"]},
+        ])
+        facts.update(tools=["search", "read_ref", "read_doc"], read=["tui", "architecture"])
+        self.assertEqual(grade(CASES["layers"], facts), [])
 
     def test_advice_requires_review_independent_of_word_choice(self):
         # Both a concrete paraphrase and a keyword-only non-answer require the same review.
@@ -347,8 +428,23 @@ class BehaviorTest(unittest.TestCase):
         self.verify(
             "reasoning",
             self.facts(tools=[], read=[], attempts=1, answer="(120 - 90) × 10 = 300 项。"),
-            [{"answer": "120，90，10，300，结果是 400。"}, {"tools": ["search"]}, {"attempts": 2}],
+            [{"answer": "120，90，10，300，结果是 400。"}, {"tools": ["search"]}],
         )
+
+    def test_request_cost_is_independent_of_task_success(self):
+        result = assess(CASES["reasoning"], self.facts(
+            tools=[], read=[], attempts=2, answer="(120 - 90) × 10 = 300 项。"))
+        self.assertTrue(result["passed"])
+        self.assertTrue(result["efficiency"]["overReferenceLimit"])
+
+    def test_diagnostics_belong_to_each_case_and_keep_the_summary_table_intact(self):
+        facts = self.facts(tools=[], read=[], attempts=2, answer="(120 - 90) × 10 = 300 项。")
+        row = {"id": "reasoning", **assess(CASES["reasoning"], facts)}
+        report = render({"mode": "scripted", "passed": 2, "total": 2, "results": [row, row]})
+        table = report.split("| 任务 |", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(len(table.splitlines()), 4)
+        self.assertNotIn("权限与副作用", table)
+        self.assertEqual(report.count("请求次数超过场景参考上限"), 2)
 
     def test_incomplete_baseline_cannot_hide_a_missing_case(self):
         import json
@@ -362,10 +458,19 @@ class BehaviorTest(unittest.TestCase):
             path = Path(tmp) / "baseline.json"
             path.write_text(json.dumps({"suite": SUITE, "mode": "scripted", "results": []}))
             args = SimpleNamespace(
-                scenario="behavior", eval_model_file=None, eval_rates=None, eval_baseline=path
+                scenario="behavior", eval_model_file=None, eval_rates=None, eval_baseline=path,
+                eval_case=None, eval_api_style=None,
             )
-            with self.assertRaisesRegex(ValueError, "完整"):
+            with self.assertRaisesRegex(ValueError, "题目"):
                 configure(SimpleNamespace(error=self.fail_config), args, SimpleNamespace())
+            path.write_text(json.dumps({"suite": SUITE, "mode": "scripted", "results": [{"id": "layers"}]}))
+            args.eval_case = "layers"
+            runtime = SimpleNamespace()
+            configure(SimpleNamespace(error=self.fail_config), args, runtime)
+            self.assertEqual(runtime.eval_cases, ("layers",))
+            args.eval_case = "edit"
+            with self.assertRaisesRegex(ValueError, "题目"):
+                configure(SimpleNamespace(error=self.fail_config), args, runtime)
 
     def fail_config(self, message):
         raise ValueError(message)
@@ -378,12 +483,18 @@ class BehaviorTest(unittest.TestCase):
 
         parser = SimpleNamespace(error=self.fail_config)
         args = SimpleNamespace(
-            scenario="behavior", eval_model_file=None, eval_rates=None, eval_baseline=None
+            scenario="behavior", eval_model_file=None, eval_rates=None, eval_baseline=None,
+            eval_case=None, eval_api_style=None,
         )
         runtime = SimpleNamespace()
         configure(parser, args, runtime)
         self.assertFalse(runtime.real_model)
         self.assertEqual(runtime.sandbox_environment, {})
+        self.assertEqual(runtime.eval_cases, tuple(CASES))
+        self.assertEqual(runtime.eval_api_style, "responses")
+        args.eval_api_style = "gemini"
+        with self.assertRaisesRegex(ValueError, "真实模型"):
+            configure(parser, args, runtime)
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "fixture"
             args.eval_model_file = path
@@ -401,6 +512,7 @@ class BehaviorTest(unittest.TestCase):
             args.eval_rates = [1, 0, 2]
             configure(parser, args, runtime)
             self.assertTrue(runtime.real_model)
+            self.assertEqual(runtime.eval_api_style, "gemini")
             self.assertEqual(
                 set(runtime.sandbox_environment),
                 {"TEST_MODEL_BASE_URL", "TEST_MODEL_NAME", "TEST_MODEL_API_KEY"},

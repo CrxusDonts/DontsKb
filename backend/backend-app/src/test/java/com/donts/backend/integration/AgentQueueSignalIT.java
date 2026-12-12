@@ -18,7 +18,6 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -27,9 +26,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 专用 PG 验证真实任务提交与回滚的本进程唤醒。 */
-@EnabledIfEnvironmentVariable(
-    named = "TEST_DATABASE_URL",
-    matches = "jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/agent_test_[a-f0-9]+")
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
@@ -138,8 +134,13 @@ class AgentQueueSignalIT {
             null);
     var oldMaterial = materials.freeze(owner, racingDoc.id());
     knowledge.saveDocument(
-        owner, racingDoc.id(), racingDoc.revision(), "race-new", racingDoc.content());
+        owner,
+        racingDoc.id(),
+        racingDoc.revision(),
+        "race-new",
+        knowledge.parseMarkdown("new", java.util.List.of()).content());
     var newMaterial = materials.freeze(owner, racingDoc.id());
+    var duplicate = materials.freeze(owner, racingDoc.id());
     try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
       var gate = new java.util.concurrent.CountDownLatch(1);
       var left =
@@ -154,14 +155,30 @@ class AgentQueueSignalIT {
                 gate.await();
                 return taskMaterials.saveMaterial(lease, newMaterial);
               });
+      var repeated =
+          executor.submit(
+              () -> {
+                gate.await();
+                return taskMaterials.saveMaterial(lease, duplicate);
+              });
       gate.countDown();
       var first = left.get(10, java.util.concurrent.TimeUnit.SECONDS);
       var second = right.get(10, java.util.concurrent.TimeUnit.SECONDS);
-      assertThat(first.metadata().id()).isEqualTo(second.metadata().id());
-      assertThat(first.metadata().revision()).isEqualTo(second.metadata().revision());
-      assertThat(first.metadata().sha256()).isEqualTo(second.metadata().sha256());
+      var sameRevision = repeated.get(10, java.util.concurrent.TimeUnit.SECONDS);
+      assertThat(first.metadata().id()).isNotEqualTo(second.metadata().id());
+      assertThat(first.metadata().revision()).isEqualTo(racingDoc.revision());
+      assertThat(second.metadata().revision()).isEqualTo(racingDoc.revision() + 1);
+      assertThat(first.metadata().sha256()).isNotEqualTo(second.metadata().sha256());
+      assertThat(sameRevision.metadata().id()).isEqualTo(second.metadata().id());
+      assertThat(
+              taskMaterials
+                  .material(lease, racingDoc.id(), racingDoc.revision())
+                  .orElseThrow()
+                  .metadata()
+                  .id())
+          .isEqualTo(first.metadata().id());
     }
-    assertThat(taskMaterials.materialViews(lease)).hasSize(1);
+    assertThat(taskMaterials.materialViews(lease)).hasSize(2);
     var pageDoc =
         knowledge.createDocument(
             owner,
@@ -239,8 +256,10 @@ class AgentQueueSignalIT {
                 assertThat(result.getState())
                     .isNotEqualTo(io.agentscope.core.message.ToolResultState.ERROR));
     materials.read(lease, pageDoc.id(), 0);
-    assertThat(taskMaterials.materialViews(lease)).hasSize(2);
-    for (int i = 0; i < 17; i++) {
+    var frozenCount = taskMaterials.materialViews(lease).size();
+    assertThat(frozenCount).isEqualTo(3);
+    // 只留最后一个名额，让两个并发写入竞争它。
+    for (int i = frozenCount; i < 19; i++) {
       var doc =
           knowledge.createDocument(
               owner,

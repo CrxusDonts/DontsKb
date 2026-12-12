@@ -419,6 +419,15 @@ class SandboxWorkspaceEvolutionTest {
     // Refreshed manifest.json must preserve embedded document images from prior projection
     String manifestJson = new String(projected.get("inputs/manifest.json"), StandardCharsets.UTF_8);
     assertThat(manifestJson).contains("\"images\"").contains("chart.png");
+    Map<?, ?>[] manifest = JsonUtils.fromJson(manifestJson, Map[].class);
+    assertThat(manifest)
+        .hasSize(3)
+        .allSatisfy(item -> assertThat(projected).containsKey((String) item.get("path")));
+    String capturePath = (String) synced.getFirst().get("path");
+    assertThat(manifest)
+        .extracting(item -> (String) item.get("path"))
+        .contains("inputs/files/sales.csv", capturePath);
+    assertThat(new String(projected.get(capturePath), StandardCharsets.UTF_8)).isEqualTo("笔记内容");
     verify(remote, times(2)).projectReadOnlyBatch(anyList());
     verify(remote, never()).projectReadOnly(anyString(), any());
 

@@ -242,6 +242,7 @@ class _AgentWorkspaceTraceState extends State<AgentWorkspaceTrace> {
             ),
           ),
         AgentTraceWaterfall(
+          modelName: widget.task['modelName'] as String?,
           result: result,
           active: widget.active,
           loadingSubagentIds: _loadingSubagents,

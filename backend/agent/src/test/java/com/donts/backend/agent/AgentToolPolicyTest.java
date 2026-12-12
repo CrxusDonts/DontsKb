@@ -32,6 +32,7 @@ class AgentToolPolicyTest {
           "edit_doc",
           "search",
           "read_ref",
+          "tool_search",
           "capture",
           "manage_doc",
           "manage_blog",
@@ -57,7 +58,7 @@ class AgentToolPolicyTest {
     expected.addAll(SKILL);
     expected.add("render_diagram");
     expected.add("memory");
-    expected.addAll(Set.of("mcp_discover", "mcp_call"));
+    expected.addAll(Set.of("mcp_call"));
     expected.addAll(List.of("read_file", "write_file", "edit_file", "execute", "publish_output"));
     assertThat(AgentTool.values())
         .extracting(AgentTool::getCode)
@@ -181,7 +182,7 @@ class AgentToolPolicyTest {
     v3.addAll(SKILL);
     v3.add("render_diagram");
     v3.add("memory");
-    v3.addAll(Set.of("mcp_discover", "mcp_call"));
+    v3.addAll(Set.of("mcp_call"));
     assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).containsExactlyInAnyOrderElementsOf(v3);
     Set<String> implemented = new HashSet<>(v3);
     implemented.addAll(AgentToolNames.SANDBOX_NAMES);

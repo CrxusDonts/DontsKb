@@ -21,6 +21,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.media.HtmlEmbedNo
 import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.HorizontalRuleNode;
+import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
@@ -34,7 +35,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 
-/** 负责 {@code read_doc} 工具的 Schema 定义及 markdown / outline / block 三视图有界读取执行。 */
+/** 负责 {@code read_doc} 工具的 Schema 定义及 正文、章节、匹配片段与块结构的有界读取执行。 */
 final class DocumentReadHandler {
   /** 大纲单页默认返回块数。 */
   private static final int DEFAULT_OUTLINE_LIMIT = 64;
@@ -117,8 +118,31 @@ final class DocumentReadHandler {
   /** 读取模式：块大纲。 */
   private static final String MODE_OUTLINE = "outline";
 
+  /** 默认短文读正文，长文按标题给出章节开头。 */
+  private static final String MODE_OVERVIEW = "overview";
+
+  /** 读取模式：目录。 */
+  private static final String MODE_TOC = "toc";
+
+  /** 读取模式：章节。 */
+  private static final String MODE_SECTION = "section";
+
+  /** 读取模式：匹配片段。 */
+  private static final String MODE_MATCHES = "matches";
+
   /** 读取模式：单块详情。 */
   private static final String MODE_BLOCK = "block";
+
+  /** 解码器与公开定义支持同一组视图。 */
+  private static final List<String> MODES =
+      List.of(
+          MODE_OVERVIEW,
+          MODE_MARKDOWN,
+          MODE_OUTLINE,
+          MODE_BLOCK,
+          MODE_TOC,
+          MODE_SECTION,
+          MODE_MATCHES);
 
   /** 错误码：入参非法。 */
   private static final String CODE_INVALID_ARGUMENT = "invalid_argument";
@@ -135,7 +159,7 @@ final class DocumentReadHandler {
   static ToolBase.Builder definition() {
     return ToolBase.builder()
         .name(AgentToolNames.READ_DOC)
-        .description("按 ID 读取文章标题、修订号和内容。正文与块源码按 16 KiB 分页。")
+        .description("按 search 返回的文档句柄读文章。默认读概览，可直接据此回答。需要更多上下文时按目录定位章节或查关键词。")
         .readOnly(true)
         .concurrencySafe(true)
         .inputSchema(INPUT.jsonSchema());
@@ -143,22 +167,31 @@ final class DocumentReadHandler {
 
   private static ToolInputSchema<ReadRequest> readSchema() {
     Map<String, Object> properties = new LinkedHashMap<>();
-    properties.put(FIELD_DOCUMENT_ID, ToolSchemas.described(ToolSchemas.string(), "要读取的知识文档 ID"));
+    properties.put(FIELD_DOCUMENT_ID, DocumentLocator.schema());
     properties.put(
         FIELD_MODE,
         ToolSchemas.described(
-            ToolSchemas.stringEnum(List.of(MODE_MARKDOWN, MODE_OUTLINE, MODE_BLOCK)),
-            "markdown 默认读正文，outline 列出块及 ID，block 读单块、嵌入源码或图片预览"));
+            ToolSchemas.stringEnum(MODES),
+            "overview 默认短文正文或长文目录附摘录，toc 仅目录，section 章节含子节，matches 关键词片段，markdown 完整正文分页，outline 编辑用块列表，block 单块或图片"));
+    properties.put(
+        MODE_SECTION,
+        ToolSchemas.described(ToolSchemas.string(), "仅 section 必填，传入目录或匹配结果的 s1 等章节号"));
+    properties.put(
+        "query",
+        ToolSchemas.described(ToolSchemas.stringRange(1, 200), "仅 matches 必填，按字面量匹配，不区分大小写"));
     properties.put(FIELD_BLOCK_ID, ToolSchemas.described(ToolSchemas.string(), "仅 block 必填"));
     properties.put(
         FIELD_PARENT_BLOCK_ID,
         ToolSchemas.described(ToolSchemas.string(), "仅 outline 可选，列出容器直接子块，默认列顶层"));
     properties.put(
         FIELD_OFFSET,
-        ToolSchemas.described(ToolSchemas.integerMin(0), "续读偏移，outline 按块，其余按 UTF-16 字符，默认 0"));
+        ToolSchemas.described(
+            ToolSchemas.integerMin(0), "续读偏移，按返回的 mode 和 nextOffset 续读，正文按 UTF-16 字符，列表按条"));
     properties.put(
         FIELD_LIMIT,
-        ToolSchemas.described(ToolSchemas.integerRange(1, MAX_OUTLINE_LIMIT), "仅 outline，默认 64 块"));
+        ToolSchemas.described(
+            ToolSchemas.integerRange(1, MAX_OUTLINE_LIMIT),
+            "toc、matches、outline 的条数，matches 默认 5，其余 64"));
     return ToolInputSchema.object(properties, List.of(FIELD_DOCUMENT_ID), ReadRequest::decode);
   }
 
@@ -168,21 +201,35 @@ final class DocumentReadHandler {
    * @param documentId 文档标识
    * @param mode 读取视图
    * @param targetId 目标块或大纲父块标识
+   * @param selector 章节号或片段关键词
    * @param offset 读取偏移
    * @param limit 大纲分页大小
    */
   private record ReadRequest(
-      String documentId, String mode, String targetId, int offset, int limit) {
+      String documentId, String mode, String targetId, String selector, int offset, int limit) {
     static ReadRequest decode(Map<String, Object> args) {
       String id = ToolInputSchema.text(args, FIELD_DOCUMENT_ID);
       String mode =
-          StringUtils.defaultIfBlank(ToolInputSchema.text(args, FIELD_MODE), MODE_MARKDOWN);
-      if (!List.of(MODE_MARKDOWN, MODE_OUTLINE, MODE_BLOCK).contains(mode)) {
-        throw new IllegalArgumentException("mode 仅支持 markdown / outline / block。");
+          StringUtils.defaultIfBlank(ToolInputSchema.text(args, FIELD_MODE), MODE_OVERVIEW);
+      if (!MODES.contains(mode)) {
+        throw new IllegalArgumentException("不支持的 read_doc 视图。");
       }
-      if (!MODE_OUTLINE.equals(mode)
-          && (args.containsKey(FIELD_LIMIT) || args.containsKey(FIELD_PARENT_BLOCK_ID))) {
-        throw new IllegalArgumentException("parentBlockId 和 limit 仅用于 outline。");
+      String section = ToolInputSchema.text(args, MODE_SECTION);
+      String query = ToolInputSchema.text(args, "query");
+      if (MODE_SECTION.equals(mode) != (section != null)
+          || (section != null && !section.matches("s[1-9][0-9]*"))) {
+        throw new IllegalArgumentException("仅 mode=section 时需提供 section，如 s1。");
+      }
+      if (MODE_MATCHES.equals(mode) != (query != null)
+          || (query != null && query.codePointCount(0, query.length()) > 200)) {
+        throw new IllegalArgumentException("仅 mode=matches 时需提供 1 到 200 字的 query。");
+      }
+      if (!MODE_OUTLINE.equals(mode) && args.containsKey(FIELD_PARENT_BLOCK_ID)) {
+        throw new IllegalArgumentException("parentBlockId 仅用于 outline。");
+      }
+      if (!List.of(MODE_OUTLINE, MODE_MATCHES, MODE_TOC).contains(mode)
+          && args.containsKey(FIELD_LIMIT)) {
+        throw new IllegalArgumentException("limit 仅用于 outline、toc 和 matches。");
       }
       String block = ToolInputSchema.text(args, FIELD_BLOCK_ID);
       if (MODE_BLOCK.equals(mode) != (block != null)) {
@@ -192,8 +239,13 @@ final class DocumentReadHandler {
           MODE_BLOCK.equals(mode) ? block : ToolInputSchema.text(args, FIELD_PARENT_BLOCK_ID);
       int offset = ToolInputSchema.integer(args, FIELD_OFFSET, 0, 0, Integer.MAX_VALUE);
       int limit =
-          ToolInputSchema.integer(args, FIELD_LIMIT, DEFAULT_OUTLINE_LIMIT, 1, MAX_OUTLINE_LIMIT);
-      return new ReadRequest(id, mode, target, offset, limit);
+          ToolInputSchema.integer(
+              args,
+              FIELD_LIMIT,
+              MODE_MATCHES.equals(mode) ? 5 : DEFAULT_OUTLINE_LIMIT,
+              1,
+              MAX_OUTLINE_LIMIT);
+      return new ReadRequest(id, mode, target, section == null ? query : section, offset, limit);
     }
   }
 
@@ -214,7 +266,11 @@ final class DocumentReadHandler {
       return NativeToolFailure.ERROR.result(
           callId, AgentToolNames.READ_DOC, CODE_INVALID_ARGUMENT, invalid.getMessage());
     }
-    String documentId = request.documentId();
+    DocumentLocator targetDoc = DocumentLocator.resolve(documentReads, lease, request.documentId());
+    if (targetDoc == null) {
+      return DocumentLocator.unknown(callId, AgentToolNames.READ_DOC);
+    }
+    String documentId = targetDoc.documentId();
     KnowledgeApi.DocumentSnapshot snapshot;
     try {
       snapshot = knowledge.readSnapshot(lease.ownerId(), documentId);
@@ -224,6 +280,9 @@ final class DocumentReadHandler {
             callId, AgentToolNames.READ_DOC, CODE_NOT_FOUND, "文档不存在或无权访问：" + documentId);
       }
       throw failure;
+    }
+    if (!targetDoc.matchesRevision(snapshot.revision())) {
+      return DocumentLocator.conflict(callId, AgentToolNames.READ_DOC);
     }
     // 2. 先解析目标并准备请求的视图，未命中的块不能成为已读证据。
     EditorNode root = snapshot.content().editor();
@@ -236,18 +295,51 @@ final class DocumentReadHandler {
     payload.put(FIELD_DOCUMENT_ID, snapshot.id());
     payload.put(FIELD_TITLE, snapshot.title());
     payload.put("revision", snapshot.revision());
-    payload.put(FIELD_MODE, request.mode());
+    String mode = request.mode();
+    if (MODE_OVERVIEW.equals(mode) && !DocumentPassages.needsOverview(root)) {
+      mode = MODE_MARKDOWN;
+    }
+    payload.put(FIELD_MODE, mode);
     ImageBlock image = null;
-    switch (request.mode()) {
-      case MODE_OUTLINE -> fillOutline(target, request, payload);
-      case MODE_BLOCK ->
-          image = fillBlock(assets, lease, visionSupported, target, request.offset(), payload);
-      case MODE_MARKDOWN -> fillMarkdown(knowledge, snapshot, request.offset(), payload);
+    boolean evidence;
+    switch (mode) {
+      case MODE_OVERVIEW, MODE_TOC, MODE_MATCHES -> {
+        evidence =
+            DocumentPassages.page(
+                root,
+                request.selector(),
+                request.offset(),
+                request.limit(),
+                MODE_OVERVIEW.equals(mode),
+                payload);
+      }
+      case MODE_SECTION -> {
+        DocumentContent section = DocumentPassages.section(snapshot.content(), request.selector());
+        if (section == null) {
+          return NativeToolFailure.ERROR.result(
+              callId, AgentToolNames.READ_DOC, CODE_NOT_FOUND, "章节不存在，可用 toc 查看目录。");
+        }
+        payload.put(MODE_SECTION, request.selector());
+        fillMarkdown(knowledge, section, request.offset(), payload);
+        evidence = StringUtils.isNotBlank((String) payload.get(FIELD_CONTENT));
+      }
+      case MODE_OUTLINE -> evidence = fillOutline(target, request, payload);
+      case MODE_BLOCK -> {
+        image = fillBlock(assets, lease, visionSupported, target, request.offset(), payload);
+        String field =
+            DocumentBlockAssetReader.usesOffsetForAssetSource(target) ? "source" : FIELD_CONTENT;
+        evidence = image != null || StringUtils.isNotBlank((String) payload.get(field));
+      }
+      case MODE_MARKDOWN -> {
+        fillMarkdown(knowledge, snapshot.content(), request.offset(), payload);
+        evidence = StringUtils.isNotBlank((String) payload.get(FIELD_CONTENT));
+      }
       default -> throw new IllegalStateException("未知视图 " + request.mode());
     }
 
     // 3. 仅成功准备好的结果登记一次已读版本，并附带同一份短句柄。
-    if (documentReads != null) {
+    putIfNotBlank(payload, "handle", targetDoc.handle());
+    if (evidence && documentReads != null) {
       String handle =
           documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
       putIfNotBlank(payload, "handle", handle);
@@ -261,7 +353,7 @@ final class DocumentReadHandler {
         .withIdAndName(callId, AgentToolNames.READ_DOC);
   }
 
-  private static void fillOutline(
+  private static boolean fillOutline(
       EditorNode target, ReadRequest request, Map<String, Object> payload) {
     putIfNotBlank(payload, FIELD_PARENT_BLOCK_ID, request.targetId());
     List<EditorNode> blocks = directBlockChildren(target);
@@ -281,6 +373,8 @@ final class DocumentReadHandler {
     if (truncated) {
       payload.put(FIELD_NEXT_OFFSET, end);
     }
+    return outline.stream()
+        .anyMatch(item -> StringUtils.isNotBlank((String) item.get(FIELD_EXCERPT)));
   }
 
   private static ImageBlock fillBlock(
@@ -309,11 +403,8 @@ final class DocumentReadHandler {
   }
 
   private static void fillMarkdown(
-      KnowledgeApi knowledge,
-      KnowledgeApi.DocumentSnapshot snapshot,
-      int offset,
-      Map<String, Object> payload) {
-    String markdown = knowledge.renderMarkdown(snapshot.content()).markdown();
+      KnowledgeApi knowledge, DocumentContent content, int offset, Map<String, Object> payload) {
+    String markdown = knowledge.renderMarkdown(content).markdown();
     BoundedToolOutput.TextSlice slice = BoundedToolOutput.readText(markdown, offset);
     payload.put(FIELD_CONTENT, slice.text());
     payload.put(FIELD_TOTAL_CHARS, slice.totalChars());

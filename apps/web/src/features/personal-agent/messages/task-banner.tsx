@@ -90,6 +90,7 @@ export function TaskBanner({
   resume,
   workflow,
   recovery,
+  hasAnswer = false,
   compact = false,
 }: {
   status: PersonalTask['status'];
@@ -103,6 +104,7 @@ export function TaskBanner({
   resume?: (() => void) | undefined;
   workflow?: PersonalTask['workflow'];
   recovery?: ReactNode;
+  hasAnswer?: boolean;
   compact?: boolean | undefined;
 }) {
   const queued = status === 'queued';
@@ -111,7 +113,10 @@ export function TaskBanner({
   if (!queued && !blocked && !cancelled && status !== 'completed') return null;
   const declined = blocked && blocker === 'proposal_rejected';
   const interruptedReview = declined || (blocked && blocker === 'revision_conflict');
+  const stopped = cancelled || (blocked && blocker === 'execution_stopped');
+  const stoppedLabel = hasAnswer ? '已停止 · 已保留生成的回答' : '已停止 · 尚未生成回答';
   const unfulfilled = (deliveries ?? []).filter(item => {
+    if (stopped && item.kind === 'answer' && (item.status === 'pending' || item.status === 'incomplete')) return false;
     // An interrupted review already explains why the task has no final answer.
     if (interruptedReview && item.kind === 'answer' && item.status === 'incomplete') return false;
     return item.required && item.status !== 'delivered' && item.status !== 'pending_approval';
@@ -128,8 +133,15 @@ export function TaskBanner({
   const gapHeadline = requiresVerification ? blockerReasons.external_outcome_unknown : '还有以下交付项尚未完成。';
 
   const limit = blocked && (blocker === 'agent_budget_exhausted' || blocker === 'payload_too_large');
-  const stopped = blocked && blocker === 'execution_stopped';
-  const Icon = queued ? Clock : limit ? TriangleExclamationPoint : blocked || hasDeliveryGap ? CirclePause : Square;
+  const Icon = queued
+    ? Clock
+    : stopped
+      ? Square
+      : limit
+        ? TriangleExclamationPoint
+        : blocked || hasDeliveryGap
+          ? CirclePause
+          : Square;
   const resumeLabel = !workflow
     ? '继续任务'
     : blocker === 'proposal_expired'
@@ -141,7 +153,11 @@ export function TaskBanner({
           visual_review: '重新检查图',
           prepare_review: '重试准备审阅',
         }[workflow.step];
-  const warning = limit || (((blocked && !declined) || hasDeliveryGap || requiresVerification) && !stopped);
+  const warning =
+    limit ||
+    requiresVerification ||
+    unfulfilled.some(item => item.status === 'failed') ||
+    (((blocked && !declined) || hasDeliveryGap) && !stopped);
   const headline = queued
     ? '排队中'
     : limit
@@ -150,14 +166,12 @@ export function TaskBanner({
           ? '生成内容已达到本次长度上限，当前结果已保留。'
           : '本次处理已达到执行上限，当前结果已保留。'))
       : stopped
-        ? '已停止 · 已生成的内容保留'
+        ? stoppedLabel
         : blocked
           ? workflow?.step === 'visual_review' && blocker === 'agent_model_unavailable'
             ? '选择支持图像的模型后，可以重新检查这张图。'
             : reason || (hasDeliveryGap ? gapHeadline : '处理已暂停，请稍后继续。')
-          : cancelled
-            ? '已停止 · 已生成的内容保留'
-            : gapHeadline;
+          : gapHeadline;
 
   if (queued) {
     return (
@@ -206,6 +220,9 @@ export function TaskBanner({
         <Icon aria-hidden className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
           {headline}
+          {stopped && requiresVerification && (
+            <span className="mt-1 block leading-relaxed">{blockerReasons.external_outcome_unknown}</span>
+          )}
           {saved && <span className="mt-1 block leading-relaxed">{saved}</span>}
         </span>
         {blocked && !requiresVerification && resume && (
@@ -230,7 +247,7 @@ export function TaskBanner({
               <li key={item.deliveryId} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
                 <span className="break-words [overflow-wrap:anywhere] font-medium text-kb-ink">{item.label}</span>
                 <span className="kb-glass-chrome shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-kb-ink-2">
-                  {deliveryStatusLabels[item.status] ?? '待处理'}
+                  {stopped && item.status === 'pending' ? '未完成' : deliveryStatusLabels[item.status]}
                 </span>
                 {itemReason && itemReason !== headline && (
                   <span className="break-words [overflow-wrap:anywhere] text-kb-ink-2">{itemReason}</span>

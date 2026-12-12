@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.execution;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -117,8 +118,8 @@ class DeliveryCitationRepairAndExpansionTest {
     when(workingSetStore.documentReads(OWNER, CONV)).thenReturn(List.of());
     when(workingSetStore.productFacts(OWNER, CONV)).thenReturn(List.of());
     when(materialStore.readMaterialIds(OWNER, TASK, 1L)).thenReturn(Set.of());
-    when(materialStore.material(eq(lease), any())).thenReturn(Optional.empty());
-    when(materialStore.findConversationReadMaterial(eq(OWNER), eq(CONV), any(), any()))
+    when(materialStore.material(eq(lease), any(), anyLong())).thenReturn(Optional.empty());
+    when(materialStore.findConversationReadMaterial(eq(OWNER), eq(CONV), any(), anyLong()))
         .thenReturn(Optional.empty());
   }
 
@@ -192,13 +193,16 @@ class DeliveryCitationRepairAndExpansionTest {
             .updatedAt(Instant.EPOCH)
             .tags(List.of())
             .build();
-    when(knowledge.readSnapshot(OWNER, DOC_ID)).thenReturn(snapshot);
+    when(knowledge.readRevision(OWNER, DOC_ID, snapshot.revision()))
+        .thenReturn(
+            new KnowledgeApi.DocumentRevisionSnapshot(
+                snapshot.id(), snapshot.title(), snapshot.content(), snapshot.revision()));
     when(knowledge.renderMarkdown(content))
         .thenReturn(new KnowledgeApi.MarkdownText("# 架构演进方案\n\n已更新完整内容。", List.of()));
 
     AtomicReference<MaterialContent> stored = new AtomicReference<>();
     Set<String> readIds = new HashSet<>();
-    when(materialStore.material(lease, DOC_ID))
+    when(materialStore.material(lease, DOC_ID, 3L))
         .thenAnswer(inv -> Optional.ofNullable(stored.get()));
     when(materialStore.saveMaterial(eq(lease), any()))
         .thenAnswer(
@@ -264,13 +268,16 @@ class DeliveryCitationRepairAndExpansionTest {
             .updatedAt(Instant.EPOCH)
             .tags(List.of())
             .build();
-    when(knowledge.readSnapshot(OWNER, DOC_ID)).thenReturn(snapshot);
+    when(knowledge.readRevision(OWNER, DOC_ID, snapshot.revision()))
+        .thenReturn(
+            new KnowledgeApi.DocumentRevisionSnapshot(
+                snapshot.id(), snapshot.title(), snapshot.content(), snapshot.revision()));
     when(knowledge.renderMarkdown(content))
         .thenReturn(new KnowledgeApi.MarkdownText("正文内容", List.of()));
 
     AtomicReference<MaterialContent> stored = new AtomicReference<>();
     Set<String> readIds = new HashSet<>();
-    when(materialStore.material(lease, DOC_ID))
+    when(materialStore.material(lease, DOC_ID, 3L))
         .thenAnswer(inv -> Optional.ofNullable(stored.get()));
     when(materialStore.saveMaterial(eq(lease), any()))
         .thenAnswer(

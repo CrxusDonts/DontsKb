@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class AcceptanceLayoutTest(unittest.TestCase):
     def test_agent_scenarios_are_importable_from_the_categorized_package(self):
-        for name in ('artifacts', 'execution', 'experience', 'history', 'model_settings',
-                     'mysql', 'rich_content', 'sandbox', 'semantics', 'service_settings', 'streaming'):
+        for name in ('delivery', 'execution', 'experience', 'model_settings', 'mysql',
+                     'queue', 'sandbox', 'service_settings', 'streaming'):
             with self.subTest(name=name):
                 try:
                     module = importlib.import_module('scripts.acceptance.agent.' + name)

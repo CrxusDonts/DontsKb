@@ -14,6 +14,8 @@ import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -528,9 +530,10 @@ class DelegateTasksToolTest {
       reactor.core.scheduler.Scheduler scheduler) {
     return new DelegateTasksTool(
         store,
-        new UnifiedSearchTool(null, mock(ObjectProvider.class), openReference),
+        new UnifiedSearchTool(
+            null, mock(ObjectProvider.class), openReference, mock(SearchHandleIndex.class)),
         new DocumentAuthoringTools(null, null, null, null, scheduler),
-        new UnifiedReadRefTool(openReference, null, null, null, null),
+        new UnifiedReadRefTool(openReference, null, null, mock(ConversationStore.class)),
         executionResults,
         mock(TaskBudgetStore.class),
         mock(TaskFence.class),

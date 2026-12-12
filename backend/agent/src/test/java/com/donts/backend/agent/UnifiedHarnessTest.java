@@ -12,8 +12,9 @@ import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactSources;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
-import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.OpenReference;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.SearchHandleIndex;
 import com.donts.backend.agent.application.execution.LoopProgressGuard;
 import com.donts.backend.agent.application.execution.TaskDelivery;
 import com.donts.backend.agent.application.execution.dto.DeliveryProgress;
@@ -77,6 +78,7 @@ import reactor.core.scheduler.Schedulers;
 class UnifiedHarnessTest {
   static final Set<String> EXPECTED =
       Set.of(
+          AgentToolNames.TOOL_SEARCH,
           AgentToolNames.SEARCH,
           AgentToolNames.READ_REF,
           AgentToolNames.READ_DOC,
@@ -87,7 +89,6 @@ class UnifiedHarnessTest {
           AgentToolNames.MANAGE_DOC,
           AgentToolNames.MANAGE_BLOG,
           AgentToolNames.WORKSPACE,
-          AgentToolNames.MCP_DISCOVER,
           AgentToolNames.MCP_CALL);
   static final Set<String> WRITES = AgentToolNames.WRITES;
   final TaskStore tasks = mock(TaskStore.class);
@@ -116,8 +117,12 @@ class UnifiedHarnessTest {
           null,
           fence,
           Schedulers.immediate());
-  final McpDiscoverToolHandler mcpDiscover =
-      new McpDiscoverToolHandler(connections, fence, Schedulers.immediate());
+  final ToolSearch toolSearch =
+      new ToolSearch(
+          new com.donts.backend.agent.infrastructure.engine.mcp.McpToolDirectory(
+              connections, fence),
+          (o, q, d) -> Map.of(),
+          Schedulers.immediate());
   final McpCallToolHandler mcpCall =
       new McpCallToolHandler(
           connections,
@@ -132,15 +137,12 @@ class UnifiedHarnessTest {
 
   @SuppressWarnings("unchecked")
   final UnifiedSearchTool unifiedSearch =
-      new UnifiedSearchTool(search, mock(ObjectProvider.class), openReference);
+      new UnifiedSearchTool(
+          search, mock(ObjectProvider.class), openReference, mock(SearchHandleIndex.class));
 
   final UnifiedReadRefTool unifiedReadRef =
       new UnifiedReadRefTool(
-          openReference,
-          materials,
-          materialStore,
-          knowledgeApi,
-          mock(ConversationDocumentReads.class));
+          openReference, materials, materialStore, mock(ConversationStore.class));
   final RunLease lease =
       RunLease.builder()
           .runId("run")
@@ -199,6 +201,7 @@ class UnifiedHarnessTest {
             mock(com.donts.backend.agent.application.skill.AgentSkills.class),
             mock(com.donts.backend.agent.application.conversation.port.ConversationStore.class),
             mock(com.donts.backend.agent.application.schedule.port.ScheduleStore.class),
+            mock(OpenReference.class),
             approvals));
   }
 
@@ -286,7 +289,7 @@ class UnifiedHarnessTest {
     when(approvalProvider.getIfAvailable()).thenReturn(approvalStore);
     return new AgentScopeEngine(
         memory,
-        mcpDiscover,
+        toolSearch,
         mcpCall,
         authoringTools,
         diagramRenderTool,
@@ -330,6 +333,10 @@ class UnifiedHarnessTest {
   }
 
   Toolkit toolkit() {
+    return toolkit(currentSnapshot());
+  }
+
+  Toolkit toolkit(CapabilitySnapshot snapshot) {
     Toolkit kit = new Toolkit();
     var handlers =
         new ArrayList<com.donts.backend.agent.application.execution.tool.ToolHandler<?, ?>>();
@@ -358,7 +365,7 @@ class UnifiedHarnessTest {
         List.of(
             authoringTools.toolkit(lease, () -> true, ApprovalMode.DEFAULT, null, null),
             diagramRenderTool.toolkit(lease, () -> true, null, () -> true),
-            mcpDiscover.toolkit(lease),
+            toolSearch.toolkit(lease, snapshot.toolNames(), false),
             mcpCall.toolkit(lease, ApprovalMode.DEFAULT, null),
             new UserInputTools(
                     mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate())
@@ -460,9 +467,7 @@ class UnifiedHarnessTest {
   @Test
   void engineReadsFrozenCatalogAndNeverStartsUnadmittedSandbox() {
     Set<String> frozen = new HashSet<>(EXPECTED);
-    frozen.removeAll(
-        Set.of(
-            AgentToolNames.MCP_DISCOVER, AgentToolNames.MCP_CALL, AgentToolNames.RENDER_DIAGRAM));
+    frozen.removeAll(Set.of(AgentToolNames.MCP_CALL, AgentToolNames.RENDER_DIAGRAM));
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
@@ -487,7 +492,8 @@ class UnifiedHarnessTest {
                   assertThat(tools)
                       .extracting(ToolSchema::getName)
                       .isSorted()
-                      .containsExactlyInAnyOrderElementsOf(frozen)
+                      .containsExactlyInAnyOrderElementsOf(
+                          CurrentEngineFixtures.initialTools(frozen))
                       .doesNotContain("delegate_tasks");
                   assertThat(messages.getFirst().getTextContent()).doesNotContain("只有远端工作区");
                   return text();
@@ -531,9 +537,7 @@ class UnifiedHarnessTest {
   @Test
   void admittedCatalogCanOmitUnavailableMcpAndArtifactTools() {
     Toolkit restricted = toolkit();
-    for (String name :
-        List.of(
-            AgentToolNames.MCP_DISCOVER, AgentToolNames.MCP_CALL, AgentToolNames.RENDER_DIAGRAM)) {
+    for (String name : List.of(AgentToolNames.MCP_CALL, AgentToolNames.RENDER_DIAGRAM)) {
       restricted.removeTool(name);
     }
     CapabilitySnapshot snapshot =
@@ -641,7 +645,8 @@ class UnifiedHarnessTest {
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .isSorted()
-                  .containsExactlyInAnyOrderElementsOf(currentNames());
+                  .containsExactlyInAnyOrderElementsOf(
+                      CurrentEngineFixtures.initialTools(currentNames()));
               return text();
             });
     var middleware = middleware(snapshot);
@@ -937,7 +942,8 @@ class UnifiedHarnessTest {
                   assertThat(tools)
                       .extracting(ToolSchema::getName)
                       .isSorted()
-                      .containsExactlyInAnyOrderElementsOf(currentNames());
+                      .containsExactlyInAnyOrderElementsOf(
+                          CurrentEngineFixtures.initialTools(currentNames()));
                   return text();
                 }));
     var memory = mock(PersonalMemoryStore.class);

@@ -8,19 +8,25 @@ import static org.mockito.Mockito.when;
 import com.donts.backend.agent.application.content.DocumentAuthoringService;
 import com.donts.backend.agent.application.content.dto.DocumentWriteCommand;
 import com.donts.backend.agent.application.content.dto.DocumentWriteResult;
+import com.donts.backend.agent.application.conversation.CitationHandleResolver;
+import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
 import com.donts.backend.agent.application.conversation.ConversationMessageService;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
+import com.donts.backend.agent.application.conversation.dto.SearchCandidate;
 import com.donts.backend.agent.application.conversation.dto.SentReference;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.execution.dto.ToolCall;
+import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
+import com.donts.backend.agent.application.systemtools.WorkspaceToolHandler;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
@@ -34,6 +40,7 @@ import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
+import com.donts.backend.agent.infrastructure.engine.research.UnifiedSearchTool;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.capture.application.CaptureCommandService;
@@ -80,6 +87,10 @@ class AgentReferenceAcceptanceIT {
   @Autowired ConversationMessageService messages;
   @Autowired ConversationStore conversations;
   @Autowired OpenReference references;
+  @Autowired UnifiedSearchTool search;
+  @Autowired WorkspaceToolHandler workspace;
+  @Autowired ConversationDocumentReads documentReads;
+  @Autowired CitationHandleResolver citationHandles;
   @Autowired KnowledgeApi knowledge;
   @Autowired CaptureAgentApi captures;
   @Autowired CaptureCommandService captureCommands;
@@ -112,6 +123,66 @@ class AgentReferenceAcceptanceIT {
     doReturn(session).when(executionIdentity).capture();
     PersonalModelFixture.select(modelProviders, profiles, owner);
     conversation = conversations.createConversation(session, id(), null, null).id();
+  }
+
+  @Test
+  void searchIssuesStableScopedHandlesWithoutConferringCitationEvidence() {
+    var article = createArticle("检索分层", "文章正文");
+    var command =
+        PostMessageCommand.builder()
+            .conversationId(conversation)
+            .operationId(id())
+            .content("核对分层")
+            .build();
+    messages.postMessage(command);
+    var lease = tasks.claim().orElseThrow();
+    try {
+      var input = search.inputSchema(false).decode(Map.of("query", "检索分层"));
+      var call =
+          ToolCall.builder().lease(lease).callId(id()).toolName("search").inputHash("hash").build();
+      var hits =
+          ((ToolOutcome.Succeeded<List<SearchCandidate>>) search.invoke(input, call)).value();
+      assertThat(hits).extracting(SearchCandidate::handle).containsExactly("d1");
+      assertThat(
+              ((ToolOutcome.Succeeded<List<SearchCandidate>>) search.invoke(input, call)).value())
+          .isEqualTo(hits);
+      var args =
+          workspace
+              .inputSchema(true)
+              .decode(Map.of("action", "references_list", "refType", "document"));
+      var recent =
+          (ToolOutcome.Succeeded<Object>)
+              workspace.invoke(
+                  args,
+                  ToolCall.builder()
+                      .lease(lease)
+                      .callId(id())
+                      .toolName("workspace")
+                      .inputHash("browse")
+                      .build());
+      assertThat(recent.value().toString())
+          .contains("d1", article.title())
+          .doesNotContain(article.id());
+      assertThat(documentReads.resolve(lease, "d1"))
+          .contains(new DocumentRef(article.id(), article.revision()));
+      assertThat(documentReads.resolve(lease.toBuilder().conversationId(id()).build(), "d1"))
+          .isEmpty();
+      assertThat(documentReads.resolve(lease.toBuilder().ownerId(id()).build(), "d1")).isEmpty();
+      var resolve = citationHandles.liveResolver(lease);
+      assertThat(resolve.apply("d1")).isNull();
+      assertThat(references.open(lease, "d1", 0, 100).content()).contains("文章正文");
+      assertThat(resolve.apply("d1")).isNotBlank();
+      knowledge.saveDocument(owner, article.id(), 1, "检索分层", content("更新后正文"));
+      var knowledgeOnly =
+          search.inputSchema(false).decode(Map.of("query", "检索分层", "scope", "knowledge"));
+      var updated =
+          ((ToolOutcome.Succeeded<List<SearchCandidate>>) search.invoke(knowledgeOnly, call))
+              .value();
+      assertThat(updated).extracting(SearchCandidate::handle).containsExactly("d2");
+      assertThat(resolve.apply("d2")).isNull();
+    } finally {
+      tasks.finish(lease, null, "acceptance_finished");
+    }
   }
 
   @Test

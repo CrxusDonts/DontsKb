@@ -16,6 +16,7 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentAuthori
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
+import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.tool.ToolCallParam;
@@ -37,7 +38,10 @@ class ConversationReadToolTest {
         new DocumentContent(
             4,
             new DocNode(
-                List.of(new ParagraphNode("00000000-0000-4000-8000-000000000001", List.of()))));
+                List.of(
+                    new ParagraphNode(
+                        "00000000-0000-4000-8000-000000000001",
+                        List.of(new TextNode("正文内容", null))))));
     var snapshot =
         KnowledgeApi.DocumentSnapshot.builder()
             .id("doc")
@@ -68,7 +72,7 @@ class ConversationReadToolTest {
             .getTool(AgentToolNames.READ_DOC)
             .callAsync(ToolCallParam.builder().toolUseBlock(call).input(input).build())
             .block();
-    assertThat(result.getOutput().toString()).contains("doc", "7");
+    assertThat(result.getOutput().toString()).contains("doc", "7", "正文内容");
     verify(store).recordRead(lease, "doc", "真实标题", 7);
   }
 }

@@ -16,6 +16,7 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ApprovalMode;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.infrastructure.engine.context.ImageDownscaler;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
@@ -77,6 +78,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -104,6 +106,96 @@ class DocumentReadHandlerTest {
           .build();
 
   @Test
+  void shortHandlesSelectRevisionScopedSectionsWithoutReadingTheWholeDocument() {
+    var root =
+        new DocNode(
+            List.of(
+                new HeadingNode("h1", 2, List.of(new TextNode("重复标题", null))),
+                    paragraph("p1", "正文首段"),
+                new HeadingNode("h2", 3, List.of(new TextNode("子标题", null))),
+                    paragraph("p2", "包含 Pi-AI 的嵌套段落"),
+                new HeadingNode("h3", 2, List.of(new TextNode("重复标题", null))),
+                    paragraph("p3", "文末".repeat(1200))));
+    var knowledge = mockKnowledge(root);
+    var reads = mock(ConversationDocumentReads.class);
+    when(reads.resolve(LEASE, "d1")).thenReturn(Optional.of(new DocumentRef(DOC_ID, 5L)));
+    when(reads.record(LEASE, DOC_ID, "综合文档", 5L)).thenReturn("d1");
+    when(knowledge.renderMarkdown(any()))
+        .thenAnswer(
+            invocation -> {
+              DocumentContent section = invocation.getArgument(0);
+              return new KnowledgeApi.MarkdownText(section.plainText(), List.of());
+            });
+    var toc =
+        parseJson(
+            DocumentReadHandler.execute(
+                knowledge,
+                reads,
+                null,
+                LEASE,
+                false,
+                callParam(Map.of("documentId", "d1", "mode", "toc", "limit", 2))));
+    assertThat(toc).containsEntry("nextOffset", 2).containsEntry("handle", "d1");
+    assertThat(toc.toString()).contains("s1", "s2").doesNotContain("s3", "正文首段");
+    var empty =
+        parseJson(
+            DocumentReadHandler.execute(
+                knowledge,
+                reads,
+                null,
+                LEASE,
+                false,
+                callParam(Map.of("documentId", "d1", "mode", "matches", "query", "缺失"))));
+    assertThat(empty).containsEntry("matches", List.of());
+    verify(reads, never()).record(any(), any(), any(), org.mockito.ArgumentMatchers.anyLong());
+    var overview =
+        parseJson(
+            DocumentReadHandler.execute(
+                knowledge, reads, null, LEASE, false, callParam(Map.of("documentId", "d1"))));
+    assertThat(overview).containsEntry("mode", "overview");
+    assertThat(overview.toString()).contains("正文首段", "s3").doesNotContain("文末".repeat(100));
+    var matches =
+        parseJson(
+            DocumentReadHandler.execute(
+                knowledge,
+                reads,
+                null,
+                LEASE,
+                false,
+                callParam(Map.of("documentId", "d1", "mode", "matches", "query", "pi-ai"))));
+    assertThat(matches.toString()).contains("s2", "Pi-AI").doesNotContain("正文首段", "文末");
+    verify(knowledge, never()).renderMarkdown(any());
+    var section =
+        parseJson(
+            DocumentReadHandler.execute(
+                knowledge,
+                reads,
+                null,
+                LEASE,
+                false,
+                callParam(Map.of("documentId", "d1", "mode", "section", "section", "s1"))));
+    assertThat(section.get("content").toString())
+        .contains("正文首段", "子标题", "Pi-AI")
+        .doesNotContain("文末");
+    verify(reads, org.mockito.Mockito.times(3)).record(LEASE, DOC_ID, "综合文档", 5L);
+  }
+
+  @Test
+  void missingForeignAndStaleHandlesCannotCreateEvidence() {
+    var knowledge = mockKnowledge(richDocument());
+    var reads = mock(ConversationDocumentReads.class);
+    when(reads.resolve(LEASE, "d1")).thenReturn(Optional.of(new DocumentRef(DOC_ID, 4)));
+    for (String handle : List.of("d1", "c2", "d999")) {
+      var result =
+          DocumentReadHandler.execute(
+              knowledge, reads, null, LEASE, false, callParam(Map.of("documentId", handle)));
+      assertThat(result.getState()).isEqualTo(ToolResultState.ERROR);
+    }
+    verify(knowledge).readSnapshot(OWNER_ID, DOC_ID);
+    verify(reads, never()).record(any(), any(), any(), org.mockito.ArgumentMatchers.anyLong());
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   void readDocDefinitionExposesParentBlockIdAndLimitParameters() {
     ToolBase.Builder def = DocumentReadHandler.definition();
@@ -128,6 +220,9 @@ class DocumentReadHandlerTest {
     for (Map<String, Object> args :
         List.<Map<String, Object>>of(
             Map.of("mode", "preview"),
+            Map.of("mode", "matches"),
+            Map.of("mode", "section", "section", "s0"),
+            Map.of("mode", "toc", "query", "keyword"),
             Map.of("mode", "block"),
             Map.of("mode", "outline", "limit", 129),
             Map.of("mode", "outline", "blockId", "b"),
@@ -144,6 +239,24 @@ class DocumentReadHandlerTest {
       assertThat(parseJson(result).get("code")).isEqualTo("invalid_argument");
     }
     verifyNoInteractions(knowledge, reads);
+  }
+
+  @Test
+  void emptyPagesAreNotReadingEvidence() {
+    var knowledge = mockKnowledge(new DocNode(List.of(paragraph("p1", "正文"))));
+    var reads = mock(ConversationDocumentReads.class);
+    when(knowledge.renderMarkdown(any()))
+        .thenReturn(new KnowledgeApi.MarkdownText("正文", List.of()));
+    for (String mode : List.of("outline", "block", "markdown", "toc")) {
+      var args =
+          new java.util.HashMap<String, Object>(
+              Map.of("documentId", DOC_ID, "mode", mode, "offset", 9999));
+      if ("block".equals(mode)) args.put("blockId", "p1");
+      var result =
+          DocumentReadHandler.execute(knowledge, reads, null, LEASE, false, callParam(args));
+      assertThat(parseJson(result)).containsEntry("mode", mode);
+    }
+    verifyNoInteractions(reads);
   }
 
   @Test

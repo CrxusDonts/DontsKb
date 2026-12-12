@@ -72,7 +72,6 @@ class CapabilityAdmissionTest {
             AgentToolNames.EXECUTE,
             AgentToolNames.WEB_SEARCH,
             AgentToolNames.WEB_FETCH,
-            AgentToolNames.MCP_DISCOVER,
             AgentToolNames.MCP_CALL);
   }
 

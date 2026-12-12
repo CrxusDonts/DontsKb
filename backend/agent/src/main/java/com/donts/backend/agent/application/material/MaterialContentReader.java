@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.domain.task.service.TextPage;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -23,7 +24,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class MaterialContentReader {
-  /** 单页最大返回 UTF-16 代码单元数（与 32 KiB UTF-8 材料页上限对齐）。 */
+  /** 内部读取单页最大返回 UTF-16 代码单元数。 */
   public static final int MAX_PAGE_CHARS = 32_000;
 
   /** 不可变卸载材料正文的短期内存缓存字节上限（8 MiB，按账号 + 资产 ID + SHA-256 隔离）。 */
@@ -115,24 +116,15 @@ public class MaterialContentReader {
   public MaterialPage page(String owner, MaterialContent material, int offset, int limit) {
     // 1. 先完整性复核，再校验公开游标；UTF-16 偏移不能落在代理对的后半部分。
     String body = content(owner, material);
-    if (offset < 0
-        || offset > body.length()
-        || limit < 1
-        || (offset < body.length() && Character.isLowSurrogate(body.charAt(offset)))) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    return toPage(material, offset, TextPage.chars(body, offset, Math.min(limit, MAX_PAGE_CHARS)));
+  }
 
-    // 2. 单页受 MAX_PAGE_CHARS 有界限制，必要时向前收缩，避免切断补充平面字符。
-    int boundedLimit = Math.min(limit, MAX_PAGE_CHARS);
-    int end = Math.min(body.length(), offset + boundedLimit);
-    if (end < body.length() && Character.isLowSurrogate(body.charAt(end))) {
-      end--;
-    }
+  private static MaterialPage toPage(MaterialContent material, int offset, TextPage page) {
     return new MaterialPage(
         material.metadata(),
         offset,
-        body.substring(offset, end),
-        end == body.length() ? null : end,
+        page.text(),
+        page.hasMore() ? page.nextOffset() : null,
         material.metadata().card());
   }
 
@@ -142,7 +134,7 @@ public class MaterialContentReader {
    * @param lease 当前运行租约
    * @param ref 指向来源任务与冻结材料的强类型引用
    * @param offset 起始 UTF-16 偏移
-   * @param limit 本次读取字符上限
+   * @param limit 本次读取 UTF-8 字节上限
    * @return 分页内容与下一页偏移
    */
   public MaterialPage readByRef(RunLease lease, MaterialRef ref, int offset, int limit) {
@@ -155,13 +147,17 @@ public class MaterialContentReader {
     }
     // 1. 按可信账号与材料引用核验归属与可选 SHA-256 摘要，加载原冻结版本。
     MaterialContent material = store.readMaterialByRef(lease.ownerId(), ref);
-    int resolvedLimit = limit <= 0 ? MAX_PAGE_CHARS : Math.min(limit, MAX_PAGE_CHARS);
-    MaterialPage page = page(lease.ownerId(), material, offset, resolvedLimit);
+    String body = content(lease.ownerId(), material);
+    TextPage slice = TextPage.bytes(body, offset, Math.min(limit, TextPage.MAX_READ_BYTES));
+    MaterialPage page = toPage(material, offset, slice);
     // 2. 在当前运行租约围栏内登记本任务或跨任务阅读进度，保证后续引用可追溯。
-    int end = offset + page.text().length();
+    int end = slice.nextOffset();
+    if (page.text().isBlank()) {
+      return page;
+    }
     if (lease.taskId().equals(ref.sourceTaskId())) {
       store.recordRead(lease, material.metadata().id(), offset, end);
-    } else if (!page.text().isEmpty()) {
+    } else {
       store.recordCrossTaskRead(lease, ref, end);
     }
     return page;

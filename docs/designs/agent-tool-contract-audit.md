@@ -98,15 +98,16 @@
 
 | 工具 | 模型什么时候用 | 如何核实结果 |
 | --- | --- | --- |
-| `search` | 从文章、收集和会话引用里找候选对象 | 搜索命中只能帮忙定位，引用前还要读材料 |
+| `search` | 用关键词从文章、收集和会话引用里找候选对象 | 搜索命中只能帮忙定位，引用前还要读材料 |
 | `read_ref` | 按短句柄、文章 ID 或卡片 ID 读材料 | 看材料来源与下一页偏移，沿用冻结的内容 |
 | `read_doc` | 读 Markdown、大纲或指定块 | 编辑前取当前修订号和目标块 ID |
 | `write_doc` | 生成一篇新文章 | 预览候选内容，按审批和保存回执确认是否新建 |
 | `edit_doc` | 局部替换、插入、删除或修改表格 | 按 `baseRevision` 核对原文，示例见[一次改稿](../internal-agent.md#一次改稿经过哪些代码) |
+| `tool_search` | [按需加载](../../backend/docs/features/agent-prompts.md#管理工具怎样按需加载)管理工具的参数定义，或查找已授权的外部工具 | 只验证工具已加载，实际操作另查回执 |
 | `capture` | 查看、追记、整理卡片或转为文章 | 根据具体动作查卡片和文档回执 |
 | `manage_doc` | 操作页面树、标签、历史、附件与回收站 | 区分元数据和正文版本，恢复前先查版本 |
 | `manage_blog` | 管理博客发布和单篇分享 | 对外发布和创建分享在 Bypass 下也要人工确认 |
-| `workspace` | 查询活动和导航，管理偏好与技能 | 核对具体动作的输入范围，凭据和审批模式不在此工具中 |
+| `workspace` | 查询活动和导航，用 `references_list` 列出本会话最近引用，管理偏好与技能 | 核对具体动作的输入范围，凭据和审批模式不在此工具中 |
 | `ask_user` | 需要用户选择方向或补充信息 | 等待回复后再从原调用继续 |
 | `delegate_tasks` | 并行读几份资料 | 父任务检查各项状态、材料和截断标记，再汇总 |
 | `manage_schedule` | 查看和维护原会话计划 | 核对时区、下次执行时间与设备会话。定时触发时不挂载此工具 |
@@ -121,7 +122,7 @@
 | `web_search`、`web_fetch` | 需要 Tavily。先选来源，再提取网页正文并按材料句柄续读 |
 | `load_skill` | 任务有可用技能时读取指定技能的 `SKILL.md` 和附带文件清单 |
 | `memory` | 启用记忆后，以 `save`、`correct`、`forget`、`list` 或 `recall` 操作个人记忆或找回经历 |
-| `mcp_discover`、`mcp_call` | 发现远程能力，按已授权范围查询、请求授权或发起操作。外部写入结果未知时先核实回执 |
+| `mcp_call` | 按已授权范围查询、请求授权或发起操作。外部写入结果未知时先核实回执 |
 
 具体权限、限额与挂起行为见[服务端运行实现](../../backend/docs/agent-runtime.md)。
 
@@ -132,4 +133,4 @@
 - 与真实模型比较工具选择收益时，保持任务、模型、权限、预算相同，分别记录成功率、无效工具调用、重复写入和工具结果字节数。以上契约测试可验证参数与数据效果；模型自行选对工具的概率需要另外测量。
 
 
-编译后的 CLI 进程回归使用 `corepack pnpm --filter @dontskb/cli test:process`。隔离会话、Java 数据层和 Chromium 验收使用 `python3 backend/scripts/test_agent.py --scenario history`，模型传输由本机模拟。
+编译后的 CLI 进程回归使用 `corepack pnpm --filter @dontskb/cli test:process`。隔离会话、Java 数据层和 Chromium 验收使用 `python3 backend/scripts/test_agent.py --scenario conversation`，模型传输由本机模拟。

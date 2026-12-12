@@ -68,14 +68,14 @@ public final class AgentToolNames {
   /** 创建或管理本会话的定时任务工具。 */
   public static final String MANAGE_SCHEDULE = "manage_schedule";
 
+  /** 按名称或意图发现本任务已授权工具。 */
+  public static final String TOOL_SEARCH = "tool_search";
+
   /** 按需加载 Agent Skill 及其附带文件工具。 */
   public static final String LOAD_SKILL = "load_skill";
 
   /** 统一管理个人偏好记忆与跨会话情景召回工具。 */
   public static final String MEMORY = "memory";
-
-  /** 发现当前账号与任务可用的 MCP 连接及工具 Schema。 */
-  public static final String MCP_DISCOVER = "mcp_discover";
 
   /** 统一执行 MCP 只读查询、写入提案或权限申请工具。 */
   public static final String MCP_CALL = "mcp_call";
@@ -94,14 +94,14 @@ public final class AgentToolNames {
   /** 仅在账号配置 Tavily 时挂载的联网检索工具集合（2 个）。 */
   public static final Set<String> WEB_NAMES = Set.of(WEB_SEARCH, WEB_FETCH);
 
-  /** 仅在账号存在 MCP 连接或任务授权时挂载的外部连接工具集合（2 个）。 */
-  public static final Set<String> MCP_NAMES = Set.of(MCP_DISCOVER, MCP_CALL);
+  /** 仅在账号存在 MCP 连接或任务授权时挂载的外部调用工具集合（1 个）。 */
+  public static final Set<String> MCP_NAMES = Set.of(MCP_CALL);
 
   /** 需产品审批或授权边界确认的正式写入工具集合。 */
   public static final Set<String> WRITES =
       Set.of(WRITE_DOC, EDIT_DOC, CAPTURE, MANAGE_DOC, MANAGE_BLOG, WORKSPACE, MCP_CALL);
 
-  /** 所有任务必选的 9 个核心知识、引用与系统领域原语工具（交互、子任务与定时任务按准入策略附加）。 */
+  /** 所有任务必选的 10 个核心知识、引用与系统领域原语工具（交互、子任务与定时任务按准入策略附加）。 */
   public static final Set<String> MANDATORY_CORE_NAMES =
       Set.of(
           READ_DOC,
@@ -109,12 +109,13 @@ public final class AgentToolNames {
           EDIT_DOC,
           SEARCH,
           READ_REF,
+          TOOL_SEARCH,
           CAPTURE,
           MANAGE_DOC,
           MANAGE_BLOG,
           WORKSPACE);
 
-  /** 非定时任务默认常驻的 12 个核心原语工具集合。 */
+  /** 非定时任务默认准入的 13 个核心原语工具集合。 */
   public static final Set<String> CORE_NAMES =
       union(MANDATORY_CORE_NAMES, Set.of(ASK_USER, DELEGATE_TASKS, MANAGE_SCHEDULE));
 
