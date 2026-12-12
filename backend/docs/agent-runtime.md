@@ -1,41 +1,48 @@
-# Agent 运行架构与实现
+# Agent 在 Java 后端怎样运行
 
-[首页](../../README.md) / [后端文档](README.md) / 架构与决策
+[后端文档](README.md) / [一次改稿的源码导读](../../docs/internal-agent.md) / [前后端通信图解](../../docs/agent-protocol.md) / [跨端协议参考](../../docs/agent-runtime.md)
 
-> [!NOTE]
-> 本文讲清 Java 后端 `agent` 模块是怎么跑起来的：覆盖 AgentScope `2.0.5` 接入架构、并发租约与数据库事务、预算与超时分层、服务端配置项、出站代理及持久化表结构。产品交互与前端接入见 [跨端 Agent 运行协议](../../docs/agent-runtime.md)。
+从收到消息到写入文章，有三处边界值得先看。HTTP 请求负责受理，后台任务持有执行权，业务服务有权决定一次写入能否提交。追查一条请求时，先按会话和任务找到当前状态，再沿下面的调用关系定位到负责的代码。
 
 ## 模块结构与 AgentScope 2.0.5 接入
 
-`agent` 模块位于 `backend/agent`，运行在 Java 25 与 Spring Boot `4.1.2` 上，不设生产总开关或功能门禁；任务是否可受理取决于当前账号是否在「设置 -> 模型服务」中完成了有效的个人模型配置。
+[agent 模块](../agent/src/main/java/com/donts/backend/agent/)和知识库、收集、博客一起运行在 Java 25 与 Spring Boot 应用里。API 和 SSE 在 `interfaces`，用例与端口在 `application`，任务状态与业务规则在 `domain`，框架、模型适配、持久化与调度在 `infrastructure`。
 
-模块内按 `interfaces` / `application` / `domain` / `infrastructure` 分层，层内按 `task`、`conversation`、`approval`、`content`、`material`、`capture`、`mcp`、`memory`、`model`、`sandbox`、`schedule`、`skill`、`serviceconfig` 职责组织：
+| 阶段 | 代码入口 | 关键职责 |
+| --- | --- | --- |
+| 受理 | [ConversationMessageService](../agent/src/main/java/com/donts/backend/agent/application/conversation/ConversationMessageService.java) · [CapabilityAdmission](../agent/src/main/java/com/donts/backend/agent/application/capability/CapabilityAdmission.java) | 幂等校验，确定任务可用能力，在同一事务保存用户消息与排队任务。提交后唤醒调度器。 |
+| 领取 | [AgentWorker](../agent/src/main/java/com/donts/backend/agent/infrastructure/execution/task/AgentWorker.java) · [TaskRunner](../agent/src/main/java/com/donts/backend/agent/application/execution/TaskRunner.java) | 领取租约，准备历史与输入。普通任务进入主引擎，收集整理和文章改图等固定工作流有专门执行路径。 |
+| 模型循环 | [AgentScopeEngine](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentScopeEngine.java) · [HarnessFactory](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/HarnessFactory.java) · [LeaseStream](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/LeaseStream.java) | 装配 `HarnessAgent`、模型、工具和状态存储，消费 `streamEvents`，处理暂停与恢复。 |
+| 写入与恢复 | [DocumentAuthoringService](../agent/src/main/java/com/donts/backend/agent/application/content/DocumentAuthoringService.java) · [ProposalDecisions](../agent/src/main/java/com/donts/backend/agent/application/approval/ProposalDecisions.java) · [ApprovalResumption](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/checkpoint/ApprovalResumption.java) | 编译并预览改稿，固定提案，按确认结果提交或拒绝。恢复时按原工具调用 ID 回填回执。 |
+| 收尾 | [TaskDelivery](../agent/src/main/java/com/donts/backend/agent/application/execution/TaskDelivery.java) | 核对引用、写入与实际交付，更新任务结果和进度。 |
 
-- **统一单轨执行**：仅保留 `TaskKind.AGENT`（`kind = "agent"`），直接由主 Harness 处理问答、研究与写入协作，不再设独立分类路由或复核模型调用；模型协议仅支持无状态 `responses` 与原生 `gemini`。
-- **官方发布依赖**：直接接入 Maven Central 发布的 AgentScope Java `2.0.5`（`agentscope-harness`、`agentscope-extensions-jdbc`、`agentscope-extensions-model-openai-official`、`agentscope-extensions-model-gemini`、`agentscope-extensions-sandbox-e2b`）与 `google-genai 1.58.0`，不重打包、不覆盖第三方类。
+### 工具如何进入模型循环
+
+[LeaseStream](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/LeaseStream.java) 按任务的工具目录装配两类实现。
+
+- [AgentScopeToolBridge](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentScopeToolBridge.java) 把应用层工具接入框架，由 [ToolDispatcher](../agent/src/main/java/com/donts/backend/agent/application/execution/tool/ToolDispatcher.java) 调用注册的处理器。
+- [DocumentAuthoringTools](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/contentedit/DocumentAuthoringTools.java) 等直接按框架工具接口注册。[TaskExecutionMiddleware](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/TaskExecutionMiddleware.java) 在 `onActing` 检查调用，并用已交给分发器的工具名区分计费和跟踪职责，避免同一次调用重复扣减。
+
+### 依赖与运行资源
+
+- **依赖**由 [Maven 配置](../pom.xml)固定版本。模型适配支持无状态 OpenAI Responses 与原生 Gemini，框架使用 AgentScope Java 2.0.5 的 Harness、JDBC、模型和 E2B 扩展。
+
 - **序列化与日志隔离**：框架、OpenAI 与 MCP SDK 使用的 Jackson 2 留在 `agent` 基础设施层；产品 HTTP 与 JSONB 保持统一 Jackson 3（`common.json.JsonUtils`）。`application.yaml` 将 `io.agentscope`、`io.modelcontextprotocol` 与 `org.apache.hc.client5.http.{wire,headers}` 日志级别固定为 `OFF`，避免原始上游错误正文或凭据进入日志。
-- **提示词资源**：极简主提示词（`personal-agent-v3.md`，≤ 1,000 字）与 4 份 ≤ 150 字条件能力片段（`approval-bypass.md`、`sandbox.md`、`agent-skills.md`、`schedule.md`）维护在 `agent/src/main/resources/agent-prompts/`，由 `AgentPromptConfiguration` 启动时校验并缓存（不热加载），详见 [提示词维护](features/agent-prompts.md)。
+- **提示词**在[资源目录](../agent/src/main/resources/agent-prompts/)。先读[主提示词](../agent/src/main/resources/agent-prompts/personal-agent-v3.md)，再按场景读能力片段、交付检查与固定工作流。资源在启动时加载，见[维护与验证](features/agent-prompts.md)。
 - **Langfuse 可观测性**：`infrastructure.engine.observability` 维护独立受管的 `OpenTelemetrySdk`（`LangfuseSdkHandle`，不注册全局 OTel）、`AgentTracer` 与最外层中间件 `LangfuseAgentMiddleware`（`order = 20000`），覆盖主对话、L2 自动压缩、派生子 Agent、固定文档工作流与 4 类后台/辅助模型入口；通过 `MeasuredAgentTools` 按 Reactor `ContextView` 与 `callId` 在工具 Span 精准记录 `dontskb.tool.actual_duration_ms`（并行批次不污染父 Agent Span），`ToolSuspendException` 挂起记为 `LEVEL_DEFAULT` + `awaiting_approval`（不误报错误），按互斥分桶拆分缓存与推理 Token，异常与凭据安全剥离，未配置或导出失败自动降级。
-
-一次对话任务的完整运行路径如下：
-
-1. `ConversationMessageService` 接收用户消息，在同一数据库事务内写入消息记录并原子入队，随即唤醒后台调度器。
-2. `AgentWorker` 在进程内并发上限内领取租约，启动独立的守护线程续租并检查会话有效性。
-3. `TaskRunner` 冻结本次任务所需的历史窗口、工具目录、预算额度与模型版本，交由 `AgentScopeEngine` 驱动 AgentScope Harness 循环执行。
-4. 模型每次调用工具都统一经过 `ToolDispatcher`，在一处完成权限复核、预算扣减、执行时间线记录和审批/回执回注。
-5. 框架产出最终回答后，回到 `TaskRunner` 核验交付物与回执，校验通过才推进任务为完成态并推送 SSE 事件。
 
 ## 后台调度、租约、并发与数据库事务
 
 ### 后台 Worker 与并发槽位
 
-`agent` 模块包含五个受 Spring `SmartLifecycle` 管理的后台组件，统一由 `backend.agent.worker-enabled` 控制（缺省 `true`，仅在隔离单测/特定集成测试中关闭）：
+五个 Worker 实现 Spring `SmartLifecycle`。另有一个定时轮询器通过 `@Scheduled` 调用计划投递用例。它们都受 `backend.agent.worker-enabled` 控制，默认启用。
 
 | Worker 组件 | 并发与轮询策略 | 职责 |
 | --- | --- | --- |
 | `AgentWorker` | 每进程最多 `2` 个虚拟线程槽位；同会话最多 `1` 个活动任务；`TaskQueueSignal` 唤醒 + `1s` 兜底轮询 | 恢复过期租约/提案、领取待执行任务并委托 `TaskRunner` 执行 |
 | `ExternalActionWorker` | 每进程最多 `2` 个虚拟线程槽位；`500ms` 轮询 | 领取已批准或 Bypass 自动入队的 `agent_external_operations` 并执行远程 MCP 写入 |
-| `AgentSchedulePoller` | PostgreSQL 锁领取到期计划 | 原子写入触发消息、普通任务、唯一 `agent_schedule_occurrences` 记录与计划下一次状态 |
+| [AgentSchedulePoller](../agent/src/main/java/com/donts/backend/agent/infrastructure/execution/schedule/AgentSchedulePoller.java) | 每轮结束后间隔 1 秒再轮询 | 锁定到期计划，投递触发消息与普通任务，推进计划状态 |
+| [MemoryEmbeddingWorker](../agent/src/main/java/com/donts/backend/agent/infrastructure/execution/embedding/MemoryEmbeddingWorker.java) | 空闲时每 5 秒轮询，支持唤醒 | 为启用语义检索的账号建立记忆与情景索引，清理已撤销记忆的向量 |
 | `MemoryReviewWorker` | 默认每 `5s` 领取，同账号连续输入静默合并 `30s`（最多等 4 个窗口），`1m` 维护补扫，单轮执行上限 `60s` | 后台审阅对话原话与偏好观察，归并、修正或物理清理个人记忆 |
 | `SandboxRecoveryWorker` | 持久 `expiring` 领取（30 秒后可重领） | 在任务行锁复核后于事务外清理已过期临时工作区检查点与孤立远端沙箱 |
 
@@ -59,13 +66,13 @@
 - `steer` / `resume`：核验目标任务与 `goalRevision` 后推进修订或创建新预算轮次；同 `operationId` 指纹冲突返回 `409 operation_conflict`。
 - 队列操作通过 `POST /api/v1/agent/tasks/{id}/queue-action`（`withdraw` 移除等待项、`apply` 将文字补入指定运行中任务）管理；运行中任务停止通过 `POST /api/v1/agent/tasks/{id}/cancel` 先置 `stopping`，框架确认停止后置 `cancelled`。
 
-SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: no-cache, no-transform` 与 `X-Accel-Buffering: no`。`ConversationEvents` 在业务事务提交后通过进程内 `EventSignal` 通知已注册观察者（回滚不通知），客户端先读快照再按 `sequence` 续传。单连接窗口最长 `25s`（空闲等待 `15s` 发送心跳，无积压时首包立即写入 `heartbeat`），最多 `64` 个并发观察者；增量事件保留 `7` 天，越界或未来游标返回 `409 agent_resync_required`。
+SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: no-cache, no-transform` 与 `X-Accel-Buffering: no`。`ConversationEvents` 在业务事务提交后通过进程内 `EventSignal` 通知已注册观察者（回滚不通知），客户端先读快照再按 `sequence` 续传。[事件控制器](../agent/src/main/java/com/donts/backend/agent/interfaces/http/conversation/AgentEventsController.java)按 `24s` 轮换连接（空闲等待 `15s` 发送心跳，无积压时首包立即写入 `heartbeat`），最多 `64` 个并发观察者；增量事件保留 `7` 天，越界或未来游标返回 `409 agent_resync_required`。
 
 ## 预算模型与超时分层
 
 ### 执行预算与部署硬上限
 
-新任务或显式「继续任务」的新预算轮次在受理时冻结不可变策略快照（`agent_execution_policies`）。用户可通过 `GET/PUT /api/v1/agent/execution-settings` 在部署上限内调整个人默认额度；超出部署硬上限的字段会被裁剪并在响应的 `limitedFields` 中标出：
+新任务或显式「继续任务」的新预算轮次在受理时冻结不可变策略快照（`agent_tasks.attributes.executionPolicies` 按 `budget_epoch` 取值，见 [TaskMapper](../agent/src/main/java/com/donts/backend/agent/infrastructure/persistence/task/TaskMapper.java)）。用户可通过 `GET/PUT /api/v1/agent/execution-settings` 在部署上限内调整个人默认额度；超出部署硬上限的字段会被裁剪并在响应的 `limitedFields` 中标出：
 
 | 预算维度 | 个人默认额度（`ExecutionLimits.defaults`） | 部署默认硬上限（`ExecutionPolicyBounds`） | 配置键（`backend.agent.execution-bounds.*`） |
 | --- | --- | --- | --- |
@@ -106,7 +113,7 @@ SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: 
 
 - **常驻核心（12 个，定时触发任务移除 `manage_schedule` 剩 11 个）**：
   - 文档读写：`read_doc`（`markdown`/`outline`/`block` 三视图 16 KiB 分页）、`write_doc`（无状态一步建文）、`edit_doc`（6 种局部编辑原语 `replace_text`/`replace_block`/`insert_after`/`insert_before`/`delete_block`/`edit_table`）。
-  - 知识与引用：`search`（统一检索文档/收集/工作集引用，返回 `sourceUrl`）、`read_ref`（按 `handle`/`captureId`/`documentId` 16 KiB 分页读取并透传 `sourceUrl`）。
+  - 知识与引用：`search`（统一检索文档/收集/工作集引用，返回 `sourceUrl`）、`read_ref`（按 `handle`/`captureId`/`documentId` 32 KiB 分页读取并透传 `sourceUrl`）。
   - 领域系统工具（4 个）：
     - `capture`：收集箱只读查询（`list`/`stats`/`get`/`list_tags`）与 11 项可逆写操作（`create`/`update`/`add_entry`/`update_entry`/`delete_entry`/`add_tag`/`remove_tag`/`trash`/`restore`/`promote`/`refresh_snapshot`），在活跃目录中替代 `create_capture`。
     - `manage_doc`：文档树/标签/双向链接/版本/回收站/附件只读查询（`tree`/`tags_list`/`doc_tags`/`links`/`versions`/`version_detail`/`attachments_list`/`trash_list`）与 11 项可逆写操作（`move`/`create_tag`/`rename_tag`/`set_tags`/`checkpoint`/`restore_version`/`favorite`/`trash`/`restore`/`attach_asset`/`detach_asset`）。
@@ -116,9 +123,9 @@ SSE 端点 `GET /api/v1/agent/conversations/{id}/events` 输出 `Cache-Control: 
 - **条件挂载（最多 12 个）**：
   - `render_diagram`：仅账号配置 E2B 且 `AssetUploadApi` 可用时挂载；离线渲染 Mermaid / draw.io / HTML 并优先复用任务当前活跃沙箱，返回 `ImageDownscaler` 缩放预览图（长边 ≤ 1280px，≤ 150 KB）与永久私有资产 ID（不再作为写文强制前置闸门）。
   - 沙箱工作区（5 个，仅 `sandboxEnabled=true` 挂载）：`read_file`（自动识别图片并缩放为 `ImageBlock`，文本 16 KiB 分页）、`write_file`、`edit_file`、`execute`（头 4 KiB + 尾 12 KiB 截断，兼顾目录/文本检索）、`publish_output`。
-  - 联网检索（2 个，仅账号配置 Tavily 挂载）：`web_search`、`web_fetch`（批量最多 3 URL，16 KiB 截断并冻结带 `sourceUrl` 的任务材料；已彻底下线 `tavily_crawl` 与异步 `tavily_research`）。
+  - 联网检索（2 个，仅账号配置 Tavily 挂载）：`web_search`、`web_fetch`（批量最多 3 URL，单份材料返回至多 32 KiB并冻结带 `sourceUrl` 的任务材料；已彻底下线 `tavily_crawl` 与异步 `tavily_research`）。
   - `load_skill`：仅 `snapshot.skills()` 非空时挂载；由 `SkillToolHandler` 一次返回 `SKILL.md` 与附带文件清单，沙箱任务同步经 R2 预签名 URL 拉取校验解压到 `/home/user/workspace/skills/<name>/` 并幂等落库 `agent_tasks.activated_skills`，路径访问兜底防并行竞态。
-  - `memory`：仅账号开启个人记忆时挂载；单工具按 `action`（`save`/`correct`/`forget`/`recall`）统一路由。
+  - `memory`：仅账号开启个人记忆时挂载；单工具按 `action`（`save`/`correct`/`forget`/`list`/`recall`）统一路由。
   - `mcp_discover`、`mcp_call`：仅账号存在活跃 MCP 连接或任务授权时挂载。
 
 ### 无状态 `DocumentAuthoringService` 与统一 `ALLOW` + `ToolSuspendException` 审批
@@ -139,29 +146,29 @@ Harness v3 彻底废除 `document_candidates` / `document_artifacts` 多步草�
 
 改前恢复与回合级沙箱检查点：每次自动或人工确认的文档编辑均记录 `baseRevision` 与新 `revision`，支持通过 `POST /api/v1/documents/{id}/versions/{revision}/restore` 一键恢复。沙箱检查点不再在每次 `write_file`/`edit_file`/`execute` 逐次全量上传，而在 `TaskExecutionMiddleware.onActing` 的沙箱写/执行批次 `doOnComplete` 统一执行 1 次基于内容指纹的增量 Checkpoint 并同步 `outputs/`，任务暂停或结束时由 `SandboxExecution.finish` 收口。
 
-## 不可变前缀、上下文压缩、子 Agent、分层记忆、定时与分支
+## 上下文与跨任务状态
 
-### 严格 Append-Only 前缀与上下文压缩
+### 工具输出和摘要
 
-Harness v3 彻底删除事后滑窗改写（已移除 `ToolResultProjection` 与 `ResultReadTool`），保证消息进入 AgentScope 上下文后在 L2 压缩边界前字节级不可变，最大化前缀缓存命中率（完整设计见 [上下文压缩设计](../../docs/designs/agent-context-compaction.md)）：
+优先在工具返回时限制输出量，减少反复修改已有输入。文本读取默认 16 KiB，材料和网页片段上限为 32 KiB，命令结果保留开头 4 KiB 和结尾 12 KiB。内联图片超过 16 张时会批量缩减至最近 4 张。
 
-1. **产出时有界截断（`BoundedToolOutput`）与图片缩放（`ImageDownscaler`）**：通用只读工具（`read_doc`/`read_ref`/`read_file`/`web_fetch`/`search`/`mcp_call(query)`）在产出时按 UTF-8 码点安全截断至 `16 KiB` 并附 `nextOffset` 分页；`execute` 保留头 `4 KiB` + 尾 `12 KiB`；`read_file` 图片与 `render_diagram` 预览图经 `ImageDownscaler` 缩放到长边 ≤ `1280px`、目标 ≤ `150 KB`（不放大、透明图保留 PNG）。
-2. **L2 任务内自动摘要（`ContextCompactionMiddleware`）**：以 `ORDER = 5000` 挂载于 `onReasoning`（早于 `TaskExecutionMiddleware` 的 `10000`），通过官方 `RuntimeContext.resolveAgentState(ctx, agent).contextMutable()` 原地写回压缩结果，零宿主文件写入；将含 `ToolUseBlock` 的助手消息与其紧随 `ToolResultBlock` 视为不可拆分原子单元，在压缩边界将超出 4 张的旧内联图片替换为文字占位，记录 `ExecutionItemKind.COMPACTION` 时间线项；同时提供单次应急超窗兜底重试。
-3. **手动会话压缩**：`POST /api/v1/agent/conversations/{id}/compactions` 幂等生成交接摘要并写入 `agent_conversation_compactions` 锚点与 `compaction_summary` 分割消息；后续任务领取时 `ConversationHistory.freeze` 直接以最新锚点摘要替代更早轮次（无锚点时保留最近至多 12 轮、24,000 字符原文及再往前 10 项任务摘要）。
-4. **统一窗口目录（`ModelContextWindowPolicy`）**：解析优先级为「模型配置显式 `contextWindowTokens` ->（仅发送前预检）SDK 上报正窗口 -> 内嵌类路径目录 `/agent-models/context-windows.json` -> 模型族前缀规则 -> 默认 `500,000` tokens」。主动压缩触发线统一为有效输入窗口的 `80%`，尾部保留比例 `20%`（上限 `24,000` tokens）。
+- [ContextCompactionMiddleware](../agent/src/main/java/com/donts/backend/agent/infrastructure/engine/context/ContextCompactionMiddleware.java) 在主模型请求前估算输入。超过有效窗口的 80% 时尝试摘要较早轮次，保留完整的工具调用与结果配对。上游在可见输出前报告超窗时最多再做一次应急压缩重试。
+- [ConversationCompactionService](../agent/src/main/java/com/donts/backend/agent/application/conversation/ConversationCompactionService.java) 处理手动 `/compact`。会话空闲时生成摘要，提交前再确认历史没有变化。原始消息保留，后续请求从最近锚点加载摘要和较新的对话。
+
+窗口计算、执行项、图片占位和表盘统计见[上下文压缩](../../docs/designs/agent-context-compaction.md)。
 
 ### 派生子 Agent
 
 主任务通过 `delegate_tasks` 派发有序 `assignments`（单批最多 `3` 项，单 `goalRevision` 累计最多 `9` 项，修订内 `ordinal` 上限 `24`；唯一索引 `uq_agent_delegated_tasks_active_fp` 仅约束 `running`/`succeeded`，允许失败或取消后重派）。`DelegateTasksTool` 直接通过 AgentScope `2.0.5` 的 `ReActAgent.streamEvents(...)` 驱动内存态子 Agent：
 
 - 子工具目录严格取父任务冻结权限与只读原语集合（`search`、`read_doc`、`read_ref`）的交集，不授予任何写、外网、MCP、沙箱或记忆修改能力。
-- 兄弟子任务彼此隔离消息历史，共用父会话模型、并发闸门与执行预算，并遵守产出时 16 KiB 有界截断。单次正文超 `4,000` 字时写入 `ExecutionResults` 得 `fullResultRef` 并显式标 `truncated=true`。
-- 实时步骤写入 `agent_delegated_task_steps` 并递增单调 `trace_version`；主会话快照/SSE 仅推轻量摘要，客户端按需调 `GET /api/v1/agent/tasks/{id}/delegated/{childId}?afterStep=` 拉取增量轨迹。
+- 兄弟子任务彼此隔离消息历史，共用父会话模型、并发闸门与执行预算，各工具在返回时限制大小。超过 4,000 字的子任务正文尝试另存全文，父任务收到截断标记和可用的全文引用。
+- 实时步骤写入 `agent_delegated_tasks.steps` 并递增单调 `trace_version`；主会话快照/SSE 仅推轻量摘要，客户端按需调 `GET /api/v1/agent/tasks/{id}/delegated/{childId}?afterStep=` 拉取增量轨迹。
 - `POST /api/v1/agent/tasks/{id}/delegated/{childId}/cancel` 通过进程内 `ActiveDelegatedRunRegistry` 精准停止指定子任务，不影响父任务与兄弟项；父任务取消或失租时运行中子项转为 `parent_cancelled`。详见 [派生子 Agent 设计](../../docs/designs/agent-subagents.md)。
 
 ### 分层记忆、定时任务与分支对话
 
-- **分层记忆**：工作记忆取当前会话冻结窗口；情景记忆基于 PostgreSQL 终态任务与交付检索；个人偏好以 `agent_memories` 与 `agent_preference_observations` 为权威源，通过统一 `memory` 工具（`MemoryToolHandler`）操作，每次模型调用按账号与范围临时装入有界偏好，不写框架持久副本。`MemoryReviewWorker` 按静默窗口后台归并并支持用户手工修改保护，详见 [分层记忆设计](../../docs/designs/agent-layered-memory.md)。
+- **分层记忆**：工作记忆取当前会话冻结窗口；情景记忆基于 PostgreSQL 终态任务与交付检索；待审核、已生效和已撤销的偏好分别对应 `agent_memories.status` 的 `pending`、`active` 和 `revoked`，通过统一 `memory` 工具（`MemoryToolHandler`）操作，每次模型调用按账号与范围临时装入有界偏好，不写框架持久副本。`MemoryReviewWorker` 按静默窗口后台归并并支持用户手工修改保护，详见 [分层记忆设计](../../docs/designs/agent-layered-memory.md)。
 - **原会话定时任务**：主 Agent 通过 `manage_schedule` 创建单次或五段 cron 计划（带 IANA 时区），客户端可经会话或账号级接口分页查看与 CAS 修改。`AgentSchedulePoller` 通过数据库锁幂等领取到期项，绑定创建/恢复时的设备会话；到期任务按执行当时的模型、预算与审批模式运行，不继承创建任务的临时收集授权或 MCP 快照，且定时触发的任务禁止再建新计划。
 - **分支对话**：`POST /api/v1/agent/conversations/{id}/forks` 按幂等 `operationId` 与消息锚点冻结截至该位置的可见文字到新会话的 `agent_fork_messages`（保留 `message_kind` 以继承压缩分割边界），源会话的提案、收集授权与任务回执不跨越到分支。
 
@@ -185,7 +192,7 @@ Harness v3 彻底删除事后滑窗改写（已移除 `ToolResultProjection` 与
 | `BACKEND_AGENT_MCP_GITHUB_CLIENT_ID` / `SECRET` | GitHub OAuth App 凭据（未配置时可使用个人访问令牌接入） |
 | `BACKEND_AGENT_MCP_GITHUB_OAUTH_SCOPES` | GitHub OAuth 权限范围，默认 `public_repo` |
 
-OAuth 使用一次性 `state`（`agent_mcp_oauth_states`）、PKCE S256 与短时回调，支持供应商签发的 refresh token，详见 [连接与授权设计](../../docs/designs/agent-mcp-connections.md)。
+OAuth 使用一次性 `state`（`agent_mcp_connections.oauth_state` 与 `oauth_state_hash`）、PKCE S256 与短时回调，支持供应商签发的 refresh token，详见 [连接与授权设计](../../docs/designs/agent-mcp-connections.md)。
 
 ## 应用配置项、出站代理与持久化表结构
 
@@ -212,29 +219,30 @@ OAuth 使用一次性 `state`（`agent_mcp_oauth_states`）、PKCE S256 与短�
 - **只读网页抓取（`/fetch?url=...`，鉴权头 `Authorization: Bearer <token>`）**：用于技能 URL 导入（`AgentSkills`）与收集模块安全抓取（`SafeWebFetcher`）。
 - **直连说明**：OpenAI Responses 协议沿用官方 `OpenAIResponsesChatModel` 公开 Builder 默认传输（`ADR 0014`），固定 `store=false`，不经过此出站代理。
 
-### 核心持久化表结构（2026-12-06 单文件 `V1__initial_schema.sql` 基线）
+### 按问题找持久化记录
 
-2026-12-06 经用户明确授权完成 `V1–V30` + Harness v3 一次性归并：所有新库由唯一文件 [V1__initial_schema.sql](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全部 115 张活跃表（含 `agent_tasks.activated_skills jsonb NOT NULL DEFAULT '[]'::jsonb`，彻底移除 14 张废弃的文档候选/作品/异步研究/旧 ASK/纠偏表），后续结构变更从 `V2` 起增量追加；存量生产库切库规程见 [prod_cutover_v3_harness.sql](../scripts/prod_cutover_v3_harness.sql) 与 [运维边界](operations.md#v1-数据库基线)：
+数据库从 [V1 基线](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)开始，之后依次应用[增量迁移](../backend-app/src/main/resources/db/migration/)。例如替换消息用到的 `superseded_by_task_id` 来自 V4。下面列出排查时常用的表，完整字段以迁移和 [Mapper](../agent/src/main/java/com/donts/backend/agent/infrastructure/persistence/) 为准。
 
-| 领域 | 核心表 | 说明 |
-| --- | --- | --- |
-| 会话、任务、流与执行项 | `agent_conversations`（含 `reasoning_effort`/`initial_reasoning_effort`/`auto_titled_task_id`）、`agent_conversation_messages`、`agent_tasks`（含 `activated_skills`/`superseded_by_task_id`）、`agent_runs`、`agent_events`、`agent_execution_items`、`agent_execution_results`、`agent_execution_policies`、`agent_model_request_bindings`、`agent_model_reservations` | 统一 V1 基线 + `V4` 增量列 |
-| 审批、确认与外部写入 | `agent_proposals`、`agent_approval_settings`、`agent_approval_settings_operations`、`agent_external_operations`、`agent_capture_grants` | 含 `user_input` 与 Bypass `auto_approved` |
-| 模型服务商与配置 | `agent_model_providers`、`agent_model_provider_versions`、`agent_model_provider_operations`、`agent_model_profiles`、`agent_model_configuration_versions`（含 `reasoning_summary`）、`agent_model_catalogs`、`agent_model_catalog_cursors`、`agent_conversation_models` | 统一 V1 基线 |
-| 沙箱、工作区与个人技能 | `agent_sandbox_runs`、`agent_workspace_checkpoints`、`agent_workspace_outputs`、`agent_workspace_output_versions`、`agent_skills`（R2 bundle） | 统一 V1 基线 |
-| 分层记忆与后台归并 | `agent_memories`、`agent_memory_settings`、`agent_preference_observations`、`agent_memory_reviews`、`agent_memory_review_backfill` | 统一 V1 基线 |
-| 远程 MCP 与授权 | `agent_mcp_connections`、`agent_mcp_oauth_states`、`agent_mcp_business_grants` | 统一 V1 基线 |
-| 派生子 Agent | `agent_delegated_tasks`、`agent_delegation_calls`、`agent_delegated_task_steps` | 统一 V1 基线 |
-| 定时、分支与上下文压缩 | `agent_schedules`、`agent_schedule_occurrences`、`agent_schedule_calls`、`agent_fork_messages`、`agent_conversation_compactions` | 统一 V1 基线 |
-| 框架检查点 | `JdbcAgentStateStore` 专用状态表（关闭自动建表，经 `FencedAgentStateStore` 读写） | 统一 V1 基线 |
+| 问题 | 主要记录 |
+| --- | --- |
+| 发送后看不到这轮对话 | `agent_conversations`、`agent_conversation_messages`、`agent_tasks`、`agent_idempotency_operations` |
+| 收不到进度，或恢复后出现重复内容 | `agent_events`、`agent_stream_messages`、`agent_execution_items`、`agent_execution_results`、`agent_scope_session_state` |
+| 工具、模型调用和子任务用了多少预算 | `agent_model_calls`、`agent_tool_calls`、`agent_delegated_tasks`，结合任务的 `budget_epoch` 查看 |
+| 正在等谁审批，写入有没有完成 | `agent_proposals`、`agent_external_operations`、`agent_task_deliveries` |
+| 回答用了哪些材料 | `agent_task_materials`、`agent_task_material_reads`、`agent_conversation_document_reads`、`agent_conversation_references` |
+| 本次使用了哪版配置 | `agent_account_settings`、`agent_model_profiles`、`agent_model_profile_versions`、`agent_model_providers`、`agent_model_provider_versions`、`agent_tool_service_versions` |
+| 任务能使用哪些外部服务 | `agent_mcp_connections`、`agent_mcp_business_grants`、`agent_task_mcp_business_access` |
+| 文件从哪里来，旧版是否还在 | `agent_sandbox_runs`、`agent_workspace_checkpoints`、`agent_workspace_outputs`、`agent_workspace_output_versions`、`agent_skills` |
+| 为什么跨会话想起某条信息 | `agent_memories`、`agent_memory_reviews`、`agent_memory_embeddings`、`agent_episode_embeddings` |
+| 对话接续的起点在哪里 | `agent_fork_messages`、`agent_conversation_compactions`、`agent_schedules` 及其触发的普通任务 |
 
 ## 验证入口
 
-快速单测与完整隔离验收命令、场景清单及隔离原则统一维护在 [测试与可测性](testing.md)：
+从 `backend/` 目录执行。完整验收的构建前提、场景清单与隔离要求见[测试与可测性](testing.md)。
 
 ```bash
 ./mvnw -pl agent -am test
-python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario all --skip-browser
+python3 scripts/test_agent.py --client-root "$(cd .. && pwd)" --scenario all --skip-browser
 ```
 
 所有数据库验收均创建本次专用 PostgreSQL / Redis / S3 并显式注入 `TEST_DATABASE_URL`，不读取日常 `.env` 或生产凭据。

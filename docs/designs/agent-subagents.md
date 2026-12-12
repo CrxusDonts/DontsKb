@@ -15,8 +15,8 @@
 - **合理超时与轮次**：单子任务超时按 `min(父任务剩余时间, max(300s, 模型单次请求超时 × 2))` 封顶 600s，并显式透传 `modelExecutionConfig`；迭代上限为 **12 轮**。
 - **分类错误与日志**：所有失败与取消均打结构化 `log.warn`，并映射为明确 `errorCode`（`timeout`、`max_iterations`、`budget_exhausted`、`model_gate_timeout`、`model_error`、`empty_result`、`cancelled_by_user`、`parent_cancelled`、`internal_error`）和脱敏中文 `errorMessage`。
 - **弹性配额**：单次 `delegate_tasks` 调用最多 3 项并行；单个 `goalRevision` 累计最多 9 项；唯一指纹仅约束 `running` / `succeeded` 状态，允许失败或取消后重派同一目标。
-- **防静默截断与上下文折叠**：子 Agent 完整正文超过 4,000 字时写入 `ExecutionResults` 得 `fullResultRef`，回传父 Agent 的 JSON 显式携带 `truncated: true`、`fullResultRef` 与 `totalChars`，侧栏详情接口直接读出全文（上限 64KiB）。子 Agent 开启 `ToolResultProjection` 并装配 `read_execution_result`，避免多页长文撑爆上下文。
-- **只读工具边界**：仅在父任务 `CapabilitySnapshot` 交集内开放只读、零审批工具：`search_knowledge`、`read_document`、`read_capture`、`search_references`、`open_reference`、`read_execution_result`。仍禁止写入、审批、Tavily 外网、MCP、沙箱执行与嵌套派生。
+- **长结果**由 [DelegatedOutcomeFinalizer](../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/delegation/DelegatedOutcomeFinalizer.java) 收尾。正文超过 4,000 字时尝试另存全文，父任务根据 `truncated`、`totalChars` 和可用的 `fullResultRef` 区分摘要和完整结果。保存失败时不能假定全文可取。
+- **只读工具**限于 `search`、`read_doc` 和 `read_ref` 与父任务权限的交集。子任务不能写入、审批、访问外网、调用 MCP、执行沙箱命令或再次派生。
 - **运行中单停**：`POST /api/v1/agent/tasks/{id}/delegated/{childId}/cancel` 经归属校验后标记数据库状态并触发进程内 `ActiveDelegatedRunRegistry` 取消信号，仅停止该子任务，不影响兄弟子任务与父任务继续汇总。
 
 ## 跨端 UI / UX 规范（Web & Flutter 对齐）

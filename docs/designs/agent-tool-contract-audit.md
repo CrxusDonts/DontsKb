@@ -2,7 +2,7 @@
 
 [首页](../../README.md) / [文档中心](../README.md) / Agent 设计
 
-审计对象是外部 CLI 的可执行命令和内置助手可注册给模型的工具。逐项与命令解析器、分派分支、AgentScope 注册目录及底层操作核对。表中列出各项契约决定，也记录保留原设计的理由。运行时仍按能力快照筛选工具，第三方 MCP 的动态工具定义由连接端提供。
+外部助手可以通过 [CLI](../cli.md) 调用 Java API。内置 Agent 的工具由服务端按本轮任务的权限和配置装配。两边都能查找和修改文章，但参数、审批路径和错误处理各自独立。
 
 ## 从三个实现取什么
 
@@ -14,7 +14,7 @@
 
 ## CLI 命令逐项决定
 
-下表覆盖当前的 71 个入口（含 `0.6.0` 新增的 `update` 与 `skills` 命令）。根帮助按组发现命令，组帮助显示各操作，叶子帮助只展示该操作。位置参数、必需选项和选项白名单与帮助共用同一份命令定义。成功从 stdout 读取 JSON；错误从 stderr 读取，进程退出码可用于分支处理。参数错误在发送相关写请求前返回。
+[命令定义](../../apps/cli/src/cli-arguments.ts)同时驱动参数解析和帮助，以下按 71 个入口列出用途。用 `dontskb --help` 找命令组，再用组或子命令的 `--help` 查参数。脚本从标准输出读取 JSON，从标准错误和退出码判断失败。
 
 | 命令 | 参数、结果与决策 |
 | --- | --- |
@@ -92,58 +92,38 @@
 
 ## 内置 Agent 工具逐项决定
 
-以下是 43 个固定名称与 5 个 Tavily 操作。原生文件工具继续由 AgentScope 实现。打开引用仍走原有工作集服务和权限检查；搜索回执只投影用于选择对象和下一步调用的字段。
+服务端的[工具枚举](../../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentTool.java)还包含兼容旧任务的 `create_capture`。新任务通过 [CapabilityAdmission](../../backend/agent/src/main/java/com/donts/backend/agent/application/capability/CapabilityAdmission.java) 和 [TaskToolCatalog](../../backend/agent/src/main/java/com/donts/backend/agent/application/capability/TaskToolCatalog.java) 确定能使用下面哪些工具。改工具时要同时检查模型看到的参数、调用时的业务校验和恢复时的回执。
 
-| 工具 | 职责、边界和处理决定 |
+### 查询、写作和任务控制
+
+| 工具 | 模型什么时候用 | 如何核实结果 |
+| --- | --- | --- |
+| `search` | 从文章、收集和会话引用里找候选对象 | 搜索命中只能帮忙定位，引用前还要读材料 |
+| `read_ref` | 按短句柄、文章 ID 或卡片 ID 读材料 | 看材料来源与下一页偏移，沿用冻结的内容 |
+| `read_doc` | 读 Markdown、大纲或指定块 | 编辑前取当前修订号和目标块 ID |
+| `write_doc` | 生成一篇新文章 | 预览候选内容，按审批和保存回执确认是否新建 |
+| `edit_doc` | 局部替换、插入、删除或修改表格 | 按 `baseRevision` 核对原文，示例见[一次改稿](../internal-agent.md#一次改稿经过哪些代码) |
+| `capture` | 查看、追记、整理卡片或转为文章 | 根据具体动作查卡片和文档回执 |
+| `manage_doc` | 操作页面树、标签、历史、附件与回收站 | 区分元数据和正文版本，恢复前先查版本 |
+| `manage_blog` | 管理博客发布和单篇分享 | 对外发布和创建分享在 Bypass 下也要人工确认 |
+| `workspace` | 查询活动和导航，管理偏好与技能 | 核对具体动作的输入范围，凭据和审批模式不在此工具中 |
+| `ask_user` | 需要用户选择方向或补充信息 | 等待回复后再从原调用继续 |
+| `delegate_tasks` | 并行读几份资料 | 父任务检查各项状态、材料和截断标记，再汇总 |
+| `manage_schedule` | 查看和维护原会话计划 | 核对时区、下次执行时间与设备会话。定时触发时不挂载此工具 |
+
+### 按条件加入的能力
+
+| 工具 | 依赖与返回值 |
 | --- | --- |
-| `read_file` | 按路径读沙箱文件，用于查看整写或局部编辑的依据。 |
-| `write_file` | 完整内容适合新文件或整写；模型必须给出完整调用参数。 |
-| `edit_file` | 针对已有片段修改，减少重发其余内容的成本。 |
-| `grep_files` | 以文本模式查内容，可由命中定位文件。 |
-| `glob_files` | 已知文件名模式时找路径，不消耗正文上下文。 |
-| `list_files` | 目录探索；调用者无需预先提供匹配模式。 |
-| `execute` | 执行脚本或命令。timeout 明示为整数秒，省略用 60，上限 180；非法值先回参数错误，执行和写入追踪均未开始。 |
-| `load_skill_through_path` | 按已授予路径加载技能说明，按需引入长上下文。 |
-| `publish_workspace_output` | 将已生成文件交付，保持与创建私有工作文件分离。 |
-| `sync_materials_to_sandbox` | 将已有冻结材料同步到沙箱，让脚本用本地输入生成结果。 |
-| `inspect_sandbox_image` | 视觉检查已有图片，调用者可在交付前核实渲染结果。 |
-| `search_knowledge` | 搜索活动文章，返回候选摘要；schema 明示关键词长度 1–200。 |
-| `read_document` | 冻结文章修订并分页读材料；offset 默认为零，下一次传回 nextOffset。 |
-| `read_capture` | 同一分页约定读收集材料，首次也可省略 offset；无效偏移返回可更正的参数错误。 |
-| `create_capture_note` | 新建文字卡片，沿现有授权或审批生效，与读取卡片分开。 |
-| `search_references` | 从原 open_reference 拆出。按标题、类型筛选当前会话，limit 以条计，返回短句柄、类型、标题及可用的版本和状态；无匹配是成功的空列表。 |
-| `open_reference` | 只接受会话句柄与可选分页位置。limit 为 2–12000 个 UTF-16 单元，确保一页能容纳一个完整字符。hasMore 和 nextOffset 指向下一页。无权限、无效句柄、不可用修订有明确结果。 |
-| `read_execution_result` | 根据已有执行记录回读结果，用于恢复任务、核对已完成动作。 |
-| `list_connection_tools` | 按查询意图发现获准的 MCP 只读工具，仅带回少量匹配 schema。 |
-| `query_connection` | 调用已发现的只读操作，保留连接端原生 args 对象。 |
-| `list_connection_actions` | 发现可提请执行的外部写入，目录随写权限单独授予。 |
-| `prepare_connection_action` | 准备确切的外部操作供确认，结果未知时按已有回执恢复。 |
-| `request_mcp_access` | 单独请求授权；批准后的可用范围决定原任务如何继续。 |
-| `delegate_tasks` | 提交受父任务权限和预算约束的独立子任务，回收结果；不在父任务复制一套工具。 |
-| `manage_schedule` | 在原会话创建、列出或修改单次与五段 cron 定时计划，绑定创建时的设备会话与 IANA 时区；自动触发的任务不能再次创建计划。 |
-| `get_document_capabilities` | 按需取得编辑能力契约，使普通阅读免于加载所有结构定义。 |
-| `read_document_blocks` | 读取修订、结构与块 ID，为精确的编辑请求提供依据。 |
-| `read_block_source` | 回读特定块的可编辑源，有别于整篇的阅读视图。 |
-| `prepare_document_create` | 准备新文章，输入新内容或沙箱文件，产生可审查的草稿。 |
-| `prepare_document_edit` | 修改已读文章须有修订和操作，两类准备工具共享后续候选处理。 |
-| `inspect_document_candidate` | 按候选引用核对详细变更；摘要已足够时可省略。 |
-| `revise_document_candidate` | 指定已有候选作完整修正，正式文章保持原修订直到提交。 |
-| `discard_document_candidate` | 明确放弃某个候选，与提交的副作用分开。 |
-| `apply_document_candidate` | 提交精确候选进入既有审批流程；服务端校验版本和回执。 |
-| `prepare_document_artifact` | 准备图表等可嵌入作品，类型、源和渲染校验与文章草稿不同。 |
-| `inspect_document_artifact` | 按作品引用检查内容或渲染，适合需要实际查看的任务。 |
-| `revise_document_artifact` | 修正指定作品，保留作品版本约束。 |
-| `discard_document_artifact` | 放弃具体作品草稿，避免误操作文章候选。 |
-| `ask_user` | 将具体业务取舍呈现给用户，按原调用恢复；不负责授权外部写入。 |
-| `memory_save` | 从当前用户原话提取有依据的稳定偏好。 |
-| `memory_correct` | 带现有偏好身份与修订，根据本轮证据更正。 |
-| `memory_forget` | 根据明确要求撤回指定版本，与新建的输入与权限语义分开。 |
-| `recall_episodes` | 有界查询以往任务，返回历史证据。工作集引用搜索限定在当前会话内。 |
-| `tavily_search` | 用主题查公开来源，输出搜索结果。 |
-| `tavily_extract` | 已知 URL 时提取指定页面，输入边界更窄。 |
-| `tavily_crawl` | 对站点进行有范围的爬取，成本和返回规模单独控制。 |
-| `tavily_research` | 发起长时研究并获得任务标识。 |
-| `tavily_research_result` | 用已有标识查研究结果，等待期间无需再次发起研究。 |
+| `render_diagram` | 需要 E2B 与资产上传能力，返回图表预览和私有资产标识 |
+| `read_file`、`write_file`、`edit_file` | 读写沙箱文件。可用图片预览检查绘图结果，文本按页读取 |
+| `execute`、`publish_output` | 在沙箱执行脚本并提交产物。检查退出码、产物 ID 和版本 |
+| `web_search`、`web_fetch` | 需要 Tavily。先选来源，再提取网页正文并按材料句柄续读 |
+| `load_skill` | 任务有可用技能时读取指定技能的 `SKILL.md` 和附带文件清单 |
+| `memory` | 启用记忆后，以 `save`、`correct`、`forget`、`list` 或 `recall` 操作个人记忆或找回经历 |
+| `mcp_discover`、`mcp_call` | 发现远程能力，按已授权范围查询、请求授权或发起操作。外部写入结果未知时先核实回执 |
+
+具体权限、限额与挂起行为见[服务端运行实现](../../backend/docs/agent-runtime.md)。
 
 ## 如何验证这些取舍
 

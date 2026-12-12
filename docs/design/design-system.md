@@ -215,8 +215,9 @@ Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当
 
 ### 外壳与移动端悬浮底栏
 
-- **桌面端外壳（Web `≥768px` · Flutter macOS `≥680px`）**：根壳挂载 `AtmosphereBackdrop` / `KbAtmosphereBackdrop`（首页与登录页 `scenic`，其余 `quiet`），主内容列与顶栏保持透明。左侧常驻侧栏与右侧按需展开的详情/Agent/收集阅读/产物栏均作为 `26px` 悬浮磨砂玻璃面板与视口边缘和主列拉开空气间距，品牌区使用裸琥珀图标与系统字（去衬线与底色块），导航选中态采用 `well` 胶囊配琥珀图标；顶栏透明无底线，操作为 `36–40px` 悬浮玻璃圆钮，文档滚动后标题以小型 `kb-glass-chrome` 胶囊呈现。
-- **移动端悬浮底栏（窄屏 Web `<768px` · Flutter Android `<680px`）**：摒弃贴底实色导航条，采用距底 `20px + safe-area` 的 **`62px` `kb-glass-chrome` 悬浮玻璃 3-Tab 胶囊**（`首页 / 收集箱 / Agent`，Agent 关闭时自动收缩，选中项为内缩 `4px` 的 `well` 胶囊 + 琥珀图标与 `10px/600` 标签）+ 右侧 `10px` 间隔的**独立 `62px` 悬浮圆钮**（默认玻璃圆搜索键；收集箱视图在 Flutter 通过 `WorkspaceMobileNavScope`、Web 通过悬浮 `+` 按钮提供 Glow `#f2c97a` + `#111113` 唯一单手收集入口）。视口底部辅以 `112px` `pointer-events: none` 大气渐隐遮罩，滚动容器底部留足 `100px + safe-area` 空间；软键盘弹起、焦点模式或编辑全屏时自动隐藏底栏，Flutter 编辑视图同步关闭底栏模糊。左侧导航抽屉为暴露侧 `28px` 磨砂玻璃面板。
+- **桌面端外壳（Web 与 macOS）**：根壳挂载 `AtmosphereBackdrop` / `KbAtmosphereBackdrop`（首页与登录页 `scenic`，其余 `quiet`），主内容列与顶栏保持透明。左侧常驻侧栏与右侧按需展开的详情/Agent/收集阅读/产物栏均作为 `26px` 悬浮磨砂玻璃面板与视口边缘和主列拉开空气间距，品牌区使用裸琥珀图标与系统字（去衬线与底色块），导航选中态采用 `well` 胶囊配琥珀图标；顶栏透明无底线，操作为 `36–40px` 悬浮玻璃圆钮，文档滚动后标题以小型 `kb-glass-chrome` 胶囊呈现。
+- **窄屏 Web** 使用[底部导航](../../apps/web/src/features/shell/mobile-nav.tsx)切换首页、收集箱与 Agent。搜索单独放在右侧圆钮中。为操作区和安全区留出底部空间，在专注模式下隐藏底栏。
+- **Android** 默认进入 Agent。手机和竖向折叠屏使用顶部切换栏，宽屏设备使用左侧导航轨。断点与源码见 [Android 布局](../android.md#手机与折叠屏适配)。
 
 ### 工作区首页与活跃度
 

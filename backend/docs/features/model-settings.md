@@ -9,14 +9,14 @@
 
 | 协议 | 基础地址示例 | 出站方式 |
 | --- | --- | --- |
-| OpenAI Responses (`responses`) | `https://api.openai.com/v1` | Java 服务端直连 |
+| OpenAI Responses (`responses`) | `https://api.openai.com/v1` | 直连，官方 `api.openai.com` 可选账号出站代理。其他兼容地址走直连 |
 | Google Gemini (`gemini`) | `https://generativelanguage.googleapis.com` | 服务端直连，或在该服务商开启账号 `outbound_proxy` 出站代理 |
 
 Gemini 模型标识可填如 `gemini-flash-latest`，由 SDK 自动拼接 API 版本与模型路径。开启代理会将该服务商的模型密钥与请求内容转发至账号配置的出站代理 Worker；代理未启用或不可用时请求失败。Responses 与支持思考的 Gemini 模型均支持配置思考强度与原生推理摘要（`reasoningSummary`，新建 Gemini 思考档案默认开启以流式输出 `thought` 保活）。
 
 ## 服务商保存与版本联动
 
-- 服务商接口：`GET/POST /api/v1/agent/model-providers`、`PUT /api/v1/agent/model-providers/{providerId}` 与 `POST /api/v1/agent/model-providers/{providerId}/archive`。归档服务商前须先归档其全部模型；模型通过 `providerId` 关联服务商。两个目录均按账号隔离，响应不返回明文或密文 Key。
+- 服务商接口：`GET/POST /api/v1/agent/model-providers`、`PUT /api/v1/agent/model-providers/{providerId}` 与 `POST /api/v1/agent/model-providers/{providerId}/archive`。归档服务商前须先归档其全部模型，并解除已启用的语义检索对它的引用；模型通过 `providerId` 关联服务商。两个目录均按账号隔离，响应不返回明文或密文 Key。
 - 新建服务商必填 API Key；编辑时留空保留原 Key，更换端点或协议须重新填写 Key。写接口均携带 `operationId` 并校验修订，重复提交同请求重放历史回执。
 - 仅修改服务商名称时保留旗下模型版本；当端点、密钥、协议或代理开关变更时，在同一数据库事务内递增旗下所有活跃模型的配置版本。已派发的在途请求保持原版本绑定，新请求前若会话选择过期则要求重新选定。
 - Key 仅暂存于前端表单与进行中请求内存，保存成功后立即清空，不写入 URL、`localStorage`/`sessionStorage`、查询缓存或 Agent 正文。保存仅校验格式，不发起外部探测请求。
@@ -32,10 +32,7 @@ Gemini 模型标识可填如 `gemini-flash-latest`，由 SDK 自动拼接 API �
 
 服务商地址强制 HTTPS；本机回环 HTTP 仅在部署显式开启 `BACKEND_AGENT_ALLOW_LOOPBACK_HTTP=true` 时放行。Responses 协议通过 AgentScope 官方模型适配调用；Gemini 通过官方 Google Gen AI SDK 调用，代理鉴权头仅发送给出站代理 Worker。
 
-全部模型服务商、模型配置版本与会话选择表结构已归并至 2026-12-06 单文件 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)（含 `agent_model_configuration_versions.reasoning_summary` 与 `agent_conversations.{reasoning_effort, initial_reasoning_effort}`）：
-
-- 服务商分层表（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：`agent_model_providers`、`agent_model_provider_versions`、`agent_model_provider_operations`，保留既有模型配置、会话选择与历史可解密版本；单账号最多 50 个活跃模型，归档默认模型须指定替代。
-- 旧表清理与选项收敛（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：历史旧表已彻底移除，模型选项中的 `outputCapSource` 统一收口为 `explicit`。
+在[数据库基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)中，`agent_model_providers` 与 `agent_model_provider_versions` 保存服务商及历史版本。`agent_model_profiles` 与 `agent_model_profile_versions` 保存模型档案和配置版本，`reasoning_summary` 属于模型版本。会话级思考强度记录在 `agent_conversations`。
 
 ## 原生推理摘要与超时控制
 

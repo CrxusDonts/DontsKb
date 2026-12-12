@@ -18,7 +18,7 @@ Java Agent 直接对接 Tavily 官方 HTTP API，以受控应用函数工具形�
 | 工具 | 输入与硬边界 | 结果 |
 | --- | --- | --- |
 | `web_search` | `query` 最多 400 码点；`maxResults` 范围 `1..5`（默认 5）；可选 `timeRange`（`day`/`week`/`month`/`year`）；固定 `basic`/`general`，关闭 `auto_parameters` 与自动答案 | 摘要、来源 `sourceUrl`、冻结 `materialId` 与限制说明 |
-| `web_fetch` | `urls` 为 `1..3` 个公开 HTTP(S) URL（单个 ≤ 2048 字符）；不接受 `query`；固定 `basic`/`markdown`，超时 20 秒 | 按 16 KiB UTF-8 有界截断的提取正文、主 `sourceUrl`、冻结 `materialId` 与部分失败标记 |
+| `web_fetch` | `urls` 为 `1..3` 个公开 HTTP(S) URL（单个 ≤ 2048 字符）；不接受 `query`；固定 `basic`/`markdown`，超时 20 秒 | 至多 32 KiB 的 UTF-8 正文片段、主 `sourceUrl`、冻结 `materialId` 与部分失败标记 |
 
 Harness v3 已下线旧的 `tavily_crawl`、`tavily_research` 与 `tavily_research_result` 及对应的 `agent_tavily_research` 持久化表，刻意收敛参数空间；不开放 Map、站点整站爬取或异步 Research 轮询。输入 URL 拒绝本机或私网字面量、内部主机名、`userinfo` 及常见凭据查询参数；业务服务仅连接 Tavily 端点，不直接从服务器访问用户给出的任意网页。
 
@@ -35,7 +35,7 @@ Harness v3 已下线旧的 `tavily_crawl`、`tavily_research` 与 `tavily_resear
 ## 材料存储与容量边界
 
 - 结果复用 `KnowledgeMaterials.external` 与任务材料存储，具备材料 ID、摘要、主 `sourceUrl`（同步透传至 `AgentMaterial.sourceUrl` 与 `AgentWorkRefSummary.sourceUrl`）与字节预算。模型通过 `dontskb-material` 引用，客户端沿来源卡与材料查看器展示。
-- `web_search` 保留最多 3000 UTF-8 字节摘要与最多 5 个来源；`web_fetch` 清理控制字符后向材料库保存提取结果并在工具返回侧通过 `BoundedToolOutput` 按 16 KiB UTF-8 硬截断（超出部分提示调用 `read_ref(materialId, offset)` 分页续读）。
+- `web_search` 保留最多 3000 UTF-8 字节摘要与最多 5 个来源。`web_fetch` 清理控制字符、冻结材料，再用 `BoundedToolOutput` 返回至多 32 KiB 的 UTF-8 正文。超长时将返回的 `handle` 和 `nextOffset` 作为 `read_ref` 的 `handle` 与 `offset` 续读。
 - 单份提取材料（`tavily:extract:%`）上限为 1 MiB（其他知识与连接材料仍为 64 KiB），单任务材料总量上限仍为 20 份 / 1 MiB；该容量约束固化在 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 中，公开契约 `AgentMaterial.byteSize` 上限保持一致。
 - 超过 16 KiB 的材料转存私有 S3，并校验 SHA-256 与 owner 归属。响应超过 512 KiB 或触达材料预算时明确失败，不静默截断。固定收集工作流仍复用 `TavilyTools.captureExtract(...)` 按稳定来源身份缓存单个公开 URL。
 

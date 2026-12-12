@@ -7,6 +7,8 @@
 
 ## 本地开发栈操作
 
+先按[构建步骤](development.md#环境与构建)在仓库根目录安装依赖并构建博客资源，再进入 `backend/` 运行以下命令。已有账号时跳过初始化。
+
 ```bash
 python3 scripts/dev.py up
 ./mvnw verify
@@ -16,7 +18,7 @@ python3 scripts/dev.py run
 
 `up` 启动本仓库专用的 PostgreSQL `17.6`、Redis `7.4.2` 与 SeaweedFS `4.52`，仅绑定宿主回环 `15432` / `16379` / `19000`。数据库与 Redis 配置写入 `.local/development.env`，S3 凭据写入 `.local/assets.env`，权限均为 `600`；已有配置不会被覆盖。`init-user` 交互读取密码初始化账号，不覆盖已有账号；`run` 清除继承的 Spring/JVM 覆盖并固定加载 JAR 内 `classpath:/application.yaml`（完整前提见 [开发指南](development.md)）。
 
-停止前台应用后执行 `python3 scripts/dev.py down`，仅停止本项目容器并保留全部数据卷与配置。禁止删除数据卷、重建日常库或停止归属不明的服务。
+停止前台应用后执行 `python3 scripts/dev.py down`，会调用 Compose 的 `down`，移除本项目的开发容器和网络，保留命名卷和配置。若只需停掉 Java 和 Web，使用 Ctrl+C 即可。不得擅自移除已有容器或卷、重建日常库或停止归属不明的服务。
 
 ## 本地产物与镜像核验
 
@@ -40,9 +42,18 @@ docker build -t donts-backend:local .
 
 ## V1 数据库基线
 
-2026-12-06 经用户明确授权完成数据库 119 → 81 表结构整合与单文件基线归并：所有新库由唯一文件 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全部 81 张业务表、8 个视图、8 个自定义函数与 8 个部分 `halfvec` HNSW 向量索引（内含 `pg_trgm` 与非 superuser 兼容的条件 `vector` 扩展守卫，兼容 PostgreSQL 16.15+ 与 17），后续结构变更从 `V2` 起顺序增量追加。已应用历史旧迁移链的库不能直接启动当前版本。
+2026-12-06 归并后的 [V1](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 是空库起点。已使用这条基线的数据库由 Flyway 继续应用[后续迁移](../backend-app/src/main/resources/db/migration)。
 
-应用与部署脚本均不自动执行 Flyway `repair`、`baselineOnMigrate`、手工改写 `flyway_schema_history` 或清库适配。现网运行 `V1`–`V4`（119 表）的存量库发版仅允许在停写并完成全库 `pg_dump -Fc` 联合冷备后，经显式授权执行 [prod_cutover_v4_schema_consolidation.sql](../scripts/prod_cutover_v4_schema_consolidation.sql) 原子无损切库对齐（单事务 100% 无损迁移全部非 Agent 业务表与 Agent 会话/任务/记忆/3072 维向量/模型/技能/MCP 数据、零 `TRUNCATE`、兼容非 superuser `dontskb`，并经 `ProdCutoverParityIT` 与全新 `V1` schema 完成逐对象结构等价及 Flyway checksum 校验；历史 V1–V30 切库脚本 [prod_cutover_v3_harness.sql](../scripts/prod_cutover_v3_harness.sql) 仅作归档留存）。如需恢复旧链数据库备份，必须使用与其迁移历史匹配的原版本。
+| 迁移 | 对维护工作的影响 |
+| --- | --- |
+| [V2](../backend-app/src/main/resources/db/migration/V2__document_shares.sql) | 新增单篇分享记录，与公开博客分开管理 |
+| [V3](../backend-app/src/main/resources/db/migration/V3__drop_db_business_logic_and_constraints.sql) | 移除外键、CHECK、业务视图、触发器和自定义业务函数。写入与关联清理由应用事务维护 |
+| [V4](../backend-app/src/main/resources/db/migration/V4__agent_task_superseded_by.sql) | 记录被新一轮替换的 Agent 任务 |
+| [V5](../backend-app/src/main/resources/db/migration/V5__add_asset_reference_indexes.sql) | 增加附件引用查询索引 |
+
+旧迁移链和当前基线可能出现相同版本号。判断是否兼容要核对实际迁移历史、文件名与校验和。不要改已应用文件、手工修改历史表、启用自动基线、执行 `repair` 或清库绕过错误。
+
+[旧链切换记录](../scripts/prod_cutover_v4_schema_consolidation.sql)与[更早的 Harness 切换记录](../scripts/prod_cutover_v3_harness.sql)只对应当时的特定来源结构，日常升级不执行。旧链备份先使用匹配的应用版本恢复到空目标。任何另行切库都需先核实来源和授权，停写并联合备份数据库与对象存储。
 
 首次部署时须先准备全新的专用 PostgreSQL 空库与私有 S3 桶，使用当前已验证 JAR 的一次性无 HTTP CLI 执行迁移并创建初始 owner，再按 [首次部署与初始化](production-deployment.md#首次部署与初始化) 核对健康、认证与私有附件读写。
 

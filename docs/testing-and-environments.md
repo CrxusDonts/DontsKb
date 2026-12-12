@@ -12,7 +12,7 @@
 corepack pnpm install --frozen-lockfile
 corepack pnpm test:changed        # 受影响包单测
 corepack pnpm check:changed       # 受影响包类型检查
-corepack pnpm check:docs          # 仓库相对路径文档断链检查
+corepack pnpm check:docs          # 本地文件、章节锚点、README 图片检查
 corepack pnpm test:tooling        # 依赖方向、feature 边界与工具链测试
 corepack pnpm verify              # 全量确定性聚合检查（含 lint/format/check/build/tooling）
 ```
@@ -22,9 +22,11 @@ corepack pnpm verify              # 全量确定性聚合检查（含 lint/forma
 - `test:tooling` 同时校验平台层到应用层、共享包到应用的依赖方向，以及 `apps/web/feature-boundaries.json` 跨 feature 入口。
 - `verify` 中的 Caddy 代理测试会构建并回收本次临时 Docker 容器。若当前环境禁用 Docker，应分别运行无需 Docker 的子命令并在报告中写明未覆盖项，不将部分通过标为 `verify` 通过。
 
+接口样例与事件回放可在本地单独验证，见[协议样例检查](documentation.md#让例子接受检查)。其中 OpenAPI 样例校验单独用 uv 运行，不包含在 `verify` 中。
+
 ## 真实 Java 与全栈隔离验收
 
-后端 `backend/` 需先通过 `./mvnw verify` 产出可执行 JAR 且本机 Docker 可用。所有隔离验收脚本均会自建本次独占的 PostgreSQL、Redis、SeaweedFS S3 与随机测试账号，显式注入 `TEST_DATABASE_URL`，绝不读取或回退至日常或生产库，结束时仅回收本次自建资源。
+先按[本地构建顺序](development.md#本地全栈启动)构建博客资源，再到 `backend/` 运行 `./mvnw verify` 产出可执行 JAR 且本机 Docker 可用。所有隔离验收脚本均会自建本次独占的 PostgreSQL、Redis、SeaweedFS S3 与随机测试账号，显式注入 `TEST_DATABASE_URL`，绝不读取或回退至日常或生产库，结束时仅回收本次自建资源。
 
 ```sh
 corepack pnpm test:e2e                                           # 等价于 test:integration，执行 backend/scripts/test_client.py

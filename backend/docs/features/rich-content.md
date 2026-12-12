@@ -25,7 +25,7 @@
 ## 资源用途与文本投影
 
 - `nativeAssetReferences()` 保留每处引用的 `assetId`、来源 `blockId`、用途（`image`、`attachment`、`html_embed`、`diagram_source`、`diagram_preview`）及声明元数据。应用保存入口调用一次 `AssetApi.requireOwned` 批量核验归属，再比对声明元数据与不可变附件记录是否一致（图片走安全图片白名单，HTML 须为 `text/html` 且 ≤ 5 MiB，图表源码须为 `text/plain`、预览须为 `image/png`），数据库事务内不读取 S3 字节。
-- `assetReferences()` 生成按首次出现顺序去重的资源 ID 列表，并将图片与图表预览标为 `image=true`，供当前与历史资源引用外键表统一保护。
+- `assetReferences()` 生成按首次出现顺序去重的资源 ID 列表，并将图片与图表预览标为 `image=true`，用于写入当前与历史版本的资源引用表。
 - 文本投影纳入内部链接 `label`、图片 `alt`（空时回退 `filename`）、附件 `filename`、HTML 的 `title`/`caption`/`filename` 及图表 `title`，表格格间以 Tab 分隔、块间换行，不索引资源 ID、对象键或 MIME。
 - [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 对文档表与历史快照表的数据库约束均强制仅接受 `schemaVersion=4` 原生正文。
 

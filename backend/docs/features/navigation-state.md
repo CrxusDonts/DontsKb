@@ -24,7 +24,7 @@
 
 - 收藏与访问写入在单个数据库事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁（PostgreSQL `pg_advisory_xact_lock`）并核验账号存在性，与页面树移动、回收站软删除/恢复共享 `knowledge` 串行边界，不跨模块锁定 `identity_accounts` 物理表（见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)）。
 - 锁内按文档 ID、归属与活跃状态执行条件 upsert：收藏只更新 `favorited_at`，访问只更新 `visited_at`，互不覆盖。文档移入回收站时保留导航状态但自动隐藏，恢复后原有收藏与访问记录恢复可见（恢复后的树位置服从回收站规则）。
-- 独立导航状态表及 `(document_id, owner_id)` 复合外键已纳入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。
+- [NavigationStateMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/navigationstate/NavigationStateMapper.java) 将收藏时间、最近访问时间和树位置保存在同一张 `knowledge_document_navigation` 表。读写时同时校验文档归属和活跃状态。
 
 ## 验证边界
 

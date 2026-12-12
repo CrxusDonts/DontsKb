@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 538" width="960" height="538" role="img" aria-labelledby="agent-task-states-title agent-task-states-desc">
+  <title id="agent-task-states-title">普通 Agent 任务的七种状态</title>
+  <desc id="agent-task-states-desc">已排队的任务被领取后执行，可能完成、等待确认、受阻或停止。最后一项提案确认后重新排队，受阻后可按服务端指示恢复。停止运行中的任务需要先收尾。</desc>
+  <style>
+    svg { --paper:#f6f6f4; --ink:#19191d; --soft:#535b65; --line:#657380; --rule:#aab4bd; --mist:#dce5eb; --hot:#875514; --warm:#f2c97a }
+    @media(prefers-color-scheme:dark) {
+      svg { --paper:#14171b; --ink:#f5f5f7; --soft:#bac3ca; --line:#adb8c1; --rule:#616c77; --mist:#2a343c; --hot:#f3cb84; --warm:#f3cb84 }
+    }
+    text { font:500 17px system-ui,"PingFang SC","Microsoft YaHei",sans-serif; fill:var(--ink); text-anchor:middle }
+    .actor { font-size:19px; font-weight:600 }
+    .caption { font-size:15px; fill:var(--soft) }
+    .send,.reply,.approved { fill:none; stroke:var(--line); stroke-width:1.8; marker-end:url(#flow-tip) }
+    .reply { stroke-dasharray:6 5 }
+    .approved { stroke:var(--hot); stroke-width:2.4; marker-end:url(#flow-warm) }
+    .decision { font-weight:650; fill:var(--hot) }
+    .state { fill:var(--mist) }
+    .end { fill:var(--paper); stroke:var(--line); stroke-width:1.6 }
+    .code { fill:var(--soft); font-size:16px }
+    .note { font-size:17px; fill:var(--soft) }
+    .wait { fill:var(--paper); stroke:var(--hot); stroke-width:2.2 }
+
+  </style>
+  <defs>
+    <marker id="flow-tip" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3">
+      <path d="M0 0 6 3 0 6 1.6 3Z" fill="var(--line)"/>
+    </marker>
+    <marker id="flow-warm" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3">
+      <path d="M0 0 6 3 0 6 1.6 3Z" fill="var(--hot)"/>
+    </marker>
+  </defs>
+  <rect width="960" height="538" rx="12" fill="var(--paper)"/>
+  <rect class="state" x="381" y="39" width="210" height="76" rx="8"/>
+  <rect class="state" x="381" y="218" width="210" height="76" rx="8"/>
+  <rect class="wait" x="60" y="218" width="210" height="76" rx="8"/>
+  <rect class="state" x="60" y="382" width="210" height="76" rx="8"/>
+  <rect class="state" x="381" y="382" width="210" height="76" rx="8"/>
+  <rect class="end" x="702" y="218" width="210" height="76" rx="8"/>
+  <rect class="end" x="702" y="382" width="210" height="76" rx="8"/>
+  <g class="actor">
+    <text class="actor" x="486" y="72">已排队</text>
+    <text class="actor" x="486" y="250">执行中</text>
+    <text class="actor decision" x="165" y="250">待确认</text>
+    <text class="actor" x="165" y="414">受阻</text>
+    <text class="actor" x="486" y="414">停止中</text>
+    <text class="actor" x="807" y="250">已完成</text>
+    <text class="actor" x="807" y="414">已取消</text>
+  </g>
+  <text class="code" x="486" y="96">queued</text>
+  <text class="code" x="486" y="275">running</text>
+  <text class="code" x="165" y="275">waiting_confirmation</text>
+  <text class="code" x="165" y="439">blocked</text>
+  <text class="code" x="486" y="439">stopping</text>
+  <text class="code" x="807" y="275">completed</text>
+  <text class="code" x="807" y="439">cancelled</text>
+  <circle cx="771" cy="76" r="6" fill="var(--ink)"/>
+  <path d="M765 76H592" class="send"/>
+  <text x="678" y="63">新任务入队</text>
+  <path d="M440 115V217" class="send"/>
+  <text x="388" y="171">领取任务</text>
+  <path d="M534 218V116" class="send"/>
+  <text x="633" y="171">收尾时发现目标已变</text>
+  <path d="M381 256H272" class="approved"/>
+  <text x="326" y="244" class="decision">需要审批</text>
+  <path d="M165 217V116Q165 96 185 96H380" class="approved"/>
+  <text x="264" y="127" class="decision">确认最后一项</text>
+  <path d="M591 256H701" class="send"/>
+  <text x="646" y="244">交付通过</text>
+  <path d="M165 295V381" class="send"/>
+  <text x="100" y="344">拒绝或冲突</text>
+  <path d="M418 294Q392 337 274 337Q239 337 239 381" class="send"/>
+  <text x="327" y="365">执行受阻</text>
+  <path d="M60 420H42Q22 420 22 400V79Q22 58 42 58H380" class="send"/>
+  <text x="196" y="44">允许恢复时，用户选择继续</text>
+  <path d="M486 294V381" class="send"/>
+  <text x="542" y="344">请求停止</text>
+  <path d="M591 420H701" class="send"/>
+  <text x="646" y="408">完成收尾</text>
+  <g stroke="var(--line)" stroke-width="1.6" fill="none">
+    <path d="M912 256H929M912 420H929"/>
+    <circle cx="938" cy="256" r="9"/><circle cx="938" cy="420" r="9"/>
+  </g>
+  <g fill="var(--ink)"><circle cx="938" cy="256" r="5"/><circle cx="938" cy="420" r="5"/></g>
+  <path d="M60 482H912" stroke="var(--rule)" stroke-width="1"/>
+  <text class="note" x="486" y="515">排队、待确认或受阻时，取消请求一旦获准，任务直接进入「已取消」。</text>
+</svg>

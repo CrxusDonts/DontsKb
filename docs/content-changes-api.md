@@ -2,10 +2,20 @@
 
 [首页](../README.md) / [文档中心](README.md) / 架构与公开契约
 
-> [!NOTE]
-> 本文面向 Web、Flutter、CLI 与外部集成，快速说明如何有界读取正文以及按「预览 → 核对 → 提交」流程局部改文章。服务端校验规则、幂等表设计与集成测试见[对外内容操作](../backend/docs/features/content-operations.md)；完整字段以 [openapi.yaml](../backend/backend-app/src/main/resources/static/openapi.yaml) 及生成的 `@dontskb/api-client`（`BackendComponents`）为准。
+## 只改一个判断，保留旁边的时序图
 
-这一组接口全部使用 opaque Bearer 鉴权，并返回统一的 `{code, desc, data}` JSON 包装，账号归属由当前有效会话决定。服务端权威正文格式固定为 `{schemaVersion: 4, editor: ...}`；Markdown 只作为交换视图，不能用来无损替代整篇原生结构。
+第 7 版笔记写着「收到 `turn_end` 就结束运行」。脚本只需要修正这一句话。如果导出 Markdown，改完再整篇导入，原有块身份和图表布局都可能发生变化。这里用一次 `replace_text`，先看[完整计划和 CLI 命令](cli.md#预览并提交局部变更)。
+
+| 操作 | 在这个例子里核对什么 | 能否改动正文 |
+| --- | --- | --- |
+| 读大纲，再取原生块 | 文章仍在第 7 版，目标块尾号 08，原句只出现一次 | 只读 |
+| 发计划给 `/edits/preview` | `changedBlockCount` 为 1，变动的是目标块，记住服务端返回的 `digest` | 预览不落库，也不会锁住第 7 版 |
+| 把原计划和摘要发给 `/edits/commit` | 首次成功返回 `revision = 8`、`replayed = false` | 正文、历史、投影和操作回执一起提交 |
+| 提交响应丢失，原样重试 | 若首次已成功，会得到 `revision = 8`、`replayed = true` | 同一笔改动只保存一次 |
+
+**如果这时手机已经保存到第 9 版，重试还能拿到第 8 版的回执吗？** 可以，前提是文章仍可访问、原操作回执仍在，且输入完全相同。[提交实现](../backend/knowledge/src/main/java/com/donts/backend/knowledge/application/contentedit/ContentEditService.java)先查本次操作的成功记录。要知道文章现在写了什么，仍需读取当前正文。如果首次根本没有提交，旧计划就会因修订过期而失败。
+
+编辑器整篇保存另走 [PUT 与本机草稿流程](document-save.md)。以下接口使用 opaque Bearer 与 `{code, desc, data}` 包装，字段以 [OpenAPI](../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。
 
 ## 核心端点
 

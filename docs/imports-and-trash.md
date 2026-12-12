@@ -2,10 +2,16 @@
 
 [首页](../README.md) / [文档中心](README.md) / 产品与使用
 
-> [!NOTE]
-> 本文汇总工作区导入导出、不可变历史与回收站的跨端接口和使用边界。服务端锁策略、ZIP 校验细节与分页实现见[离线导入与导出](../backend/docs/features/exchange.md)、[文档版本历史](../backend/docs/features/document-history.md)和[回收站](../backend/docs/features/trash.md)。
+你想拿回昨天的 Pi Agent 笔记。先看要找回的是文字、整页，还是整个工作区。
 
-这些接口均要求 opaque Bearer 登录，账号归属由服务端会话确定。Markdown、HTML 和 ZIP 都是交换格式；导入后，正式正文在服务端统一保存为 `schemaVersion: 4` 的原生结构，而且每次确认导入都会创建全新的页面、块 ID 和私有资源，不会覆盖已有同名文章。
+| 遇到的情况 | 从哪里恢复 | 恢复后的结果 |
+| --- | --- | --- |
+| 页面还在，误删了一段日志 | [历史对比](navigation-and-history.md#历史版本对比与恢复) | 只想找回一段时先对照旧稿。确认恢复整版会把旧标题与正文写成新修订 |
+| 页面或收集卡片不见了 | [对应的回收站](#回收站边界) | 还原原对象。页面会回到根层级 |
+| 想在另一个工作区继续写 | [导出再导入 ZIP](#离线导入与导出) | 导入创建新页面与新 ID，同名页面保留 |
+| 要恢复账号、全部修订和私有文件 | [停写联合备份与空目标恢复](operations.md#联合备份与空目标恢复) | 数据库与对象存储一起恢复，另行保管的加密主密钥也要放回 |
+
+只有本机有的未同步文字，先回原设备找[本机草稿](document-save.md)。服务器导出包里没有它。
 
 ## 离线导入与导出
 
@@ -14,9 +20,13 @@
 | 方法与路径 | 用途 | 行为与结果 |
 | --- | --- | --- |
 | `POST /api/v1/exchange/imports/preview` | 预检导入文件 | multipart `files`，接受多份 Markdown/HTML 或一个 ZIP；返回 `digest`、`documents`、`assetCount` 和 `warnings`。这一步不写库、不上传附件，也不访问任何远程 URL |
-| `POST /api/v1/exchange/imports/confirm` | 正式原子导入 | 重新提交相同的 `files`、预览得到的 `digest` 和新建 UUID `operationId`；成功返回 HTTP 201 与操作回执，摘要不一致返回 `409` |
+| `POST /api/v1/exchange/imports/confirm` | 确认导入 | 重新提交相同的 `files`、预览得到的 `digest` 和新建 UUID `operationId`；成功返回 HTTP 201 与操作回执，摘要不一致返回 `409` |
 | `GET /api/v1/exchange/imports/{operationId}` | 断线后核实结果 | 查询 `uploading` / `failed` / `completed` 状态、已确认资源 ID、新建页面列表和告警；网络中断时先查此接口，避免重复导入 |
 | `POST /api/v1/exchange/exports` | 导出工作区归档 | 请求体 `{documentIds, includeDescendants}`（须显式给出非空选择）；输出 `application/zip` 二进制流，错误时返回标准 JSON |
+
+### 点了导入，网络断了
+
+用本次 `operationId` 查操作回执。看到 `completed` 就按页面列表打开新文章。看到 `uploading` 时保留原文件和操作号，先核实进度。若为 `failed`，先检查失败原因和已确认的附件清单。页面写入可以一起回滚，已经传到对象存储的文件会保留，不能据此认定整批导入成功。处理中或失败的操作都不要自动重跑。详见[导入事务边界](../backend/docs/features/exchange.md)。
 
 ### 格式支持、归档结构与限额
 
@@ -27,7 +37,7 @@
 
 ## 不可变版本历史
 
-文档每次保存、建检查点、移入回收站、恢复或回滚历史，都会推进递增的 `revision` 并追加一条不可变历史快照，已有快照永不改写。
+**手工检查点只标记当前已保存的修订。** 同一修订重复标记会返回第一次的记录。保存正文、移入回收站、还原页面和恢复历史内容会产生新修订。用[从第 10 版找回第 8 版](document-save.md#版本选错了怎么退回去)的例子可以对照这两个操作。
 
 | 方法与路径 | 用途 |
 | --- | --- |

@@ -1,0 +1,57 @@
+import { readFileSync } from 'node:fs';
+import type { BackendComponents } from '@dontskb/api-client';
+import { expect, it } from 'vitest';
+import {
+  applyTaskEvent,
+  mergeMessageReceipt,
+  parseTaskEvents,
+  type TaskEvent,
+  type TaskSnapshot,
+} from '../../../../src/features/personal-agent/runtime/task-stream';
+
+// Reuse the published example so the guide and the actual Web client exercise the same conversation.
+const example: {
+  snapshot: { data: TaskSnapshot };
+  send: { response: { data: BackendComponents['schemas']['AgentMessageAccepted'] } };
+  confirm: { request: { digest: string }; response: { data: { id: string; taskId: string } } };
+  events: TaskEvent[];
+} = JSON.parse(readFileSync(new URL('../../../../../../docs/examples/agent-edit.json', import.meta.url), 'utf8'));
+
+async function* frames() {
+  const encoder = new TextEncoder();
+  for (const event of example.events) {
+    yield encoder.encode(`id:${event.sequence}\nevent:${event.kind}\ndata:${JSON.stringify(event)}\n\n`);
+  }
+}
+
+it.each([40, 43, 50])('replays the documented edit with a send receipt after sequence %i', async receiptAt => {
+  let state = example.snapshot.data;
+  const { id, taskId } = example.confirm.response.data;
+  const receipt = example.send.response.data;
+  if (receiptAt === state.sequence) state = mergeMessageReceipt(state, receipt);
+  const results = [];
+  for await (const event of parseTaskEvents(frames(), state.conversation.id)) {
+    expect(event.sequence).toBe(state.sequence + 1);
+    state = applyTaskEvent(state, event);
+    if (receiptAt === event.sequence) state = mergeMessageReceipt(state, receipt);
+    const task = state.tasks[0];
+    if (event.kind === 'approval') {
+      expect(task).toMatchObject({
+        id: taskId,
+        status: 'waiting_confirmation',
+        proposals: [{ id, status: 'pending', digest: example.confirm.request.digest }],
+      });
+    }
+    if (event.kind === 'result') {
+      expect(task).toMatchObject({ id: taskId, proposals: [example.confirm.response.data] });
+      results.push([event.sequence, task?.status]);
+    }
+    if (event.kind === 'message_closed') expect(task?.status).toBe('running');
+  }
+  expect(results).toEqual([
+    [45, 'queued'],
+    [50, 'completed'],
+  ]);
+  expect(state.messages).toHaveLength(1);
+  expect(state.tasks).toMatchObject([{ answer: '已保存第 8 版，时序图保持不变。' }]);
+});

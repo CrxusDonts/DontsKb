@@ -28,9 +28,9 @@ corepack pnpm --filter @dontskb/web deploy:cf
 ## 本地联调与部署
 
 1. 先按 [后端开发指南](../../backend/docs/development.md) 完成 Java 构建、本地中间件启动和账号初始化。
-2. 回到仓库根目录执行 `corepack pnpm dev`，打开 `http://localhost:5173` 登录即可。本地开发时，Vite 会把 `/api`、`/blog`、`/blog-preview` 和 `/blog-assets` 转发给 `8080` 端口的 Java 服务。
+2. 回到仓库根目录执行 `corepack pnpm dev`，打开 `http://localhost:5173` 登录即可。本地开发时，Vite 会把 `/api`、`/blog`、`/blog-preview`、`/blog-assets`、`/s/` 和 `/robots.txt` 转发给 `8080` 端口的 Java 服务。
 3. 执行 `build` 后，静态产物输出到 `apps/web/dist/`。生产环境支持两种部署方式：
-   - Cloudflare Workers + Static Assets：配置在 `wrangler.jsonc` 和 `worker/index.ts`。命中 `/api/*`、`/health/*`、`/blog*`、`/blog-preview*`、`/blog-assets/*` 时先走 Worker 回源，其余路径直接返回 SPA 静态文件。
+   - Cloudflare Workers + Static Assets：配置在 `wrangler.jsonc` 和 `worker/index.ts`。命中 `/api/*`、`/health/*`、`/blog*`、`/blog-preview*`、`/blog-assets/*`、`/s/*`、`/robots.txt` 时先走 Worker 回源，其余路径直接返回 SPA 静态文件。
    - 自托管 Caddy 容器：通过 `apps/web/Dockerfile` 与 `apps/web/Caddyfile` 打包，编排文件见根目录 `compose.yaml` 和 `deploy/compose.yaml`。
 
 ## 工作区包含什么

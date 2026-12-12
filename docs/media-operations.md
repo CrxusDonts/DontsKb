@@ -2,10 +2,16 @@
 
 [首页](../README.md) / [文档中心](README.md) / 架构与公开契约
 
-> [!NOTE]
-> 本文梳理私有媒体上传、正文引用、手工附件绑定与孤立资源保护的跨端边界。服务端上传协议、事务校验和对象存储配置详见[私有附件](../backend/docs/features/assets.md)、[正文图片与文件资源](../backend/docs/features/content-assets.md)与[文档附件关联](../backend/docs/features/document-attachments.md)。
+你把日志截图插入第 9 版笔记，又把同一个文件挂在侧栏。第 10 版删掉了正文图片。为什么侧栏还有附件，旧版也照样看得到图？
 
-Java 后端统一托管私有 S3 兼容桶中的不可变原始字节，并在 PostgreSQL 中记录归属元数据。文档正文和历史快照只保存 `assetId` 与展示属性，不存对象键、临时签名地址或应用凭据。
+| 现在要查的内容 | 看哪里 | 示例结果 |
+| --- | --- | --- |
+| 最新正文有没有用这张图 | 第 10 版正文或 `content-assets` | 已经移除 |
+| 以前的文章还能不能显示它 | [第 9 版历史](navigation-and-history.md#历史版本对比与恢复) | 该版仍然引用这张图 |
+| 侧栏是否还挂着文件 | `attachments` | 仍有手工关联，单独解绑才消失 |
+| 博客读者能否看见原图 | [当前公开快照](personal-blog.md) | 如果公开的是带图的第 9 版，读者仍可看见。要更新或撤回那次发布 |
+
+四处可以引用同一份不可变文件。若问题出在刚插入时，先沿[上传时序图](assets-api.md)确认文件和文章分别保存到了哪一步。
 
 ## 三层独立关系
 
@@ -19,8 +25,8 @@ DontsKb 把“文件字节本身”“正文里的内嵌媒体”和“页面侧
 
 ## 媒体替换与安全预览
 
-- **先上传确认，再写进正文**：不论是 Web 编辑器、内置 Agent 还是外部 CLI，替换图片、附件、HTML 作品或 Mermaid/draw.io 源与预览时，都必须先走完私有附件上传确认，再通过文档保存或原子编辑计划（`POST /api/v1/documents/{id}/edits/preview` → `/commit`）更新块属性。CLI 提供 `dontskb media prepare` 生成保留块身份与展示属性的 `set_attributes` 计划，用法见[CLI 使用指南](cli.md)。
-- **预览通过不代表正文已保存**：本地生成图表预览或上传完成只说明文件已经就绪；只有拿到服务端正式保存或编辑回执，文档里的引用才真正生效。
+- **先上传确认，再写进正文**：不论是 Web 编辑器、内置 Agent 还是外部 CLI，替换图片、附件、HTML 作品或 Draw.io 源与预览时，都必须先走完私有附件上传确认，再通过文档保存或原子编辑计划（`POST /api/v1/documents/{id}/edits/preview` → `/commit`）更新块属性。CLI 提供 `dontskb media prepare` 生成保留块身份与展示属性的 `set_attributes` 计划，用法见[CLI 使用指南](cli.md)。
+- **Mermaid 的源码存在正文里。** 修改 Mermaid 代码块后直接保存正文。Draw.io 图表才需要成对维护源文件与预览图。[特殊块的格式](content-contracts.md)
 - **HTML 隔离预览**：HTML 作品通过认证接口拉取私有字节后，放进隔离的 `sandbox` 运行时里展示，不携带应用 Bearer，也不在服务端执行脚本；页面可以感知浅色或深色主题。所有网页、正文与外部附件字节都按不可信输入处理。
 
 ## 孤立资源与临时对象生命周期
@@ -29,5 +35,6 @@ DontsKb 把“文件字节本身”“正文里的内嵌媒体”和“页面侧
 
 - **过期未完成上传票据自动回收**：上传票据有效期 10 分钟；过期超过 1 小时仍未完成的 `pending` 票据，会由后台定时认领并清理其随机对象键。一旦确认进入 `completed`，正式附件永远不会进入这个清理流程。
 - **Agent 沙箱临时对象独立回收**：代码沙箱的运行归档和检查点记在独立的临时对象账本（`runs`/`snapshots`）里，7 天到期后按原对象回收，不影响正式附件或已发布作品。
-- **已确认正式附件长期保留**：从当前正文移除图片、解除手工附件关联、把文章移入回收站、恢复历史版本或重复上传同一文件，都不会删掉已确认的 `assets` 记录和 S3 原始字节，确保不可变历史和回执始终完整。当前不提供在线永久删附件或自动扫描清理孤立正式对象的接口。
-- **运维与备份边界**：对象桶 CORS、独立浏览器上传端点（`BACKEND_ASSET_UPLOAD_ENDPOINT`）、停写联合备份（同步停写应用与资源清理后再备份数据库与对象存储）和空目标恢复见[生产运维手册](operations.md)。
+- **用户已保存的附件长期保留**：从当前正文移除图片、解除手工附件关联、把文章移入回收站、恢复历史版本或重复上传同一文件，都不会删掉已确认的 `assets` 记录和 S3 原始字节，确保不可变历史和回执始终完整。当前不提供在线永久删附件或自动扫描清理孤立正式对象的接口。
+- **后台会单独处理少数失去引用的对象。** 例如转存封面成功但[快照未落库](../backend/capture/src/main/java/com/donts/backend/capture/application/snapshot/CaptureSnapshotService.java)，或[技能包被替换](../backend/agent/src/main/java/com/donts/backend/agent/application/skill/AgentSkills.java)，服务会[检查相关附件是否仍有引用](../backend/asset/src/main/java/com/donts/backend/asset/infrastructure/persistence/metadata/MybatisAssets.java)。这种清理只处理该操作涉及的对象。
+- **运维与备份边界**：[对象桶 CORS 与浏览器上传端点](../backend/docs/operations.md#s3直传端点与cors)需同时核对。停写联合备份（同步停写应用与资源清理后再备份数据库与对象存储）和空目标恢复见[生产运维手册](operations.md)。

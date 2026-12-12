@@ -58,8 +58,8 @@ agent/{ownerId}/
 
 核心沙箱与工作区表结构已全部归并至 2026-12-06 单文件 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，包括受控寻址与临时对象表、沙箱运行与单账号槽位索引（含 `idle` 状态、`idle_until`、`allow_internet`）、命令账本、检查点、`agent_tasks.activated_skills`、个人技能表及 `agent_workspace_outputs`。其中：
 
-- 个人技能解耦存储（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：PostgreSQL `agent_skills.skill_md` 与轻量 `file_manifest`（`jsonb`，≤ 256 KiB）为唯一权威元数据；R2 `bundle.zip` 仅存储伴生附带文件（不含 `SKILL.md`，≤ 6 MiB），0 附带文件技能不上传 R2（`bundle_asset_id`/`bundle_sha256`/`bundle_size` 均为 `NULL`，由 `agent_skills_bundle_consistency_check` 保证与 `file_manifest = '[]'::jsonb` 一致）。纯 `SKILL.md` 更新走零 R2 快路径，伴生文件变更支持 `fileUpserts`/`fileDeletes` 增量合并，旧 bundle 在事务提交后通过有界虚拟线程异步回收。
-- 不可变产物版本（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：`agent_workspace_output_versions` 不可变版本表及触发器强制同产物递增版本、禁止改写既有版本字节。
+- 个人技能解耦存储（已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：PostgreSQL `agent_skills.skill_md` 与轻量 `file_manifest`（`jsonb`，≤ 256 KiB）为唯一权威元数据；R2 `bundle.zip` 仅存储伴生附带文件（不含 `SKILL.md`，≤ 6 MiB），0 附带文件技能不上传 R2（`bundle_asset_id`/`bundle_sha256`/`bundle_size` 均为 `NULL`，文件清单为空）。纯 `SKILL.md` 更新走零 R2 快路径，伴生文件变更支持 `fileUpserts`/`fileDeletes` 增量合并，旧 bundle 在事务提交后通过有界虚拟线程异步回收。
+- [MybatisWorkspaceOutputStore](../../agent/src/main/java/com/donts/backend/agent/infrastructure/persistence/sandbox/MybatisWorkspaceOutputStore.java) 在应用层核对产物版本。新版本必须紧接上一版，同版本重试要核对已有内容。发生变更时向 `agent_workspace_output_versions` 追加一条记录，旧版本字节保持不变。
 
 ## 执行、网络与恢复边界
 

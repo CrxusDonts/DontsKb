@@ -34,7 +34,7 @@ flowchart LR
 | `knowledge` | 原生 Tiptap v4 正文、不可变历史与检查点、页面树、收藏/最近访问、标签、双向链接、正文资源与手工附件、Markdown 交换、语义编辑（`KnowledgeEditApi`）及工作区导入导出（`exchange`） |
 | `capture` | 收集模块：幂等收集卡片、扩展 DOM 快照直传或服务端 SSRF 防护抓取、私有 S3 封面转存、可选 AI 理解 SPI（`CaptureAiEnricher`）、`user`/`ai` 双源标签、轻追记时间线、回收恢复与一步转正页面 |
 | `blog` | 博客站点配置、文章草稿、AI 发布资料建议、冻结预览、不可变公开快照、独立媒体清单授权、公开只读 API（含 RSS/sitemap）及 Java Thymeleaf 渲染与有界 HTML 缓存 |
-| `agent` | 基于 AgentScope Java `2.0.5` 的个人写作与研究助手：会话与任务编排、默认审批/Bypass 免审批与改前修订恢复、派生只读子 Agent、分层记忆与后台归并、四层上下文压缩、远程 MCP 连接与受控写入、原会话定时任务、分支对话（Fork）、个人技能（`SKILL.md`）及按需 E2B 沙箱执行与作品渲染 |
+| `agent` | 基于 AgentScope Java `2.0.5` 的个人写作与研究助手：会话与任务编排、默认审批/Bypass 免审批与改前修订恢复、派生只读子 Agent、分层记忆与后台归并、工具输出限长与上下文摘要、远程 MCP 连接与受控写入、原会话定时任务、分支对话（Fork）、个人技能（`SKILL.md`）及按需 E2B 沙箱执行与作品渲染 |
 | `backend-app` | 启动组装、Flyway 迁移、HTTP 鉴权/异常/8 MiB 请求体上限、跨模块全局搜索（`GlobalSearchService`）、工作区首页活动汇总（`WorkspaceActivityService`）、离线维护 CLI（`MaintenanceMain`）及架构与集成测试 |
 
 模块划分遵循 [ADR 0013](decisions/0013-consolidate-business-modules.md)：只有具备清晰业务边界与编译期隔离收益的领域才独立成 Maven 工程；知识导入导出归 `knowledge`，账号偏好归 `identity`，全局搜索与工作区活动聚合归 `backend-app`。
@@ -62,11 +62,19 @@ flowchart LR
 
 数据库事务声明在 `application` 层的完整用例入口（`@Transactional`），Repository/Mapper 参与调用方事务，不用 `REQUIRES_NEW` 拆散原子写入。对象存储上传、网页抓取、MCP 通信与模型调用全部放在数据库事务之外。
 
-跨模块按账号串行化统一通过 `identity.api.OwnerLockApi` 获取 PostgreSQL 事务级咨询锁（`pg_advisory_xact_lock(scope, ownerId)`）并核验账号存在，不锁定 `identity_accounts` 行，避免阻塞跨模块引用账号外键的并发 `INSERT`：
+#### 删除一个标签，谁负责清理关联
+
+[迁移 V3](../backend-app/src/main/resources/db/migration/V3__drop_db_business_logic_and_constraints.sql) 移除了业务外键、CHECK、触发器、函数和视图。判断现行行为时要同时读[基线后的迁移](operations.md#v1-数据库基线)和应用事务。数据库仍负责主键、唯一性、非空与并发控制。
+
+比如[删除标签](features/tags.md)，应用先按账号清掉文档与标签的关联，再删除标签本身。任一步失败，事务一起回滚。只找数据库级联规则会漏掉这段逻辑。[永久删除收集卡片](features/captures.md)和[记录产物版本](features/agent-sandbox.md)也能在各自的仓储里看到写入顺序。
+
+#### 哪些写入会互相等待
+
+跨模块需要按账号串行化的操作通过 `identity.api.OwnerLockApi` 获取 PostgreSQL 事务级咨询锁（`pg_advisory_xact_lock(scope, ownerId)`）并核验账号存在。锁按业务作用域与账号划分。
 
 | 锁作用域 `scope` | 负责模块与协调场景 |
 | --- | --- |
-| `"knowledge"` | 文档创建、页面树移动、回收恢复、标签替换、文档附件绑定、导入回执 |
+| `"knowledge"` | 文档创建、页面树移动、回收恢复、局部编辑计划提交、标签替换、文档附件绑定、导入回执 |
 | `"identity.device"` | 设备授权挑战与决策 |
 | `"asset.direct-upload"` | 附件直传票据配额与幂等准备 |
 | `"blog"` | 站点配置、草稿、预览、发布与撤回 |
@@ -98,7 +106,7 @@ Redis 统一使用单一 `RedissonClient`：承载 Sa-Token 官方 Redisson/Jack
 
 - **收集箱（`capture`）**：负责管理不可变原始来源与图片尺寸，支持幂等创建卡片、`user`/`ai` 双源标签和 flomo 式轻追记，并可随时通过 `CaptureDocumentPromoter` 一步转正为知识库页面。网页快照支持扩展直传 `clientSnapshot`，也支持服务端虚拟线程（`CaptureSnapshotRunner`）后台抓取；抓取时每跳校验 DNS 并钉住公网 IP（支持可选出站代理），封面转存私有 S3 以防原站外链失效。AI 理解由 `CaptureEnrichmentRunner` 通过可选 `CaptureAiEnricher` SPI 委托下游 `agent` 执行，避免收集模块反向耦合模型运行时。详见 [收集模块](features/captures.md)。
 - **个人博客（`blog`）**：按 `SiteService`、`DraftService`、`PreviewService`、`PublicationService`、`PublicBlogService` 分工，通过 `KnowledgeApi` 读取可信快照。预览冻结内容与媒体清单，确认发布生成独立不可变公开版本；源文档后续修改或删除不自动覆盖线上文章。匿名 `GET`/`HEAD` 仅开放 `/api/v1/public/blog/**` 与 `/blog/{siteKey}`，媒体按当前公开版本清单的独立 key 授权，不暴露私有 `assetId`。详见 [独立博客发布](features/publishing.md)。
-- **工作区跨模块聚合（`backend-app`）**：`GlobalSearchService` 组合 `KnowledgeSearchApi` 与 `CaptureSearchApi` 提供跨文档与收集的有界游标搜索；`WorkspaceActivityService` 读取 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 定义的只读视图（`workspace_object_activity`、`agent_workspace_model_requests` 等），按自然日汇总当前账号的写作、收集、Agent 活动热图、按日明细与已知 Token 消耗，不打破模块表归属边界。
+- **工作区跨模块聚合（`backend-app`）** 使用 `GlobalSearchService` 组合知识与收集搜索。[WorkspaceActivityService](../backend-app/src/main/java/com/donts/backend/application/activity/WorkspaceActivityService.java) 在只读的一致性快照中通过 `WorkspaceActivityMapper` 汇总写作、收集和模型用量，按设备时区切分日期。V3 已移除旧业务视图。
 
 ## Agent 架构与执行边界
 

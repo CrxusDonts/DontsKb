@@ -30,7 +30,7 @@
 
 | 接口 | 说明 | 状态与核心行为 |
 | --- | --- | --- |
-| `POST /api/v1/captures` | 幂等创建收集卡片 | 201 + `Location`；校验附件归属与图片宽高，按需初始化 `capture_snapshots` 与 `capture_enrichments`；同 `clientOperationId` 同输入返回首次回执，异输入返回 409 `operation_conflict` |
+| `POST /api/v1/captures` | 幂等创建收集卡片 | 201 + `Location`；校验附件归属与图片宽高，按需初始化 `capture_snapshots` 与 `capture_enrichments`；同 `clientOperationId` 同输入按回执定位原卡，返回当前详情，异输入返回 409 `operation_conflict` |
 | `GET /api/v1/captures` | 列表查询或随机漫步 | 200；支持 `view`（`all`/`pinned`/`archived`/`trashed`/`random`）、`kind`、`tag`、`q`（≤ 200）、`cursor`、`limit`（`1..50`，默认 24）；列表省略大段 `readableMarkdown`，`random` 不返回游标 |
 | `GET /api/v1/captures/tags` | 活跃标签统计 | 200；返回当前账号未回收卡片的标签及计数（按计数降序，最多 200 项） |
 | `GET /api/v1/captures/stats` | 视图数量统计 | 200；一次查询返回 `total`、`pinned`、`archived`、`trashed` 计数 |
@@ -43,7 +43,7 @@
 | `DELETE /api/v1/captures/{id}/entries/{entryId}` | 删除轻追记 | 200；物理删除指定追记并推进 `revision` |
 | `POST /api/v1/captures/{id}/trash` | 移入回收站 | 200；幂等设置 `trashed_at`，保留追记、标签与快照 |
 | `POST /api/v1/captures/{id}/restore` | 从回收站恢复 | 200；清除 `trashed_at` 并恢复原星标与归档标志 |
-| `DELETE /api/v1/captures/{id}` | 永久删除 | 200（`data: null`）；仅允许删除回收站中的卡片（否则 400），级联清理快照、理解、追记、标签与创建回执 |
+| `DELETE /api/v1/captures/{id}` | 永久删除 | 200（`data: null`）；仅允许删除回收站中的卡片（否则 400），[仓储](../../capture/src/main/java/com/donts/backend/capture/infrastructure/persistence/MybatisCaptures.java)先清理附件关联、快照、理解结果、追记、标签关联与创建回执，再删除卡片 |
 | `POST /api/v1/captures/{id}/refresh-snapshot` | 重新抓取网页快照 | 200；对非回收且含 `sourceUrl` 的卡片重置为 `pending` 并唤醒快照线程；存在未过期租约返回 409 `operation_conflict` |
 | `POST /api/v1/captures/{id}/re-enrich` | 重新执行 AI 理解 | 200；重置 `capture_enrichments` 为 `pending` 并唤醒 AI 理解线程（存在未过期租约返回 409）；不改写 `user` 标签 |
 | `POST /api/v1/captures/{id}/promote-document` | 一步转正为知识库页面 | 201 + `Location: /api/v1/documents/{documentId}`；可选 `clientOperationId`、`title`、`parentId`、`position` |

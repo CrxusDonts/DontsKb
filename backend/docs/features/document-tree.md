@@ -22,12 +22,12 @@
 
 - 尚无导航元数据的活跃文档视为新根节点，排在已有导航顺序的根节点之后，彼此按 `createdAt, id` 稳定排序。全新账号无导航记录时，所有活跃文档按该顺序列为根。读取仅在内存中规范化顺序，不隐式写库；移动时落库完整快照的连续位置。
 - 移动操作在单个数据库事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁（PostgreSQL `pg_advisory_xact_lock`）并核验账号存在性，再读取最多 10,001 条活跃文档与导航元数据（多取 1 条用于检测超限，避免在截断树上移动）。
-- 该咨询锁与同账号的文档创建、回收站软删除/恢复、标签维护、正文编辑及工作区导入共享 `knowledge` 作用域互斥边界，不锁定 `identity_accounts` 物理表，详见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)。
+- 该咨询锁与同账号的文档创建、回收站软删除/恢复、标签维护、局部编辑计划提交及工作区导入共享 `knowledge` 作用域互斥边界，不锁定 `identity_accounts` 物理表，详见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)。
 - 新建文档仅写入正文与初始历史，默认无导航行并自然成为根节点；若新文档在移动快照读取之后提交，后续 `GET /api/v1/document-tree` 会将其追加到根末尾。
 - 树读取通过单条限定 `owner_id` 且过滤活跃状态的查询完成，标题直接取自当前文档。移动在校验总量、归属、无环与位置后批量 upsert 导航记录，任一步失败整体回滚。
 
 ## 存储与验证边界
 
-[V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含 `knowledge_document_navigation` 表：文档与父文档均通过 `(document_id, owner_id)` 复合外键指向文档表，表约束禁止自身为父节点；同账号、父节点与位置的唯一约束配置为延迟至事务提交时校验（`DEFERRABLE INITIALLY DEFERRED`），允许同事务互换位置。跨层防环由领域移动逻辑强制保证。
+把页面移到自己的子页面下面会形成环。[DocumentTree](../../knowledge/src/main/java/com/donts/backend/knowledge/domain/tree/service/DocumentTree.java) 在移动前校验父子关系，[导航服务](../../knowledge/src/main/java/com/donts/backend/knowledge/application/navigation/NavigationService.java) 只加载本账号的活动页面。数据库保留 `knowledge_document_navigation` 上按账号、父节点与位置的延迟唯一约束（`DEFERRABLE INITIALLY DEFERRED`），允许同一事务内互换位置，提交时检查唯一性。
 
 `knowledge/navigation/NavigationFlowTest` 通过 Mockito 替换导航仓储，覆盖根与子节点移动、同级重排、后代跟随、防环、跨账号拒绝、位置边界、总量超限、先锁后读及写入失败传播；真实 PostgreSQL 事务并发、延迟唯一约束与 HTTP 链路在 `-Pintegration` 集成测试中验证。
