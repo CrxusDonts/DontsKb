@@ -30,6 +30,7 @@ it('shows server-shaped tree nodes without workspaceId as parent destinations', 
     updatedAt: '2026-11-22T00:00:00Z',
   });
   const listDocumentTree = vi.fn().mockResolvedValue([
+    { id: 'other', ownerId: 'account-2', title: '其他空间', parentId: null, sortOrder: '1' },
     { id: 'parent-root', title: '项目笔记', parentId: null, position: 0, sortOrder: '00000000', manualSortOrder: true },
     {
       id: 'parent-child',
@@ -70,6 +71,7 @@ it('shows server-shaped tree nodes without workspaceId as parent destinations', 
   await userEvent.click(screen.getByRole('combobox', { name: '保存到' }));
 
   expect(await screen.findByRole('option', { name: '项目笔记' })).toBeVisible();
+  expect(screen.queryByRole('option', { name: '其他空间' })).not.toBeInTheDocument();
   const nestedOption = await screen.findByRole('option', { name: '项目笔记 / 前端重构' });
   expect(nestedOption).toBeVisible();
 

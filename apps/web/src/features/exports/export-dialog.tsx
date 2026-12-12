@@ -12,47 +12,24 @@ import { getErrorMessage } from '../../ui/error-message';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import type { DocumentTreeItem } from '../documents/document-contract';
+import { documentPaths } from '../documents/document-tree';
 import type { DocumentApi } from '../documents/use-document';
 import { documentTreeQueryOptions } from '../documents/use-document-tree';
 import { createWorkspaceExportApi, type WorkspaceExportApi } from './export-api';
 
 type ExportTreeApi = Pick<DocumentApi, 'listDocumentTree'>;
 
-type ExportTreeRow = {
-  id: string;
-  title: string;
-  path: string;
-  depth: number;
-};
-
 function compareItems(left: DocumentTreeItem, right: DocumentTreeItem): number {
   return left.sortOrder.localeCompare(right.sortOrder) || left.id.localeCompare(right.id);
 }
 
-function exportTreeRows(items: readonly DocumentTreeItem[]): ExportTreeRow[] {
-  const byId = new Map(items.map(item => [item.id, item]));
-  const children = new Map<string | null, DocumentTreeItem[]>();
-  for (const item of items) {
-    const parentId = item.parentId !== null && byId.has(item.parentId) ? item.parentId : null;
-    const siblings = children.get(parentId) ?? [];
-    siblings.push(item);
-    children.set(parentId, siblings);
-  }
-  for (const siblings of children.values()) siblings.sort(compareItems);
-
-  const rows: ExportTreeRow[] = [];
-  const visited = new Set<string>();
-  const append = (item: DocumentTreeItem, ancestors: readonly string[]) => {
-    if (visited.has(item.id)) return;
-    visited.add(item.id);
-    const title = item.title.trim() || '未命名页面';
-    const path = [...ancestors, title];
-    rows.push({ id: item.id, title, path: path.join(' / '), depth: ancestors.length });
-    for (const child of children.get(item.id) ?? []) append(child, path);
-  };
-  for (const root of children.get(null) ?? []) append(root, []);
-  for (const item of [...items].sort(compareItems)) append(item, []);
-  return rows;
+function exportTreeRows(items: readonly DocumentTreeItem[]) {
+  const paths = documentPaths(
+    items,
+    item => item.title.trim() || '未命名页面',
+    siblings => siblings.sort(compareItems),
+  );
+  return [...paths.values()];
 }
 
 function effectiveSelection(

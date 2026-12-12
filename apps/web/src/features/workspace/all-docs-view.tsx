@@ -11,7 +11,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { useAccountId } from '../auth/account-scope';
-import { type DocumentTreeItem, formatDocumentAncestorPath } from '../documents/document-contract';
+import type { DocumentTreeItem } from '../documents/document-contract';
+import { documentPaths } from '../documents/document-tree';
 import { PeekDocumentContext } from '../documents/peek-document-context';
 import {
   createDocumentTagsApi,
@@ -175,21 +176,10 @@ export function AllDocsView({
 
   const treeById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
 
-  const pathById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of items) {
-      map.set(
-        item.id,
-        formatDocumentAncestorPath(
-          treeById,
-          item.id,
-          parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', workspaceId),
-          '个人空间',
-        ),
-      );
-    }
-    return map;
-  }, [displayTitle, items, treeById, workspaceId]);
+  const pathById = useMemo(
+    () => documentPaths(items, item => displayTitle(item.id, item.title, item.previewText ?? '', workspaceId)),
+    [displayTitle, items, workspaceId],
+  );
 
   const mergedDocs = useMemo(() => {
     if (normalizedActiveTag) {
@@ -200,7 +190,7 @@ export function AllDocsView({
           id: doc.id,
           title: displayTitle(doc.id, doc.title, treeItem?.previewText ?? '', workspaceId),
           rawTitle: doc.title,
-          path: pathById.get(doc.id) ?? '个人空间',
+          path: pathById.get(doc.id)?.parentPath || '个人空间',
           updatedAt: doc.updatedAt,
           revision: doc.revision ?? treeItem?.revision,
         };
@@ -215,7 +205,7 @@ export function AllDocsView({
         id: doc.id,
         title: displayTitle(doc.id, doc.title, treeItem?.previewText ?? '', workspaceId),
         rawTitle: doc.title,
-        path: pathById.get(doc.id) ?? '个人空间',
+        path: pathById.get(doc.id)?.parentPath || '个人空间',
         updatedAt: doc.updatedAt,
         revision: doc.revision ?? treeItem?.revision,
       });
@@ -227,7 +217,7 @@ export function AllDocsView({
         id: item.id,
         title: displayTitle(item.id, item.title, item.previewText ?? '', workspaceId),
         rawTitle: item.title,
-        path: pathById.get(item.id) ?? '个人空间',
+        path: pathById.get(item.id)?.parentPath || '个人空间',
         updatedAt: undefined,
         revision: item.revision,
       });

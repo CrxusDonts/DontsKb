@@ -13,6 +13,7 @@ import {
   type DocumentSnapshot,
   formatDocumentAncestorPath,
 } from '../documents/document-contract';
+import { documentPaths, orderDocumentTreeSiblings } from '../documents/document-tree';
 import {
   createDocumentTagsApi,
   type DocumentTagsApi,
@@ -31,7 +32,6 @@ import {
   searchResultKey,
   useDocumentSearch,
 } from '../search/use-document-search';
-import { flattenDocumentTree } from '../workspace/tree/document-tree';
 import { CommandPaletteFilterBar, CommandPalettePreview, startOfUpdatedRange } from './command-palette-panels';
 export interface PaletteCommand {
   id: string;
@@ -103,39 +103,45 @@ export function CommandPalette({
     enabled: open && workspaceId !== undefined,
   });
   const navigation = useDocumentNavigation(workspaceId, open && query.trim().length === 0 && scope !== 'captures');
-  const recentItems: readonly DocumentSearchResult[] = navigation.recent.slice(0, 6).map(item => ({
-    ...item,
-    type: 'document',
-    snippet: item.previewText ?? '',
-    sourceBlockId: null,
-    matchedBy: 'title',
-    score: 0,
-  }));
   const trimmedQuery = query.trim();
   const showingRecent = trimmedQuery.length === 0;
-  const visibleItems = showingRecent ? (scope === 'captures' ? [] : recentItems) : search.items;
-  const treeOptions = flattenDocumentTree(
-    tree.items.map(item => ({
+  const visibleItems = useMemo<readonly SearchResult[]>(() => {
+    if (!showingRecent) return search.items;
+    if (scope === 'captures') return [];
+    return navigation.recent.slice(0, 6).map<DocumentSearchResult>(item => ({
       ...item,
-      displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
-    })),
-    new Set(),
+      type: 'document',
+      snippet: item.previewText ?? '',
+      sourceBlockId: null,
+      matchedBy: 'title',
+      score: 0,
+    }));
+  }, [showingRecent, scope, search.items, navigation.recent]);
+  const treeById = useMemo(
+    () => new Map(open ? tree.items.map(item => [item.id, item] as const) : []),
+    [open, tree.items],
   );
   const pathsByDocumentId = useMemo(() => {
-    const { items } = tree;
-    const byId = new Map(items.map(item => [item.id, item]));
-    return new Map(
-      items.map(
-        item =>
-          [
-            item.id,
-            formatDocumentAncestorPath(byId, item.id, parent =>
-              displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.ownerId),
-            ),
-          ] as const,
-      ),
+    const paths = new Map<string, string>();
+    if (!open) return paths;
+    for (const item of visibleItems) {
+      if (item.type !== 'document' || paths.has(item.documentId)) continue;
+      const path = formatDocumentAncestorPath(treeById, item.documentId, parent =>
+        displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.ownerId),
+      );
+      paths.set(item.documentId, path);
+    }
+    return paths;
+  }, [open, visibleItems, treeById, displayTitle]);
+  const treeOptions = useMemo(() => {
+    if (!open || !filtersOpen || scope !== 'documents') return [];
+    const paths = documentPaths(
+      tree.items,
+      item => displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
+      orderDocumentTreeSiblings,
     );
-  }, [tree.items, displayTitle]);
+    return [...paths.values()];
+  }, [open, filtersOpen, scope, tree.items, displayTitle]);
   const activeFilterCount = Number(Boolean(tag)) + Number(Boolean(rootDocumentId)) + Number(Boolean(updatedAfter));
 
   const hasQuery = trimmedQuery.length > 0;
@@ -206,13 +212,12 @@ export function CommandPalette({
     const key = searchResultKey(item);
     const title =
       item.type === 'document' ? displayTitle(item.documentId, item.title, item.snippet, workspaceId) : item.title;
+    const hint = item.type === 'document' ? pathsByDocumentId.get(item.documentId) : undefined;
     return (
       <CommandItem
         key={key}
         value={key}
-        {...(item.type === 'document' && pathsByDocumentId.get(item.documentId)
-          ? { hint: pathsByDocumentId.get(item.documentId)! }
-          : {})}
+        {...(hint ? { hint } : {})}
         disabled={hasQuery && search.isUpdating}
         onMouseEnter={() => setActiveValue(key)}
         onSelect={() => openResult(item)}
@@ -300,7 +305,6 @@ export function CommandPalette({
         rootDocumentId={rootDocumentId}
         onRootDocumentIdChange={setRootDocumentId}
         treeOptions={treeOptions}
-        pathsByDocumentId={pathsByDocumentId}
         updatedRange={updatedRange}
         onUpdatedRangeChange={value => {
           setUpdatedRange(value);

@@ -54,6 +54,7 @@ export function useDocumentDisplayTitle() {
   );
   return useCallback(
     (id: string, title: string, snippet = '', workspaceId?: string) => {
+      if (!isUnnamedDocument(title)) return title;
       const snapshot = client.getQueryData<DocumentSnapshot>(queryKeys.documents.detail(id));
       const content =
         snapshot && (workspaceId === undefined || snapshot.ownerId === workspaceId) ? snapshot.content : undefined;

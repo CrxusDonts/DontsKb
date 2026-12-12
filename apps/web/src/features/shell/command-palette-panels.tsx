@@ -17,10 +17,9 @@ export function startOfUpdatedRange(days: number): string {
   return date.toISOString();
 }
 
-export interface PaletteTreeOption {
+interface PaletteTreeOption {
   id: string;
-  title: string;
-  displayTitle?: string | undefined;
+  path: string;
 }
 
 export function CommandPaletteFilterBar({
@@ -35,7 +34,6 @@ export function CommandPaletteFilterBar({
   rootDocumentId,
   onRootDocumentIdChange,
   treeOptions,
-  pathsByDocumentId,
   updatedRange,
   onUpdatedRangeChange,
   onClearFilters,
@@ -51,7 +49,6 @@ export function CommandPaletteFilterBar({
   rootDocumentId: string;
   onRootDocumentIdChange: (id: string) => void;
   treeOptions: readonly PaletteTreeOption[];
-  pathsByDocumentId: ReadonlyMap<string, string>;
   updatedRange: string;
   onUpdatedRangeChange: (value: string) => void;
   onClearFilters: () => void;
@@ -109,7 +106,7 @@ export function CommandPaletteFilterBar({
                 )}
                 {treeOptions.map(item => (
                   <option key={item.id} value={item.id}>
-                    {[pathsByDocumentId.get(item.id), item.displayTitle ?? item.title].filter(Boolean).join(' / ')}
+                    {item.path}
                     （含子页面）
                   </option>
                 ))}

@@ -1,65 +1,28 @@
 import { getPlatform } from '../../../platform/runtime';
 import { clamp } from '../../../ui/format-utils';
 import type { DocumentTreeItem } from '../../documents/document-contract';
+import { orderDocumentTreeSiblings, walkDocumentTree } from '../../documents/document-tree';
 
 export interface DocumentTreeNode extends Omit<DocumentTreeItem, 'ownerId' | 'manualSortOrder'> {
   depth: number;
-}
-
-const documentTitleCollator = new Intl.Collator('zh-CN', {
-  numeric: true,
-  sensitivity: 'base',
-});
-
-function compareManualDocumentOrder(left: DocumentTreeItem, right: DocumentTreeItem): number {
-  if (left.sortOrder !== right.sortOrder) return left.sortOrder < right.sortOrder ? -1 : 1;
-  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-}
-
-export function orderDocumentTreeSiblings<T extends DocumentTreeItem>(siblings: readonly T[]): T[] {
-  if (siblings.some(document => document.manualSortOrder === true)) {
-    return [...siblings].sort(compareManualDocumentOrder);
-  }
-  return [...siblings].sort((left, right) => {
-    const titleDifference = documentTitleCollator.compare(left.title, right.title);
-    if (titleDifference !== 0) return titleDifference;
-    if (left.title !== right.title) return left.title < right.title ? -1 : 1;
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-  });
 }
 
 export function flattenDocumentTree(
   items: readonly DocumentTreeItem[],
   collapsed: ReadonlySet<string>,
 ): DocumentTreeNode[] {
-  const children = new Map<string | null, DocumentTreeItem[]>();
-  for (const item of items) {
-    const siblings = children.get(item.parentId) ?? [];
-    siblings.push(item);
-    children.set(item.parentId, siblings);
-  }
-  for (const [parentId, siblings] of children) {
-    children.set(parentId, orderDocumentTreeSiblings(siblings));
-  }
-
   const flattened: DocumentTreeNode[] = [];
-  const append = (parentId: string | null, depth: number) => {
-    for (const item of children.get(parentId) ?? []) {
-      flattened.push({
-        id: item.id,
-        title: item.title,
-        ...(item.displayTitle === undefined ? {} : { displayTitle: item.displayTitle }),
-        parentId: item.parentId,
-        sortOrder: item.sortOrder,
-        ...(item.revision === undefined ? {} : { revision: item.revision }),
-        depth,
-      });
-      if (!collapsed.has(item.id)) {
-        append(item.id, depth + 1);
-      }
-    }
-  };
-  append(null, 0);
+  for (const { item, depth } of walkDocumentTree(items, { orderSiblings: orderDocumentTreeSiblings, collapsed })) {
+    flattened.push({
+      id: item.id,
+      title: item.title,
+      ...(item.displayTitle === undefined ? {} : { displayTitle: item.displayTitle }),
+      parentId: item.parentId,
+      sortOrder: item.sortOrder,
+      ...(item.revision === undefined ? {} : { revision: item.revision }),
+      depth,
+    });
+  }
   return flattened;
 }
 

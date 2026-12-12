@@ -47,10 +47,10 @@ export function collectDocumentAncestors<T extends AncestorTreeItem>(
     visited.add(parentId);
     const parent = byId.get(parentId);
     if (!parent) break;
-    ancestors.unshift(parent);
+    ancestors.push(parent);
     parentId = parent.parentId;
   }
-  return ancestors;
+  return ancestors.reverse();
 }
 
 export function formatDocumentAncestorPath<T extends AncestorTreeItem>(

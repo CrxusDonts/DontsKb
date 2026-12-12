@@ -1,11 +1,12 @@
 import { CURRENT_CONTENT_SCHEMA_VERSION, type HtmlEmbedAttributes } from '@dontskb/editor';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
-import { collectDocumentAncestors } from '../documents/document-contract';
+import { documentPaths } from '../documents/document-tree';
 import type { DocumentApi } from '../documents/use-document';
+import { useDocumentTree } from '../documents/use-document-tree';
 import { HtmlDialog } from './html-dialog';
 import { type HtmlDraft, htmlDraftStore } from './html-draft-store';
 
@@ -17,7 +18,7 @@ export function HtmlPageDialog({
   assetApi: providedAssetApi,
 }: {
   workspaceId: string;
-  api: Pick<DocumentApi, 'createDocument'> & Partial<Pick<DocumentApi, 'listDocumentTree'>>;
+  api: Pick<DocumentApi, 'createDocument' | 'listDocumentTree'>;
   assetApi?: AssetApi;
   onClose: () => void;
   onCreated: (id: string) => void;
@@ -25,17 +26,11 @@ export function HtmlPageDialog({
   const client = useBackendClient();
   const assetApi = useMemo(() => providedAssetApi ?? createAssetApi(client), [client, providedAssetApi]);
   const queryClient = useQueryClient();
-  const tree = useQuery({
-    queryKey: queryKeys.documents.tree,
-    queryFn: () => api.listDocumentTree?.() ?? [],
-    enabled: !!api.listDocumentTree,
-    staleTime: 30_000,
-  });
-  const items = tree.data ?? [];
-  const destinations = items.map(item => ({
-    id: item.id,
-    title: [...collectDocumentAncestors(items, item.id).map(parent => parent.title), item.title].join(' / '),
-  }));
+  const tree = useDocumentTree(api, { workspaceId });
+  const destinations = useMemo(() => {
+    const paths = documentPaths(tree.items, item => item.title);
+    return tree.items.map(item => ({ id: item.id, title: paths.get(item.id)!.path }));
+  }, [tree.items]);
   const createdId = useRef<string | null>(null);
   const submit = async (attrs: HtmlEmbedAttributes, draft: HtmlDraft) => {
     const operationId = draft.creationId ?? crypto.randomUUID();

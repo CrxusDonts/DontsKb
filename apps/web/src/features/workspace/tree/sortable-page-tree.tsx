@@ -14,12 +14,8 @@ import { hotkeysCoreFeature, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { collectDocumentAncestors, type DocumentTreeItem } from '../../documents/document-contract';
-import {
-  documentMoveTargets,
-  flattenDocumentTree,
-  orderDocumentTreeSiblings,
-  projectDocumentDrop,
-} from './document-tree';
+import { orderDocumentTreeSiblings } from '../../documents/document-tree';
+import { documentMoveTargets, flattenDocumentTree, projectDocumentDrop } from './document-tree';
 import { expandPages, optimisticTreeItems, pageLabel, parentPath } from './optimistic-tree';
 import { type PageMenuState, PageTreeMenu } from './page-tree-menu';
 import { SortablePageRow } from './sortable-page-row';

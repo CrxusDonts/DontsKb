@@ -43,6 +43,14 @@ describe('flattenDocumentTree', () => {
     ]);
   });
 
+  it('flattens the deepest supported 10,000-page chain without recursive calls', () => {
+    const pages = Array.from({ length: 10_000 }, (_, n) => item(String(n), n ? String(n - 1) : null, '0'));
+    const result = flattenDocumentTree(pages, new Set());
+    expect(result).toHaveLength(pages.length);
+    expect(result.at(-1)).toMatchObject({ id: '9999', depth: 9999 });
+    expect(flattenDocumentTree(pages, new Set(['1']))).toHaveLength(2);
+  });
+
   it('keeps a collapsed parent visible while omitting all of its descendants', () => {
     expect(flattenDocumentTree(tree, new Set(['root-a'])).map(({ id, depth }) => ({ id, depth }))).toEqual([
       { id: 'root-a', depth: 0 },
