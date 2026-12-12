@@ -1,5 +1,5 @@
 type Point = { x: number; y: number };
-type Magnify = (factor: number, from: Point, to: Point) => void;
+export type Magnify = (factor: number, from: Point, to: Point) => void;
 
 function position(event: MouseEvent): Point {
   return { x: event.clientX, y: event.clientY };
@@ -13,11 +13,26 @@ function distance(a: Point, b: Point) {
   return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 }
 
-export function connectMediaGestures(stage: HTMLElement, canvas: HTMLElement, magnify: Magnify) {
+export function connectMediaGestures(
+  stage: HTMLElement,
+  canvas: HTMLElement,
+  magnify: Magnify,
+  toggleZoom: (point: Point) => void,
+) {
   const pointers = new Map<number, Point>();
+  // WebKit 不一定为两次轻触派发 dblclick，触摸和鼠标分别识别，避免一次手势触发两次。
+  let touch = false;
+  let tapStart: PointerEvent | undefined;
+  let lastTap: PointerEvent | undefined;
+  stage.addEventListener('dblclick', event => {
+    if (!touch) toggleZoom(position(event));
+  });
   stage.addEventListener('pointerdown', event => {
+    touch = event.pointerType === 'touch';
+    tapStart = touch && !pointers.size ? event : undefined;
+    if (!tapStart) lastTap = undefined;
     if (!canvas.contains(event.target as Node) || pointers.size >= 2 || event.button !== 0) return;
-    if (event.pointerType !== 'touch') {
+    if (!touch) {
       if (pointers.size || (stage.scrollWidth <= stage.clientWidth && stage.scrollHeight <= stage.clientHeight)) return;
       stage.focus({ preventScroll: true });
     }
@@ -30,6 +45,7 @@ export function connectMediaGestures(stage: HTMLElement, canvas: HTMLElement, ma
     const previous = pointers.get(event.pointerId);
     if (!previous) return;
     const current = position(event);
+    if (tapStart && distance(position(tapStart), current) > 10) tapStart = undefined;
     pointers.set(event.pointerId, current);
     if (pointers.size === 1) {
       stage.scrollBy(previous.x - current.x, previous.y - current.y);
@@ -40,7 +56,17 @@ export function connectMediaGestures(stage: HTMLElement, canvas: HTMLElement, ma
     if (!other) return;
     magnify(distance(current, other) / distance(previous, other), midpoint(previous, other), midpoint(current, other));
   });
+  stage.addEventListener('pointerup', event => {
+    if (tapStart?.pointerId !== event.pointerId || event.timeStamp - tapStart.timeStamp > 300) return;
+    if (lastTap && event.timeStamp - lastTap.timeStamp < 350 && distance(position(lastTap), position(event)) < 28) {
+      lastTap = undefined;
+      toggleZoom(position(event));
+    } else {
+      lastTap = event;
+    }
+  });
   stage.addEventListener('lostpointercapture', event => {
+    tapStart = undefined;
     pointers.delete(event.pointerId);
     if (!pointers.size) delete stage.dataset.dragging;
   });

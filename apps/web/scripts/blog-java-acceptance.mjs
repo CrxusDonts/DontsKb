@@ -84,18 +84,32 @@ async function upload(bytes, fileName, contentType) {
   return call('POST', `/api/v1/assets/uploads/${ticket.asset.id}/complete`, undefined, token, 201);
 }
 const workTitle = '正文交互图';
+const workSelector = `figure > .html-work-stage > iframe[title="${workTitle}"]`;
 async function inspectInlineWork(host) {
-  const selector = 'figure > iframe[title="' + workTitle + '"]';
-  const frame = host.locator(selector);
+  const frame = host.locator(workSelector);
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
-  const bounds = await frame.boundingBox();
-  assert.ok(bounds && bounds.width > 250 && Math.abs(bounds.height - 520) < 0.5, 'Authored frame height is visible');
-  const fixedFrame = host.locator('figure > iframe[title="定高对齐图"]');
+  // 自适应作品测量后用实际高度替换作者给出的回退高度，定高作品保留外框。
+  await expect
+    .poll(() =>
+      frame.evaluate(element => {
+        const stage = element.parentElement.getBoundingClientRect();
+        const content = element.getBoundingClientRect();
+        return (
+          content.width > 250 &&
+          content.height > 100 &&
+          Math.abs(stage.height - content.height) < 2 &&
+          Math.abs(stage.width - content.width) < 2
+        );
+      }),
+    )
+    .toBe(true);
+  const fixedFrame = host.locator('figure > .html-work-stage > iframe[title="定高对齐图"]');
   const layout = await fixedFrame.evaluate(element => {
-    const figure = element.parentElement.getBoundingClientRect();
-    const diagram = element.getBoundingClientRect();
-    const prose = element.parentElement.parentElement.getBoundingClientRect();
+    const parent = element.closest('figure');
+    const figure = parent.getBoundingClientRect();
+    const diagram = element.parentElement.getBoundingClientRect();
+    const prose = parent.parentElement.getBoundingClientRect();
     return {
       height: figure.height,
       childHeight: diagram.height,
@@ -106,7 +120,7 @@ async function inspectInlineWork(host) {
   assert.ok(Math.abs(layout.height - 400) < 0.5, 'Fixed work keeps its authored block height');
   assert.ok(layout.childHeight > 250 && layout.childHeight < layout.height);
   assert.ok(Math.abs(layout.width - 0.7) < 0.005 && layout.rightOffset < 1, 'Fixed work fits its aligned wrapper');
-  const work = host.frameLocator(selector);
+  const work = host.frameLocator(workSelector);
   const svg = work.locator('svg');
   await expect(svg).toBeVisible();
   assert.equal(await svg.getAttribute('viewBox'), '0 0 920 512');
@@ -126,8 +140,26 @@ async function inspectInlineWork(host) {
   }));
   assert.deepEqual(environment, { origin: 'null', blockedImage: true, parentReadable: false });
 }
+async function inspectViewerToolbar(dialog) {
+  const bar = dialog.locator('.media-toolbar');
+  const reset = bar.getByRole('button', { name: '适应窗口', exact: true });
+  await expect(reset).toHaveText('100%');
+  const header = await bar.boundingBox();
+  assert.ok(header && header.height <= 52);
+  let right = header.x;
+  for (const name of ['缩小', '适应窗口', '放大', '关闭大图']) {
+    const button = bar.getByRole('button', { name, exact: true });
+    await expect(button.locator('svg[aria-hidden="true"]')).toBeVisible();
+    const box = await button.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44 && box.x >= right);
+    assert.ok(box.y >= header.y && box.y + box.height <= header.y + header.height);
+    right = box.x + box.width;
+  }
+  assert.ok(right <= header.x + header.width);
+  return reset;
+}
 async function inspectWorkViewer(host, name) {
-  const articleFrame = host.locator(`figure > iframe[title="${workTitle}"]`);
+  const articleFrame = host.locator(workSelector);
   const themeToggle = host.getByRole('button', { name: '切换主题', exact: true });
   const systemScheme = await host.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   const opposite = systemScheme === 'light' ? 'dark' : 'light';
@@ -139,7 +171,7 @@ async function inspectWorkViewer(host, name) {
   const expectScheme = (frame, scheme, changes) =>
     expect.poll(() => readScheme(frame)).toEqual({ css: scheme, js: scheme, changes });
   await expectScheme(articleFrame, systemScheme, 0);
-  const trigger = articleFrame.locator('..').getByRole('button', { name: `放大图表：${workTitle}`, exact: true });
+  const trigger = host.getByRole('button', { name: `放大图表：${workTitle}`, exact: true });
   await expect(trigger).toBeVisible({ timeout: 5000 });
   await expect(trigger).toHaveText('');
   await expect(trigger).toHaveAttribute('title', '放大图表');
@@ -153,10 +185,14 @@ async function inspectWorkViewer(host, name) {
   await trigger.click();
   const dialog = host.getByRole('dialog', { name: workTitle, exact: true });
   await expect(dialog).toBeVisible();
+  const reset = await inspectViewerToolbar(dialog);
   const frame = dialog.locator('iframe');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
-  assert.equal(await frame.getAttribute('srcdoc'), await articleFrame.getAttribute('srcdoc'));
+  const source = await articleFrame.getAttribute('srcdoc');
+  // 仅正文需要向父级回报自适应尺寸，大图按原始内容渲染。
+  const original = source.replace(/<script data-dontskb-fit="1">[\s\S]*?<\/script>/, '');
+  assert.equal(await frame.getAttribute('srcdoc'), original);
   await expectScheme(frame, systemScheme, 0);
   const expectBoth = (scheme, changes) => Promise.all(
     [articleFrame, frame].map(work => expectScheme(work, scheme, changes)),
@@ -179,12 +215,16 @@ async function inspectWorkViewer(host, name) {
   assert.ok(fitted && fitted.width > 200 && fitted.height > 100);
   const zoom = dialog.getByRole('button', { name: '放大', exact: true });
   await zoom.click();
+  await expect(reset).toHaveText('150%');
   await zoom.click();
+  await expect(reset).toHaveText('225%');
   await expect.poll(async () => (await frame.boundingBox())?.width).toBeGreaterThan(fitted.width * 2);
   assert.equal(await svg.evaluate(() => innerWidth), layoutWidth);
   const stage = dialog.locator('.media-stage');
   const bounds = await stage.boundingBox();
   assert.ok(bounds);
+  const centered = await frame.boundingBox();
+  assert.ok(Math.abs(centered.x + centered.width / 2 - bounds.x - bounds.width / 2) < 2);
   if (name.endsWith('webkit')) {
     // WebKit exposes trackpad magnification as GestureEvents.
     await stage.evaluate(element => {
@@ -200,21 +240,47 @@ async function inspectWorkViewer(host, name) {
       }
     });
     await expect.poll(async () => (await frame.boundingBox()).width).toBeGreaterThan(fitted.width * 3);
-    await dialog.getByRole('button', { name: '适应窗口', exact: true }).click();
+    await expect(reset).toHaveText('338%');
+    await reset.click();
     await zoom.click();
     await zoom.click();
   }
+  const beforeDrag = await stage.evaluate(el => ({ x: el.scrollLeft, y: el.scrollTop }));
   await host.mouse.move(bounds.x + bounds.width * 0.65, bounds.y + bounds.height * 0.65);
   await host.mouse.down();
   await host.mouse.move(bounds.x + bounds.width * 0.35, bounds.y + bounds.height * 0.35, { steps: 6 });
   await host.mouse.up();
-  await expect.poll(() => stage.evaluate(el => Math.min(el.scrollLeft, el.scrollTop))).toBeGreaterThan(0);
+  await expect
+    .poll(() =>
+      stage.evaluate(
+        (el, start) => el.scrollLeft > start.x && (el.scrollHeight <= el.clientHeight || el.scrollTop > start.y),
+        beforeDrag,
+      ),
+    )
+    .toBe(true);
   await dialog.getByRole('button', { name: '缩小', exact: true }).click();
+  await expect(reset).toHaveText('150%');
   await expect.poll(async () => (await frame.boundingBox()).width).toBeLessThan(fitted.width * 1.6);
-  await dialog.getByRole('button', { name: '适应窗口', exact: true }).click();
+  await reset.click();
+  await expect(reset).toHaveText('100%');
   await expect.poll(async () => Math.round((await frame.boundingBox()).width)).toBe(Math.round(fitted.width));
   await expect.poll(() => stage.evaluate(el => el.scrollLeft + el.scrollTop)).toBe(0);
-  await screenshot(name, host, false);
+  await stage.dblclick();
+  await expect(reset).toHaveText('200%');
+  await host.keyboard.press('+');
+  await expect(reset).toHaveText('300%');
+  await host.keyboard.press('-');
+  await expect(reset).toHaveText('200%');
+  await host.keyboard.press('0');
+  await expect(reset).toHaveText('100%');
+  if (name.endsWith('webkit')) {
+    await stage.tap();
+    await stage.tap();
+    await expect(reset).toHaveText('200%');
+    await reset.tap();
+    await expect(reset).toHaveText('100%');
+  }
+  await dialog.screenshot({ path: join(evidence, name + '.png') });
   await host.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -257,10 +323,13 @@ async function inspectTouchZoom(url) {
     await host.goto(url);
     await host.getByRole('button', { name: `放大图表：${workTitle}`, exact: true }).tap();
     const dialog = host.getByRole('dialog', { name: workTitle, exact: true });
+    const reset = await inspectViewerToolbar(dialog);
     const stage = dialog.locator('.media-stage');
     const frame = dialog.locator('iframe');
     await expect(frame.contentFrame().locator('svg')).toBeVisible();
     const bounds = await stage.boundingBox();
+    assert.equal(bounds.width, 390);
+    assert.equal(bounds.height, 844 - 48);
     const fitted = await frame.boundingBox();
     const session = await mobile.newCDPSession(host);
     const x = Math.round(bounds.x + bounds.width / 2);
@@ -275,12 +344,14 @@ async function inspectTouchZoom(url) {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
     await pinch(45, 105);
+    await expect(reset).toHaveText('233%');
     await expect.poll(async () => (await frame.boundingBox()).width, { timeout: 4500 }).toBeGreaterThan(fitted.width * 2);
     const enlarged = await frame.boundingBox();
     assert.ok(Math.abs((x - enlarged.x) / enlarged.width - (x - fitted.x) / fitted.width) < 0.03);
     assert.ok(Math.abs((y - enlarged.y) / enlarged.height - (y - fitted.y) / fitted.height) < 0.03);
     assert.equal(await host.evaluate(() => visualViewport.scale), 1);
     await pinch(105, 50);
+    await expect(reset).toHaveText('111%');
     await expect.poll(async () => (await frame.boundingBox()).width).toBeLessThan(fitted.width * 1.25);
     await host.mouse.move(x, y);
     await host.keyboard.down('Control');
@@ -600,11 +671,15 @@ try {
   await inspectTouchZoom(origin + base + '/static-article');
   const webkitReader = await webkit.launch();
   try {
-    const mobile = await webkitReader.newPage({ colorScheme: null, viewport: { width: 390, height: 844 } });
+    const mobile = await webkitReader.newPage({
+      colorScheme: null,
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
     await mobile.goto(origin + base + '/static-article');
     await inspectInlineWork(mobile);
     await inspectWorkViewer(mobile, 'article-html-viewer-webkit');
-    await mobile.locator('figure > iframe[title="' + workTitle + '"]').screenshot({
+    await mobile.locator(workSelector).screenshot({
       path: join(evidence, 'article-inline-work-webkit.png'),
     });
   } finally {

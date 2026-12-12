@@ -1,6 +1,7 @@
 import { createFigureIcon } from './figure-icon';
 import { currentThemePreference, getRawHtmlWorkSrcdoc, syncInlineHtmlWorkTheme } from './html-work-fit';
-import { connectMediaGestures } from './media-gestures';
+import { connectMediaGestures, type Magnify } from './media-gestures';
+import { maxZoom, minZoom, mountMediaToolbar } from './media-toolbar';
 
 let viewer: HTMLDialogElement | undefined;
 let activeImage: HTMLImageElement | undefined;
@@ -76,18 +77,10 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
     const dialog = document.createElement('dialog');
     dialog.className = 'media-dialog';
     dialog.dataset.mediaState = 'opening';
-    const heading = document.createElement('h2');
-    heading.id = 'media-dialog-title';
-    heading.textContent = title || (embedded ? '图表' : '图片');
-    dialog.setAttribute('aria-labelledby', heading.id);
-    const toolbar = document.createElement('div');
-    toolbar.className = 'media-toolbar';
-    const controls = document.createElement('div');
-    controls.className = 'media-controls';
     const stage = document.createElement('div');
     stage.className = 'media-stage';
     stage.tabIndex = 0;
-    stage.setAttribute('aria-label', '大图阅读区域，可拖动和双指缩放');
+    stage.setAttribute('aria-label', '大图阅读区域，可拖动、双击和双指缩放');
     const canvas = document.createElement('div');
     canvas.className = 'media-canvas';
     const large = isIframe
@@ -155,8 +148,9 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
     };
     const fit = () => {
       // 滚动条在放大后出现时，HTML 子文档的布局尺寸仍按阅读区域的外框计算。
-      const availableWidth = (embedded ? stage.offsetWidth : stage.clientWidth) - 32;
-      const availableHeight = (embedded ? stage.offsetHeight : stage.clientHeight) - 32;
+      const inset = Number.parseFloat(getComputedStyle(canvas).paddingLeft) * 2;
+      const availableWidth = (embedded ? stage.offsetWidth : stage.clientWidth) - inset;
+      const availableHeight = (embedded ? stage.offsetHeight : stage.clientHeight) - inset;
       const measuredWidth = Number(source.dataset.naturalWidth);
       const measuredHeight = Number(source.dataset.naturalHeight);
       const naturalWidth = embedded
@@ -196,7 +190,12 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
         large.style.height = 'auto';
       }
     };
-    connectMediaGestures(stage, canvas, (factor, from, to) => {
+    const setZoom = (value: number) => {
+      zoom = Math.min(maxZoom, Math.max(minZoom, value));
+      showZoom(zoom);
+      fit();
+    };
+    const magnify: Magnify = (factor, from, to) => {
       if (disposed || closing || (!embedded && !image?.naturalWidth) || !Number.isFinite(factor)) return;
       opened = true;
       finishOpening();
@@ -204,11 +203,24 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
       if (before.width <= 0 || before.height <= 0) return;
       const x = (from.x - before.left) / before.width;
       const y = (from.y - before.top) / before.height;
-      zoom = Math.min(8, Math.max(0.5, zoom * factor));
-      fit();
+      setZoom(zoom * factor);
       const after = content.getBoundingClientRect();
-      // 保持两指中点下的内容，同时跟随中点移动。
+      // 按钮保留视口中心，手势跟随两指中点，双击把选中的位置移到中心。
       stage.scrollBy(after.left + x * after.width - to.x, after.top + y * after.height - to.y);
+    };
+    const center = () => {
+      const bounds = stage.getBoundingClientRect();
+      return { x: bounds.left + stage.clientWidth / 2, y: bounds.top + stage.clientHeight / 2 };
+    };
+    const restore = () => {
+      if (disposed || closing) return;
+      finishOpening();
+      setZoom(1);
+      stage.scrollTo(0, 0);
+    };
+    connectMediaGestures(stage, canvas, magnify, point => {
+      if (zoom > 1) restore();
+      else magnify(2 / zoom, point, center());
     });
     const runMotion = (element: HTMLElement, frames: Keyframe[], complete: () => void) => {
       if (preference.matches || typeof element.animate !== 'function') {
@@ -260,30 +272,6 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
       finishOpening();
       fit();
     };
-    const zoomMedia = (value: number, resetScroll = false) => {
-      if (disposed || closing) return;
-      const previous = (flight ?? large).getBoundingClientRect();
-      opened = true;
-      finishOpening();
-      zoom = value;
-      fit();
-      if (resetScroll) stage.scrollTo(0, 0);
-      const target = large.getBoundingClientRect();
-      if (!image?.naturalWidth || previous.width <= 0 || previous.height <= 0 || target.width <= 0 || target.height <= 0)
-        return;
-      runMotion(large, [{ transform: transformBetween(previous, target) }, { transform: 'none' }], cancelMotion);
-    };
-    const action = (name: string, run: () => void) => {
-      const control = document.createElement('button');
-      control.type = 'button';
-      control.textContent = name;
-      control.addEventListener('click', run);
-      controls.append(control);
-      return control;
-    };
-    action('缩小', () => zoomMedia(Math.max(0.5, zoom / 1.5)));
-    action('放大', () => zoomMedia(Math.min(8, zoom * 1.5)));
-    action('适应窗口', () => zoomMedia(1, true));
     const requestClose = () => {
       if (disposed || closing) return;
       const previous = (flight ?? large).getBoundingClientRect();
@@ -311,10 +299,16 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
         runMotion(dialog, [{ opacity: 1 }, { opacity: 0 }], dispose);
       }
     };
-    const close = action('关闭', requestClose);
-    close.setAttribute('aria-label', '关闭大图');
-    toolbar.append(heading, controls);
-    dialog.append(toolbar, stage);
+    const showZoom = mountMediaToolbar(dialog, title || (embedded ? '图表' : '图片'), {
+      scaleBy: factor => {
+        const point = center();
+        magnify(factor, point, point);
+      },
+      fit: restore,
+      close: requestClose,
+    });
+    showZoom(zoom);
+    dialog.append(stage);
     document.body.append(dialog);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -342,7 +336,7 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
     themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     dialog.showModal();
     fit();
-    close.focus();
+    dialog.focus({ preventScroll: true });
     let stageWidth = stage.clientWidth;
     let stageHeight = stage.clientHeight;
     const resize = new ResizeObserver(() => {
