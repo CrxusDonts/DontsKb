@@ -57,6 +57,7 @@ describe('queryKeys', () => {
     );
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.documents.tree }, { throwOnError: true });
 
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.documents.allDocsRoot }, { throwOnError: true });
     spy.mockClear();
     spy.mockRejectedValueOnce(new Error('transient'));
     await expect(invalidateDocumentMutationQueries(queryClient, 'restore', { settle: true })).resolves.toHaveLength(8);

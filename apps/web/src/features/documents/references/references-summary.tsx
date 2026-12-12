@@ -2,36 +2,16 @@ import type { EditorDocument } from '@dontskb/editor';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { QueryClientContext, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Hash, Plus, X } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
-import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
 import { countDocumentCharacters } from '../document-contract';
 import { TagEditor } from '../tags/tag-editor';
-import {
-  createDocumentTagsApi,
-  type DocumentTag,
-  type DocumentTagsApi,
-  documentTagsMutationKey,
-  documentTagsQueryKey,
-  workspaceTagsQueryRoot,
-} from '../tags/use-document-tags';
+import { type DocumentTagsApi, useDocumentTagAssignments } from '../tags/use-document-tags';
 import type { DocumentTreeState } from '../use-document-tree';
 import { outgoingReferences } from './document-references';
 import type { BacklinksState } from './use-backlinks';
-
-function optimisticTagList(names: readonly string[]): readonly DocumentTag[] {
-  const byNormalized = new Map<string, DocumentTag>();
-  for (const raw of names) {
-    const name = raw.trim();
-    const normalizedName = name.toLocaleLowerCase();
-    if (name.length > 0 && !byNormalized.has(normalizedName)) {
-      byNormalized.set(normalizedName, { name, normalizedName });
-    }
-  }
-  return [...byNormalized.values()];
-}
 
 function InlineDocumentTags({
   documentId,
@@ -43,53 +23,18 @@ function InlineDocumentTags({
   onOpenTag?: ((tag: string) => void) | undefined;
 }) {
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const backendClient = useBackendClient();
-  const queryClient = useQueryClient();
-  const resolvedApi = useMemo(() => api ?? createDocumentTagsApi(backendClient), [api, backendClient]);
-  const documentQueryKey = documentTagsQueryKey(documentId);
-  const documentMutationKey = documentTagsMutationKey(documentId);
-  const activeDocumentMutations = useIsMutating({ mutationKey: documentMutationKey });
-  const documentQuery = useQuery({
-    queryKey: documentQueryKey,
-    queryFn: () => resolvedApi.listDocumentTags(documentId),
-    enabled: activeDocumentMutations === 0,
-    retry: false,
-  });
-  const replaceMutation = useMutation({
-    mutationKey: documentMutationKey,
-    mutationFn: (names: readonly string[]) => resolvedApi.replaceDocumentTags(documentId, names),
-    onMutate: async names => {
-      await queryClient.cancelQueries({ queryKey: documentQueryKey });
-      const snapshot = queryClient.getQueryData<readonly DocumentTag[]>(documentQueryKey);
-      queryClient.setQueryData<readonly DocumentTag[]>(documentQueryKey, optimisticTagList(names));
-      return { snapshot };
-    },
-    onError: (_error, _names, context) => {
-      queryClient.setQueryData(documentQueryKey, context?.snapshot);
-    },
-    onSuccess: savedTags => {
-      queryClient.setQueryData(documentQueryKey, savedTags);
-    },
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: documentQueryKey }),
-        queryClient.invalidateQueries({ queryKey: workspaceTagsQueryRoot }),
-      ]);
-    },
-  });
-  const items = documentQuery.data ?? [];
-  const isSaving = activeDocumentMutations > 0 || replaceMutation.isPending;
+  const { items, isSaving, isPending, error, replaceTags } = useDocumentTagAssignments(documentId, api);
 
   const removeTag = (normalizedName: string) => {
     if (isSaving) return;
     const remaining = items.filter(item => item.normalizedName !== normalizedName).map(item => item.name);
-    void replaceMutation.mutateAsync(remaining).catch(() => undefined);
+    void replaceTags(remaining).catch(() => undefined);
   };
 
   return (
     <div className="inline-flex min-h-5 flex-wrap items-center gap-1.5" aria-label="页面标签">
-      {!documentQuery.isPending &&
-        !documentQuery.error &&
+      {!isPending &&
+        !error &&
         items.map(tag => (
           <span
             key={tag.normalizedName}

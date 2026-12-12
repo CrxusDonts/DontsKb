@@ -992,7 +992,7 @@ describe('DocumentPage', () => {
 
     const propertiesPanel = screen.getByRole('tabpanel', { name: '属性' });
     expect(await within(propertiesPanel).findByText('TypeScript')).toBeVisible();
-    expect(tagsApi.listWorkspaceTags).toHaveBeenCalledWith(undefined);
+    expect(tagsApi.listWorkspaceTags).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('keeps the real editor and autosave usable while a tag PUT is pending', async () => {
@@ -1023,7 +1023,7 @@ describe('DocumentPage', () => {
 
     await waitFor(() => expect(editor).toHaveTextContent('Server content while tags save'));
     await waitFor(() => expect(api.updates).toHaveLength(1));
-    expect(tagsApi.replaceDocumentTags).toHaveBeenCalledWith('doc-1', ['Pending']);
+    expect(tagsApi.replaceDocumentTags).toHaveBeenCalledWith('doc-1', ['Pending'], []);
 
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));

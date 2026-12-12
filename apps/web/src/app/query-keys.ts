@@ -13,6 +13,7 @@ export const queryKeys = {
     detail: (documentId: string) => ['document', documentId] as const,
     allDocsRoot: ['document', 'all-docs'] as const,
     allDocsList: (accountScope?: string) => ['document', 'all-docs', 'list', accountScope ?? 'default'] as const,
+    allDocsTagsRoot: ['document', 'all-docs', 'tag'] as const,
     allDocsTag: (tagKey: string, accountScope?: string) =>
       ['document', 'all-docs', 'tag', accountScope ?? 'default', tagKey] as const,
     tree: ['document-tree'] as const,
@@ -41,6 +42,7 @@ export const queryKeys = {
   workspaceTags: {
     root: ['workspace-tags'] as const,
     matching: (prefix: string) => ['workspace-tags', prefix] as const,
+    exact: (name: string) => ['workspace-tags', 'exact', name] as const,
   },
   workspaceActivity: {
     summary: (origin: string, accountId: string, timeZone: string, today: string, range: string) =>
@@ -93,6 +95,7 @@ export const queryKeys = {
 const documentMutationInvalidationKeys = {
   import: [
     queryKeys.documents.tree,
+    queryKeys.documents.allDocsRoot,
     queryKeys.search.root,
     queryKeys.workspaceTags.root,
     queryKeys.documents.tagsRoot,

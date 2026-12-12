@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { queryKeys } from '../../../../src/app/query-keys';
 import {
   ImportDialog,
   ImportOutcomeUnknownError,
@@ -348,7 +349,9 @@ it('does not publish an uncertain import error when the session unmounts during 
   choose([new File(['# One'], 'one.md')]);
   await userEvent.click(screen.getByRole('button', { name: '预览导入' }));
   await userEvent.click(await screen.findByRole('button', { name: '确认导入' }));
-  await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(5));
+  await waitFor(() =>
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.documents.allDocsRoot }, { throwOnError: true }),
+  );
   unmount();
   act(clearNotifications);
   await act(async () => inspection.resolve());

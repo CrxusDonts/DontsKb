@@ -6,7 +6,7 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 import { X as XIcon } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
-import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
+import { type DocumentTag, type DocumentTagsApi, maxTagNameCodePoints, useDocumentTags } from './use-document-tags';
 
 interface TagEditorProps {
   documentId: string;
@@ -14,7 +14,6 @@ interface TagEditorProps {
 }
 
 const maxDocumentTags = 20;
-const maxTagNameCodePoints = 64;
 
 function tagFromInput(rawName: string): DocumentTag | null {
   const name = rawName.trim();
@@ -26,7 +25,7 @@ function tagFromInput(rawName: string): DocumentTag | null {
   }
   return {
     name,
-    normalizedName: name.toLocaleLowerCase(),
+    normalizedName: name.toLowerCase(),
   };
 }
 

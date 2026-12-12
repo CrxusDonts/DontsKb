@@ -14,7 +14,9 @@ describe('Java document tags adapter', () => {
         const request = input as Request;
         requests.push(request.clone());
         if (request.url.includes('/tags/by-name')) return success(tag);
-        if (request.url.endsWith('/tags?limit=100')) return success([]);
+        if (request.url.endsWith('/tags?limit=100')) {
+          return success(Array.from({ length: 100 }, (_, i) => ({ ...tag, id: 'known-' + i, name: 'A' + i })));
+        }
         return success([tag]);
       }),
     );
@@ -27,6 +29,30 @@ describe('Java document tags adapter', () => {
     expect(await requests.at(-1)!.json()).toEqual({ tagIds: ['tag-1'] });
     expect(requests.at(-1)!.url).toBe('https://kb.test/api/v1/documents/doc-1/tags');
   });
+  it('keeps already assigned identities without looking up or re-creating their previous names', async () => {
+    const requests: Request[] = [];
+    const api = createDocumentTagsApi(
+      createBackendClient('https://kb.test', async input => {
+        const request = input as Request;
+        requests.push(request.clone());
+        if (request.method === 'GET') return success(tag);
+        return success([tag]);
+      }),
+    );
+    const known = Array.from({ length: 19 }, (_, i) => ({
+      id: 'id-' + i,
+      name: '标签' + i,
+      normalizedName: '标签' + i,
+    }));
+    await api.replaceDocumentTags(
+      'doc-1',
+      known.map(item => item.name),
+      known,
+    );
+    expect(requests.map(request => request.method)).toEqual(['PUT']);
+    expect(await requests[0]!.json()).toEqual({ tagIds: known.map(item => item.id) });
+  });
+
   it('resolves a concurrent tag creation collision instead of inventing or dropping a tag', async () => {
     let reads = 0;
     const writes: unknown[] = [];

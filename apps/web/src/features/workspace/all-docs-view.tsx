@@ -16,9 +16,8 @@ import { documentPaths } from '../documents/document-tree';
 import { PeekDocumentContext } from '../documents/peek-document-context';
 import {
   createDocumentTagsApi,
-  type DocumentTag,
   type DocumentTagsApi,
-  workspaceTagsQueryKey,
+  useWorkspaceTagFilter,
 } from '../documents/tags/use-document-tags';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { AllDocsListContent, type AllDocsRowItem } from './all-docs-list-content';
@@ -126,26 +125,8 @@ export function AllDocsView({
     [backendClient, providedAllDocsApi],
   );
 
-  const workspaceTagsQuery = useQuery({
-    queryKey: workspaceTagsQueryKey(''),
-    queryFn: () => tagsApi.listWorkspaceTags(),
-    staleTime: 30_000,
-  });
-
-  const workspaceTags: readonly DocumentTag[] = workspaceTagsQuery.data ?? [];
-  const normalizedActiveTag = activeTag?.trim().toLocaleLowerCase() || undefined;
-  const matchedTag = useMemo(
-    () =>
-      normalizedActiveTag
-        ? workspaceTags.find(
-            tag =>
-              tag.normalizedName === normalizedActiveTag ||
-              tag.name.toLocaleLowerCase() === normalizedActiveTag ||
-              tag.id === activeTag,
-          )
-        : undefined,
-    [activeTag, normalizedActiveTag, workspaceTags],
-  );
+  const tagFilter = useWorkspaceTagFilter(tagsApi, activeTag);
+  const { workspaceTags, normalizedActiveTag, matchedTag } = tagFilter;
 
   const recentDocsQuery = useQuery({
     queryKey: queryKeys.documents.allDocsList(workspaceId),
@@ -260,14 +241,12 @@ export function AllDocsView({
   }, [keyword, mergedDocs, sortBy]);
 
   const activeError = normalizedActiveTag
-    ? (workspaceTagsQuery.error ?? tagDocsQuery.error)
+    ? (tagFilter.error ?? tagDocsQuery.error)
     : treeError && recentDocsQuery.error;
-  const missingTag = Boolean(
-    normalizedActiveTag && !workspaceTagsQuery.isPending && !workspaceTagsQuery.error && !matchedTag,
-  );
+  const missingTag = Boolean(normalizedActiveTag && !tagFilter.isPending && !tagFilter.error && !matchedTag);
   const lastSettledDocsRef = useRef<{ workspaceId: string | undefined; docs: typeof filteredDocs } | null>(null);
   const rawTagPending = Boolean(
-    normalizedActiveTag && (workspaceTagsQuery.isPending || (matchedTag?.id && tagDocsQuery.isPending)),
+    normalizedActiveTag && (tagFilter.isPending || (matchedTag?.id && tagDocsQuery.isPending)),
   );
   const canKeepPreviousList = Boolean(
     rawTagPending &&
@@ -468,7 +447,7 @@ export function AllDocsView({
         onRetry={() => {
           retryTree();
           if (normalizedActiveTag) {
-            if (workspaceTagsQuery.error) void workspaceTagsQuery.refetch();
+            if (tagFilter.error) void tagFilter.retry();
             if (matchedTag?.id) void tagDocsQuery.refetch();
           } else {
             void recentDocsQuery.refetch();

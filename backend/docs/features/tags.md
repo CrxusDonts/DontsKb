@@ -31,6 +31,8 @@
 - 文档标签替换为整集合操作：`tagIds` 必须显式提供数组，缺省/`null`、空项、重复 ID、超过 20 项或含非法字符均返回 400；传 `[]` 清空关联。任一标签不存在或归属他人整次返回 404，不保留部分集合。返回集合按 `lower(name), id` 稳定排序，不保留请求数组顺序。
 - 标签列表与文档标签数组均按 `lower(name), id` 排序；按标签查询文档按 `updatedAt DESC, id ASC` 排序，仅返回活跃文档。无结果返回 `data: []`，列表接口仅返回有界前 N 项，不提供分页游标或总数。
 
+例如，工作区里有 101 个标签。Web「全部文档」先加载前 100 个，直接打开第 101 个标签的名称链接时，客户端会再按名称查询一次。只有查无结果才会显示标签不存在，查询失败可以重试。编辑文档标签时，客户端按 50 个 Unicode 码点限制名称长度，移除一项会保留其余标签的 ID，并刷新相关列表和搜索结果。
+
 ## 一致性与存储
 
 - 创建、改名、删除与文档标签替换在事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁（PostgreSQL `pg_advisory_xact_lock`）并核验账号存在性，与页面树移动、回收站软删除/恢复及工作区导入共享 `knowledge` 串行边界，不跨模块锁定 `identity_accounts` 物理表（见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)）。

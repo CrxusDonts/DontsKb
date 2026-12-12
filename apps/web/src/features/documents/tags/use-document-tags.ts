@@ -5,6 +5,9 @@ import { useMemo } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { queryKeys } from '../../../app/query-keys';
 
+export const maxTagNameCodePoints = 50;
+const tagPageSize = 100;
+
 export interface DocumentTag {
   id?: string;
   name: string;
@@ -12,9 +15,13 @@ export interface DocumentTag {
 }
 
 export interface DocumentTagsApi {
-  listWorkspaceTags(query?: string): Promise<readonly DocumentTag[]>;
+  listWorkspaceTags(query?: string, firstPage?: readonly DocumentTag[]): Promise<readonly DocumentTag[]>;
   listDocumentTags(documentId: string): Promise<readonly DocumentTag[]>;
-  replaceDocumentTags(documentId: string, names: readonly string[]): Promise<readonly DocumentTag[]>;
+  replaceDocumentTags(
+    documentId: string,
+    names: readonly string[],
+    assigned?: readonly DocumentTag[],
+  ): Promise<readonly DocumentTag[]>;
 }
 
 type ApiClient = ReturnType<typeof createBackendClient>;
@@ -24,25 +31,38 @@ function toDocumentTag(tag: { id: string; name: string }): DocumentTag {
 }
 export function createDocumentTagsApi(apiClient: ApiClient): DocumentTagsApi {
   return {
-    async listWorkspaceTags(query) {
-      const items = backendData(await apiClient.GET('/api/v1/tags', { params: { query: { limit: 100 } } }));
+    async listWorkspaceTags(query, firstPage) {
       const prefix = query?.trim() ?? '';
-      const matches = items.filter(tag => tag.name.toLowerCase().startsWith(prefix.toLowerCase()));
-      if (prefix && !matches.some(tag => tag.name.toLowerCase() === prefix.toLowerCase())) {
+      if ([...prefix].length > maxTagNameCodePoints) return [];
+      const items =
+        firstPage ??
+        backendData(await apiClient.GET('/api/v1/tags', { params: { query: { limit: tagPageSize } } })).map(
+          toDocumentTag,
+        );
+      const key = normalizePrefix(prefix);
+      const matches = items.filter(tag => tag.normalizedName.startsWith(key));
+      if (prefix && items.length >= tagPageSize && !matches.some(tag => tag.normalizedName === key)) {
         const exact = await apiClient.GET('/api/v1/tags/by-name', { params: { query: { name: prefix } } });
-        if (exact.response.status !== 404) matches.push(backendData(exact));
+        if (exact.response.status !== 404) matches.push(toDocumentTag(backendData(exact)));
       }
-      return matches.map(toDocumentTag);
+      return matches;
     },
     async listDocumentTags(documentId) {
       return backendData(
         await apiClient.GET('/api/v1/documents/{id}/tags', { params: { path: { id: documentId } } }),
       ).map(toDocumentTag);
     },
-    async replaceDocumentTags(documentId, names) {
+    async replaceDocumentTags(documentId, names, assigned = []) {
+      // 保留原有关联的身份。改名后的旧名称不能在移除其他标签时被重新创建。
+      const retained = new Map(assigned.map(tag => [tag.normalizedName, tag.id]));
       const ids: string[] = [];
       for (const rawName of names) {
         const name = rawName.trim();
+        const id = retained.get(normalizePrefix(name));
+        if (id) {
+          ids.push(id);
+          continue;
+        }
         const existing = await apiClient.GET('/api/v1/tags/by-name', { params: { query: { name } } });
         if (existing.response.status !== 404) {
           ids.push(backendData(existing).id);
@@ -73,14 +93,14 @@ function useDocumentTagsApi(providedApi?: DocumentTagsApi): DocumentTagsApi {
 }
 
 function normalizePrefix(prefix: string): string {
-  return prefix.trim().toLocaleLowerCase();
+  return prefix.trim().toLowerCase();
 }
 
 function optimisticTags(names: readonly string[]): readonly DocumentTag[] {
   const byNormalizedName = new Map<string, DocumentTag>();
   for (const rawName of names) {
     const name = rawName.trim();
-    const normalizedName = name.toLocaleLowerCase();
+    const normalizedName = normalizePrefix(name);
     if (name.length > 0 && !byNormalizedName.has(normalizedName)) {
       byNormalizedName.set(normalizedName, { name, normalizedName });
     }
@@ -102,10 +122,46 @@ export function documentTagsMutationKey(documentId: string) {
   return queryKeys.documents.tagMutation(documentId);
 }
 
-export function useDocumentTags(documentId: string, prefix: string, providedApi?: DocumentTagsApi) {
+function workspaceTagPage(api: DocumentTagsApi) {
+  return {
+    queryKey: workspaceTagsQueryKey(''),
+    queryFn: () => api.listWorkspaceTags(),
+    staleTime: 30_000,
+  };
+}
+
+/** 全部文档只加载首屏标签。直接打开后续标签的链接时，再按名称精确查找。 */
+export function useWorkspaceTagFilter(api: DocumentTagsApi, activeTag?: string) {
+  const page = useQuery(workspaceTagPage(api));
+  const workspaceTags = page.data ?? [];
+  const normalizedActiveTag = normalizePrefix(activeTag ?? '') || undefined;
+  const listed = normalizedActiveTag
+    ? workspaceTags.find(tag => tag.normalizedName === normalizedActiveTag || tag.id === activeTag)
+    : undefined;
+  const needsLookup = !!normalizedActiveTag && !listed && workspaceTags.length >= tagPageSize;
+  const exact = useQuery({
+    queryKey: queryKeys.workspaceTags.exact(normalizedActiveTag ?? ''),
+    queryFn: async () => {
+      const matches = await api.listWorkspaceTags(normalizedActiveTag, workspaceTags);
+      return matches.find(tag => tag.normalizedName === normalizedActiveTag) ?? null;
+    },
+    enabled: needsLookup,
+    staleTime: 30_000,
+    retry: false,
+  });
+  return {
+    workspaceTags,
+    normalizedActiveTag,
+    matchedTag: listed ?? (needsLookup ? exact.data : undefined),
+    isPending: page.isPending || (needsLookup && exact.isPending),
+    error: page.error ?? (needsLookup ? exact.error : null),
+    retry: () => (page.error ? page.refetch() : exact.refetch()),
+  };
+}
+
+export function useDocumentTagAssignments(documentId: string, providedApi?: DocumentTagsApi) {
   const api = useDocumentTagsApi(providedApi);
   const queryClient = useQueryClient();
-  const normalizedPrefix = normalizePrefix(prefix);
   const documentQueryKey = documentTagsQueryKey(documentId);
   const documentMutationKey = documentTagsMutationKey(documentId);
   const activeDocumentMutations = useIsMutating({ mutationKey: documentMutationKey });
@@ -121,15 +177,13 @@ export function useDocumentTags(documentId: string, prefix: string, providedApi?
     queryKey: documentQueryKey,
     queryFn: () => api.listDocumentTags(documentId),
     enabled: activeDocumentMutations === 0,
-  });
-  const workspaceQuery = useQuery({
-    queryKey: workspaceTagsQueryKey(normalizedPrefix),
-    queryFn: () => api.listWorkspaceTags(normalizedPrefix || undefined),
+    retry: false,
   });
   const replaceMutation = useMutation({
     mutationKey: documentMutationKey,
-    mutationFn: (names: readonly string[]) => api.replaceDocumentTags(documentId, names),
-    onMutate: async names => {
+    mutationFn: ({ names, assigned }: { names: readonly string[]; assigned: readonly DocumentTag[] }) =>
+      api.replaceDocumentTags(documentId, names, assigned),
+    onMutate: async ({ names }) => {
       await queryClient.cancelQueries({ queryKey: documentQueryKey });
       const snapshot = queryClient.getQueryData<readonly DocumentTag[]>(documentQueryKey);
       queryClient.setQueryData<readonly DocumentTag[]>(documentQueryKey, optimisticTags(names));
@@ -145,22 +199,45 @@ export function useDocumentTags(documentId: string, prefix: string, providedApi?
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: documentQueryKey }),
         queryClient.invalidateQueries({ queryKey: workspaceTagsQueryRoot }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents.allDocsTagsRoot }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.search.root }),
       ]);
     },
   });
 
   return {
+    api,
     items: documentQuery.data ?? [],
-    suggestions: workspaceQuery.data ?? [],
     isPending: documentQuery.isPending,
-    suggestionsPending: workspaceQuery.isPending,
     error: documentQuery.error,
-    suggestionError: workspaceQuery.error,
     saveError: latestDocumentMutation?.status === 'error' ? latestDocumentMutation.error : null,
     isSaving: activeDocumentMutations > 0 || replaceMutation.isPending,
-    replaceTags: (names: readonly string[]) => replaceMutation.mutateAsync(names),
+    replaceTags: (names: readonly string[]) =>
+      replaceMutation.mutateAsync({ names, assigned: documentQuery.data ?? [] }),
+    retry: () => void documentQuery.refetch(),
+  };
+}
+
+export function useDocumentTags(documentId: string, prefix: string, providedApi?: DocumentTagsApi) {
+  const { api, ...assignments } = useDocumentTagAssignments(documentId, providedApi);
+  const queryClient = useQueryClient();
+  const normalizedPrefix = normalizePrefix(prefix);
+  const page = workspaceTagPage(api);
+  const workspaceQuery = useQuery(
+    normalizedPrefix
+      ? {
+          queryKey: workspaceTagsQueryKey(normalizedPrefix),
+          queryFn: async () => api.listWorkspaceTags(normalizedPrefix, await queryClient.fetchQuery(page)),
+        }
+      : page,
+  );
+  return {
+    ...assignments,
+    suggestions: workspaceQuery.data ?? [],
+    suggestionsPending: workspaceQuery.isPending,
+    suggestionError: workspaceQuery.error,
     retry: () => {
-      void documentQuery.refetch();
+      assignments.retry();
       void workspaceQuery.refetch();
     },
   };

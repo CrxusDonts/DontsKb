@@ -95,6 +95,21 @@ describe('AllDocsView', () => {
     expect(localStorage.getItem('dontskb:all-docs-view-mode')).toBe('grid');
   });
 
+  it('resolves a linked tag beyond the first hundred before declaring it missing', async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      id: 'tag-' + i,
+      name: 'tag' + i,
+      normalizedName: 'tag' + i,
+    }));
+    const listWorkspaceTags = vi.fn(async (query?: string) =>
+      query === '架构' ? [{ id: 'tag-arch', name: '架构', normalizedName: '架构' }] : firstPage,
+    );
+    renderView({ activeTag: '架构', tagsApi: { ...tagsApi, listWorkspaceTags } });
+    expect(await screen.findByText('设计规范')).toBeVisible();
+    expect(listWorkspaceTags).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/未找到标签/)).toBeNull();
+  });
+
   it('filters documents by active tag and allows switching/clearing tags', async () => {
     const user = userEvent.setup();
     const { onTagChange } = renderView({ activeTag: '架构' });
