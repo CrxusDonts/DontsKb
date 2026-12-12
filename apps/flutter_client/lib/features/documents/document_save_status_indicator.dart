@@ -29,6 +29,7 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
       SaveStatus.saving: '保存中',
       SaveStatus.conflict: '版本冲突',
       SaveStatus.unknown: '保存结果未知',
+      SaveStatus.draftError: '草稿保存失败',
       SaveStatus.error: '保存失败',
     };
     final label = labels[session.status]!;
@@ -38,6 +39,7 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
       SaveStatus.saving => KbStatusTone.primary,
       SaveStatus.conflict ||
       SaveStatus.unknown ||
+      SaveStatus.draftError ||
       SaveStatus.error => KbStatusTone.danger,
     };
     final Widget indicator = switch (session.status) {
@@ -128,6 +130,7 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
               ),
       SaveStatus.conflict ||
       SaveStatus.unknown ||
+      SaveStatus.draftError ||
       SaveStatus.error => KbStatusPill(
         key: ValueKey(session.status),
         label: label,
@@ -142,6 +145,7 @@ class DocumentSaveStatusIndicator extends StatelessWidget {
     };
     final VoidCallback? onTap = switch (session.status) {
       SaveStatus.dirty ||
+      SaveStatus.draftError ||
       SaveStatus.error ||
       SaveStatus.unknown => session.save,
       SaveStatus.conflict => onResolveConflict,

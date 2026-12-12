@@ -5,56 +5,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import '../../data/document_draft_store.dart';
+import '../../data/document_snapshot.dart';
 import '../../platform/editor_view.dart';
 import 'document_content.dart';
 
-Map<String, dynamic> _freezeMap(Map<dynamic, dynamic> value) =>
-    Map.unmodifiable({
-      for (final e in value.entries) e.key as String: _freeze(e.value),
-    });
-
-Object? _freeze(Object? value) => switch (value) {
-  Map() => _freezeMap(value),
-  List() => List<dynamic>.unmodifiable(value.map(_freeze)),
-  _ => value,
-};
-
-bool _equal(Object? a, Object? b) {
-  if (identical(a, b)) return true;
-  if (a is Map && b is Map) {
-    return a.length == b.length &&
-        a.keys.every((k) => b.containsKey(k) && _equal(a[k], b[k]));
-  }
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!_equal(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  return a == b;
-}
-
-class DocumentSnapshot {
-  DocumentSnapshot({required this.title, required Map<String, dynamic> content})
-    : content = _freezeMap(content);
-
-  DocumentSnapshot._(this.title, this.content);
-
-  DocumentSnapshot updated({String? title, Map<String, dynamic>? editor}) =>
-      DocumentSnapshot._(
-        title ?? this.title,
-        editor == null
-            ? content
-            : Map.unmodifiable({...content, 'editor': _freezeMap(editor)}),
-      );
-  final String title;
-  final Map<String, dynamic> content;
-  bool same(DocumentSnapshot other) =>
-      title == other.title && _equal(content, other.content);
-}
-
-enum SaveStatus { saved, dirty, saving, conflict, unknown, error }
+enum SaveStatus { saved, dirty, saving, conflict, unknown, draftError, error }
 
 /// One in-flight whole-document write; an uncertain write is reconciled before retry.
 class DocumentSession extends ChangeNotifier {
@@ -88,11 +43,7 @@ class DocumentSession extends ChangeNotifier {
       throw const FormatException('不支持的正文版本');
     }
     if (pendingLocalDraft != null) {
-      final candidate = DocumentSnapshot(
-        title: pendingLocalDraft.title,
-        content: pendingLocalDraft.content,
-      );
-      if (candidate.same(confirmed)) {
+      if (pendingLocalDraft.snapshot.same(confirmed)) {
         unawaited(
           _clearDraftMatching(pendingLocalDraft.draftRevision, force: true),
         );
@@ -159,7 +110,7 @@ class DocumentSession extends ChangeNotifier {
     _openedBaseline = null;
     _timer?.cancel();
     final server = confirmed;
-    current = DocumentSnapshot(title: draft.title, content: draft.content);
+    current = draft.snapshot;
     if (_draftRevision < draft.draftRevision) {
       _draftRevision = draft.draftRevision;
     }
@@ -189,7 +140,7 @@ class DocumentSession extends ChangeNotifier {
     await _deleteDraft();
   }
 
-  Future<void> _persistDraft(
+  Future<bool> _persistDraft(
     DocumentSnapshot snapshot,
     int draftRevision, {
     required int baseRevision,
@@ -197,17 +148,16 @@ class DocumentSession extends ChangeNotifier {
   }) {
     final store = _draftStore;
     final key = draftKey;
-    if (store == null || key == null) return Future.value();
-    final previous = _pendingDraftWrite;
-    final next = previous.catchError((_) {}).then((_) async {
-      if (!force && draftRevision < _draftRevision) return;
+    if (store == null) return Future.value(true);
+    if (key == null) return Future.value(false);
+    final next = _pendingDraftWrite.then((_) async {
+      if (!force && draftRevision < _draftRevision) return false;
       try {
-        await store.write(
+        return await store.write(
           key,
-          DocumentDraft(
+          DocumentDraft.fromSnapshot(
             baseRevision: baseRevision,
-            title: snapshot.title,
-            content: snapshot.content,
+            snapshot: snapshot,
             updatedAt: _clock(),
             draftRevision: draftRevision,
           ),
@@ -217,8 +167,9 @@ class DocumentSession extends ChangeNotifier {
           _futureLocalDraftPreserved = true;
           _notify();
         }
+        return false;
       } catch (_) {
-        // Local draft I/O failures must not block server saves or editing.
+        return false;
       }
     });
     _pendingDraftWrite = next;
@@ -336,6 +287,7 @@ class DocumentSession extends ChangeNotifier {
           status != SaveStatus.conflict &&
           status != SaveStatus.unknown &&
           status != SaveStatus.error &&
+          status != SaveStatus.draftError &&
           !composing) {
         await save();
       }
@@ -403,13 +355,19 @@ class DocumentSession extends ChangeNotifier {
       final sentDraftRevision = _draftRevision;
       status = SaveStatus.saving;
       _notify();
-      // Always persist the local draft before transmitting PUT.
-      await _persistDraft(
+      final persisted = await _persistDraft(
         sent,
         sentDraftRevision,
         baseRevision: base,
         force: true,
       );
+      if (!persisted) {
+        if (_draftRevision != sentDraftRevision) continue;
+        status = SaveStatus.draftError;
+        _notify();
+        return;
+      }
+      if (composing) break;
       try {
         final response = Map<String, dynamic>.from(
           await api.put(

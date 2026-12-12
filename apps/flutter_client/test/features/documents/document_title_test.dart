@@ -744,6 +744,50 @@ void main() {
     },
   );
 
+  testWidgets('draft write failure offers a local retry before submission', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = DocumentTitleApi();
+    var diskFull = true;
+    final drafts = InMemoryDocumentDraftStore(
+      onWrite: (_, _) {
+        if (diskFull) throw StateError('disk full');
+      },
+    );
+    await tester.pumpWidget(
+      _wrap(
+        DocumentsScreen(
+          api: api,
+          documentId: 'page',
+          authenticatedScope: () => 'acc-1',
+          draftStore: drafts,
+          onOpenDocument: (_) {},
+          onOpenAgent: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final screen = tester.state<DocumentsScreenState>(
+      find.byType(DocumentsScreen),
+    );
+    host.title = '未同步的修改';
+    await screen.session!.save();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('本机草稿写入失败'), findsOneWidget);
+    expect(find.text('复制当前内容'), findsOneWidget);
+    expect(api.writes, isEmpty);
+
+    diskFull = false;
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(api.writes.single['title'], '未同步的修改');
+    expect(screen.session!.status, SaveStatus.saved);
+    expect(find.textContaining('本机草稿写入失败'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'reopening a document with an unconfirmed local draft offers restore and discard',
     (tester) async {

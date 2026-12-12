@@ -379,6 +379,48 @@ describe('SaveController', () => {
     expect(await drafts.get('doc-1')).toBeUndefined();
   });
 
+  it('retries only local cleanup after the server acknowledged the draft', async () => {
+    const drafts = new MemoryDraftRepository();
+    const api = new RecordingDocumentApi({ revision: 3 });
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
+    const remove = vi.spyOn(drafts, 'delete').mockRejectedValueOnce(new Error('storage unavailable'));
+    await editAndPersist(controller, documentA);
+    const revision = controller.pendingDraftRevision();
+    await controller.flush();
+    await controller.retryDraftStorage();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(api.updates).toHaveLength(1);
+    expect(remove).toHaveBeenNthCalledWith(2, 'doc-1', revision);
+    expect(await drafts.get('doc-1')).toBeUndefined();
+    expect(controller.state()).toEqual({ status: 'saved', revision: 4 });
+  });
+
+  it('keeps a newer edit when a late cleanup retry completes', async () => {
+    const drafts = new MemoryDraftRepository();
+    const api = new RecordingDocumentApi({ revision: 3 });
+    const controller = new SaveController({ documentId: 'doc-1', revision: 3, api, drafts });
+    const retry = deferred<boolean>();
+    vi.spyOn(drafts, 'delete')
+      .mockRejectedValueOnce(new Error('storage unavailable'))
+      .mockRejectedValueOnce(new Error('still unavailable'))
+      .mockReturnValueOnce(retry.promise);
+    await editAndPersist(controller, documentA);
+    const revision = controller.pendingDraftRevision();
+    await controller.flush();
+    await controller.retryDraftStorage();
+    expect(controller.state()).toEqual({ status: 'saved', revision: 4, cleanupDraftRevision: revision });
+    expect(controller.hasUnprotectedChanges()).toBe(false);
+    const cleanup = controller.retryDraftStorage();
+    await editAndPersist(controller, documentB);
+    retry.resolve(false);
+    await cleanup;
+    expect(controller.state()).toEqual({ status: 'dirty', revision: 4 });
+    expect(await drafts.get('doc-1')).toMatchObject({ content: documentB, baseRevision: 4 });
+    await controller.flush();
+    expect(api.updates.map(update => update.content)).toEqual([documentA, documentB]);
+    expect(controller.state()).toEqual({ status: 'saved', revision: 5 });
+  });
+
   it('retries a failed in-flight draft write against the revision acknowledged meanwhile', async () => {
     const api = new DeferredDocumentApi();
     const drafts = new MemoryDraftRepository();

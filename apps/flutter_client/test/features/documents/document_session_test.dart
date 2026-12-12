@@ -651,6 +651,97 @@ void main() {
   });
 
   group('local document draft persistence', () {
+    test('the draft store receives the immutable editor snapshot', () async {
+      final writes = <DocumentDraft>[];
+      final store = InMemoryDocumentDraftStore(
+        onWrite: (_, draft) => writes.add(draft),
+      );
+      final session = DocumentSession(
+        FakeApi(),
+        'doc-1',
+        doc(1, '原文'),
+        draftStore: store,
+        accountId: 'acc-1',
+      );
+      addTearDown(session.dispose);
+
+      final body = session.current.content;
+      session.change(title: '新标题');
+      await session.flushPendingDraft();
+      expect(writes.single.snapshot, same(session.current));
+      expect(writes.single.content, same(body));
+      session.change(editor: {'type': 'doc', 'content': [{'type': 'paragraph'}]});
+      await session.flushPendingDraft();
+      expect(writes.first.content['editor']['content'], isEmpty);
+      expect(writes.last.content['editor']['content'], hasLength(1));
+    });
+
+    test('composition starting during a draft write pauses the PUT', () async {
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      final store = InMemoryDocumentDraftStore(
+        onWrite: (_, _) async {
+          if (!started.isCompleted) started.complete();
+          await gate.future;
+        },
+      );
+      final api = FakeApi();
+      api.write = (body) async => doc(2, body['title'] as String);
+      final session = DocumentSession(
+        api,
+        'doc-1',
+        doc(1, '原文'),
+        draftStore: store,
+        accountId: 'acc-1',
+      );
+      addTearDown(session.dispose);
+      session.change(title: '候选');
+      final save = session.save();
+      await started.future;
+      session.setComposing(true);
+      gate.complete();
+      await save;
+      expect(api.writes, isEmpty);
+      expect(session.dirty, isTrue);
+      session.change(title: '最终文字');
+      session.setComposing(false);
+      await session.save();
+      expect(api.writes.single['title'], '最终文字');
+    });
+
+    test('a failed draft write blocks PUT until retry persists the edit', () async {
+      var fail = true;
+      final store = InMemoryDocumentDraftStore(
+        onWrite: (_, _) {
+          if (fail) throw StateError('disk full');
+        },
+      );
+      final api = FakeApi();
+      api.write = (body) async => doc(2, body['title'] as String);
+      final session = DocumentSession(
+        api,
+        'doc-1',
+        doc(1, '原文'),
+        draftStore: store,
+        accountId: 'acc-1',
+      );
+      addTearDown(session.dispose);
+
+      session.change(title: '保留这次编辑');
+      await session.save();
+      expect(api.writes, isEmpty);
+      expect(session.current.title, '保留这次编辑');
+      expect(session.status, SaveStatus.draftError);
+      expect(session.dirty, isTrue);
+
+      fail = false;
+      await session.save();
+      expect(api.writes.single['baseRevision'], 1);
+      expect(api.writes.single['title'], '保留这次编辑');
+      expect(session.status, SaveStatus.saved);
+      expect(await store.read(session.draftKey!), isNull);
+    });
+
     test('persists local draft before PUT and clears only matching confirmed revision', () async {
       final events = <String>[];
       final store = InMemoryDocumentDraftStore(
@@ -973,6 +1064,8 @@ void main() {
       session.change(title: '旧版编辑');
       await session.flushPendingDraft();
       await session.save();
+      expect(api.writes, isEmpty);
+      expect(session.status, SaveStatus.draftError);
       await session.discardLocalDraft();
 
       expect(store.rawEntries[key], futureRaw);

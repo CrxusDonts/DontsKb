@@ -69,9 +69,13 @@ class DocumentSaveAlertBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DocumentInlineAlert(
-      message: session.status == SaveStatus.conflict
-          ? '服务器版本已改变。当前修改仍保留在窗口中。${session.serverVersion == null ? '' : ' 服务器标题：${session.serverVersion!.title}'}'
-          : '当前修改仍保留。请检查连接后重试。',
+      message: switch (session.status) {
+        SaveStatus.conflict =>
+          '服务器版本已改变。当前修改仍保留在窗口中。${session.serverVersion == null ? '' : ' 服务器标题：${session.serverVersion!.title}'}',
+        SaveStatus.draftError =>
+          '本机草稿写入失败，尚未提交到服务器。请先复制当前内容，再检查本机存储或重试。',
+        _ => '当前修改仍保留。请检查连接后重试。',
+      },
       destructive: session.status != SaveStatus.unknown,
       actions: [
         ShadButton.outline(
@@ -244,6 +248,7 @@ class DocumentEditorPane extends StatelessWidget {
           ),
         if (session.status == SaveStatus.conflict ||
             session.status == SaveStatus.unknown ||
+            session.status == SaveStatus.draftError ||
             session.status == SaveStatus.error)
           DocumentSaveAlertBanner(
             session: session,

@@ -88,6 +88,30 @@ test('cached page switching stays responsive while checkpoint metadata is pendin
   await page.getByRole('button', { name: '完成检查点' }).click();
 });
 
+test('retrying IndexedDB cleanup does not write an acknowledged revision twice', async ({ page }) => {
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (key) {
+      if (this.name === 'sessions') {
+        IDBObjectStore.prototype.delete = remove;
+        throw new DOMException('Fixture cleanup failure', 'UnknownError');
+      }
+      return remove.call(this, key);
+    };
+  });
+  await page.goto('/tests/e2e/fixtures/departure.html');
+  await enterEditMode(page);
+  await editor(page).fill('服务器已经收到的正文');
+  const alert = page.getByRole('alert').filter({ hasText: '本地草稿清理失败' });
+  await expect(alert).toContainText('修改已保存到服务器');
+  await expect(page.locator('#controls')).toHaveAttribute('data-saved-revision', '2');
+  await alert.getByRole('button', { name: '重试清理草稿' }).click();
+  await expect(alert).toHaveCount(0);
+  await other(page).click();
+  await expect(title(page)).toHaveValue('另一页面');
+  await expect(page.locator('#controls')).toHaveAttribute('data-saved-revision', '2');
+});
+
 test('desktop close preserves a local draft when the server is offline', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/departure.html');
   await enterEditMode(page);

@@ -68,5 +68,5 @@ Web 和 Flutter 首页共用后端两个只读接口：区间概览 `GET /api/v1
 [保存时序与事务边界](document-save.md)用两次连续输入说明保存顺序。同一个账号可以同时在多处编辑，客户端还要分清哪一份本机数据可以清理。
 
 - **Web 本机草稿**按文档和编辑会话分开保存。收到服务器回执时只清理匹配的草稿。遇到未来版本时保留原件。[存储与版本检查](../apps/web/src/features/documents/editing/draft-store.ts)
-- **Flutter 本机草稿与队列**由不同存储负责。[文档草稿](../apps/flutter_client/lib/data/document_draft_store.dart)按服务地址、账号和文档分开持久化，基准修订变化时保留冲突草稿，发现更高的封装或正文版本时原样保留文件。[Agent 待受理请求](../apps/flutter_client/lib/features/agent/agent_submission_store.dart)按服务地址、账号和会话隔离，根据回执核对后清除。Android 系统分享也会保留未收到创建回执的本地内容。
+- **Flutter 本机草稿与队列**由不同存储负责。[文档草稿](../apps/flutter_client/lib/data/document_draft_store.dart)按服务地址、账号和文档分开持久化，编辑会话与草稿共享[不可变正文快照](../apps/flutter_client/lib/data/document_snapshot.dart)。本机写入失败时保留当前编辑并暂停提交，基准修订变化时保留冲突草稿，发现更高的封装或正文版本时原样保留文件。[Agent 待受理请求](../apps/flutter_client/lib/features/agent/agent_submission_store.dart)按服务地址、账号和会话隔离，根据回执核对后清除。Android 系统分享也会保留未收到创建回执的本地内容。
 - **Agent 写入边界**：模型把话说完不代表正式落库。文章修改、新建收集和外部 MCP 写入统一经不可变提案与权威回执完成（包括 Bypass 模式下的自动落库与 Checkpoint 改前恢复），详见[Agent 运行协议](agent-runtime.md)。

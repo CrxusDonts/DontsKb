@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../data/document_snapshot.dart';
 import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
 import 'document_session.dart';

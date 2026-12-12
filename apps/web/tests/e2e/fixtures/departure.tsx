@@ -157,6 +157,7 @@ const api: DocumentApi = {
       title: input.title ?? document.title,
       revision: document.revision + 1,
     });
+    controls.dataset.savedRevision = String(document.revision + 1);
     return { revision: document.revision + 1 };
   },
   moveDocument: async () => {

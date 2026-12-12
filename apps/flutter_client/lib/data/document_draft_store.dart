@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 import 'document_content_schema.dart';
+import 'document_snapshot.dart';
 
 /// Current envelope version for local document draft files.
 const int kDocumentDraftEnvelopeVersion = 1;
@@ -61,32 +62,31 @@ void _assertNotFutureDraftVersion(String documentId, Object? raw) {
   }
 }
 
-Map<String, dynamic> _freezeDraftMap(Map<dynamic, dynamic> value) =>
-    Map<String, dynamic>.unmodifiable({
-      for (final entry in value.entries)
-        entry.key as String: _freezeDraftValue(entry.value),
-    });
-
-Object? _freezeDraftValue(Object? value) => switch (value) {
-  Map() => _freezeDraftMap(value),
-  List() => List<dynamic>.unmodifiable(value.map(_freezeDraftValue)),
-  _ => value,
-};
-
 /// Unconfirmed local edit persisted before submission to the server.
 class DocumentDraft {
   DocumentDraft({
-    required this.baseRevision,
-    required this.title,
+    required int baseRevision,
+    required String title,
     required Map<String, dynamic> content,
     required DateTime updatedAt,
+    required int draftRevision,
+  }) : this.fromSnapshot(
+         baseRevision: baseRevision,
+         snapshot: DocumentSnapshot(title: title, content: content),
+         updatedAt: updatedAt,
+         draftRevision: draftRevision,
+       );
+
+  DocumentDraft.fromSnapshot({
+    required this.baseRevision,
+    required this.snapshot,
+    required DateTime updatedAt,
     required this.draftRevision,
-  }) : content = _freezeDraftMap(content),
-       updatedAt = updatedAt.toUtc() {
+  }) : updatedAt = updatedAt.toUtc() {
     if (draftRevision < 1) {
       throw ArgumentError.value(draftRevision, 'draftRevision', '必须大于等于 1');
     }
-    if (!isSupportedDocumentContent(this.content)) {
+    if (!isSupportedDocumentContent(content)) {
       throw const FormatException('不支持的草稿正文版本');
     }
   }
@@ -132,8 +132,9 @@ class DocumentDraft {
   }
 
   final int baseRevision;
-  final String title;
-  final Map<String, dynamic> content;
+  final DocumentSnapshot snapshot;
+  String get title => snapshot.title;
+  Map<String, dynamic> get content => snapshot.content;
   final DateTime updatedAt;
   final int draftRevision;
 
@@ -149,7 +150,9 @@ class DocumentDraft {
 
 abstract interface class DocumentDraftStore {
   Future<DocumentDraft?> read(DocumentDraftKey key);
-  Future<void> write(DocumentDraftKey key, DocumentDraft draft);
+
+  /// Returns false when a newer draft has already superseded this write.
+  Future<bool> write(DocumentDraftKey key, DocumentDraft draft);
 
   /// Deletes the stored draft only if its [DocumentDraft.draftRevision] matches.
   /// Returns `true` when the matching draft was removed. Never deletes a future-version draft.
@@ -232,7 +235,7 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
       _access((root) => _readFile(_fileFor(root, key), key.documentId));
 
   @override
-  Future<void> write(DocumentDraftKey key, DocumentDraft draft) => _access((
+  Future<bool> write(DocumentDraftKey key, DocumentDraft draft) => _access((
     root,
   ) async {
     final file = _fileFor(root, key);
@@ -240,9 +243,10 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
     // if a newer-version draft already exists on disk.
     final existing = await _readFile(file, key.documentId);
     if (existing != null && existing.draftRevision > draft.draftRevision) {
-      return;
+      return false;
     }
     await _replace(file, draft.toJson());
+    return true;
   });
 
   @override
@@ -311,19 +315,20 @@ class InMemoryDocumentDraftStore implements DocumentDraftStore {
       _parseExisting(key);
 
   @override
-  Future<void> write(DocumentDraftKey key, DocumentDraft draft) async {
+  Future<bool> write(DocumentDraftKey key, DocumentDraft draft) async {
     final existing = _parseExisting(key);
     if (existing != null && existing.draftRevision > draft.draftRevision) {
-      return;
+      return false;
     }
     if (onWrite != null) {
       await onWrite!(key, draft);
     }
     final latest = _parseExisting(key);
     if (latest != null && latest.draftRevision > draft.draftRevision) {
-      return;
+      return false;
     }
     _rawDrafts[key] = draft.toJson();
+    return true;
   }
 
   @override

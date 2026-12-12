@@ -137,7 +137,7 @@ void main() {
       );
 
       // Older draft revision must not overwrite a newer persisted draft.
-      await store.write(
+      final written = await store.write(
         key,
         DocumentDraft(
           baseRevision: 1,
@@ -147,6 +147,7 @@ void main() {
           draftRevision: 1,
         ),
       );
+      expect(written, isFalse);
       expect((await store.read(key))?.title, 'v2');
 
       // Confirming draftRevision 1 must leave future draftRevision 2 untouched.

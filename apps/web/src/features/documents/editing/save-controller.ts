@@ -7,6 +7,8 @@ export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' |
 export interface SaveState {
   status: SaveStatus;
   revision: number;
+  /** 服务器已确认，本地仍需清理的那一次编辑。 */
+  cleanupDraftRevision?: string;
 }
 
 export interface DocumentUpdate {
@@ -155,6 +157,17 @@ export class SaveController {
   }
 
   async retryDraftStorage(): Promise<void> {
+    const { cleanupDraftRevision } = this.currentState;
+    if (cleanupDraftRevision !== undefined) {
+      try {
+        await this.drafts.delete(this.documentId, cleanupDraftRevision);
+      } catch {
+        return; // 仍保留清理提示，不重新提交已经确认的正文。
+      }
+      if (this.currentState.cleanupDraftRevision === cleanupDraftRevision) this.updateState('saved');
+      return;
+    }
+
     const edit = this.pendingEdit;
     if (edit === undefined || edit.draftProtected || this.currentState.status === 'conflict') {
       return;
@@ -331,26 +344,25 @@ export class SaveController {
         content: edit.content,
         ...(edit.title === undefined ? {} : { title: edit.title }),
       });
+      let cleanupFailed = false;
       try {
         await this.drafts.delete(this.documentId, edit.draftRevision);
-        if (this.pendingEdit !== edit) {
-          await this.rebasePendingDraft(saved.revision);
-          if (this.pendingEdit?.draftProtected !== true) return;
-        }
       } catch {
-        if (this.pendingEdit !== undefined) {
-          this.pendingEdit.baseRevision = saved.revision;
-          this.pendingEdit.draftProtected = false;
-          this.pendingEdit.persisted = Promise.resolve(false);
-        }
-        this.updateState('storage-error');
-        return;
+        cleanupFailed = true;
       }
 
       if (this.pendingEdit === edit) {
         this.pendingEdit = undefined;
-        this.updateState('saved');
+        this.currentState = {
+          status: 'saved',
+          revision: saved.revision,
+          ...(cleanupFailed ? { cleanupDraftRevision: edit.draftRevision } : {}),
+        };
+        this.emit();
       } else {
+        // 新编辑写入同一会话的草稿槽，即使旧草稿删除失败也只需确认新草稿的基准。
+        await this.rebasePendingDraft(saved.revision);
+        if (this.pendingEdit?.draftProtected !== true) return;
         this.updateState('dirty');
       }
     }
@@ -414,7 +426,7 @@ export class SaveController {
   }
 
   private updateState(status: SaveStatus): void {
-    this.currentState = { ...this.currentState, status };
+    this.currentState = { status, revision: this.currentState.revision };
     this.emit();
   }
 

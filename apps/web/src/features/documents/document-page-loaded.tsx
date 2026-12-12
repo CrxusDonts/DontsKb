@@ -265,17 +265,21 @@ export function LoadedDocumentPage({
             目标块已不存在
           </p>
         )}
-        {saveState.status !== 'storage-error' ? null : (
+        {saveState.status === 'storage-error' || saveState.cleanupDraftRevision ? (
           <div
             className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-tile kb-glass-panel p-4 text-kb-ink-2 [&_p]:m-0"
             role="alert"
           >
-            <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>
+            <p>
+              {saveState.cleanupDraftRevision
+                ? '修改已保存到服务器，本地草稿清理失败。'
+                : '本地草稿保存失败。这次修改仍保留在当前页面中。'}
+            </p>
             <Button type="button" onClick={() => void retryDraftStorage()}>
-              重试保存草稿
+              {saveState.cleanupDraftRevision ? '重试清理草稿' : '重试保存草稿'}
             </Button>
           </div>
-        )}
+        ) : null}
       </>
     );
   }
