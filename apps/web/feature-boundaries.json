@@ -78,5 +78,72 @@
     "features/workspace/workspace-home.tsx",
     "features/workspace/workspace-live-content.ts",
     "features/workspace/workspace-shell.tsx"
+  ],
+  "assets": [
+    "features/assets/asset-access.ts",
+    "features/assets/asset-api.ts",
+    "features/assets/asset-content.ts",
+    "features/assets/asset-node-view.tsx",
+    "features/assets/asset-upload-controller.ts",
+    "features/assets/image-controls.tsx",
+    "features/assets/pending-upload-warning.ts"
+  ],
+  "auth": [
+    "features/auth/account-scope.ts",
+    "features/auth/auth-client.ts",
+    "features/auth/auth-session.ts",
+    "features/auth/authorize-device-page.tsx",
+    "features/auth/draft-account.ts",
+    "features/auth/login-page.tsx",
+    "features/auth/logout-button.tsx",
+    "features/auth/session-boundary.tsx",
+    "features/auth/use-account-profile.ts"
+  ],
+  "blog": ["features/blog/blog-page.tsx", "features/blog/publish-dialog.tsx", "features/blog/share-dialog.tsx"],
+  "dev": ["features/dev/design-system-page.tsx"],
+  "diagrams": ["features/diagrams/diagram-node-view.tsx"],
+  "exports": ["features/exports/export-api.ts", "features/exports/export-dialog.tsx"],
+  "html": [
+    "features/html/html-dialog.tsx",
+    "features/html/html-draft-store.ts",
+    "features/html/html-node-view.tsx",
+    "features/html/html-page-dialog.tsx",
+    "features/html/html-preview-policy.ts",
+    "features/html/html-preview.tsx",
+    "features/html/html-services.tsx"
+  ],
+  "imports": ["features/imports/import-api.ts", "features/imports/import-dialog.tsx"],
+  "media": ["features/media/image-viewer.tsx"],
+  "navigation": [
+    "features/navigation/document-display-title.ts",
+    "features/navigation/favorite-pages.tsx",
+    "features/navigation/favorite-undo-notice.tsx",
+    "features/navigation/use-document-navigation.ts"
+  ],
+  "rich-blocks": ["features/rich-blocks/index.ts"],
+  "search": ["features/search/search-snippet.tsx", "features/search/use-document-search.ts"],
+  "shell": [
+    "features/shell/app-shell.tsx",
+    "features/shell/command-palette.tsx",
+    "features/shell/knowledge-sidebar.tsx",
+    "features/shell/mobile-nav.tsx",
+    "features/shell/page-action-slot.tsx",
+    "features/shell/shared-shell.tsx",
+    "features/shell/shell-commands.ts",
+    "features/shell/shell-layout-state.ts",
+    "features/shell/sidebar.tsx",
+    "features/shell/top-bar.tsx"
+  ],
+  "tool-plugin": [
+    "features/tool-plugin/protocol.ts",
+    "features/tool-plugin/tool-bridge.tsx",
+    "features/tool-plugin/tool-page.tsx"
+  ],
+  "trash": [
+    "features/trash/current-document-trash-action.tsx",
+    "features/trash/document-undo-notice.tsx",
+    "features/trash/document-undo.ts",
+    "features/trash/trash-api.ts",
+    "features/trash/trash-browser.tsx"
   ]
 }
