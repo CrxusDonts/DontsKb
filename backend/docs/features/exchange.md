@@ -25,8 +25,10 @@
 
 - **Markdown ZIP**：按目录层级生成父页面并依相对路径稳定排序；本地页面链接映射到本批新文档 ID，本地附件仅上传被引用的文件。找不到目标的本地引用整批拒绝，页内 fragment 不冒充原生块锚点并给出告警；外部图片按 Markdown 降级规则转为文字并告警，不抓取外链；系统辅助文件跳过，未引用附件不上传并告警。
 - **HTML 文件**：经 `jsoup 1.24.1` 解析标题并检查外部资源声明，原始 UTF-8 字节保存为私有 `text/html` 附件与原生 `htmlEmbed` 节点。预览不执行脚本或发起网络请求，`externalResources` 默认为 `false`。
-- **导出（`POST /api/v1/exchange/exports`）**：提交 `{documentIds, includeDescendants}`（须显式非空选择并指定布尔值 `includeDescendants`），返回 ZIP 二进制流。树、正文与标签在 `REPEATABLE READ` 事务内读取；所选集合外的父页面收敛为根，后代仅在 `includeDescendants=true` 时纳入。导出只包含服务端已保存快照，不含历史修订、本地草稿、凭据或未引用附件。
+- **导出（`POST /api/v1/exchange/exports`）**：提交 `{documentIds, includeDescendants}`（须显式非空选择并指定布尔值 `includeDescendants`），返回 ZIP 二进制流。树、正文、标签和手工附件关系在 `REPEATABLE READ` 事务内读取。所选集合外的父页面收敛为根，后代仅在 `includeDescendants=true` 时纳入。导出只包含服务端已保存快照，不含历史修订、本地草稿、凭据或未引用附件。
 - **原生 ZIP 归档结构**：包含 `manifest.json`（`formatVersion: 2`）、`README.md`、`warnings.json`、`documents/<id>.md` 与 `assets/<id>/<filename>`。`manifest.json` 完整保存版本化原生 JSON、层级、标签与每篇文档的 `attachmentIds` 手工附件列表，使表格合并格、分栏、颜色、图表、HTML 作品与资源声明在往返中不因 Markdown 投影而丢失。导入原生归档时仅接受 `formatVersion: 2`（拒绝其他或未知格式版本），校验全部资源长度与 SHA-256，重新分配文档、块与资源 ID，并映射独立 `internalLink` 节点与行内链接（含 `?block=` 块定位）；未入选的内部目标去除链接并保留文本与其余样式，同时给出告警；手工附件按新资源 ID 在同一事务内批量绑定且不额外推进修订。
+
+导出先按页面树顺序确定选择范围，超过 100 页时在读取正文前拒绝。随后[批量查询](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/exchange/persistence/ExportMapper.java)分别读取正文、标签和手工附件关系，每组各查一次，均限定当前账号及活动页面。按页面 ID 合并后仍沿用树序、标签名称顺序与附件绑定顺序。缺少所选正文时导出失败，避免生成不完整的包。附件归属校验和字节下载另行执行。
 
 ## 容量边界与依赖
 

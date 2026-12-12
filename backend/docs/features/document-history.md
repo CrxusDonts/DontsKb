@@ -7,6 +7,8 @@
 
 文档每次成功创建、保存、移入回收站或从回收站恢复时，都会在同一数据库事务内追加一条不可变历史快照。
 
+[文档持久化映射](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/document/DocumentMapper.java) 用 `INSERT … SELECT` 按账号、文档和修订号复制刚写入的标题、原生正文和更新时间。移入回收站的修订同样参与复制。只有恰好写入一条快照才能追加该版本的资源引用，否则整笔事务回滚。
+
 ## 接口与契约
 
 - **`GET /api/v1/documents/{id}/versions?limit=20&cursor=...`**：返回 `ApiResponse<{items, nextCursor}>`，按真实修订号倒序分页（`limit` 范围 `1..100`）。`nextCursor` 为下一个尚未返回的正整数修订号，尾页显式返回 `null`；非法游标返回 400。

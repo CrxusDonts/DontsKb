@@ -7,6 +7,7 @@ import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.document.repository.DocumentRepository;
 import com.donts.backend.knowledge.domain.trash.model.TrashSummary;
 import com.donts.backend.knowledge.domain.trash.repository.TrashRepository;
+import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
 import java.time.Clock;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -77,6 +78,10 @@ public class TrashService {
     // 2. 复用文档修订规则，正文不变；SQL再次比较状态和修订，拦截并发正文保存。
     Document changed =
         current.save(baseRevision, current.title(), current.content(), clock.instant());
+    if (restoring) {
+      // 已持有与创建、导入相同的账号锁。先校验归属与修订，容量不足时保持原回收站记录。
+      DocumentTree.requireCapacity(documents.countActiveOwned(ownerId) + 1);
+    }
     if (!trash.transition(changed, baseRevision, restoring)) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }

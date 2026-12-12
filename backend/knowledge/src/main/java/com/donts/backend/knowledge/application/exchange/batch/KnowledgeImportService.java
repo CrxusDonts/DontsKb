@@ -7,6 +7,7 @@ import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.exchange.dto.ImportDocument;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.document.repository.DocumentRepository;
+import com.donts.backend.knowledge.domain.exchange.model.ExchangeLimits;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.domain.tag.repository.TagRepository;
 import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
@@ -92,7 +93,7 @@ public class KnowledgeImportService {
 
   @Transactional
   public void create(String owner, List<ImportDocument> input) {
-    if (input == null || input.isEmpty() || input.size() > 100) {
+    if (input == null || input.isEmpty() || input.size() > ExchangeLimits.ITEMS) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (!navigation.lockOwner(owner)) {
@@ -102,9 +103,7 @@ public class KnowledgeImportService {
     List<NavigationEntry> entries = navigation.listOwned(owner, DocumentTree.MAX_DOCUMENTS + 1);
     DocumentTree current = new DocumentTree(entries);
     List<NavigationNode> existing = current.nodes();
-    if (existing.size() + input.size() > DocumentTree.MAX_DOCUMENTS) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    DocumentTree.requireCapacity(existing.size() + input.size());
     PreparedBatch batch = prepareBatch(owner, input);
     List<NavigationNode> finalTree = planNavigation(input, existing, batch.documents());
 
@@ -113,7 +112,7 @@ public class KnowledgeImportService {
       documents.insert(document);
       documents.appendVersion(document);
     }
-    navigation.saveOwned(owner, finalTree);
+    navigation.saveOwned(owner, DocumentTree.changedPositions(entries, finalTree));
     restoreManualAttachments(owner, input);
     associateTags(owner, input, batch.normalizedTags());
   }

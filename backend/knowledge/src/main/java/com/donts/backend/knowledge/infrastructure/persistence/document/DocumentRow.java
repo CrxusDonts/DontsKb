@@ -1,5 +1,8 @@
 package com.donts.backend.knowledge.infrastructure.persistence.document;
 
+import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import com.donts.backend.knowledge.domain.document.model.Document;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
@@ -46,4 +49,10 @@ public class DocumentRow {
    * 对应修订保存时间。
    */
   private Instant updatedAt;
+
+  /** 完整正文投影共用同一转换，列表摘要不调用。 */
+  public Document toDocument() {
+    DocumentContent content = JsonUtils.fromJson(contentJson, DocumentContent.class);
+    return new Document(id, ownerId, title, content, revision, createdAt, updatedAt);
+  }
 }

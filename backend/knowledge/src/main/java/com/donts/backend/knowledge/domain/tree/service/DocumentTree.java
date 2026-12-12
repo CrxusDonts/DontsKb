@@ -24,9 +24,7 @@ public final class DocumentTree {
 
   public DocumentTree(List<NavigationEntry> entries) {
     // 1. 先检查总量并建立归属索引，禁止在截断的快照上组织页面。
-    if (entries.size() > MAX_DOCUMENTS) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    requireCapacity(entries.size());
     for (NavigationEntry entry : entries) {
       if (documents.putIfAbsent(entry.id(), entry) != null) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -49,14 +47,37 @@ public final class DocumentTree {
     }
   }
 
-  public List<NavigationNode> move(String documentId, String parentId, int position) {
+  public static void requireCapacity(long activeAfterChange) {
+    if (activeAfterChange > MAX_DOCUMENTS) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  /** 对比数据库原始位置，不能拿规范化后的序号比较，否则会漏掉隐式根和删除留下的空位。 */
+  public static List<NavigationNode> changedPositions(
+      List<NavigationEntry> stored, List<NavigationNode> normalized) {
+    Map<String, NavigationEntry> original = HashMap.newHashMap(stored.size());
+    for (NavigationEntry entry : stored) {
+      original.put(entry.id(), entry);
+    }
+    List<NavigationNode> changes = new ArrayList<>();
+    for (NavigationNode node : normalized) {
+      NavigationEntry entry = original.get(node.id());
+      if (entry == null
+          || !Objects.equals(entry.parentId(), node.parentId())
+          || !Objects.equals(entry.position(), node.position())) {
+        changes.add(node);
+      }
+    }
+    return changes;
+  }
+
+  /** 创建时可省略位置，表示追加到同级末尾。 */
+  public List<NavigationNode> move(String documentId, String parentId, Integer position) {
     // 1. 只能引用归属快照内的文档与父节点，缺失和其他账号资源统一返回不存在。
     NavigationEntry current = documents.get(documentId);
     if (current == null || (parentId != null && !documents.containsKey(parentId))) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    if (position < 0) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
 
     // 2. 沿目标父链检查自己与后代；额外检测既有坏环，避免无限遍历。
@@ -74,14 +95,15 @@ public final class DocumentTree {
     if (previousSiblings == nextSiblings) {
       availablePositions--;
     }
-    if (position > availablePositions) {
+    int destination = position == null ? availablePositions : position;
+    if (destination < 0 || destination > availablePositions) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
 
     // 3. 校验全部通过后才调整同级顺序，后代仍跟随原文档，不改变其正文。
     previousSiblings.remove(documentId);
     nextSiblings = children.computeIfAbsent(parentId, ignored -> new ArrayList<>());
-    nextSiblings.add(position, documentId);
+    nextSiblings.add(destination, documentId);
     documents.put(
         documentId,
         new NavigationEntry(current.id(), current.title(), parentId, current.position()));

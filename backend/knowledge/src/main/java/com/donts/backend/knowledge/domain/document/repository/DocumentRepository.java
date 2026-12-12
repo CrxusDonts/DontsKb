@@ -13,11 +13,14 @@ public interface DocumentRepository {
 
   boolean existsActiveOwned(String ownerId, String documentId);
 
+  long countActiveOwned(String ownerId);
+
   List<DocumentSummary> listOwned(String ownerId, int limit);
 
   void insert(Document document);
 
   boolean update(Document document, long expectedRevision);
 
+  /** 在当前事务内为刚写入的同一修订追加历史及资源引用。 */
   void appendVersion(Document document);
 }

@@ -287,6 +287,11 @@ class WorkspaceExchangeIT extends BackendTestSupport {
     JsonNode exportedManifest = JSON.readTree(exportedFiles.get("manifest.json"));
     assertThat(exportedManifest.get("documents").size()).isEqualTo(2);
     assertThat(exportedManifest.get("assets").size()).isEqualTo(1);
+    JsonNode exportedPages = exportedManifest.get("documents");
+    assertThat(exportedPages.get(0).get("id").asString()).isEqualTo(rootId);
+    assertThat(exportedPages.get(0).get("tags").get(0).asString()).isEqualTo("离线标签");
+    assertThat(exportedPages.get(1).get("id").asString()).isEqualTo(childId);
+    assertThat(exportedPages.get(1).get("parentId").asString()).isEqualTo(rootId);
     HttpResponse<String> secondPreview =
         multipart(token, "/imports/preview", Map.of("again.zip", exported.body()), Map.of());
     assertThat(secondPreview.statusCode()).isEqualTo(200);

@@ -48,9 +48,9 @@ public class DocumentAttachmentService {
   }
 
   /**
-   * 导出一致快照只读取关联标识，所有文件元数据稍后跨页面一次汇总查询。
+   * 按绑定顺序读取单篇活动页面的附件标识，多取一条检查数量上限。
    */
-  public List<String> listIds(String ownerId, String documentId) {
+  private List<String> listIds(String ownerId, String documentId) {
     documents.requireActiveOwned(ownerId, documentId);
     List<String> ids =
         attachments.listAssetIds(ownerId, documentId, DocumentAttachment.MAX_ATTACHMENTS + 1);

@@ -22,6 +22,10 @@ public interface DocumentMapper {
   boolean existsActiveOwned(@Param("ownerId") String ownerId, @Param("id") String id);
 
   @Select(
+      "SELECT count(*) FROM knowledge_documents WHERE owner_id = #{ownerId} AND trashed_at IS NULL")
+  long countActiveOwned(@Param("ownerId") String ownerId);
+
+  @Select(
       """
       SELECT id, title, revision, updated_at FROM knowledge_documents
       WHERE owner_id = #{ownerId} AND trashed_at IS NULL ORDER BY updated_at DESC, id LIMIT #{limit}
@@ -49,7 +53,10 @@ public interface DocumentMapper {
       """
       INSERT INTO knowledge_document_versions
         (document_id, owner_id, revision, title, content, saved_at)
-      VALUES (#{id}, #{ownerId}, #{revision}, #{title}, CAST(#{contentJson} AS jsonb), #{updatedAt})
+      SELECT id, owner_id, revision, title, content, updated_at
+      FROM knowledge_documents
+      WHERE owner_id = #{ownerId} AND id = #{id} AND revision = #{revision}
       """)
-  int appendVersion(DocumentRow row);
+  int appendVersion(
+      @Param("ownerId") String ownerId, @Param("id") String id, @Param("revision") long revision);
 }

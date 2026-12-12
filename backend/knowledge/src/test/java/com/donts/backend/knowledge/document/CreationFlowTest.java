@@ -106,7 +106,7 @@ class CreationFlowTest {
     Document created = service.create(OWNER, request);
     ArgumentCaptor<List<NavigationNode>> tree = ArgumentCaptor.forClass(List.class);
     verify(navigation).saveOwned(eq(OWNER), tree.capture());
-    assertThat(tree.getValue()).contains(new NavigationNode(created.id(), "标题", PARENT, 0));
+    assertThat(tree.getValue()).containsExactly(new NavigationNode(created.id(), "标题", PARENT, 0));
     ArgumentCaptor<CreationReceipt> receipt = ArgumentCaptor.forClass(CreationReceipt.class);
     verify(receipts).insert(eq(OWNER), eq(OPERATION), receipt.capture());
     when(receipts.findOwned(OWNER, OPERATION)).thenReturn(Optional.of(receipt.getValue()));
@@ -135,7 +135,7 @@ class CreationFlowTest {
     assertThat(created.title()).isEmpty();
     ArgumentCaptor<List<NavigationNode>> tree = ArgumentCaptor.forClass(List.class);
     verify(navigation).saveOwned(eq(OWNER), tree.capture());
-    assertThat(tree.getValue()).contains(new NavigationNode(created.id(), "", null, 1));
+    assertThat(tree.getValue()).containsExactly(new NavigationNode(created.id(), "", null, 1));
     verify(receipts, never()).insert(any(), any(), any());
   }
 

@@ -29,7 +29,7 @@ public class NavigationService {
   @Transactional
   public List<NavigationNode> move(
       String ownerId, String documentId, String parentId, int position) {
-    // 1. 同账号移动先获得数据库行锁，再读取树；锁保持到本事务提交或回滚。
+    // 1. 同账号移动先获得事务咨询锁，再读取树；锁保持到本事务提交或回滚。
     if (!navigation.lockOwner(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
@@ -37,10 +37,13 @@ public class NavigationService {
     DocumentTree tree = new DocumentTree(entries);
 
     // 2. 在完整有界快照内校验归属、环和位置，任一拒绝均不产生部分写入。
-    List<NavigationNode> changed = tree.move(documentId, parentId, position);
+    List<NavigationNode> snapshot = tree.move(documentId, parentId, position);
 
-    // 3. 同事务保存规范化后的所有位置；存储失败向外传播以回滚整次移动。
-    navigation.saveOwned(ownerId, changed);
-    return changed;
+    // 3. 只写入位置变化的节点，仍返回完整快照供客户端更新导航。
+    List<NavigationNode> changes = DocumentTree.changedPositions(entries, snapshot);
+    if (!changes.isEmpty()) {
+      navigation.saveOwned(ownerId, changes);
+    }
+    return snapshot;
   }
 }

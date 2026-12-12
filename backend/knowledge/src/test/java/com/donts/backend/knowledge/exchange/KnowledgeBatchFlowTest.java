@@ -6,24 +6,29 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.application.attachment.DocumentAttachmentService;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
-import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.application.exchange.batch.KnowledgeExportService;
 import com.donts.backend.knowledge.application.exchange.batch.KnowledgeImportService;
 import com.donts.backend.knowledge.application.exchange.dto.ExportDocument;
 import com.donts.backend.knowledge.application.exchange.dto.ImportDocument;
-import com.donts.backend.knowledge.application.tag.TagService;
+import com.donts.backend.knowledge.domain.attachment.model.DocumentAttachment;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.document.repository.DocumentRepository;
+import com.donts.backend.knowledge.domain.exchange.model.ExportPage;
+import com.donts.backend.knowledge.domain.exchange.repository.ExportRepository;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.domain.tag.repository.TagRepository;
 import com.donts.backend.knowledge.domain.tree.model.NavigationEntry;
 import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
+import com.donts.backend.knowledge.infrastructure.exchange.persistence.ExportMapper;
+import com.donts.backend.knowledge.infrastructure.exchange.persistence.MybatisExports;
+import com.donts.backend.knowledge.infrastructure.persistence.document.DocumentRow;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -114,6 +119,8 @@ class KnowledgeBatchFlowTest {
 
   @Test
   void createsNewRevisionOneHistoryAndSingleTreeWithSharedTagIdentity() {
+    when(navigation.listOwned("owner", 10001))
+        .thenReturn(List.of(new NavigationEntry("stable", "已有页面", null, 0)));
     String parent = UUID.randomUUID().toString();
     String child = UUID.randomUUID().toString();
     Tag reused = Tag.create("owner", "已有", clock.instant());
@@ -129,7 +136,9 @@ class KnowledgeBatchFlowTest {
     assertThat(versions.getAllValues()).extracting(Document::revision).containsExactly(1L, 1L);
     ArgumentCaptor<List<NavigationNode>> tree = ArgumentCaptor.captor();
     verify(navigation).saveOwned(eq("owner"), tree.capture());
-    assertThat(tree.getValue()).contains(new NavigationNode(child, "导入", parent, 0));
+    assertThat(tree.getValue())
+        .containsExactly(
+            new NavigationNode(parent, "导入", null, 1), new NavigationNode(child, "导入", parent, 0));
     verify(tags, never()).insert(any());
   }
 
@@ -209,13 +218,11 @@ class KnowledgeBatchFlowTest {
       tree.add(new NavigationEntry("child-" + i, "child", "root", i));
     }
     when(navigation.listOwned("owner", 10001)).thenReturn(tree);
-    DocumentService service = new DocumentService(documents, clock, assets);
-    KnowledgeExportService exports =
-        new KnowledgeExportService(
-            service, new TagService(tags, service, clock), navigation, attachmentProvider);
+    ExportRepository snapshots = mock(ExportRepository.class);
+    KnowledgeExportService exports = new KnowledgeExportService(snapshots, navigation);
     assertThatThrownBy(() -> exports.read("owner", List.of("root"), true))
         .isInstanceOf(BusinessException.class);
-    verify(documents, never()).findOwned(anyString(), anyString());
+    verifyNoInteractions(snapshots);
   }
 
   @Test
@@ -227,15 +234,11 @@ class KnowledgeBatchFlowTest {
                 new NavigationEntry("child", "child", "parent", 0)));
     Document child =
         new Document("child", "owner", "child", content(), 3, clock.instant(), clock.instant());
-    when(documents.findOwned("owner", "child")).thenReturn(Optional.of(child));
-    when(documents.existsActiveOwned("owner", "child")).thenReturn(true);
-    when(manualAttachments.listIds("owner", "child")).thenReturn(List.of("manual"));
-    when(tags.listDocumentTags("owner", "child"))
-        .thenReturn(List.of(Tag.create("owner", "标签", clock.instant())));
-    DocumentService service = new DocumentService(documents, clock, assets);
-    KnowledgeExportService exports =
-        new KnowledgeExportService(
-            service, new TagService(tags, service, clock), navigation, attachmentProvider);
+    ExportRepository snapshots = mock(ExportRepository.class);
+    Tag tag = Tag.create("owner", "标签", clock.instant());
+    ExportPage page = new ExportPage(child, List.of(tag), List.of("manual"));
+    when(snapshots.readOwned("owner", Set.of("child"))).thenReturn(Map.of("child", page));
+    KnowledgeExportService exports = new KnowledgeExportService(snapshots, navigation);
     List<ExportDocument> result = exports.read("owner", List.of("child"), false);
     assertThat(result).hasSize(1);
     assertThat(result.getFirst().parentId()).isNull();
@@ -245,6 +248,76 @@ class KnowledgeBatchFlowTest {
         .extracting(KnowledgeApi.TagReference::name)
         .containsExactly("标签");
     assertThatThrownBy(() -> exports.read("owner", List.of("foreign"), false))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void exportsOneHundredPagesInTreeOrderWithThreeBatchedReadsAfterSelection() {
+    List<NavigationEntry> tree = new ArrayList<>();
+    Set<String> ids = new HashSet<>();
+    List<DocumentRow> rows = new ArrayList<>();
+    String json = JsonUtils.toJson(content());
+    String parent = null;
+    for (int i = 0; i < 100; ++i) {
+      String id = "page-" + i;
+      ids.add(id);
+      tree.add(new NavigationEntry(id, id, parent, 0));
+      DocumentRow row = new DocumentRow();
+      row.setId(id);
+      row.setTitle(id);
+      row.setOwnerId("owner");
+      row.setContentJson(json);
+      row.setRevision(1);
+      row.setCreatedAt(clock.instant());
+      row.setUpdatedAt(clock.instant());
+      rows.add(row);
+      parent = id;
+    }
+    when(navigation.listOwned("owner", 10001)).thenReturn(tree.reversed());
+    ExportMapper mapper = mock(ExportMapper.class);
+    when(mapper.documents("owner", ids)).thenReturn(rows.reversed());
+    when(mapper.tags("owner", ids))
+        .thenReturn(List.of(new ExportMapper.TagRow("page-2", "tag", "标签", clock.instant())));
+    when(mapper.attachments("owner", ids, 101))
+        .thenReturn(
+            List.of(
+                new DocumentAttachment("owner", "page-0", "first", clock.instant()),
+                new DocumentAttachment("owner", "page-0", "second", clock.instant())));
+    KnowledgeExportService service =
+        new KnowledgeExportService(new MybatisExports(mapper), navigation);
+    List<ExportDocument> results = service.read("owner", List.of("page-0", "page-1"), true);
+
+    assertThat(results)
+        .extracting(item -> item.document().id())
+        .containsExactlyElementsOf(tree.stream().map(NavigationEntry::id).toList());
+    assertThat(results.getFirst().attachmentIds()).containsExactly("first", "second");
+    assertThat(results.getFirst().document().tags()).isEmpty();
+    assertThat(results.get(2).attachmentIds()).isEmpty();
+    assertThat(results.get(2).document().tags())
+        .extracting(KnowledgeApi.TagReference::name)
+        .containsExactly("标签");
+    verify(mapper).documents("owner", ids);
+    verify(mapper).tags("owner", ids);
+    verify(mapper).attachments("owner", ids, 101);
+    verifyNoMoreInteractions(mapper);
+  }
+
+  @Test
+  void incompleteBatchFailsInsteadOfProducingASilentPartialArchive() {
+    when(navigation.listOwned("owner", 10001))
+        .thenReturn(List.of(new NavigationEntry("a", "页面", null, 0)));
+    ExportRepository snapshots = mock(ExportRepository.class);
+    KnowledgeExportService service = new KnowledgeExportService(snapshots, navigation);
+    when(snapshots.readOwned("owner", Set.of("a"))).thenReturn(Map.of());
+    assertThatThrownBy(() -> service.read("owner", List.of("a"), false))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void exportRejectsOverflowingAttachmentListWithoutTruncation() {
+    Document document = Document.create("owner", "页面", content(), clock.instant());
+    List<String> ids = Collections.nCopies(DocumentAttachment.MAX_ATTACHMENTS + 1, "asset");
+    assertThatThrownBy(() -> new ExportPage(document, List.of(), ids))
         .isInstanceOf(BusinessException.class);
   }
 }

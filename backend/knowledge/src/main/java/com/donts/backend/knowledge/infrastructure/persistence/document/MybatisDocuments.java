@@ -2,7 +2,6 @@ package com.donts.backend.knowledge.infrastructure.persistence.document;
 
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
-import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
 import com.donts.backend.knowledge.domain.document.repository.DocumentRepository;
@@ -37,12 +36,17 @@ public class MybatisDocuments implements DocumentRepository {
   @Override
   public Optional<Document> findOwned(String ownerId, String documentId) {
     DocumentRow row = mapper.findOwned(ownerId, documentId);
-    return Optional.ofNullable(row).map(this::toDocument);
+    return Optional.ofNullable(row).map(DocumentRow::toDocument);
   }
 
   @Override
   public boolean existsActiveOwned(String ownerId, String documentId) {
     return mapper.existsActiveOwned(ownerId, documentId);
+  }
+
+  @Override
+  public long countActiveOwned(String ownerId) {
+    return mapper.countActiveOwned(ownerId);
   }
 
   @Override
@@ -77,8 +81,10 @@ public class MybatisDocuments implements DocumentRepository {
 
   @Override
   public void appendVersion(Document document) {
-    DocumentRow row = toRow(document);
-    mapper.appendVersion(row);
+    // 同一事务内复制刚写入的修订，移入回收站的版本也必须进入历史。
+    if (mapper.appendVersion(document.ownerId(), document.id(), document.revision()) != 1) {
+      throw new IllegalStateException("文档当前修订与待追加的历史不一致");
+    }
     List<String> assetIds =
         document.content().assetReferences().stream().map(ContentAssetReference::assetId).toList();
     if (!assetIds.isEmpty()) {
@@ -114,18 +120,6 @@ public class MybatisDocuments implements DocumentRepository {
           document.id(),
           blocks.subList(start, Math.min(start + 1000, blocks.size())));
     }
-  }
-
-  private Document toDocument(DocumentRow row) {
-    DocumentContent content = JsonUtils.fromJson(row.getContentJson(), DocumentContent.class);
-    return new Document(
-        row.getId(),
-        row.getOwnerId(),
-        row.getTitle(),
-        content,
-        row.getRevision(),
-        row.getCreatedAt(),
-        row.getUpdatedAt());
   }
 
   private DocumentRow toRow(Document document) {

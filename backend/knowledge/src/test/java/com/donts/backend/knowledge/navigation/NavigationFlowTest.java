@@ -13,6 +13,7 @@ import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -67,7 +68,7 @@ class NavigationFlowTest {
     List<NavigationNode> changed = service.move("alice", "b", null, 0);
 
     assertThat(changed).containsExactly(node("b", null, 0), node("a", null, 1), node("c", "b", 0));
-    verify(repository).saveOwned("alice", changed);
+    verify(repository).saveOwned("alice", List.of(node("b", null, 0), node("a", null, 1)));
   }
 
   @Test
@@ -80,7 +81,30 @@ class NavigationFlowTest {
     assertThat(changed)
         .containsExactly(
             node("a", null, 0), node("d", null, 1), node("c", "a", 0), node("b", "a", 1));
-    verify(repository).saveOwned("alice", changed);
+    verify(repository).saveOwned("alice", List.of(node("c", "a", 0), node("b", "a", 1)));
+  }
+
+  @Test
+  void unchangedMoveStillNormalizesGapsAndImplicitRootsButSkipsStableRows() {
+    prepare(List.of(entry("a", null, 0), entry("b", null, 5), entry("c", null, null)));
+    assertThat(service.move("alice", "a", null, 0))
+        .containsExactly(node("a", null, 0), node("b", null, 1), node("c", null, 2));
+    verify(repository).saveOwned("alice", List.of(node("b", null, 1), node("c", null, 2)));
+  }
+
+  @Test
+  void swappingTwoNeighborsAtCapacityWritesOnlyTwoRows() {
+    prepare(IntStream.range(0, 10_000).mapToObj(i -> entry("page-" + i, null, i)).toList());
+    assertThat(service.move("alice", "page-1", null, 0)).hasSize(10_000);
+    verify(repository)
+        .saveOwned("alice", List.of(node("page-1", null, 0), node("page-0", null, 1)));
+  }
+
+  @Test
+  void normalizedNoOpDoesNotWriteNavigation() {
+    prepare(List.of(entry("a", null, 0), entry("b", "a", 0)));
+    assertThat(service.move("alice", "b", "a", 0)).hasSize(2);
+    verify(repository, never()).saveOwned(anyString(), anyList());
   }
 
   @Test

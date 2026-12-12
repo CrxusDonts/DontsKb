@@ -12,7 +12,6 @@ import com.donts.backend.knowledge.domain.tree.model.NavigationNode;
 import com.donts.backend.knowledge.domain.tree.repository.NavigationRepository;
 import com.donts.backend.knowledge.domain.tree.service.DocumentTree;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -61,19 +60,8 @@ public class DocumentCreationService {
     Document created = documents.create(ownerId, request.title(), request.content());
     List<NavigationEntry> entries = navigation.listOwned(ownerId, DocumentTree.MAX_DOCUMENTS + 1);
     DocumentTree tree = new DocumentTree(entries);
-    List<NavigationNode> snapshot = tree.nodes();
-    int position =
-        request.position() == null
-            ? (int)
-                snapshot.stream()
-                    .filter(
-                        node ->
-                            !node.id().equals(created.id())
-                                && Objects.equals(node.parentId(), request.parentId()))
-                    .count()
-            : request.position();
-    List<NavigationNode> moved = tree.move(created.id(), request.parentId(), position);
-    navigation.saveOwned(ownerId, moved);
+    List<NavigationNode> moved = tree.move(created.id(), request.parentId(), request.position());
+    navigation.saveOwned(ownerId, DocumentTree.changedPositions(entries, moved));
 
     // 3. 回执与新文档共同提交；其存储失败不能向客户端确认创建成功。
     if (request.operationId() != null) {

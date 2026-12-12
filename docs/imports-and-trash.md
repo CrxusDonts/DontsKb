@@ -55,4 +55,6 @@
 | 知识库文档 | `POST /api/v1/documents/{id}/trash`（带 `baseRevision`）<br>`GET /api/v1/trash?page=1&pageSize=20`<br>`POST /api/v1/trash/{id}/restore`（带 `baseRevision`） | 只软删除目标单篇文档，推进修订并写入历史；它的直接子页面会自动提升为根节点，不会级联删掉后代。列表在 `REPEATABLE_READ` 快照内返回 `{items, total, page, pageSize}`（按 `trashedAt` 倒序、`id` 升序）。恢复时文档回到根节点并推进新修订，此前提升的子页面保持为根。文档回收站不提供永久清空接口 |
 | 收集卡片 | `POST /api/v1/captures/{id}/trash`<br>`POST /api/v1/captures/{id}/restore`<br>`DELETE /api/v1/captures/{id}` | 软删除保留正文、追记和原星标/归档状态；已在回收站中的卡片支持通过 `DELETE` 永久删除，详见[收集卡片 API](captures-api.md) |
 
+**还原页面时也要有空位。** 每个账号最多有 10,000 篇活动文档。比如已有 9,999 篇时，同时还原两篇只会成功一篇。另一篇仍留在回收站，修订号和历史不变。腾出空位后，可以按原修订号重试。若页面已被其他设备还原，请刷新回收站和[页面树](../backend/docs/features/document-tree.md)。
+
 如需做整库停写备份或向空目标恢复完整数据，请按运维流程执行，见[生产运维手册](operations.md)与[离线导入与导出](../backend/docs/features/exchange.md)。

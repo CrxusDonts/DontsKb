@@ -16,7 +16,7 @@ public interface NavigationRepository {
   List<NavigationEntry> listOwned(String ownerId, int limit);
 
   /**
-   * 在账号锁与同一事务内保存整棵树的规范化位置，不修改正文或历史。
+   * 在账号锁与同一事务内批量保存发生变化的导航位置，不修改正文或历史。
    */
   void saveOwned(String ownerId, List<NavigationNode> nodes);
 }

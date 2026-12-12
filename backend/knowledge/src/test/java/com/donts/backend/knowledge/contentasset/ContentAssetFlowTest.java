@@ -174,9 +174,23 @@ class ContentAssetFlowTest {
     order.verify(mapper, times(2)).update(any(), eq(1L));
     order.verify(references).deleteCurrent("alice", current.id());
     order.verify(references).insertCurrent("alice", current.id(), List.of(FIRST, SECOND));
+    when(mapper.appendVersion("alice", current.id(), 1L)).thenReturn(1);
     repository.appendVersion(current);
-    order.verify(mapper).appendVersion(any());
+    order.verify(mapper).appendVersion("alice", current.id(), 1L);
     order.verify(references).insertVersion("alice", current.id(), 1, List.of(FIRST, SECOND));
+  }
+
+  @Test
+  void missingCurrentRevisionAbortsBeforeHistoryReferenceWrite() {
+    DocumentMapper mapper = mock(DocumentMapper.class);
+    ContentAssetMapper references = mock(ContentAssetMapper.class);
+    MybatisDocuments repository =
+        new MybatisDocuments(mapper, references, mock(ContentProjectionMapper.class));
+    Document current = Document.create("alice", "媒体", media(), clock.instant());
+    when(mapper.appendVersion("alice", current.id(), 1L)).thenReturn(0);
+    assertThatThrownBy(() -> repository.appendVersion(current))
+        .isInstanceOf(IllegalStateException.class);
+    verifyNoInteractions(references);
   }
 
   @Test
@@ -185,7 +199,9 @@ class ContentAssetFlowTest {
     ContentAssetMapper references = mock(ContentAssetMapper.class);
     MybatisDocuments repository =
         new MybatisDocuments(mapper, references, mock(ContentProjectionMapper.class));
-    doThrow(new IllegalStateException("snapshot failed")).when(mapper).appendVersion(any());
+    doThrow(new IllegalStateException("snapshot failed"))
+        .when(mapper)
+        .appendVersion(anyString(), anyString(), anyLong());
     assertThatThrownBy(
             () ->
                 repository.appendVersion(Document.create("alice", "媒体", media(), clock.instant())))
@@ -203,12 +219,13 @@ class ContentAssetFlowTest {
     when(mapper.update(any(), eq(1L))).thenReturn(1);
 
     assertThat(repository.update(changed, 1)).isTrue();
+    when(mapper.appendVersion("alice", changed.id(), 1L)).thenReturn(1);
     repository.appendVersion(changed);
 
     verify(references).deleteCurrent("alice", changed.id());
     verify(references, never()).insertCurrent(anyString(), anyString(), anyList());
     verify(references, never()).insertVersion(anyString(), anyString(), anyLong(), anyList());
-    verify(mapper).appendVersion(any());
+    verify(mapper).appendVersion("alice", changed.id(), 1L);
   }
 
   private DocumentContent media() {

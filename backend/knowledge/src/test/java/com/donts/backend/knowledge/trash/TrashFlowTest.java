@@ -73,7 +73,31 @@ class TrashFlowTest {
   }
 
   @Test
+  void staleRestoreRejectsRevisionBeforeCountingActiveDocuments() {
+    Document current = document(4);
+    allowTransition(current, true);
+    assertError(ErrorCode.REVISION_CONFLICT, () -> service.restore("alice", current.id(), 3));
+    verify(documents, never()).countActiveOwned(anyString());
+  }
+
+  @Test
+  void fullTreeRejectsRestoreBeforeWriting() {
+    Document current = document(4);
+    allowTransition(current, true);
+    when(documents.countActiveOwned("alice")).thenReturn(10_000L);
+    assertError(ErrorCode.INVALID_INPUT, () -> service.restore("alice", current.id(), 4));
+    InOrder order = inOrder(trash, documents);
+    order.verify(trash).lockOwner("alice");
+    order.verify(trash).loadOwned("alice", current.id(), true);
+    order.verify(documents).countActiveOwned("alice");
+    verify(trash, never()).transition(any(), anyLong(), anyBoolean());
+    verify(trash, never()).clearNavigation(any(), any(), anyBoolean());
+    verify(documents, never()).appendVersion(any());
+  }
+
+  @Test
   void restoresOwnedDocumentAsNewRevisionAndClearsItsNavigation() {
+    when(documents.countActiveOwned("alice")).thenReturn(9999L);
     Document current = document(4);
     allowTransition(current, true);
     Document result = service.restore("alice", current.id(), 4);
