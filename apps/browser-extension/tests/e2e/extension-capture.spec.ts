@@ -305,7 +305,10 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   await popup.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('canvas'));
-  await expect(popup.getByRole('heading', { name: 'DontsApp', exact: true })).toHaveCSS('color', await tokenColor('fg'));
+  await expect(popup.getByRole('heading', { name: 'DontsApp', exact: true })).toHaveCSS(
+    'color',
+    await tokenColor('fg'),
+  );
   await expect(popup.getByRole('heading', { name: '没有元数据', exact: true }).locator('..')).toHaveCSS(
     'background-color',
     await tokenColor('glass'),

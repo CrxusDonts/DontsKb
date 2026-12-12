@@ -292,79 +292,53 @@ class AgentComposerToolbar extends StatelessWidget {
     final toolbarRow = AgentComposerLayoutScope(
       composerWidth: composerWidth,
       hasSupplementButton: !compact && supplementButton != null,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final ultraNarrow =
-              constraints.hasBoundedWidth && constraints.maxWidth < 220;
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              AgentComposerContextMenu(
-                enabled: canAttachContext,
-                onOrganizeCapture: captureId == null ? null : onOrganizeCapture,
-                onPickFiles: onPickFiles,
-                onPasteImage: onPasteImage,
-                onPickContext: onPickContext,
-                readOnly: readOnly,
-                onToggleReadOnly: onToggleReadOnly,
-              ),
-              const SizedBox(width: 4),
-              if (ultraNarrow)
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: <Widget>[
-                          if (approvalControl case final approval?) ...[
-                            approval,
-                            const SizedBox(width: 4),
-                          ],
-                          modelControl,
-                          if (contextMeterControl case final meter?) ...[
-                            const SizedBox(width: 4),
-                            meter,
-                          ],
-                        ],
-                      ),
-                    ),
+      child: Row(
+        children: <Widget>[
+          AgentComposerContextMenu(
+            enabled: canAttachContext,
+            onOrganizeCapture: captureId == null ? null : onOrganizeCapture,
+            onPickFiles: onPickFiles,
+            onPasteImage: onPasteImage,
+            onPickContext: onPickContext,
+            readOnly: readOnly,
+            onToggleReadOnly: onToggleReadOnly,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // 附件与发送按钮占用的空间不参与中间控件的布局。
+                final scroll = constraints.maxWidth < 220;
+                final controls = Row(
+                  mainAxisSize: scroll ? MainAxisSize.min : MainAxisSize.max,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  spacing: 4,
+                  children: <Widget>[
+                    ?approvalControl,
+                    if (scroll) modelControl else Flexible(child: modelControl),
+                    ?contextMeterControl,
+                    if (!compact) ?supplementButton,
+                  ],
+                );
+                if (!scroll) return controls;
+                return Align(
+                  alignment: Alignment.centerRight,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: controls,
                   ),
-                )
-              else
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      if (approvalControl case final approval?) ...<Widget>[
-                        approval,
-                        const SizedBox(width: 4),
-                      ],
-                      Flexible(child: modelControl),
-                      if (contextMeterControl case final meter?) ...<Widget>[
-                        const SizedBox(width: 4),
-                        meter,
-                      ],
-                      if (!compact && supplementButton != null) ...<Widget>[
-                        const SizedBox(width: 4),
-                        supplementButton,
-                      ],
-                    ],
-                  ),
-                ),
-              if (stopButton != null || sendButton != null)
-                const SizedBox(width: 6),
-              ?stopButton,
-              if (stopButton != null && sendButton != null)
-                const SizedBox(width: 4),
-              ?sendButton,
-            ],
-          );
-        },
+                );
+              },
+            ),
+          ),
+          if (stopButton != null || sendButton != null)
+            const SizedBox(width: 6),
+          ?stopButton,
+          if (stopButton != null && sendButton != null)
+            const SizedBox(width: 4),
+          ?sendButton,
+        ],
       ),
     );
 

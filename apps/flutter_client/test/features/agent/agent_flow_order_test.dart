@@ -535,7 +535,7 @@ void main() {
       };
       await tester.pumpWidget(buildCard(stopped));
       await tester.pump();
-      expect(find.text('已停止'), findsOneWidget);
+      expect(find.text('已停止 · 尚未生成回答'), findsOneWidget);
       expect(find.text('继续'), findsNothing);
 
       const unfinished = [

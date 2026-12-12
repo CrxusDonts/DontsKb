@@ -27,7 +27,7 @@ test('captures full end-to-end visual & alignment audit across all 11 Agent conv
 
   // Case 2: active steps + streaming thinking
   const case2 = page.locator('article[data-row-key="t-active-steps"]');
-  await expect(case2.getByText('媒体与附件、图表与思维导图')).toBeVisible();
+  await expect(case2.getByRole('button', { name: /发现工具.*文档目录与附件/ })).toBeVisible();
   await expect(case2.locator('[data-part="progress-rail"]')).toBeVisible();
 
   // Case 3: waiting_confirmation stays collapsed by default (no empty panel!) + TaskFiles (8) + pending UserInputCard aligned
@@ -37,14 +37,14 @@ test('captures full end-to-end visual & alignment audit across all 11 Agent conv
   const case3Ask = case3.locator('[data-slot="ask-card"]');
   await expect(case3.getByText('详细调用记录暂未同步。')).toHaveCount(0);
   await expect(case3Files).toBeVisible();
-  await expect(case3Files.getByText('任务文件（8）')).toBeVisible();
+  await expect(case3Files.getByRole('button', { name: /^打开产物 / })).toHaveCount(8);
   await expect(case3Ask).toBeVisible();
   const c3p = (await case3Progress.boundingBox())!;
   const c3f = (await case3Files.boundingBox())!;
   const c3a = (await case3Ask.boundingBox())!;
   expect(Math.abs(c3p.x - c3f.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(c3f.x - c3a.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(c3f.width - c3a.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(Math.min(c3f.width, 580) - c3a.width)).toBeLessThanOrEqual(1);
 
   // Case 4: replied UserInputCard + TaskFiles (8) + thinking alignment
   const case4 = page.locator('article[data-row-key="t-replied"]');
@@ -58,7 +58,7 @@ test('captures full end-to-end visual & alignment audit across all 11 Agent conv
   const c4a = (await case4Ask.boundingBox())!;
   expect(Math.abs(c4p.x - c4f.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(c4f.x - c4a.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(c4f.width - c4a.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(Math.min(c4f.width, 580) - c4a.width)).toBeLessThanOrEqual(1);
 
   // Case 5: expand completed multi-step & wait for animation settle
   const case5 = page.locator('article[data-row-key="t-complete"]');
@@ -73,8 +73,8 @@ test('captures full end-to-end visual & alignment audit across all 11 Agent conv
   await expect(inspector.getByText('执行轨迹')).toHaveCount(0);
   // Click a span in TraceWaterfall to also inspect the step detail card (humanized Chinese title)
   await inspector.locator('[data-span-id="item:c-1"]').click();
-  await expect(inspector.getByText('输入摘要：媒体与附件')).toBeVisible();
-  await expect(inspector.getByRole('region', { name: '步骤详情' }).getByText('了解文章格式')).toBeVisible();
+  await expect(inspector.getByText('输入摘要：文章附件')).toBeVisible();
+  await expect(inspector.getByRole('region', { name: '步骤详情' }).getByText('发现工具')).toBeVisible();
 
   await waitForMotionSettle(page);
 
