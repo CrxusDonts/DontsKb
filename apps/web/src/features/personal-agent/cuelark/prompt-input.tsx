@@ -1,5 +1,6 @@
 'use client';
 
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { ArrowUpIcon, SquareIcon } from 'lucide-react';
 import * as React from 'react';
 
@@ -80,13 +81,7 @@ function PromptInput({
         )}
         onKeyDown={event => {
           textarea.onKeyDown?.(event);
-          if (
-            event.defaultPrevented ||
-            event.isPropagationStopped() ||
-            event.nativeEvent.isComposing ||
-            event.nativeEvent.keyCode === 229
-          )
-            return;
+          if (event.defaultPrevented || event.isPropagationStopped() || isImeComposing(event)) return;
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
             send(false);

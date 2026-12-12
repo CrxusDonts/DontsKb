@@ -1,14 +1,6 @@
 import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { type QueryClient, type UseQueryResult, useQuery } from '@tanstack/react-query';
-import {
-  type Dispatch,
-  type MutableRefObject,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
 import type { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 
@@ -32,8 +24,8 @@ export interface ConversationSettingsOptions {
   conversation: AgentConversation | undefined;
   conversationsQueryKey: readonly unknown[];
   pendingCreate: PendingCreateIntent | null;
-  selection: MutableRefObject<string | null>;
-  currentScope: MutableRefObject<{ key: string; generation: number; action: number }>;
+  selection: RefObject<string | null>;
+  currentScope: RefObject<{ key: string; generation: number; action: number }>;
   inOrder: <T>(key: string, action: () => Promise<T>) => Promise<T>;
   setSnapshot: Dispatch<SetStateAction<TaskSnapshot | null>>;
   catalog: UseQueryResult<ModelCatalogSnapshot, Error>;

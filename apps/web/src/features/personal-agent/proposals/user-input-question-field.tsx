@@ -1,7 +1,7 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Check, PenLine, Plus } from 'lucide-react';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 
 type Proposal = BackendComponents['schemas']['AgentProposal'];
 type Question = BackendComponents['schemas']['AgentUserInputQuestion'];
@@ -138,7 +138,7 @@ export function UserInputQuestionField({
   customExpanded: boolean;
   showShortcutHints: boolean;
   busy: boolean;
-  customInputRefs: MutableRefObject<Record<string, HTMLTextAreaElement | null>>;
+  customInputRefs: RefObject<Record<string, HTMLTextAreaElement | null>>;
   onToggleOption: (question: Question, optionId: string) => void;
   onCustomFocus: (questionId: string) => void;
   onCustomBlur: (question: Question, value: string) => void;

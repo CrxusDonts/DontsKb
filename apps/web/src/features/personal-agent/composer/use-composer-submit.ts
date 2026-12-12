@@ -1,4 +1,4 @@
-import { type Dispatch, type MutableRefObject, type RefObject, type SetStateAction, useRef } from 'react';
+import { type Dispatch, type RefObject, type SetStateAction, useRef } from 'react';
 import { notify } from '../../../ui/notifications';
 import type { CompactionAvailability } from '../conversation/conversation-compaction-popover';
 import type { SendMessageResult } from '../runtime/operation-outcome';
@@ -9,9 +9,9 @@ import { MAX_COMPACT_INSTRUCTION_CODE_POINTS, parseAgentSlashCommand } from './s
 import { articleDraftPrompt } from './use-composer-starter';
 
 export interface UseComposerSubmitOptions {
-  draftRef: MutableRefObject<AgentDraft>;
-  scopeRef: MutableRefObject<string>;
-  composing: MutableRefObject<boolean>;
+  draftRef: RefObject<AgentDraft>;
+  scopeRef: RefObject<string>;
+  composing: RefObject<boolean>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   setDraft: Dispatch<SetStateAction<AgentDraft>>;
   persist: (next: AgentDraft | ((prev: AgentDraft) => AgentDraft)) => boolean;

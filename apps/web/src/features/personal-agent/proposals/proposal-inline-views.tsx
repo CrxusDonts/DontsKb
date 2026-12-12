@@ -10,7 +10,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { EyeIcon, FilePenLine, FileText, MoreHorizontal, RotateCcwIcon } from 'lucide-react';
-import type { MutableRefObject, ReactNode, RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { useReviewHost } from '../approval/review-host';
 import { Badge } from '../cuelark/badge';
@@ -200,7 +200,7 @@ export function ProposalInlineDocumentCard({
   workflow?: BackendComponents['schemas']['AgentTask']['workflow'];
   reviewHost: ReturnType<typeof useReviewHost>;
   reviewTrigger: RefObject<HTMLButtonElement | null>;
-  reviewFromMenu: MutableRefObject<boolean>;
+  reviewFromMenu: RefObject<boolean>;
   onInspectClick: () => void;
   onRestoreCheckpoint: () => void;
   onOpenLocalReview: () => void;

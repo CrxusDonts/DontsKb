@@ -1,6 +1,6 @@
 import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { type QueryClient, useQuery } from '@tanstack/react-query';
-import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
 import { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 import { clearModelIntent, listModelIntents, writeModelIntent } from '../../settings/model-intent-storage';
@@ -25,7 +25,7 @@ export interface ConversationModelOptions {
   conversationId: string | null;
   scopeKey: string;
   scopeGeneration: number;
-  currentScope: MutableRefObject<{ key: string; generation: number; action: number }>;
+  currentScope: RefObject<{ key: string; generation: number; action: number }>;
   inOrder: <T>(key: string, action: () => Promise<T>) => Promise<T>;
 }
 

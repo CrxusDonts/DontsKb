@@ -5,7 +5,7 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { FileCode2, Plus, Trash2 } from 'lucide-react';
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import type { SkillVisibleFile } from './skill-editor-files-state';
 import {
   formatSkillBytes,
@@ -169,7 +169,7 @@ export function SkillFilesTab({
 }: {
   effectiveReadOnly: boolean;
   busy: boolean;
-  composing: MutableRefObject<boolean>;
+  composing: RefObject<boolean>;
   newPathId: string;
   newFilePath: string;
   filePathError: string | null;

@@ -5,7 +5,7 @@ import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Input } from '@dontskb/ui/kit/input';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { CheckCircle2, Package, Search, Upload } from 'lucide-react';
-import type { DragEvent, MutableRefObject, RefObject } from 'react';
+import type { DragEvent, RefObject } from 'react';
 import type { AgentSkillUrlCandidate, AgentSkillUrlInspection } from './agent-skills-api';
 import { formatSkillBytes, MAX_SKILL_MD_BYTES, MAX_SKILL_ZIP_BYTES } from './skill-frontmatter';
 
@@ -52,7 +52,7 @@ export function SkillImportUrlTab({
   selectedPaths: string[];
   selectedSet: ReadonlySet<string>;
   installedSet: ReadonlySet<string>;
-  composing: MutableRefObject<boolean>;
+  composing: RefObject<boolean>;
   onUrlChange: (value: string) => void;
   onInspectUrl: () => void;
   onTogglePath: (skillPath: string) => void;

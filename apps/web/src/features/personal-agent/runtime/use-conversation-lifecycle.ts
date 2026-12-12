@@ -2,7 +2,7 @@ import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import type { QueryClient, UseQueryResult } from '@tanstack/react-query';
 import {
   type Dispatch,
-  type MutableRefObject,
+  type RefObject,
   type SetStateAction,
   useCallback,
   useLayoutEffect,
@@ -31,8 +31,8 @@ export interface ConversationLifecycleOptions {
   conversationId: string | null;
   conversationsQueryKey: readonly unknown[];
   scopeGeneration: number;
-  selection: MutableRefObject<string | null>;
-  currentScope: MutableRefObject<{ key: string; generation: number; action: number }>;
+  selection: RefObject<string | null>;
+  currentScope: RefObject<{ key: string; generation: number; action: number }>;
   beginAction: () => () => boolean;
   setBusy: Dispatch<SetStateAction<boolean>>;
   setError: Dispatch<SetStateAction<string | null>>;

@@ -1,6 +1,6 @@
 import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import type { QueryClient, UseQueryResult } from '@tanstack/react-query';
-import { type Dispatch, type MutableRefObject, type SetStateAction, useCallback } from 'react';
+import { type Dispatch, type RefObject, type SetStateAction, useCallback } from 'react';
 import { queryKeys } from '../../../app/query-keys';
 import type { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 
@@ -43,10 +43,10 @@ export interface AgentTaskActionsOptions {
   conversationsQueryKey: readonly unknown[];
   approvalMode: ApprovalMode;
   scopeGeneration: number;
-  selection: MutableRefObject<string | null>;
-  currentScope: MutableRefObject<{ key: string; generation: number; action: number }>;
-  inFlightTarget: MutableRefObject<string | null>;
-  scopedErrorOwner: MutableRefObject<string | null>;
+  selection: RefObject<string | null>;
+  currentScope: RefObject<{ key: string; generation: number; action: number }>;
+  inFlightTarget: RefObject<string | null>;
+  scopedErrorOwner: RefObject<string | null>;
   beginAction: () => () => boolean;
   inOrder: <T>(key: string, action: () => Promise<T>) => Promise<T>;
   setBusy: Dispatch<SetStateAction<boolean>>;
@@ -58,9 +58,9 @@ export interface AgentTaskActionsOptions {
     operationId: string,
     receipt: BackendComponents['schemas']['AgentMessageAccepted'],
   ) => void;
-  modelFlight: MutableRefObject<ModelFlightState | null>;
+  modelFlight: RefObject<ModelFlightState | null>;
   pendingModel: SelectionMutation | undefined;
-  defaultBinding: MutableRefObject<{ scope: string; generation: number } | null>;
+  defaultBinding: RefObject<{ scope: string; generation: number } | null>;
   catalog: UseQueryResult<ModelCatalogSnapshot, Error>;
   conversationModel: UseQueryResult<BackendComponents['schemas']['AgentConversationModel'] | null, Error>;
 }

@@ -2,7 +2,7 @@ import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { Minimize2, Sparkles } from 'lucide-react';
-import type { KeyboardEvent, MutableRefObject, RefObject } from 'react';
+import type { KeyboardEvent, RefObject } from 'react';
 import { notify } from '../../../ui/notifications';
 import type { CompactionAvailability } from '../conversation/conversation-compaction-popover';
 import type { AgentDraft, SendOptions } from './agent-draft-storage';
@@ -216,7 +216,7 @@ export function ComposerArticleTargetPicker({
   autoSend?: boolean | undefined;
   onSearch: SearchAttachments;
   onLoadTargetDocument: (id: string, signal: AbortSignal) => Promise<Attachment & { revision: number }>;
-  draftRef: MutableRefObject<AgentDraft>;
+  draftRef: RefObject<AgentDraft>;
   available: boolean;
   busy: boolean;
   sending: boolean;

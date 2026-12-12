@@ -1,5 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { type MutableRefObject, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '../../../ui/notifications';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import type { ApprovalMode } from './agent-approval-control';
@@ -66,7 +66,7 @@ export function useComposerStarter({
 }: {
   scope: string;
   draft: AgentDraft;
-  draftRef: MutableRefObject<AgentDraft>;
+  draftRef: RefObject<AgentDraft>;
   persist: (nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)) => boolean;
   frozenInput: boolean;
   full: boolean;

@@ -1,12 +1,4 @@
-import {
-  type Dispatch,
-  type MutableRefObject,
-  type RefObject,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useRef,
-} from 'react';
+import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef } from 'react';
 import { notify } from '../../../ui/notifications';
 import type { AgentDraft, ReplaceTaskTarget } from './agent-draft-storage';
 
@@ -35,9 +27,9 @@ export function useComposerReplaceEdit({
   canStillReplaceTask,
 }: {
   scope: string;
-  scopeRef: MutableRefObject<string>;
+  scopeRef: RefObject<string>;
   draft: AgentDraft;
-  draftRef: MutableRefObject<AgentDraft>;
+  draftRef: RefObject<AgentDraft>;
   persist: (nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)) => boolean;
   frozenInput: boolean;
   storageError: boolean;

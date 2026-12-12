@@ -1,5 +1,5 @@
 // 隔离的界面夹具；读写都只发生在内存中。
-import { CURRENT_CONTENT_SCHEMA_VERSION, fromMarkdown } from '@dontskb/editor';
+import { fromMarkdown } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';

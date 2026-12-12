@@ -2,7 +2,7 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { cn } from '@dontskb/ui/kit/cn';
 import { CalendarClock, History, MoreHorizontal, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
-import type { MutableRefObject, ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import type { ConversationAttention } from './conversation/conversation-attention';
@@ -59,7 +59,7 @@ export function AgentPageTopBar({
   desktopViewport: boolean;
   mobileRenameOpen: boolean;
   setMobileRenameOpen: (open: boolean) => void;
-  mobileOpeningDialogRef: MutableRefObject<boolean>;
+  mobileOpeningDialogRef: RefObject<boolean>;
   overviewSummary: ConversationOverviewSummary;
   workspaceOpen: boolean;
   canDockOverview: boolean;
@@ -292,7 +292,7 @@ export function AgentWorkspaceSheet({
   activeTab: WorkspaceTab;
   activeReviewProposalId: string | null;
   workspaceActionScope: string;
-  workspaceStarterAfterClose: MutableRefObject<ExternalStarterPayload | undefined>;
+  workspaceStarterAfterClose: RefObject<ExternalStarterPayload | undefined>;
   onClose: () => void;
   onApplyStarter: (starter: ExternalStarterPayload) => void;
   children: ReactNode;

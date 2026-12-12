@@ -1,14 +1,6 @@
 import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { type QueryClient, type QueryKey } from '@tanstack/react-query';
-import {
-  type Dispatch,
-  type MutableRefObject,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys, workspaceContentQueryRoots } from '../../../app/query-keys';
 import { publishAgentWrite } from '../approval/write-recovery';
 import { isSupersededTask } from '../conversation/latest-task-edit';
@@ -57,8 +49,8 @@ export interface ConversationStreamOptions {
   scopeGeneration: number;
   reconnect: number;
   refreshSchedules: () => Promise<unknown> | void;
-  inFlightTarget: MutableRefObject<string | null>;
-  scopedErrorOwner: MutableRefObject<string | null>;
+  inFlightTarget: RefObject<string | null>;
+  scopedErrorOwner: RefObject<string | null>;
   onResetModelState: () => void;
   setBusy: Dispatch<SetStateAction<boolean>>;
 }
