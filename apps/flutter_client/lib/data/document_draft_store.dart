@@ -138,6 +138,14 @@ class DocumentDraft {
   final DateTime updatedAt;
   final int draftRevision;
 
+  // draftRevision 只在一次编辑会话内递增。不同窗口甚至可能在同一时刻写入同号草稿。
+  bool matches(DocumentDraft? other) =>
+      other != null &&
+      draftRevision == other.draftRevision &&
+      baseRevision == other.baseRevision &&
+      updatedAt == other.updatedAt &&
+      snapshot.same(other.snapshot);
+
   Map<String, dynamic> toJson() => {
     'version': kDocumentDraftEnvelopeVersion,
     'baseRevision': baseRevision,
@@ -151,19 +159,27 @@ class DocumentDraft {
 abstract interface class DocumentDraftStore {
   Future<DocumentDraft?> read(DocumentDraftKey key);
 
-  /// Returns false when a newer draft has already superseded this write.
-  Future<bool> write(DocumentDraftKey key, DocumentDraft draft);
-
-  /// Deletes the stored draft only if its [DocumentDraft.draftRevision] matches.
-  /// Returns `true` when the matching draft was removed. Never deletes a future-version draft.
-  Future<bool> deleteIfMatching(
-    DocumentDraftKey key, {
-    required int draftRevision,
+  /// Writes only when the last observed draft still matches. Null expects an empty slot.
+  Future<bool> write(
+    DocumentDraftKey key,
+    DocumentDraft draft, {
+    DocumentDraft? expected,
   });
 
-  /// Deletes a current-version draft. Never deletes a future-version draft.
-  Future<void> delete(DocumentDraftKey key);
+  /// Never removes a draft replaced by another session or written by a newer client.
+  Future<bool> deleteIfMatching(
+    DocumentDraftKey key, {
+    required DocumentDraft expected,
+  });
 }
+
+bool _canReplace(
+  DocumentDraft? current,
+  DocumentDraft? expected,
+  DocumentDraft next,
+) => current == null
+    ? expected == null
+    : current.matches(expected) && current.draftRevision <= next.draftRevision;
 
 /// File-backed local document draft store isolated by `(origin, accountId, documentId)`.
 class LocalDocumentDraftStore implements DocumentDraftStore {
@@ -235,24 +251,26 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
       _access((root) => _readFile(_fileFor(root, key), key.documentId));
 
   @override
-  Future<bool> write(DocumentDraftKey key, DocumentDraft draft) => _access((
-    root,
-  ) async {
+  Future<bool> write(
+    DocumentDraftKey key,
+    DocumentDraft draft, {
+    DocumentDraft? expected,
+  }) => _access((root) async {
     final file = _fileFor(root, key);
     // Throws UnsupportedDocumentDraftVersionException without touching the file
     // if a newer-version draft already exists on disk.
     final existing = await _readFile(file, key.documentId);
-    if (existing != null && existing.draftRevision > draft.draftRevision) {
+    if (!_canReplace(existing, expected, draft)) {
       return false;
     }
-    await _replace(file, draft.toJson());
+    if (!identical(expected, draft)) await _replace(file, draft.toJson());
     return true;
   });
 
   @override
   Future<bool> deleteIfMatching(
     DocumentDraftKey key, {
-    required int draftRevision,
+    required DocumentDraft expected,
   }) => _access((root) async {
     final file = _fileFor(root, key);
     final DocumentDraft? existing;
@@ -262,22 +280,13 @@ class LocalDocumentDraftStore implements DocumentDraftStore {
       // Never delete a future-version draft.
       return false;
     }
-    if (existing == null || existing.draftRevision != draftRevision) {
+    if (existing == null || !existing.matches(expected)) {
       return false;
     }
     if (await file.exists()) {
       await file.delete();
     }
     return true;
-  });
-
-  @override
-  Future<void> delete(DocumentDraftKey key) => _access((root) async {
-    final file = _fileFor(root, key);
-    if (!await file.exists()) return;
-    // Refuse to delete a future-version draft; leave its bytes untouched.
-    await _readFile(file, key.documentId);
-    await file.delete();
   });
 }
 
@@ -315,16 +324,20 @@ class InMemoryDocumentDraftStore implements DocumentDraftStore {
       _parseExisting(key);
 
   @override
-  Future<bool> write(DocumentDraftKey key, DocumentDraft draft) async {
+  Future<bool> write(
+    DocumentDraftKey key,
+    DocumentDraft draft, {
+    DocumentDraft? expected,
+  }) async {
     final existing = _parseExisting(key);
-    if (existing != null && existing.draftRevision > draft.draftRevision) {
+    if (!_canReplace(existing, expected, draft)) {
       return false;
     }
     if (onWrite != null) {
       await onWrite!(key, draft);
     }
     final latest = _parseExisting(key);
-    if (latest != null && latest.draftRevision > draft.draftRevision) {
+    if (!_canReplace(latest, expected, draft)) {
       return false;
     }
     _rawDrafts[key] = draft.toJson();
@@ -334,7 +347,7 @@ class InMemoryDocumentDraftStore implements DocumentDraftStore {
   @override
   Future<bool> deleteIfMatching(
     DocumentDraftKey key, {
-    required int draftRevision,
+    required DocumentDraft expected,
   }) async {
     final DocumentDraft? existing;
     try {
@@ -342,17 +355,10 @@ class InMemoryDocumentDraftStore implements DocumentDraftStore {
     } on UnsupportedDocumentDraftVersionException {
       return false;
     }
-    if (existing == null || existing.draftRevision != draftRevision) {
+    if (existing == null || !existing.matches(expected)) {
       return false;
     }
     _rawDrafts.remove(key);
     return true;
-  }
-
-  @override
-  Future<void> delete(DocumentDraftKey key) async {
-    if (!_rawDrafts.containsKey(key)) return;
-    _parseExisting(key);
-    _rawDrafts.remove(key);
   }
 }

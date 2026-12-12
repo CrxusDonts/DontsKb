@@ -281,6 +281,12 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
   await expect(title).toBeVisible();
   await expect(title).toHaveValue('回收站文档');
   expect(await title.evaluate(el => (el as HTMLTextAreaElement).readOnly)).toBe(true);
+  await expect(page.locator('.tiptap')).toHaveAttribute('contenteditable', 'false');
+  await title.press('A');
+  await expect(title).toHaveValue('回收站文档');
+  await page.locator('.tiptap').click();
+  await page.keyboard.type('abc');
+  await expect(page.locator('.tiptap')).toHaveText('只读正文');
   expect(await page.evaluate(() => window.dontskbReceive({ type: 'focusTitle', session: 'readonly-doc' }))).toBe(false);
 
   // Editable session with showTitle: false hides title and keeps ArrowUp inside body
@@ -298,6 +304,7 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
     }),
   );
   await expect(title).toBeHidden();
+  await expect(page.locator('.tiptap')).toHaveAttribute('contenteditable', 'true');
   await page.evaluate(() => window.dontskbReceive({ type: 'focusBody', session: 'headless-title' }));
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.tiptap')).toBeFocused();

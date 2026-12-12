@@ -115,48 +115,40 @@ void main() {
       );
       final now = DateTime.utc(2026, 12, 9, 12, 0, 0);
 
-      await store.write(
-        key,
-        DocumentDraft(
-          baseRevision: 1,
-          title: 'v1',
-          content: _content('v1'),
-          updatedAt: now,
-          draftRevision: 1,
-        ),
+      DocumentDraft draft(String title, int revision, String text) =>
+          DocumentDraft(
+            baseRevision: 1,
+            title: title,
+            content: _content(text),
+            updatedAt: now,
+            draftRevision: revision,
+          );
+      final first = draft('v1', 1, 'v1');
+      final second = draft('v2', 2, 'v2');
+      final unrelated = draft('v2', 2, '另一窗口的内容');
+      expect(await store.write(key, first), isTrue);
+      final otherStore = LocalDocumentDraftStore(
+        supportDirectory: () async => tempDir,
       );
-      await store.write(
-        key,
-        DocumentDraft(
-          baseRevision: 1,
-          title: 'v2',
-          content: _content('v2'),
-          updatedAt: now.add(const Duration(seconds: 1)),
-          draftRevision: 2,
-        ),
+      final observed = await otherStore.read(key);
+      expect(await store.write(key, second, expected: first), isTrue);
+      expect(await store.write(key, first, expected: second), isFalse);
+      expect(
+        await otherStore.write(key, unrelated, expected: observed),
+        isFalse,
       );
-
-      // Older draft revision must not overwrite a newer persisted draft.
-      final written = await store.write(
-        key,
-        DocumentDraft(
-          baseRevision: 1,
-          title: 'stale v1',
-          content: _content('stale'),
-          updatedAt: now,
-          draftRevision: 1,
-        ),
+      expect(await otherStore.write(key, unrelated), isFalse);
+      expect(await otherStore.deleteIfMatching(key, expected: first), isFalse);
+      expect(
+        await otherStore.deleteIfMatching(key, expected: unrelated),
+        isFalse,
       );
-      expect(written, isFalse);
-      expect((await store.read(key))?.title, 'v2');
-
-      // Confirming draftRevision 1 must leave future draftRevision 2 untouched.
-      expect(await store.deleteIfMatching(key, draftRevision: 1), isFalse);
-      expect((await store.read(key))?.draftRevision, 2);
-      expect((await store.read(key))?.title, 'v2');
-
-      // Matching draftRevision 2 cleans up the stored draft.
-      expect(await store.deleteIfMatching(key, draftRevision: 2), isTrue);
+      expect((await store.read(key))?.matches(second), isTrue);
+      expect(await store.deleteIfMatching(key, expected: second), isTrue);
+      expect(
+        await otherStore.write(key, unrelated, expected: observed),
+        isFalse,
+      );
       expect(await store.read(key), isNull);
     });
 
@@ -188,7 +180,7 @@ void main() {
       },
     );
 
-    test('preserves future-version drafts intact across read, write, deleteIfMatching and delete', () async {
+    test('preserves future-version drafts intact across read, write, and deleteIfMatching', () async {
       final cases = <({String docId, String payload})>[
         (
           docId: 'doc-future-envelope',
@@ -216,6 +208,7 @@ void main() {
             draftRevision: 1,
           ),
         );
+        final seed = (await store.read(key))!;
         final draftDir = Directory('${tempDir.path}/document-drafts-v1');
         final targetFile = draftDir.listSync().whereType<File>().firstWhere((
           file,
@@ -243,11 +236,7 @@ void main() {
           ),
           throwsA(isA<UnsupportedDocumentDraftVersionException>()),
         );
-        expect(await store.deleteIfMatching(key, draftRevision: 9), isFalse);
-        await expectLater(
-          store.delete(key),
-          throwsA(isA<UnsupportedDocumentDraftVersionException>()),
-        );
+        expect(await store.deleteIfMatching(key, expected: seed), isFalse);
 
         expect(await targetFile.exists(), isTrue);
         expect(await targetFile.readAsBytes(), originalBytes);
@@ -286,8 +275,8 @@ void main() {
         ),
       );
       expect((await store.read(key))?.title, 'rev-2');
-      expect(await store.deleteIfMatching(key, draftRevision: 1), isFalse);
-      expect(await store.deleteIfMatching(key, draftRevision: 2), isTrue);
+      final expected = (await store.read(key))!;
+      expect(await store.deleteIfMatching(key, expected: expected), isTrue);
       expect(await store.read(key), isNull);
 
       const futureKey = (
@@ -326,12 +315,8 @@ void main() {
         throwsA(isA<UnsupportedDocumentDraftVersionException>()),
       );
       expect(
-        await store.deleteIfMatching(futureKey, draftRevision: 5),
+        await store.deleteIfMatching(futureKey, expected: expected),
         isFalse,
-      );
-      await expectLater(
-        store.delete(futureKey),
-        throwsA(isA<UnsupportedDocumentDraftVersionException>()),
       );
       expect(store.rawEntries[futureKey], futureRaw);
     });

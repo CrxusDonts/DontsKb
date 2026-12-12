@@ -742,6 +742,73 @@ void main() {
       expect(await store.read(session.draftKey!), isNull);
     });
 
+    test(
+      'overlapping sessions cannot overwrite an unseen draft or submit it',
+      () async {
+        final store = InMemoryDocumentDraftStore();
+        final api = FakeApi()
+          ..write = (body) async => doc(2, body['title'] as String);
+        DocumentSession open() => DocumentSession(
+          api,
+          'doc-1',
+          doc(1, '原文'),
+          draftStore: store,
+          accountId: 'account',
+        );
+        final first = open();
+        final second = open();
+        addTearDown(first.dispose);
+        addTearDown(second.dispose);
+        first.change(title: '第一窗口');
+        await first.flushPendingDraft();
+        second.change(title: '第二窗口');
+        await second.flushPendingDraft();
+        expect((await store.read(first.draftKey!))?.title, '第一窗口');
+        second.change(title: '第二窗口的第二次编辑');
+        await second.save();
+        expect(second.status, SaveStatus.draftError);
+        expect(second.draftChangedElsewhere, isTrue);
+        expect(second.current.title, '第二窗口的第二次编辑');
+        expect(api.writes, isEmpty);
+        await second.discardLocalDraft();
+        expect((await store.read(first.draftKey!))?.title, '第一窗口');
+      },
+    );
+
+    test(
+      'a late PUT cannot delete another draft with the same local revision',
+      () async {
+        final store = InMemoryDocumentDraftStore();
+        final started = Completer<void>();
+        final response = Completer<Object?>();
+        final api = FakeApi()
+          ..write = (_) {
+            started.complete();
+            return response.future;
+          };
+        final session = DocumentSession(
+          api,
+          'doc-1',
+          doc(1, '原文'),
+          draftStore: store,
+          accountId: 'account',
+        );
+        addTearDown(session.dispose);
+        session.change(title: '提交中');
+        final saving = session.save();
+        await started.future;
+        final key = session.draftKey!;
+        final sending = (await store.read(key))!;
+        store.seedRawDraft(key, {...sending.toJson(), 'title': '另一个会话的新内容'});
+        response.complete(doc(2, '提交中'));
+        await saving;
+        expect(session.status, SaveStatus.saved);
+        expect((await store.read(key))?.title, '另一个会话的新内容');
+        await session.discardLocalDraft();
+        expect((await store.read(key))?.title, '另一个会话的新内容');
+      },
+    );
+
     test('persists local draft before PUT and clears only matching confirmed revision', () async {
       final events = <String>[];
       final store = InMemoryDocumentDraftStore(
@@ -918,6 +985,21 @@ void main() {
       expect(reopened.hasPendingLocalDraft, isTrue);
       expect(reopened.current.title, '服务器标题');
 
+      // A late editor callback or a save shortcut cannot decide recovery.
+      final attempts = apiA.writes.length;
+      reopened.requestDocumentSnapshot = () async => const EditorSnapshot(
+        title: '未确认恢复时的快照',
+        content: {'type': 'doc', 'content': []},
+      );
+      reopened.change(title: '延迟到达的输入');
+      await reopened.save();
+      await reopened.flushPendingDraft();
+      expect(reopened.hasPendingLocalDraft, isTrue);
+      expect(reopened.current.title, '服务器标题');
+      expect(apiA.writes, hasLength(attempts));
+      expect((await store.read(reopened.draftKey!))?.title, '未确认草稿标题');
+      reopened.requestDocumentSnapshot = null;
+
       final initialReloadVersion = reopened.editorReloadVersion;
       reopened.restorePendingLocalDraft();
       expect(reopened.hasPendingLocalDraft, isFalse);
@@ -963,6 +1045,9 @@ void main() {
       expect(reopenedSecond.hasPendingLocalDraft, isFalse);
       expect(reopenedSecond.current.title, '原文');
       expect(await store.read(reopenedSecond.draftKey!), isNull);
+      reopenedSecond.change(title: '主动放弃后可以编辑');
+      await reopenedSecond.flushPendingDraft();
+      expect((await store.read(reopenedSecond.draftKey!))?.title, '主动放弃后可以编辑');
     });
 
     test('restoring a stale-baseRevision draft enters conflict state instead of silently overwriting newer server revision', () async {

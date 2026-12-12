@@ -38,7 +38,7 @@ class DocumentDraftRecoveryBanner extends StatelessWidget {
         ? '保存于 $time'
         : '基于修订 ${draft.baseRevision}，当前服务器为修订 $serverRevision，保存于 $time';
     return DocumentInlineAlert(
-      message: '发现本机未确认草稿（$revisionDetail）。恢复后可继续编辑并保存，或直接放弃。',
+      message: '发现本机未确认草稿（$revisionDetail）。当前只读。恢复草稿可继续编辑，放弃草稿后可编辑服务器版本。',
       destructive: false,
       actions: [
         ShadButton.outline(
@@ -72,8 +72,9 @@ class DocumentSaveAlertBanner extends StatelessWidget {
       message: switch (session.status) {
         SaveStatus.conflict =>
           '服务器版本已改变。当前修改仍保留在窗口中。${session.serverVersion == null ? '' : ' 服务器标题：${session.serverVersion!.title}'}',
-        SaveStatus.draftError =>
-          '本机草稿写入失败，尚未提交到服务器。请先复制当前内容，再检查本机存储或重试。',
+        SaveStatus.draftError when session.draftChangedElsewhere =>
+          '本机草稿已在其他窗口更改。当前修改只保留在此窗口，尚未提交。请先复制当前内容，再重新打开文档核对草稿。',
+        SaveStatus.draftError => '本机草稿写入失败，尚未提交到服务器。请先复制当前内容，再检查本机存储或重试。',
         _ => '当前修改仍保留。请检查连接后重试。',
       },
       destructive: session.status != SaveStatus.unknown,
@@ -285,6 +286,7 @@ class DocumentEditorPane extends StatelessWidget {
                 documentId: documentId,
                 title: session.current.title,
                 showTitle: true,
+                readOnly: session.hasPendingLocalDraft,
                 controller: editorController,
                 initialBlockId: initialBlockId,
                 content: Map<String, dynamic>.from(

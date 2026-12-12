@@ -42,6 +42,7 @@ class DocumentSession extends ChangeNotifier {
     if (!isSupportedDocumentContent(current.content)) {
       throw const FormatException('不支持的正文版本');
     }
+    _storedDraft = pendingLocalDraft;
     if (pendingLocalDraft != null) {
       if (pendingLocalDraft.snapshot.same(confirmed)) {
         unawaited(
@@ -71,6 +72,9 @@ class DocumentSession extends ChangeNotifier {
   int? _uncertainBase;
   int? _uncertainDraftRevision;
   DocumentDraft? _pendingLocalDraft;
+  DocumentDraft? _storedDraft;
+  bool _draftChangedElsewhere = false;
+  bool get draftChangedElsewhere => _draftChangedElsewhere;
   bool _futureLocalDraftPreserved;
   int _draftRevision = 0;
   int _editorReloadVersion = 0;
@@ -134,10 +138,10 @@ class DocumentSession extends ChangeNotifier {
     await _clearDraftMatching(draft.draftRevision, force: true);
   }
 
-  /// Discards any persisted local draft for this document (e.g. explicit discard or trash).
+  /// Discards only the draft this session has read or successfully persisted.
   Future<void> discardLocalDraft() async {
     _pendingLocalDraft = null;
-    await _deleteDraft();
+    await _clearDraftMatching(null, force: true);
   }
 
   Future<bool> _persistDraft(
@@ -153,15 +157,23 @@ class DocumentSession extends ChangeNotifier {
     final next = _pendingDraftWrite.then((_) async {
       if (!force && draftRevision < _draftRevision) return false;
       try {
-        return await store.write(
-          key,
-          DocumentDraft.fromSnapshot(
-            baseRevision: baseRevision,
-            snapshot: snapshot,
-            updatedAt: _clock(),
-            draftRevision: draftRevision,
-          ),
-        );
+        final previous = _storedDraft;
+        final draft =
+            previous != null &&
+                previous.draftRevision == draftRevision &&
+                previous.baseRevision == baseRevision &&
+                identical(previous.snapshot, snapshot)
+            ? previous
+            : DocumentDraft.fromSnapshot(
+                baseRevision: baseRevision,
+                snapshot: snapshot,
+                updatedAt: _clock(),
+                draftRevision: draftRevision,
+              );
+        final written = await store.write(key, draft, expected: previous);
+        _draftChangedElsewhere = !written;
+        if (written) _storedDraft = draft;
+        return written;
       } on UnsupportedDocumentDraftVersionException {
         if (!_futureLocalDraftPreserved) {
           _futureLocalDraftPreserved = true;
@@ -177,12 +189,12 @@ class DocumentSession extends ChangeNotifier {
   }
 
   Future<void> _clearDraftMatching(
-    int expectedDraftRevision, {
+    int? expectedDraftRevision, {
     bool force = false,
   }) {
     final store = _draftStore;
     final key = draftKey;
-    if (store == null || key == null || expectedDraftRevision < 1) {
+    if (store == null || key == null) {
       return Future.value();
     }
     final previous = _pendingDraftWrite;
@@ -191,26 +203,17 @@ class DocumentSession extends ChangeNotifier {
           (_draftRevision != expectedDraftRevision || !_isConfirmed(current))) {
         return;
       }
+      final expected = _storedDraft;
+      if (expected == null ||
+          (expectedDraftRevision != null &&
+              expectedDraftRevision != expected.draftRevision)) {
+        return;
+      }
       try {
-        await store.deleteIfMatching(key, draftRevision: expectedDraftRevision);
+        await store.deleteIfMatching(key, expected: expected);
+        _storedDraft = null;
       } catch (_) {
         // Ignore transient local draft cleanup errors.
-      }
-    });
-    _pendingDraftWrite = next;
-    return next;
-  }
-
-  Future<void> _deleteDraft() {
-    final store = _draftStore;
-    final key = draftKey;
-    if (store == null || key == null) return Future.value();
-    final previous = _pendingDraftWrite;
-    final next = previous.catchError((_) {}).then((_) async {
-      try {
-        await store.delete(key);
-      } catch (_) {
-        // Ignore transient local draft deletion errors.
       }
     });
     _pendingDraftWrite = next;
@@ -233,10 +236,10 @@ class DocumentSession extends ChangeNotifier {
   }
 
   void change({String? title, Map<String, dynamic>? editor}) {
+    if (hasPendingLocalDraft) return;
     final next = current.updated(title: title, editor: editor);
     if ((next.same(current) || _isConfirmed(next)) && !dirty) return;
     current = next;
-    _pendingLocalDraft = null;
     if (!_isConfirmed(next)) {
       final draftRev = ++_draftRevision;
       unawaited(_persistDraft(next, draftRev, baseRevision: revision));
@@ -280,6 +283,7 @@ class DocumentSession extends ChangeNotifier {
   }
 
   Future<void> save() async {
+    if (hasPendingLocalDraft) return;
     _timer?.cancel();
     if (_saving != null) {
       await _saving;
@@ -327,7 +331,6 @@ class DocumentSession extends ChangeNotifier {
       );
       if (!snapped.same(current)) {
         current = snapped;
-        _pendingLocalDraft = null;
         _draftRevision++;
       }
     }

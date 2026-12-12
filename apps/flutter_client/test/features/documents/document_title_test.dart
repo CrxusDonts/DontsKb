@@ -843,6 +843,9 @@ void main() {
       expect(find.textContaining('发现本机未确认草稿'), findsOneWidget);
       expect(find.text('恢复草稿'), findsOneWidget);
       expect(find.text('放弃草稿'), findsOneWidget);
+      final preview = host.sent.lastWhere((m) => m['type'] == 'open');
+      expect(preview['readOnly'], isTrue);
+      expect(preview['showTitle'], isTrue);
 
       await tester.tap(find.text('恢复草稿'));
       await tester.pumpAndSettle();
@@ -855,6 +858,7 @@ void main() {
       expect(find.text('恢复草稿'), findsNothing);
       final latestOpen = host.sent.lastWhere((m) => m['type'] == 'open');
       expect(latestOpen['title'], '恢复后的草稿标题');
+      expect(latestOpen['readOnly'], isFalse);
 
       await tester.pumpWidget(const SizedBox.shrink());
     },
