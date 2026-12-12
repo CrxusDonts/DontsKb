@@ -36,6 +36,7 @@ export function useCaptureDetailMutations({
   const [entryBusy, setEntryBusy] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editingEntryText, setEditingEntryText] = useState('');
+  const [promotingId, setPromotingId] = useState<string>();
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmPermanentDelete, setConfirmPermanentDelete] = useState(false);
@@ -349,12 +350,30 @@ export function useCaptureDetailMutations({
   }
 
   async function handlePromoteToDocument() {
-    if (!detail || actionBusy) return;
+    if (!detail || actionBusy || promotingId) return;
+    if (entryBusy || tagBusy) {
+      setActionError('正在保存卡片，请稍后再转为文章。');
+      return;
+    }
+    if (editingEntryId || entryInput.trim()) {
+      setActionError(editingEntryId ? '请先保存或取消追记修改，再转为文章。' : '请先提交或清空追记，再转为文章。');
+      return;
+    }
+    if (newTagInput.trim()) {
+      setActionError('请先添加或清空标签，再转为文章。');
+      return;
+    }
     const version = departureVersion.current;
-    setActionBusy(true);
+    setPromotingId(detail.id);
     setActionError(null);
     try {
+      // 失焦保存和转文章共用卡片队列，前一次写入失败时不能用旧标题继续。
       await enqueue(detail.id, async latest => {
+        if (version !== departureVersion.current || latest.trashedAt !== null) return;
+        if (isTitleDirty()) {
+          setActionError('请先保存卡片标题，再转为文章。');
+          return;
+        }
         let clientOperationId = promoteOpIdsRef.current.get(latest.id);
         if (!clientOperationId) {
           clientOperationId = crypto.randomUUID();
@@ -372,7 +391,7 @@ export function useCaptureDetailMutations({
       if (version !== departureVersion.current) return;
       setActionError(error instanceof Error ? error.message : '转为知识库文章失败，请重试。');
     } finally {
-      setActionBusy(false);
+      setPromotingId(undefined);
     }
   }
 
@@ -434,22 +453,24 @@ export function useCaptureDetailMutations({
     }
   }
 
+  const promoting = promotingId !== undefined && promotingId === captureId;
   return {
+    promoting,
     titleDraft,
     setTitleDraft,
     titleStatus,
     setTitleStatus,
     newTagInput,
     setNewTagInput,
-    tagBusy,
+    tagBusy: tagBusy || promoting,
     entryInput,
     setEntryInput,
-    entryBusy,
+    entryBusy: entryBusy || promoting,
     editingEntryId,
     setEditingEntryId,
     editingEntryText,
     setEditingEntryText,
-    actionBusy,
+    actionBusy: actionBusy || promotingId !== undefined,
     actionError,
     setActionError,
     confirmPermanentDelete,

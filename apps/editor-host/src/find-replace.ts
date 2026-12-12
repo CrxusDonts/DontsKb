@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { revealFindResult } from '@dontskb/editor/browser/reveal-find-result';
+import { placeCaretAfterFindResult, revealFindResult } from '@dontskb/editor/browser/reveal-find-result';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 
 function control<T extends HTMLElement>(selector: string): T {
@@ -16,12 +16,21 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
   const caseSensitive = control<HTMLInputElement>('#find-case');
   const results = control<HTMLOutputElement>('#find-results');
   const notice = control<HTMLElement>('#find-notice');
+  const replaceCurrent = control<HTMLButtonElement>('#replace-current');
+  const replaceAll = control<HTMLButtonElement>('#replace-all');
   const actions = panel.querySelectorAll<HTMLButtonElement>('[data-requires-match]');
   let composing = false;
 
   function activeEditor(): Editor | undefined {
     const current = editor();
     return current?.isEditable && !composing && !editorComposing() ? current : undefined;
+  }
+
+  function updateActions() {
+    const deleting = replacement.value === '' && !replaceCurrent.disabled;
+    panel.toggleAttribute('data-deleting', deleting);
+    replaceCurrent.textContent = deleting ? '删除当前' : '替换当前';
+    replaceAll.textContent = deleting ? '全部删除' : '全部替换';
   }
 
   function refresh() {
@@ -35,6 +44,7 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
         ? '无匹配结果'
         : '输入查找内容';
     for (const button of actions) button.disabled = count === 0;
+    updateActions();
   }
 
   function revealCurrent(current: Editor, emphasize = false) {
@@ -45,7 +55,7 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
   function search() {
     const current = activeEditor();
     if (!current || panel.hidden) return;
-    current.commands.setSearchTerm(query.value);
+    if (current.storage.findAndReplace.searchTerm !== query.value) current.commands.setSearchTerm(query.value);
     notice.textContent = '';
     revealCurrent(current);
   }
@@ -76,6 +86,11 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
     if (returnFocus) current.view.focus();
   }
 
+  function editHere() {
+    const current = activeEditor();
+    if (current && placeCaretAfterFindResult(current)) close(true);
+  }
+
   function navigate(direction: -1 | 1) {
     const current = activeEditor();
     if (!current || current.storage.findAndReplace.results.length === 0) return;
@@ -97,7 +112,7 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
     if (all) chain.replaceAll().run();
     else chain.replace().run();
     current.view.dispatch(closeHistory(current.state.tr).setMeta('addToHistory', false));
-    notice.textContent = `已替换 ${all ? count : 1} 处，可撤销`;
+    notice.textContent = `已${replacement.value === '' ? '删除' : '替换'} ${all ? count : 1} 处，可撤销`;
     revealCurrent(current, true);
   }
 
@@ -117,7 +132,9 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
       close(true);
     } else if (event.key === 'Enter' && (event.target === query || event.target === replacement)) {
       event.preventDefault();
-      navigate(event.shiftKey ? -1 : 1);
+      event.stopPropagation();
+      if (event.metaKey || event.ctrlKey) editHere();
+      else navigate(event.shiftKey ? -1 : 1);
     }
   });
   query.addEventListener('input', search);
@@ -127,10 +144,12 @@ export function bindFindReplace(editor: () => Editor | undefined, editorComposin
     current.commands.setCaseSensitive(caseSensitive.checked);
     revealCurrent(current);
   });
+  control('#find-edit').addEventListener('click', editHere);
   control('#find-previous').addEventListener('click', () => navigate(-1));
   control('#find-next').addEventListener('click', () => navigate(1));
-  control('#replace-current').addEventListener('click', () => replace(false));
-  control('#replace-all').addEventListener('click', () => replace(true));
+  replacement.addEventListener('input', updateActions);
+  replaceCurrent.addEventListener('click', () => replace(false));
+  replaceAll.addEventListener('click', () => replace(true));
   control('#find-close').addEventListener('click', () => {
     if (activeEditor()) close(true);
   });

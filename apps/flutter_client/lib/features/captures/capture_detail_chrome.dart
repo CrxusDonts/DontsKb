@@ -331,6 +331,7 @@ class CaptureDetailBottomBar extends StatelessWidget {
     required this.archived,
     required this.busy,
     required this.onOpenAgent,
+    required this.promoting,
     required this.onPromote,
     required this.onCardAction,
   });
@@ -340,6 +341,7 @@ class CaptureDetailBottomBar extends StatelessWidget {
   final bool archived;
   final bool busy;
   final VoidCallback onOpenAgent;
+  final bool promoting;
   final VoidCallback onPromote;
   final ValueChanged<CaptureCardAction> onCardAction;
 
@@ -385,6 +387,8 @@ class CaptureDetailBottomBar extends StatelessWidget {
                 const Spacer(),
                 CaptureActionButton(
                   label: '转为文章',
+                  busy: promoting,
+                  busyLabel: '正在转为文章',
                   icon: LucideIcons.fileOutput,
                   compact: true,
                   onPressed: busy ? null : onPromote,

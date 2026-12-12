@@ -1,6 +1,6 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { revealDetailsAt } from '@dontskb/editor/browser/reveal-details';
-import { revealFindResult } from '@dontskb/editor/browser/reveal-find-result';
+import { placeCaretAfterFindResult, revealFindResult } from '@dontskb/editor/browser/reveal-find-result';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Input } from '@dontskb/ui/kit/input';
@@ -37,11 +37,13 @@ export function FindReplacePanel({
       caseSensitive: current.storage.findAndReplace.caseSensitive,
     }),
   });
+  const deleting = replacement === '' && state.results.length > 0;
   const revealCurrent = (emphasize = false) => {
     if (panel.current) revealFindResult(editor, panel.current, emphasize);
   };
   const search = (value: string) => {
-    editor.commands.setSearchTerm(value);
+    // 取消组字也会收到 compositionend，重复设置相同关键词会跳回第一处。
+    if (editor.storage.findAndReplace.searchTerm !== value) editor.commands.setSearchTerm(value);
     setNotice('');
     revealCurrent();
   };
@@ -74,7 +76,7 @@ export function FindReplacePanel({
     if (all) chain.replaceAll().run();
     else chain.replace().run();
     editor.view.dispatch(closeHistory(editor.state.tr).setMeta('addToHistory', false));
-    setNotice(`已替换 ${count} 处，可撤销`);
+    setNotice(`已${deleting ? '删除' : '替换'} ${count} 处，可撤销`);
     revealCurrent(true);
   };
   const close = () => {
@@ -82,11 +84,15 @@ export function FindReplacePanel({
     onClose();
     editor.view.focus();
   };
+  const editHere = () => {
+    if (composing.current || isComposing()) return;
+    if (placeCaretAfterFindResult(editor)) close();
+  };
   return (
     <section
       ref={panel}
       data-find-replace
-      className="find-replace-panel sticky top-2 z-30 mb-3 ml-auto grid w-[26rem] max-w-full max-h-[46dvh] gap-2.5 overflow-y-auto rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-3 font-kb-ui text-xs text-kb-ink-2 motion-safe:animate-[kb-content-enter_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+      className="find-replace-panel pointer-coarse:[&_button:not([role=checkbox])]:min-h-11 sticky top-2 z-30 mb-3 ml-auto grid w-[26rem] max-w-full max-h-[46dvh] gap-2.5 overflow-y-auto rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-3 font-kb-ui text-xs text-kb-ink-2 motion-safe:animate-[kb-content-enter_var(--kb-dur-overlay)_var(--kb-ease-out)]"
       aria-label="查找与替换"
       onKeyDown={event => {
         if (isImeComposing(event) || composing.current || isComposing()) return;
@@ -102,7 +108,9 @@ export function FindReplacePanel({
         }
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault();
-          navigate(event.shiftKey ? -1 : 1);
+          event.stopPropagation();
+          if (event.metaKey || event.ctrlKey) editHere();
+          else navigate(event.shiftKey ? -1 : 1);
         }
       }}
     >
@@ -147,7 +155,8 @@ export function FindReplacePanel({
         <Input
           aria-label="替换为"
           value={replacement}
-          placeholder="替换为（留空则删除）"
+          placeholder="替换为"
+          aria-description="留空时删除匹配文字"
           onCompositionStart={() => {
             composing.current = true;
           }}
@@ -156,11 +165,16 @@ export function FindReplacePanel({
           }}
           onChange={event => setReplacement(event.target.value)}
         />
-        <Button size="sm" variant="primary" disabled={!state.results.length} onClick={() => replace(false)}>
-          替换当前
+        <Button
+          size="sm"
+          variant={deleting ? 'secondary' : 'primary'}
+          disabled={!state.results.length}
+          onClick={() => replace(false)}
+        >
+          {deleting ? '删除当前' : '替换当前'}
         </Button>
         <Button size="sm" disabled={!state.results.length} onClick={() => replace(true)}>
-          全部替换
+          {deleting ? '全部删除' : '全部替换'}
         </Button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -182,6 +196,16 @@ export function FindReplacePanel({
           />
           区分大小写
         </label>
+        <Button
+          variant="ghost"
+          size="sm"
+          title="从匹配文字后继续写（⌘/Ctrl+Enter）"
+          aria-keyshortcuts="Meta+Enter Control+Enter"
+          disabled={!state.results.length}
+          onClick={editHere}
+        >
+          在此编辑
+        </Button>
       </div>
       <span role="status" className="text-kb-success empty:hidden">
         {notice}

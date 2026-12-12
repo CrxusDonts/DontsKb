@@ -26,6 +26,7 @@ export function CaptureDetailTimeline({
   enrichmentExpanded,
   onToggleEnrichment,
   actionBusy,
+  promoting,
   onReEnrich,
   entryInput,
   onEntryInputChange,
@@ -57,6 +58,7 @@ export function CaptureDetailTimeline({
   enrichmentExpanded: boolean;
   onToggleEnrichment: () => void;
   actionBusy: boolean;
+  promoting: boolean;
   onReEnrich: () => void;
   entryInput: string;
   onEntryInputChange: (value: string) => void;
@@ -79,6 +81,7 @@ export function CaptureDetailTimeline({
       <div className="flex flex-col gap-5 p-5 md:flex-1 md:overflow-y-auto">
         {detail.kind !== 'link' && (
           <CaptureInlineTitleField
+            readOnly={promoting}
             trashed={trashed}
             copyTitle={copyTitle}
             createdAt={detail.createdAt}

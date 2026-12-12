@@ -269,6 +269,7 @@ extension _CapturesScreenWorkbench on CapturesScreenState {
       card: card,
       busy: busy,
       entrySaving: entrySaving,
+      promoting: _promotingId != null && _promotingId == card['id'],
       linkReader: _detailEditor.linkReader,
       activeImageId: _detailEditor.activeImageId,
       titleController: _detailEditor.title,

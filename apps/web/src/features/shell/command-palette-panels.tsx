@@ -7,13 +7,14 @@ import { Eye, FileText, Inbox, ListFilter, Terminal } from 'lucide-react';
 import { PagePicker } from '../../ui/page-picker';
 import { type DocumentSnapshot, formatShortDateTime } from '../documents/document-contract';
 import type { DocumentTag } from '../documents/tags/use-document-tags';
+import { SearchSnippet } from '../search/search-snippet';
 import type { SearchResult, SearchScope } from '../search/use-document-search';
 import type { PaletteCommand } from './command-palette';
 
 export function startOfUpdatedRange(days: number): string {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() - days);
+  date.setDate(date.getDate() - days + 1);
   return date.toISOString();
 }
 
@@ -66,78 +67,81 @@ export function CommandPaletteFilterBar({
         ]}
         onValueChange={onScopeChange}
       />
-      {scope === 'documents' && (
-        <Popover open={filtersOpen} onOpenChange={onFiltersOpenChange}>
-          <PopoverTrigger asChild>
-            <Button variant="ghost" size="sm">
-              <ListFilter size={14} aria-hidden="true" />
-              筛选{activeFilterCount > 0 && <Badge>{activeFilterCount}</Badge>}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="grid gap-3 p-3" onKeyDown={event => event.stopPropagation()}>
-            <label className="grid gap-1">
-              标签
-              <Select
-                value={tag ? `tag:${tag}` : 'all-tags'}
-                onValueChange={value => onTagChange(value === 'all-tags' ? '' : value.slice(4))}
-              >
-                <SelectTrigger aria-label="筛选标签">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all-tags">全部标签</SelectItem>
-                  {tag && !tagOptions.some(item => item.normalizedName === tag) && (
-                    <SelectItem value={`tag:${tag}`}>所选标签已不可用（{tag}）</SelectItem>
+      <Popover open={filtersOpen} onOpenChange={onFiltersOpenChange}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="sm">
+            <ListFilter size={14} aria-hidden="true" />
+            筛选{activeFilterCount > 0 && <Badge>{activeFilterCount}</Badge>}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="grid gap-3 p-3" onKeyDown={event => event.stopPropagation()}>
+          {scope !== 'captures' && (
+            <>
+              <label className="grid gap-1">
+                页面标签
+                <Select
+                  value={tag ? `tag:${tag}` : 'all-tags'}
+                  onValueChange={value => onTagChange(value === 'all-tags' ? '' : value.slice(4))}
+                >
+                  <SelectTrigger aria-label="筛选标签">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all-tags">全部标签</SelectItem>
+                    {tag && !tagOptions.some(item => item.normalizedName === tag) && (
+                      <SelectItem value={`tag:${tag}`}>所选标签已不可用（{tag}）</SelectItem>
+                    )}
+                    {tagOptions.map(item => (
+                      <SelectItem key={item.normalizedName} value={`tag:${item.normalizedName}`}>
+                        {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="grid gap-1">
+                页面范围
+                <PagePicker aria-label="筛选页面子树" value={rootDocumentId} onValueChange={onRootDocumentIdChange}>
+                  <option value="">整个知识库</option>
+                  {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) && (
+                    <option value={rootDocumentId}>所选页面已不可用</option>
                   )}
-                  {tagOptions.map(item => (
-                    <SelectItem key={item.normalizedName} value={`tag:${item.normalizedName}`}>
-                      {item.name}
-                    </SelectItem>
+                  {treeOptions.map(item => (
+                    <option key={item.id} value={item.id}>
+                      {item.path}
+                      （含子页面）
+                    </option>
                   ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="grid gap-1">
-              页面范围
-              <PagePicker aria-label="筛选页面子树" value={rootDocumentId} onValueChange={onRootDocumentIdChange}>
-                <option value="">整个知识库</option>
-                {rootDocumentId && !treeOptions.some(item => item.id === rootDocumentId) && (
-                  <option value={rootDocumentId}>所选页面已不可用</option>
-                )}
-                {treeOptions.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.path}
-                    （含子页面）
-                  </option>
-                ))}
-              </PagePicker>
-            </label>
-            <label className="grid gap-1">
-              更新时间
-              <Select value={updatedRange} onValueChange={onUpdatedRangeChange}>
-                <SelectTrigger aria-label="筛选更新时间">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">全部时间</SelectItem>
-                  <SelectItem value="7">最近 7 天</SelectItem>
-                  <SelectItem value="30">最近 30 天</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            {activeFilterCount > 0 && (
-              <Button variant="ghost" size="sm" onClick={onClearFilters}>
-                清除筛选
-              </Button>
-            )}
-          </PopoverContent>
-        </Popover>
-      )}
+                </PagePicker>
+              </label>
+            </>
+          )}
+          <label className="grid gap-1">
+            更新时间
+            <Select value={updatedRange} onValueChange={onUpdatedRangeChange}>
+              <SelectTrigger aria-label="筛选更新时间">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部时间</SelectItem>
+                <SelectItem value="7">最近 7 天</SelectItem>
+                <SelectItem value="30">最近 30 天</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+          {activeFilterCount > 0 && (
+            <Button variant="ghost" size="sm" onClick={onClearFilters}>
+              清除筛选
+            </Button>
+          )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
 
 export function CommandPalettePreview({
+  query,
   activeCommand,
   activeResult,
   pathsByDocumentId,
@@ -148,6 +152,7 @@ export function CommandPalettePreview({
   previewCharCount,
   onPeekDocument,
 }: {
+  query: string;
   activeCommand: PaletteCommand | null;
   activeResult: SearchResult | null;
   pathsByDocumentId: ReadonlyMap<string, string>;
@@ -191,9 +196,13 @@ export function CommandPalettePreview({
             )}
           </div>
           <p className="m-0 line-clamp-8 flex-1 whitespace-pre-wrap leading-relaxed text-kb-fg-muted">
-            {previewText !== undefined
-              ? previewText || '此页面暂无内容'
-              : activeResult.snippet || '选中后按 Enter 打开完整页面'}
+            {activeResult.sourceBlockId && activeResult.snippet ? (
+              <SearchSnippet text={activeResult.snippet} query={query} />
+            ) : previewText !== undefined ? (
+              previewText || '此页面暂无内容'
+            ) : (
+              activeResult.snippet || '选中后按 Enter 打开完整页面'
+            )}
           </p>
           {onPeekDocument && (
             <div className="pt-1">
@@ -225,7 +234,11 @@ export function CommandPalettePreview({
             </span>
           )}
           <p className="m-0 line-clamp-8 whitespace-pre-wrap leading-relaxed text-kb-fg-muted">
-            {activeResult.snippet || activeResult.sourceUrl || '打开查看完整收集内容'}
+            {activeResult.snippet ? (
+              <SearchSnippet text={activeResult.snippet} query={query} />
+            ) : (
+              activeResult.sourceUrl || '打开查看完整收集内容'
+            )}
           </p>
         </div>
       ) : (

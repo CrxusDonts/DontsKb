@@ -9,7 +9,7 @@ import { useContentArrival } from '../../../ui/use-content-arrival';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { CaptureDetailHeader } from './capture-detail-header';
 import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
-import { CaptureDeleteConfirmDialog, CaptureInlineTitleField } from './capture-detail-sections';
+import { CaptureActionStatus, CaptureDeleteConfirmDialog, CaptureInlineTitleField } from './capture-detail-sections';
 import { CaptureDetailTimeline } from './capture-detail-timeline';
 import { useCaptureDetailController } from './use-capture-detail-controller';
 
@@ -99,6 +99,7 @@ export function CaptureDetailDialog({
     editingEntryText,
     setEditingEntryText,
     actionBusy,
+    promoting,
     actionError,
     confirmPermanentDelete,
     setConfirmPermanentDelete,
@@ -177,11 +178,7 @@ export function CaptureDetailDialog({
             onClose={requestClose}
           />
 
-          {actionError && (
-            <div className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-2">
-              <InlineNotice tone="error">{actionError}</InlineNotice>
-            </div>
-          )}
+          <CaptureActionStatus error={actionError} promoting={promoting} />
 
           {showAgentPane && (
             <div className="flex shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline bg-transparent px-3 py-1.5 lg:hidden">
@@ -232,6 +229,7 @@ export function CaptureDetailDialog({
                 linkTitle={
                   detail.kind === 'link' && (
                     <CaptureInlineTitleField
+                      readOnly={promoting}
                       trashed={trashed}
                       copyTitle={copy?.title ?? ''}
                       createdAt={detail.createdAt}
@@ -259,6 +257,7 @@ export function CaptureDetailDialog({
               />
 
               <CaptureDetailTimeline
+                promoting={promoting}
                 detail={detail}
                 copyTitle={copy?.title ?? ''}
                 trashed={trashed}

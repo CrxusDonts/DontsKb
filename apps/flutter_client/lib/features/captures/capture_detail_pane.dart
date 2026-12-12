@@ -28,6 +28,7 @@ class CaptureDetailPane extends StatefulWidget {
     required this.card,
     required this.busy,
     required this.entrySaving,
+    this.promoting = false,
     required this.linkReader,
     required this.activeImageId,
     required this.titleController,
@@ -68,6 +69,7 @@ class CaptureDetailPane extends StatefulWidget {
   final Map<String, dynamic> card;
   final bool busy;
   final bool entrySaving;
+  final bool promoting;
   final bool linkReader;
   final String? activeImageId;
   final TextEditingController titleController;
@@ -350,6 +352,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               archived: archived,
               busy: widget.busy,
               onOpenAgent: widget.onOpenAgent,
+              promoting: widget.promoting,
               onPromote: widget.onPromote,
               onCardAction: widget.onCardAction,
             ),

@@ -26,6 +26,55 @@ async function openDocument(page: Page, { readOnly = false, texts = ['Alpha alph
   );
 }
 
+for (const width of [375, 1280]) {
+  test(`resume writing after the active match at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await openDocument(page);
+    const body = page.locator('.tiptap');
+    const query = page.getByRole('textbox', { name: '查找', exact: true });
+    const edit = page.getByRole('button', { name: '在此编辑' });
+    await body.press('ControlOrMeta+f');
+    await expect(edit).toBeDisabled();
+    await query.fill('Alpha');
+    await query.press('Enter');
+    await expect(page.getByLabel('查找结果')).toHaveText('2 / 3');
+    await query.dispatchEvent('compositionstart');
+    await query.press('ControlOrMeta+Enter');
+    await expect(query).toBeFocused();
+    await query.dispatchEvent('compositionend');
+    await expect(page.getByLabel('查找结果')).toHaveText('2 / 3');
+    await expect(edit).toBeInViewport();
+    if (width < 640) await edit.click();
+    else await query.press('ControlOrMeta+Enter');
+    await expect(query).toBeHidden();
+    await expect(body).toBeFocused();
+    await page.keyboard.insertText('补充');
+    await expect(body).toHaveText('Alpha alpha补充 Alpha');
+    await body.press('ControlOrMeta+z');
+    await expect(body).toHaveText('Alpha alpha Alpha');
+  });
+}
+
+test.describe('narrow find controls', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 530 } });
+  test('keeps actions visible and names empty replacements as deletions', async ({ page }) => {
+    await openDocument(page, { texts: ['Alpha + Alpha'] });
+    const body = page.locator('.tiptap');
+    await body.press('ControlOrMeta+f');
+    const panel = page.getByRole('region', { name: '查找与替换' });
+    await page.getByRole('textbox', { name: '查找', exact: true }).fill('Alpha');
+    await expect(page.getByRole('button', { name: '删除当前' })).toBeVisible();
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(page.getByRole('button', { name: '在此编辑' })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: '全部删除' }).tap();
+    await expect(body).toHaveText(' + ');
+    await expect(panel).toContainText('已删除 2 处，可撤销');
+    await page.getByRole('button', { name: '关闭查找替换' }).tap();
+    await body.press('ControlOrMeta+z');
+    await expect(body).toHaveText('Alpha + Alpha');
+  });
+});
+
 test('search navigates matches and replace-all has a single undo', async ({ page }) => {
   await openDocument(page);
   const body = page.locator('.tiptap');

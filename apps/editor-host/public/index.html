@@ -31,13 +31,14 @@
       <button id="find-close" type="button" aria-label="关闭查找替换">关闭</button>
     </div>
     <div class="find-actions">
-      <input id="replace-text" aria-label="替换为" placeholder="替换为（留空则删除）">
+      <input id="replace-text" aria-label="替换为" placeholder="替换为" aria-description="留空时删除匹配文字">
       <button id="replace-current" type="button" data-requires-match>替换当前</button>
       <button id="replace-all" type="button" data-requires-match>全部替换</button>
     </div>
     <div class="find-options">
       <output id="find-results" aria-label="查找结果" aria-live="polite"></output>
       <label class="find-case"><input id="find-case" type="checkbox">区分大小写</label>
+      <button id="find-edit" type="button" data-requires-match title="从匹配文字后继续写（⌘/Ctrl+Enter）" aria-keyshortcuts="Meta+Enter Control+Enter">在此编辑</button>
     </div>
     <span id="find-notice" role="status"></span>
   </section>

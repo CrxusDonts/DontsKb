@@ -126,7 +126,8 @@ void main() {
 
     await search();
     expect(find.text('搜索结果'), findsOneWidget);
-    expect(find.text('来自已保存正文的摘要'), findsOneWidget);
+    expect(find.text('命中摘要'), findsNWidgets(2));
+    expect(find.text('来自已保存正文的摘要'), findsNothing);
     expect(find.byType(KbKbd), findsWidgets);
     await tester.tap(find.byTooltip('就地预览'));
     await tester.pumpAndSettle();
@@ -185,7 +186,7 @@ void main() {
                   'type': 'capture',
                   'captureId': 'found-capture',
                   'title': '一条收集',
-                  'snippet': '读书笔记',
+                  'snippet': '一段很长的上下文会挤掉关键词，🧑🏽‍💻甲乙丙丁戊己庚辛壬癸和读书笔记',
                 },
               ],
               'nextCursor': null,
@@ -246,6 +247,7 @@ void main() {
     expect(queries, [
       {'q': '读书笔记', 'scope': 'all'},
     ]);
+    expect(find.text('…🧑🏽‍💻甲乙丙丁戊己庚辛壬癸和读书笔记'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey('search-item-capture-found-capture-')),
     );
@@ -287,7 +289,14 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: workspaceTheme(Brightness.light),
-        home: Scaffold(body: DocumentSearchDialog(api: api)),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ensureKbShadTheme(
+              context,
+              child: DocumentSearchDialog(api: api),
+            ),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -301,7 +310,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(queries, [
-      {'q': '笔记', 'scope': 'all', 'tag': '资料'},
+      {'q': '笔记', 'scope': 'documents', 'tag': '资料'},
     ]);
+    Future<void> tapAndSearch(Finder target) async {
+      await tester.tap(target);
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+    }
+
+    await tapAndSearch(find.byKey(const ValueKey('search-scope-all')));
+    expect(queries.last, {'q': '笔记', 'scope': 'all'});
+    await tapAndSearch(find.text('任意时间'));
+    await tapAndSearch(find.text('最近 7 天').last);
+    await tapAndSearch(find.byKey(const ValueKey('search-scope-captures')));
+    final today = DateTime.now();
+    expect(queries.last, {
+      'q': '笔记',
+      'scope': 'captures',
+      'updatedAfter': DateTime(
+        today.year,
+        today.month,
+        today.day - 6,
+      ).toUtc().toIso8601String(),
+    });
+    await tapAndSearch(find.text('在全部内容中搜索'));
+    expect(queries.last, {'q': '笔记', 'scope': 'all'});
+    expect(find.text('在全部内容中搜索'), findsNothing);
   });
 }

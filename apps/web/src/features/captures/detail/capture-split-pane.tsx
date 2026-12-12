@@ -10,6 +10,7 @@ import { captureKindLabels, formatCaptureShortTime } from '../listing/capture-co
 import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
 import {
   CaptureAiSummaryCard,
+  CaptureActionStatus,
   CaptureDeleteConfirmDialog,
   CaptureEntryComposer,
   CaptureEntryTimeline,
@@ -99,6 +100,7 @@ export function CaptureSplitPane({
     editingEntryText,
     setEditingEntryText,
     actionBusy,
+    promoting,
     actionError,
     confirmPermanentDelete,
     setConfirmPermanentDelete,
@@ -181,11 +183,7 @@ export function CaptureSplitPane({
             onClose={requestClose}
           />
 
-          {actionError && (
-            <div className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-2">
-              <InlineNotice tone="error">{actionError}</InlineNotice>
-            </div>
-          )}
+          <CaptureActionStatus error={actionError} promoting={promoting} />
 
           {showAgentView && (
             <div ref={readingSurface} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
@@ -224,6 +222,7 @@ export function CaptureSplitPane({
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-1.5">
                       <CaptureInlineTitleField
+                        readOnly={promoting}
                         compact
                         trashed={trashed}
                         copyTitle={copy?.title ?? ''}

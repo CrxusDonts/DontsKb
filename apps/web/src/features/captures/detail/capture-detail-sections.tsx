@@ -15,10 +15,27 @@ import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, ChevronDown, Hash, Pencil, RefreshCw, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
+import { InlineNotice } from '../../../ui/inline-notice';
 import { useMediaQuery } from '../../../ui/use-media-query';
 import type { CaptureDetail, CaptureEnrichment } from '../capture-api';
 import { formatCaptureShortTime } from '../listing/capture-copy';
 import type { TitleSaveStatus } from './use-capture-detail-mutations';
+
+export function CaptureActionStatus({ error, promoting }: { error: string | null; promoting: boolean }) {
+  if (!error && !promoting) return null;
+  return (
+    <div className="shrink-0 border-b-[0.5px] border-kb-hairline px-4 py-2">
+      {error ? (
+        <InlineNotice tone="error">{error}</InlineNotice>
+      ) : (
+        <div role="status" className="flex items-center gap-2 text-[13px] text-kb-ink-2">
+          <Spinner />
+          正在转为文章…
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function CaptureInlineTitleField({
   trashed,
@@ -26,6 +43,7 @@ export function CaptureInlineTitleField({
   createdAt,
   titleDraft,
   titleStatus,
+  readOnly = false,
   compact = false,
   prominent = compact,
   onTitleChange,
@@ -37,6 +55,7 @@ export function CaptureInlineTitleField({
   createdAt: string;
   titleDraft: string;
   titleStatus: TitleSaveStatus;
+  readOnly?: boolean;
   compact?: boolean;
   prominent?: boolean;
   onTitleChange: (value: string) => void;
@@ -79,7 +98,7 @@ export function CaptureInlineTitleField({
       <Input
         aria-label="卡片标题"
         value={titleDraft}
-        readOnly={trashed}
+        readOnly={trashed || readOnly}
         placeholder={placeholder}
         onFocus={() => {
           setFocused(true);
@@ -403,6 +422,7 @@ export function CaptureEntryTimeline({
                       <button
                         type="button"
                         aria-label="编辑追记"
+                        disabled={entryBusy}
                         onClick={() => onStartEditEntry(entry.id, entry.body)}
                         className="cursor-pointer appearance-none rounded-full border-0 bg-transparent p-1 text-kb-ink-3 hover:bg-kb-well hover:text-kb-ink"
                       >

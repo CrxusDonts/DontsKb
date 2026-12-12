@@ -86,7 +86,9 @@ class _SearchDocumentSummaryState extends State<SearchDocumentSummary> {
       title: _snapshot?.title ?? widget.item.label,
       characterCount: _characterCount,
       updatedAt: _snapshot?.updatedAt ?? widget.item.updatedAt,
-      summary: _snapshot?.excerpt ?? widget.item.snippet,
+      summary: widget.item.choice.blockId != null && widget.item.snippet != null
+          ? widget.item.snippet
+          : _snapshot?.excerpt ?? widget.item.snippet,
       hasBlockMatch: widget.item.choice.blockId != null,
       action: Tooltip(
         message: '就地预览',

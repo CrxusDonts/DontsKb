@@ -22,7 +22,10 @@ for (const viewport of [
     await input.fill('');
     await expect(dialog.getByText('输入关键词搜索卡片')).toBeVisible();
     await expect(dialog.getByRole('option')).toHaveCount(0);
-    await expect(dialog.getByRole('button', { name: '筛选', exact: true })).toHaveCount(0);
+    await dialog.getByRole('button', { name: '筛选', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: '筛选更新时间' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: '筛选标签' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await input.fill('alpha');
     await expect(dialog.getByRole('option')).toHaveCount(1);
     await dialog.getByRole('radio', { name: '页面', exact: true }).click();
@@ -30,7 +33,10 @@ for (const viewport of [
     await expect(page.getByRole('combobox', { name: '筛选标签' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog.getByRole('button', { name: '关闭' })).toBeInViewport();
-    await expect(dialog.locator('[data-slot=command-footer]')).toBeInViewport();
+    const footer = dialog.locator('[data-slot=command-footer]');
+    if (viewport.width < 640) await expect(footer).toBeHidden();
+    else await expect(footer).toBeInViewport();
+    await expect(dialog.getByRole('option').first()).toBeInViewport({ ratio: 1 });
     const box = (await dialog.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y).toBeGreaterThanOrEqual(0);
@@ -62,9 +68,9 @@ test.describe('touch search in short viewports', () => {
       await expect(input).toHaveAttribute('aria-busy', 'false');
       await input.press('ArrowDown');
       await expect(dialog.getByRole('option').first()).toBeInViewport({ ratio: 1 });
-      const surface = (await dialog.boundingBox())!;
-      const footer = (await dialog.locator('[data-slot=command-footer]').boundingBox())!;
-      expect(footer.y + footer.height).toBeLessThanOrEqual(surface.y + surface.height);
+      await expect(dialog.locator('[data-slot=command-footer]')).toBeHidden();
+      await expect(dialog.getByRole('button', { name: '筛选' })).toBeInViewport({ ratio: 1 });
+      await expect(dialog).toBeInViewport({ ratio: 1 });
       await expect(dialog.getByRole('button', { name: '关闭' })).toBeInViewport({ ratio: 1 });
       await expect(input).toBeInViewport({ ratio: 1 });
       await expect(input).toBeFocused();

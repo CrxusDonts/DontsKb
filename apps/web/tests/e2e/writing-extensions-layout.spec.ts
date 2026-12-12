@@ -58,7 +58,57 @@ for (const width of [1600, 375]) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+test.describe('touch find actions', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 620 } });
+  test('find labels empty replacements as deletions and undoes them together', async ({ page }) => {
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?writing');
+    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+    await editor.locator('p').first().tap();
+    await page.keyboard.press('ControlOrMeta+f');
+    const panel = page.getByRole('region', { name: '查找与替换' });
+    await panel.getByRole('textbox', { name: '查找', exact: true }).fill('alpha');
+    await expect(panel.getByRole('button', { name: '删除当前' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: '在此编辑' })).toBeInViewport({ ratio: 1 });
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await panel.getByRole('button', { name: '全部删除' }).tap();
+    await expect(panel).toContainText('已删除 3 处，可撤销');
+    await expect(editor.locator('[data-blockid="hidden-text"]')).toHaveText(' inside');
+    await panel.getByRole('button', { name: '关闭查找替换' }).tap();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor.locator('[data-blockid="search-start"]')).toHaveText('alpha alpha');
+    await expect(editor.locator('[data-blockid="hidden-text"]')).toHaveText('alpha inside');
+  });
+});
+
 for (const width of [1600, 375]) {
+  test(`continue writing after a folded match without overwriting it at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?writing');
+    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+    await editor.locator('p').first().click();
+    await page.keyboard.press('ControlOrMeta+f');
+    const query = page.getByRole('textbox', { name: '查找', exact: true });
+    const edit = page.getByRole('button', { name: '在此编辑' });
+    await query.fill('missing');
+    await expect(edit).toBeDisabled();
+    await query.fill('alpha');
+    await query.press('Shift+Enter');
+    await expect(page.getByLabel('查找结果')).toHaveText('3 / 3');
+    await query.dispatchEvent('compositionstart');
+    await query.press('ControlOrMeta+Enter');
+    await expect(query).toBeFocused();
+    await query.dispatchEvent('compositionend');
+    await expect(page.getByLabel('查找结果')).toHaveText('3 / 3');
+    await expect(edit).toBeInViewport();
+    if (width < 640) await edit.click();
+    else await query.press('ControlOrMeta+Enter');
+    await expect(query).toBeHidden();
+    await expect(editor).toBeFocused();
+    await page.keyboard.insertText('补充');
+    await expect(editor.locator('[data-blockid="hidden-text"]')).toHaveText('alpha补充 inside');
+    await expect(editor.locator('[data-blockid="search-start"]')).toHaveText('alpha alpha');
+  });
+
   test(`find opens hidden matches and replacement undo preserves the earlier edit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/tests/e2e/fixtures/editor-controls.html?writing');

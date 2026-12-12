@@ -21,8 +21,8 @@ const searchApi: DocumentSearchApi = {
                 type: 'capture' as const,
                 captureId: 'fixture-capture',
                 kind: 'link' as const,
-                title: `收藏 ${query}`,
-                snippet: '卡片搜索交互验证',
+                title: `一轮对话为什么有两次 ${query}？`,
+                snippet: '把两次请求的日志放在一起，对照重试前后的事件顺序。',
                 sourceUrl: 'https://example.test/article',
                 matchedBy: 'title' as const,
                 score: 2,
@@ -35,10 +35,10 @@ const searchApi: DocumentSearchApi = {
               {
                 type: 'document' as const,
                 documentId: query,
-                title: query,
-                snippet: '搜索交互验证',
-                sourceBlockId: null,
-                matchedBy: 'title' as const,
+                title: 'Pi Agent 的对话循环',
+                snippet: `追踪了一次请求从发出到返回的整个过程。工具执行完成后，会触发 ${query}，下一轮再读取工具返回的内容。`,
+                sourceBlockId: 'event-loop',
+                matchedBy: 'body' as const,
                 score: 1,
                 updatedAt: '2026-09-09T00:00:00Z',
               },
@@ -50,7 +50,7 @@ const searchApi: DocumentSearchApi = {
 };
 function Fixture() {
   const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState('alpha');
+  const [query, setQuery] = useState('turn_end');
   const [opened, setOpened] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState('');

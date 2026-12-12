@@ -196,6 +196,7 @@ class FakeApi extends ApiClient {
     CancelToken? cancelToken,
   }) async {
     if (path.endsWith('/promote-document')) {
+      mutations.add(path);
       if (pendingPromotion case final pending?) return pending.future;
       return {'documentId': _documentId, 'title': '文章'};
     }
@@ -928,6 +929,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened, _documentId);
   });
+  testWidgets('promotion keeps unsent annotations in the selected card', (
+    tester,
+  ) async {
+    final api = FakeApi()..created = true;
+    await mount(tester, api);
+    await tester.tap(find.text('hello').first);
+    await tester.pumpAndSettle();
+    for (final (label, hint) in [
+      ('添加追记', '请先提交或清空追记，再转为文章。'),
+      ('添加标签', '请先添加或清空标签，再转为文章。'),
+    ]) {
+      final field = find.widgetWithText(TextField, label);
+      await tester.enterText(field, '未提交内容');
+      await tester.tap(find.text('转为文章'));
+      await tester.pumpAndSettle();
+      expect(find.text(hint), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, '未提交内容');
+      expect(api.mutations, isEmpty);
+      await tester.enterText(field, '');
+    }
+    await tester.tap(find.text('转为文章'));
+    await tester.pumpAndSettle();
+    expect(api.mutations.single, endsWith('/promote-document'));
+  });
+
   testWidgets('a promotion cannot navigate after the account changes', (
     tester,
   ) async {
@@ -953,6 +979,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('转为文章'));
     await tester.pump();
+    expect(find.bySemanticsLabel('正在转为文章'), findsOneWidget);
+    final entry = find.widgetWithText(TextField, '添加追记');
+    expect(tester.widget<TextField>(entry).readOnly, isTrue);
     scope = 'second';
     pending.complete({'documentId': _documentId, 'title': '文章'});
     await tester.pumpAndSettle();
@@ -1781,6 +1810,10 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(title).controller!.text, '新标题');
+      await tester.tap(find.text('转为文章'));
+      await tester.pumpAndSettle();
+      expect(api.mutations, isEmpty);
+      expect(find.text('请先保存卡片标题，再转为文章。'), findsOneWidget);
       api
         ..revision = 4
         ..title = 'Web 标题';

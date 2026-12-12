@@ -193,6 +193,42 @@ it('supports J/K keyboard card navigation and promote-to-document redirect via m
   await waitFor(() => expect(onPromotedDocument).toHaveBeenCalledWith('doc-new'));
 });
 
+it('keeps unsent annotations and a failed title in the card before promotion', async () => {
+  const api = captureApiMock({
+    get: vi.fn(async id => captureDetailFixture({ id, title: '初稿' })),
+    patch: vi.fn(async () => {
+      throw new Error('保存失败');
+    }),
+    promoteToDocument: vi.fn(),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const onClose = vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog api={api} captureId="first" onClose={onClose} onPromotedDocument={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+  const promote = async () => {
+    await user.click(await screen.findByRole('button', { name: '更多操作' }));
+    await user.click(await screen.findByRole('menuitem', { name: '一键转为知识库文章' }));
+  };
+  const tag = await screen.findByRole('textbox', { name: '添加标签' });
+  await user.type(tag, '新标签');
+  await promote();
+  expect(await screen.findByRole('alert')).toHaveTextContent('请先添加或清空标签');
+  expect(tag).toHaveValue('新标签');
+  await user.clear(tag);
+  const title = screen.getByRole('textbox', { name: '卡片标题' });
+  await user.type(title, '二版');
+  await promote();
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('请先保存卡片标题'));
+  expect(title).toHaveValue('初稿二版');
+  expect(api.patch).toHaveBeenCalledTimes(1);
+  expect(api.promoteToDocument).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 it.each(['success', 'failure'])('ignores a late promotion %s after changing cards', async outcome => {
   const pending = deferred<{ documentId: string; title: string }>();
   const api = captureApiMock({

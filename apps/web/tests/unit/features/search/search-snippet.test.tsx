@@ -4,6 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { SearchSnippet } from '../../../../src/features/search/search-snippet';
 
 describe('SearchSnippet', () => {
+  it('keeps a late match visible without splitting a grapheme or shifting later matches', () => {
+    const prefix = '🧑🏽‍💻' + '文'.repeat(11);
+    const { container } = render(<SearchSnippet text={'开头的内容' + prefix + 'ab AB'} query="AB" compact />);
+    expect(container).toHaveTextContent('…' + prefix + 'ab AB');
+    expect(container.querySelectorAll('mark')).toHaveLength(2);
+  });
+
   it('marks every case-insensitive NFKC match while preserving display text', () => {
     const { container } = render(<SearchSnippet text={'\uff21rchitecture and ARCHITECTURE'} query="architecture" />);
 

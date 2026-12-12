@@ -8,6 +8,7 @@ import { Check, FileText, Inbox, Plus } from 'lucide-react';
 import { useContext, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
+import { useMediaQuery } from '../../ui/use-media-query';
 import {
   countDocumentCharacters,
   type DocumentSnapshot,
@@ -134,7 +135,7 @@ export function CommandPalette({
     return paths;
   }, [open, visibleItems, treeById, displayTitle]);
   const treeOptions = useMemo(() => {
-    if (!open || !filtersOpen || scope !== 'documents') return [];
+    if (!open || !filtersOpen || scope === 'captures') return [];
     const paths = documentPaths(
       tree.items,
       item => displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
@@ -178,6 +179,7 @@ export function CommandPalette({
     [activeValue, matchedCommands],
   );
 
+  const showPreview = useMediaQuery('(min-width: 640px)', true);
   const previewDocumentId = activeResult?.type === 'document' ? activeResult.documentId : undefined;
   const cachedPreviewSnapshot = previewDocumentId
     ? queryClient?.getQueryData<DocumentSnapshot>(queryKeys.documents.detail(previewDocumentId))
@@ -185,7 +187,7 @@ export function CommandPalette({
   const previewQuery = useQuery({
     queryKey: queryKeys.documents.detail(previewDocumentId ?? ''),
     queryFn: ({ signal }) => documents.getDocument(previewDocumentId!, signal),
-    enabled: open && previewDocumentId !== undefined && cachedPreviewSnapshot === undefined,
+    enabled: open && showPreview && previewDocumentId !== undefined && cachedPreviewSnapshot === undefined,
     staleTime: 30_000,
     retry: false,
   });
@@ -201,6 +203,12 @@ export function CommandPalette({
     [previewSnapshot],
   );
 
+  const clearFilters = () => {
+    setTag('');
+    setRootDocumentId('');
+    setUpdatedRange('all');
+    setUpdatedAfter(undefined);
+  };
   const focusInput = () => inputRef.current?.focus();
   const openResult = (item: SearchResult) => {
     if (compositionRef.current || (hasQuery && search.isUpdating)) return;
@@ -219,10 +227,10 @@ export function CommandPalette({
         value={key}
         {...(hint ? { hint } : {})}
         disabled={hasQuery && search.isUpdating}
-        onMouseEnter={() => setActiveValue(key)}
         onSelect={() => openResult(item)}
       >
         {item.type === 'document' ? <FileText aria-hidden="true" /> : <Inbox aria-hidden="true" />}
+        {hasQuery && <span className="sr-only">{item.type === 'document' ? '页面' : '卡片'}</span>}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span data-search-title className="truncate">
             <SearchSnippet text={title} query={query} />
@@ -232,7 +240,7 @@ export function CommandPalette({
           </span>
           {item.snippet && (
             <span data-search-snippet className="line-clamp-2 text-[12px] text-kb-fg-muted">
-              <SearchSnippet text={item.snippet} query={query} />
+              <SearchSnippet text={item.snippet} query={query} compact />
             </span>
           )}
         </span>
@@ -253,6 +261,7 @@ export function CommandPalette({
         if (compositionRef.current || isImeComposing(event)) event.preventDefault();
       }}
       onCloseAutoFocus={() => {
+        setActiveValue('');
         const run = pendingCommand.current;
         if (!run) return;
         pendingCommand.current = null;
@@ -262,6 +271,7 @@ export function CommandPalette({
       commandProps={{
         label: '搜索页面、卡片或命令',
         shouldFilter: false,
+        value: activeValue,
         onValueChange: setActiveValue,
         onKeyDownCapture: event => {
           if (compositionRef.current || isImeComposing(event)) {
@@ -291,7 +301,7 @@ export function CommandPalette({
         scope={scope}
         onScopeChange={value => {
           setScope(value);
-          if (value === 'captures') {
+          if (value !== 'documents') {
             setTag('');
             setRootDocumentId('');
           }
@@ -300,22 +310,23 @@ export function CommandPalette({
         onFiltersOpenChange={setFiltersOpen}
         activeFilterCount={activeFilterCount}
         tag={tag}
-        onTagChange={setTag}
+        onTagChange={value => {
+          setTag(value);
+          if (value) setScope('documents');
+        }}
         tagOptions={tagOptions.data ?? []}
         rootDocumentId={rootDocumentId}
-        onRootDocumentIdChange={setRootDocumentId}
+        onRootDocumentIdChange={value => {
+          setRootDocumentId(value);
+          if (value) setScope('documents');
+        }}
         treeOptions={treeOptions}
         updatedRange={updatedRange}
         onUpdatedRangeChange={value => {
           setUpdatedRange(value);
           setUpdatedAfter(value === 'all' ? undefined : startOfUpdatedRange(Number(value)));
         }}
-        onClearFilters={() => {
-          setTag('');
-          setRootDocumentId('');
-          setUpdatedRange('all');
-          setUpdatedAfter(undefined);
-        }}
+        onClearFilters={clearFilters}
       />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <CommandList className="min-w-0 flex-1" aria-busy={search.isUpdating || search.isLoadingMore}>
@@ -354,14 +365,11 @@ export function CommandPalette({
                   正在搜索
                 </p>
               )}
-              {(['document', 'capture'] as const).map(type => {
-                const items = visibleItems.filter(item => item.type === type);
-                return items.length > 0 ? (
-                  <CommandGroup key={type} heading={type === 'document' ? '页面' : '卡片'}>
-                    {items.map(renderResult)}
-                  </CommandGroup>
-                ) : null;
-              })}
+              {visibleItems.length > 0 && (
+                <CommandGroup heading={scope === 'all' ? '搜索结果' : scope === 'documents' ? '页面' : '卡片'}>
+                  {visibleItems.map(renderResult)}
+                </CommandGroup>
+              )}
               {search.error && (
                 <CommandItem
                   value="retry-search"
@@ -374,9 +382,23 @@ export function CommandPalette({
                 </CommandItem>
               )}
               {!search.isPending && !search.error && !visibleItems.length && !matchedCommands.length && (
-                <p className="px-4 py-5 text-center text-kb-fg-muted">没有找到相关内容</p>
+                <>
+                  <p className="px-4 py-5 text-center text-kb-fg-muted">没有找到相关内容</p>
+                  {(scope !== 'all' || activeFilterCount > 0) && (
+                    <CommandItem
+                      value="search-all"
+                      onSelect={() => {
+                        setScope('all');
+                        clearFilters();
+                        focusInput();
+                      }}
+                    >
+                      在全部内容中搜索
+                    </CommandItem>
+                  )}
+                </>
               )}
-              {search.hasMore && (
+              {search.hasMore && !search.error && (
                 <CommandItem
                   value="load-more"
                   disabled={search.isLoadingMore}
@@ -402,7 +424,6 @@ export function CommandPalette({
                       key={command.id}
                       value={commandValue}
                       {...(command.shortcut ? { shortcut: command.shortcut } : {})}
-                      onMouseEnter={() => setActiveValue(commandValue)}
                       onSelect={() => {
                         pendingCommand.current = command.run;
                         onOpenChange(false);
@@ -419,6 +440,7 @@ export function CommandPalette({
         </CommandList>
 
         <CommandPalettePreview
+          query={trimmedQuery}
           activeCommand={activeCommand}
           activeResult={activeResult}
           pathsByDocumentId={pathsByDocumentId}

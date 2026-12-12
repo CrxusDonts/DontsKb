@@ -280,7 +280,7 @@ class DocumentSearchFilterBar extends StatelessWidget {
                 Expanded(child: dateDropdown),
               ],
             ),
-          if (filterOptionsUnavailable)
+          if (scope != 'captures' && filterOptionsUnavailable)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Align(

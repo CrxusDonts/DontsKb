@@ -297,6 +297,10 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                       selectedIndex: _selected,
                       wide: wide,
                       onRetry: _search.loadMore,
+                      onSearchAll: hasActiveFilters || _search.scope != 'all'
+                          ? () =>
+                                _resetSearch(scope: 'all', updatedWithinDays: 0)
+                          : null,
                       onHoverIndex: (entryIndex) {
                         if (_selected != entryIndex) {
                           setState(() => _selected = entryIndex);
@@ -328,6 +332,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
               ),
               if (!_search.loading &&
                   _search.query.isNotEmpty &&
+                  entries.isNotEmpty &&
                   (_search.cursor != null || _search.error != null))
                 Container(
                   width: double.infinity,

@@ -138,6 +138,7 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   String? error;
   bool _actionBusy = false;
+  String? _promotingId;
   bool get busy => _detailEditor.busy;
   bool get entrySaving => _detailEditor.entrySaving;
   CaptureCard? get detail => _detailEditor.card;
@@ -232,7 +233,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       repository: repo,
       currentScope: _currentScope,
       currentApi: () => widget.api,
-      isInboxBusy: () => _actionBusy,
+      isInboxBusy: () => _actionBusy || _promotingId != null,
       confirmDiscard: _confirmDiscard,
       reportError: (message) => setState(() => error = message),
       refreshInbox: load,

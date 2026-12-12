@@ -105,9 +105,15 @@ class WorkspaceSearchController extends ChangeNotifier {
     int? updatedWithinDays,
   }) {
     cancelPendingRequest();
-    _scope = scope ?? _scope;
-    _tag = tag ?? _tag;
-    _rootDocumentId = rootDocumentId ?? _rootDocumentId;
+    if (tag?.isNotEmpty == true || rootDocumentId?.isNotEmpty == true) {
+      _scope = 'documents';
+    } else {
+      _scope = scope ?? _scope;
+    }
+    _tag = _scope == 'documents' ? tag ?? _tag : '';
+    _rootDocumentId = _scope == 'documents'
+        ? rootDocumentId ?? _rootDocumentId
+        : '';
     _updatedWithinDays = updatedWithinDays ?? _updatedWithinDays;
     _request = null;
     final generation = ++_generation;
@@ -137,9 +143,8 @@ class WorkspaceSearchController extends ChangeNotifier {
           'q': query,
           'scope': _scope,
           'cursor': ?cursor,
-          if (_scope != 'captures' && _tag.isNotEmpty) 'tag': _tag,
-          if (_scope != 'captures' && _rootDocumentId.isNotEmpty)
-            'rootDocumentId': _rootDocumentId,
+          if (_tag.isNotEmpty) 'tag': _tag,
+          if (_rootDocumentId.isNotEmpty) 'rootDocumentId': _rootDocumentId,
           'updatedAfter': ?_dateFloor,
         },
         cancelToken: request,
@@ -182,7 +187,7 @@ class WorkspaceSearchController extends ChangeNotifier {
     return DateTime(
       today.year,
       today.month,
-      today.day - _updatedWithinDays,
+      today.day - _updatedWithinDays + 1,
     ).toUtc().toIso8601String();
   }
 

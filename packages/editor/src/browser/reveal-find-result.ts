@@ -3,6 +3,15 @@ import { revealDetailsAt } from './reveal-details';
 
 const arrival = new WeakMap<Editor, Animation>();
 
+export function placeCaretAfterFindResult(editor: Editor): boolean {
+  if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return false;
+  const search = editor.storage.findAndReplace;
+  const result = search.results[search.currentIndex ?? 0];
+  if (!result) return false;
+  revealDetailsAt(editor, result.from);
+  return editor.commands.setTextSelection(result.to);
+}
+
 export function revealFindResult(editor: Editor, panel: HTMLElement, emphasize = false) {
   arrival.get(editor)?.cancel();
   const search = editor.storage.findAndReplace;

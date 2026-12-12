@@ -47,6 +47,7 @@ class DocumentSearchResultsList extends StatelessWidget {
     required this.selectedIndex,
     required this.wide,
     required this.onRetry,
+    required this.onSearchAll,
     required this.onHoverIndex,
     required this.onChoose,
     required this.onPreview,
@@ -60,6 +61,7 @@ class DocumentSearchResultsList extends StatelessWidget {
   final int selectedIndex;
   final bool wide;
   final VoidCallback onRetry;
+  final VoidCallback? onSearchAll;
   final ValueChanged<int> onHoverIndex;
   final ValueChanged<WorkspaceSearchEntry> onChoose;
   final ValueChanged<WorkspaceSearchEntry> onPreview;
@@ -83,24 +85,24 @@ class DocumentSearchResultsList extends StatelessWidget {
     }
 
     if (entries.isEmpty) {
-      if (error != null) {
-        return KbEmptyState(
-          icon: LucideIcons.circleAlert,
-          title: error!,
-          action: ShadButton.outline(
-            size: ShadButtonSize.sm,
-            onPressed: onRetry,
-            child: const Text('重新搜索'),
+      if (query.isEmpty) return const SizedBox.shrink();
+      final retry = error != null;
+      final action = retry ? onRetry : onSearchAll;
+      return Center(
+        child: SingleChildScrollView(
+          child: KbEmptyState(
+            icon: retry ? LucideIcons.circleAlert : LucideIcons.search,
+            title: error ?? '没有匹配结果',
+            description: action == null ? '换个关键词试试。' : null,
+            action: action == null
+                ? null
+                : ShadButton.outline(
+                    size: ShadButtonSize.sm,
+                    onPressed: action,
+                    child: Text(retry ? '重新搜索' : '在全部内容中搜索'),
+                  ),
           ),
-        );
-      }
-      if (query.isEmpty) {
-        return const SizedBox.shrink();
-      }
-      return const KbEmptyState(
-        icon: LucideIcons.search,
-        title: '没有匹配结果',
-        description: '换个关键词，或直接用下方按钮创建新页面。',
+        ),
       );
     }
 
@@ -135,6 +137,7 @@ class DocumentSearchResultsList extends StatelessWidget {
             'search-item-${item.choice.kind}-${item.choice.id}-${item.choice.blockId ?? ''}',
           ),
           item: item,
+          query: query,
           selected: selected,
           showInlinePreview: !wide && item.choice.kind == 'document',
           onHover: wide ? () => onHoverIndex(entryIndex) : null,
@@ -146,10 +149,33 @@ class DocumentSearchResultsList extends StatelessWidget {
   }
 }
 
+TextSpan _snippetSpan(String text, String query, Color highlight) {
+  if (query.isEmpty) return TextSpan(text: text);
+  final match = RegExp(
+    RegExp.escape(query),
+    caseSensitive: false,
+    unicode: true,
+  ).firstMatch(text);
+  if (match == null) return TextSpan(text: text);
+  final prefix = text.substring(0, match.start);
+  final context = prefix.characters.takeLast(12).toString();
+  return TextSpan(
+    children: [
+      TextSpan(text: prefix == context ? prefix : '…$context'),
+      TextSpan(
+        text: match.group(0),
+        style: TextStyle(backgroundColor: highlight.withValues(alpha: 0.2)),
+      ),
+      TextSpan(text: text.substring(match.end)),
+    ],
+  );
+}
+
 class CommandPaletteRow extends StatefulWidget {
   const CommandPaletteRow({
     super.key,
     required this.item,
+    required this.query,
     required this.selected,
     required this.showInlinePreview,
     required this.onTap,
@@ -158,6 +184,7 @@ class CommandPaletteRow extends StatefulWidget {
   });
 
   final WorkspaceSearchEntry item;
+  final String query;
   final bool selected;
   final bool showInlinePreview;
   final VoidCallback onTap;
@@ -227,8 +254,8 @@ class _CommandPaletteRowState extends State<CommandPaletteRow> {
                     if (widget.item.snippet case final snippet?)
                       Padding(
                         padding: const EdgeInsets.only(top: 1),
-                        child: Text(
-                          snippet,
+                        child: Text.rich(
+                          _snippetSpan(snippet, widget.query, kb.amber),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: kb.uiTextStyle(

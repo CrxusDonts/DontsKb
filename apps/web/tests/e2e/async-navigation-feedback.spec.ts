@@ -121,7 +121,7 @@ for (const width of [1280, 390]) {
   test(`capture promotion reuses an unconfirmed operation and leaves the next card open at ${width}px`, async ({
     page,
   }) => {
-    const { first, second } = await prepareCaptures(page, width);
+    const { first, second, saveTitle } = await prepareCaptures(page, width);
     first.resolve();
     second.resolve();
     const promotion = deferred<void>();
@@ -141,22 +141,38 @@ for (const width of [1280, 390]) {
         await pane.getByRole('button', { name: '更多操作' }).click();
         await page.getByRole('menuitem', { name: '一键转为知识库文章' }).click();
       };
+      const entry = pane.getByRole('textbox', { name: '添加追记' });
+      await entry.fill('未提交的想法');
       await promote();
+      await expect(pane.getByText('请先提交或清空追记，再转为文章。')).toBeVisible();
+      await expect(entry).toHaveValue('未提交的想法');
+      expect(operations).toHaveLength(0);
+      await entry.clear();
+      const title = pane.getByRole('textbox', { name: '卡片标题' });
+      await title.fill('整理后的标题');
+      await promote();
+      await expect(title).not.toBeEditable();
+      expect(operations).toHaveLength(0);
+      saveTitle.resolve();
       await expect(pane.getByText(/尚未确认转正结果/)).toBeVisible();
+      await expect(title).toHaveValue('整理后的标题');
       await promote();
       const pin = pane.getByRole('button', { name: '星标', exact: true });
       await expect(pin).toBeDisabled();
+      await expect(entry).toBeDisabled();
+      await expect(pane.getByText('正在转为文章…')).toBeVisible();
       await expect.poll(() => operations.length).toBe(2);
       expect(operations[0]).toBeTruthy();
       expect(operations[1]).toBe(operations[0]);
       await (await cardNavigation(page, pane, width, '下一张卡片')).click();
-      const title = pane.getByRole('textbox', { name: '卡片标题' });
       await expect(title).toHaveValue('第二张收藏');
+      await expect(pane.getByText('正在转为文章…')).toBeHidden();
       promotion.resolve();
       await expect(pin).toBeEnabled();
       await expect(title).toHaveValue('第二张收藏');
       await expect(page).toHaveURL(/\/captures(?:[/?#]|$)/);
     } finally {
+      saveTitle.resolve();
       promotion.resolve();
     }
   });

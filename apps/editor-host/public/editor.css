@@ -1431,6 +1431,7 @@ textarea {
   margin: 8px 16px 8px auto;
   z-index: 35;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   box-sizing: border-box;
   width: min(424px, calc(100% - 32px));
@@ -1509,13 +1510,21 @@ textarea {
   border-color: transparent;
   cursor: default;
 }
-#find-replace #replace-current:enabled {
+@media (max-width: 359px) {
+  #find-replace button {
+    padding-inline: 7px;
+  }
+  #find-replace input:not([type="checkbox"]) {
+    padding-inline: 8px;
+  }
+}
+#find-replace:not([data-deleting]) #replace-current:enabled {
   color: var(--kb-on-glow);
   background: var(--kb-glow);
   border-color: var(--kb-rim-flat);
   font-weight: 600;
 }
-#find-replace #replace-current:enabled:hover {
+#find-replace:not([data-deleting]) #replace-current:enabled:hover {
   background: var(--kb-glow-hover);
   border-color: var(--kb-rim-flat);
 }

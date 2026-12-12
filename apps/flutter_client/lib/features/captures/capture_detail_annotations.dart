@@ -205,7 +205,7 @@ class CaptureDetailEntriesSection extends StatelessWidget {
                           HardwareKeyboard.instance.isShiftPressed) {
                         return KeyEventResult.ignored;
                       }
-                      if (captureIsComposing(entryController)) {
+                      if (busy || captureIsComposing(entryController)) {
                         return KeyEventResult.ignored;
                       }
                       onAddEntry();
@@ -214,7 +214,7 @@ class CaptureDetailEntriesSection extends StatelessWidget {
                     child: TextField(
                       controller: entryController,
                       maxLines: null,
-                      readOnly: entrySaving,
+                      readOnly: busy || entrySaving,
                       style: kb.uiTextStyle(
                         fontSize: 13.5,
                         height: 1.55,

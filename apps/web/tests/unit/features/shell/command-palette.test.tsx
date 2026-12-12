@@ -11,6 +11,7 @@ import type {
   DocumentSearchResult,
 } from '../../../../src/features/search/use-document-search';
 import { CommandPalette, type PaletteCommand } from '../../../../src/features/shell/command-palette';
+import { startOfUpdatedRange } from '../../../../src/features/shell/command-palette-panels';
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
 import { deferred } from '../../../support/deferred';
 
@@ -296,11 +297,14 @@ describe('CommandPalette', () => {
     await user.click(screen.getByRole('radio', { name: '页面' }));
     await user.click(screen.getByRole('button', { name: '筛选' }));
     await user.click(screen.getByRole('combobox', { name: '筛选更新时间' }));
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 6);
     await user.click(screen.getByRole('option', { name: '最近 7 天' }));
     await waitFor(() =>
       expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), {
         scope: 'documents',
-        updatedAfter: expect.any(String),
+        updatedAfter: start.toISOString(),
       }),
     );
     await user.keyboard('{Escape}{Escape}');
@@ -387,7 +391,8 @@ describe('CommandPalette', () => {
     });
 
     expect(await screen.findByText('正文')).toBeVisible();
-    expect(screen.getAllByText(/Architecture/i, { selector: 'mark' })).toHaveLength(2);
+    expect(within(screen.getByRole('listbox')).getAllByText(/Architecture/i, { selector: 'mark' })).toHaveLength(2);
+    expect(within(screen.getByRole('complementary')).getByText('Architecture', { selector: 'mark' })).toBeVisible();
     expect(document.querySelector('[role=dialog] script')).toBeNull();
     expect(document.querySelector('[data-search-snippet]')).toHaveTextContent(
       'A quiet Architecture context for the workspace.',
@@ -585,6 +590,14 @@ it('combines tag, subtree and date filters and clears page-only filters for capt
   );
   await user.keyboard('{Escape}');
   expect(screen.getByRole('button', { name: '筛选3' })).toBeVisible();
+  await user.click(screen.getByRole('radio', { name: '全部' }));
+  await waitFor(() =>
+    expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), {
+      scope: 'all',
+      updatedAfter: expect.any(String),
+    }),
+  );
+  expect(screen.getByRole('button', { name: '筛选1' })).toBeVisible();
   await user.click(screen.getByRole('radio', { name: '卡片' }));
   await waitFor(() =>
     expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), {
@@ -592,6 +605,30 @@ it('combines tag, subtree and date filters and clears page-only filters for capt
       updatedAfter: expect.any(String),
     }),
   );
+});
+
+it('includes today when a local date range crosses a month boundary', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2024, 2, 3, 11, 30));
+    expect(startOfUpdatedRange(7)).toBe(new Date(2024, 1, 26).toISOString());
+    expect(startOfUpdatedRange(30)).toBe(new Date(2024, 1, 3).toISOString());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('widens a filtered empty search without discarding the query', async () => {
+  const searchDocuments = vi.fn(async () => ({ items: [], nextCursor: null }));
+  const user = userEvent.setup();
+  renderDialog({ initiallyOpen: true, initialQuery: '读书笔记', api: { searchDocuments } });
+  await user.click(screen.getByRole('radio', { name: '卡片' }));
+  await user.click(await screen.findByRole('option', { name: '在全部内容中搜索' }));
+  await waitFor(() =>
+    expect(searchDocuments).toHaveBeenLastCalledWith('读书笔记', null, expect.any(AbortSignal), { scope: 'all' }),
+  );
+  expect(screen.getByRole('combobox')).toHaveFocus();
+  expect(screen.queryByRole('option', { name: '在全部内容中搜索' })).toBeNull();
 });
 
 it('keeps server-ranked results that do not literally contain the query and loads more with Enter', async () => {
@@ -644,7 +681,7 @@ it('shows a live preview pane and quick-creates a page when no exact title match
         onCreatePageWithTitle={onCreatePageWithTitle}
         searchApi={{
           searchDocuments: async () => ({
-            items: [result()],
+            items: [result({ matchedBy: 'title', sourceBlockId: null })],
             nextCursor: null,
           }),
         }}

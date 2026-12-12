@@ -319,18 +319,39 @@ extension _CapturesScreenActions on CapturesScreenState {
         widget.api == api &&
         _currentScope() == scope &&
         _selectedId == id;
+    if (entry.text.trim().isNotEmpty) {
+      _showToast(message: '请先提交或清空追记，再转为文章。');
+      return;
+    }
+    if (tag.text.trim().isNotEmpty) {
+      _showToast(message: '请先添加或清空标签，再转为文章。');
+      return;
+    }
+    if (_detailEditor.titleDirty) {
+      if (_detailEditor.titleProblem != null ||
+          !await _detailEditor.saveTitleBeforeDeparture()) {
+        if (stillSelected()) _showToast(message: '请先保存卡片标题，再转为文章。');
+        return;
+      }
+      if (!stillSelected() || busy || _detailEditor.hasInput) return;
+    }
     _setState(() {
-      _actionBusy = true;
+      _promotingId = id;
       error = null;
     });
     late final String documentId;
     try {
       documentId = await repo.promote(id);
-    } catch (e) {
-      if (stillSelected()) _setState(() => error = '转正结果未确认，请重试：$e');
+    } catch (_) {
+      if (stillSelected()) {
+        _showToast(
+          message: '还不能确认文章是否创建成功，请再次点「转为文章」重试。',
+          duration: const Duration(seconds: 8),
+        );
+      }
       return;
     } finally {
-      if (mounted) _setState(() => _actionBusy = false);
+      if (mounted) _setState(() => _promotingId = null);
     }
     // 转正不修改原卡，避免重新加载列表并强制选回旧卡片。
     if (stillSelected()) widget.onOpenDocument(documentId);

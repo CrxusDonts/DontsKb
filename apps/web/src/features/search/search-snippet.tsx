@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 interface SearchSnippetProps {
   text: string;
   query: string;
+  compact?: boolean;
 }
 
 interface NormalizedText {
@@ -11,11 +12,12 @@ interface NormalizedText {
   ends: number[];
 }
 
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 function normalizeWithSourceOffsets(text: string): NormalizedText {
   let value = '';
   const starts: number[] = [];
   const ends: number[] = [];
-  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
   for (const { segment, index: start } of segmenter.segment(text)) {
     const end = start + segment.length;
@@ -58,7 +60,7 @@ function matchRanges(text: string, query: string): Array<{ start: number; end: n
   return ranges;
 }
 
-export function SearchSnippet({ text, query }: SearchSnippetProps) {
+export function SearchSnippet({ text, query, compact }: SearchSnippetProps) {
   const ranges = matchRanges(text, query);
   if (ranges.length === 0) {
     return text;
@@ -66,7 +68,11 @@ export function SearchSnippet({ text, query }: SearchSnippetProps) {
 
   let offset = 0;
   return ranges.map((range, index) => {
-    const prefix = text.slice(offset, range.start);
+    let prefix = text.slice(offset, range.start);
+    if (compact && index === 0 && prefix.length > 12) {
+      const start = Array.from(segmenter.segment(prefix)).at(-12)?.index;
+      if (start) prefix = '…' + prefix.slice(start);
+    }
     const match = text.slice(range.start, range.end);
     offset = range.end;
     return (
