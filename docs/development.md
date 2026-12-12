@@ -2,34 +2,45 @@
 
 [首页](../README.md) / [文档中心](README.md) / 开发、测试与运维
 
-本仓库统一管理多端客户端（Web、Flutter macOS 与 Android、内嵌编辑器、浏览器扩展、CLI 与共享包）以及 `backend/` 下的 Java 25 / Spring Boot 4.1.2 八模块业务后端。前端与工具链固定使用 Node >= 22.22、Corepack 与 `pnpm@11.25.0`。
-
 ## 本地全栈启动
 
-首次在本地跑起来分两步：先在 `backend/` 打包 JAR、拉起开发用中间件（PostgreSQL / Redis / SeaweedFS）并初始化个人账号，再回到仓库根目录启动全栈入口。
+从仓库根目录执行。准备 Node.js ≥ 22.22、Corepack、JDK 25、Python ≥ 3.10 和带 Compose 的 Docker。pnpm 版本由 [package.json](../package.json) 固定，Maven 使用仓库自带的 Wrapper。运行 Web 和 Java 不需要 Flutter 或模型密钥。
+
+### 首次运行
 
 ```sh
-# 1. 准备 Java 后端与本地开发中间件（详见 backend/docs/development.md）
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @dontskb/blog build
+
 cd backend
 ./mvnw verify
 python3 scripts/dev.py up
-python3 scripts/dev.py init-user owner   # 已有账号时跳过
-
-# 2. 回到仓库根目录安装前端依赖并启动前后端联调
+python3 scripts/dev.py init-user owner
 cd ..
-corepack pnpm install --frozen-lockfile
+
 corepack pnpm dev
 ```
 
-`corepack pnpm dev` 默认查找同仓 `backend/`（可用 `DONTS_BACKEND_ROOT` 指定其他路径），并委托 `backend/scripts/workspace.py` 同时拉起 Java（`127.0.0.1:8080`）和 Web Vite（`http://localhost:5173`）。Vite 会把 `/api`、`/health`、博客页面、预览、资源和 `/robots.txt` 代理到 Java，同时在公开博客路径剥离登录凭据，让本地行为和线上保持一致。按 `Ctrl+C` 只停掉本次进程，不会删除中间件数据。
+1. **安装与打包。** 博客和分享页的浏览器资源随 Java 应用分发。即使暂时不打算发布文章，首次打包前也要构建 `@dontskb/blog`。[打包检查](../backend/backend-app/pom.xml)会验证资源目录和 JAR 暂存目录中的 `.vite/manifest.json`。
+2. **创建本地环境。** `dev.py up` 启动 PostgreSQL、Redis 和 SeaweedFS。初始化命令会执行迁移，在终端两次询问密码，至少 12 个字符，UTF-8 不超过 72 字节。可以把 `owner` 换成自己的用户名。已有账号时跳过这一步。
+3. **登录。** 看到 `Workspace ready` 后打开 [http://localhost:5173](http://localhost:5173)。[Java 就绪检查](http://127.0.0.1:8080/health/ready)直接访问 8080 端口。先试着[写一篇文章](user-guide.md)，或者按[个人 Agent 指南](internal-agent.md)配置模型。
 
-如果后端已经在 `8080` 跑着，你只想单独起 Vite 调界面，直接运行：
+### 再次启动与调试
 
-```sh
-corepack pnpm --filter @dontskb/web dev
-```
+中间件仍在运行时，在根目录执行 `corepack pnpm dev` 即可。如果开发容器已停止，先在 `backend/` 下运行 `python3 scripts/dev.py up`。Ctrl+C 结束此次 Web 和 Java 进程，保留中间件及其数据。
 
-改动 Java 代码后需要重新 `./mvnw verify` 并重启后端；改动 Web 代码自动热更新，发布博客文章也无需重跑前端构建。
+[联合启动脚本](../backend/scripts/workspace.py)会复制已构建的 JAR，等待 Java 就绪再启动 Vite。Vite 代理 `/api`、博客与预览、`/blog-assets/`、`/s/` 和 `/robots.txt`。公开阅读请求会去掉认证头与 Cookie。
+
+| 现象或任务 | 处理方法 |
+| --- | --- |
+| 提示缺少博客 manifest | 回仓库根目录执行 `corepack pnpm --filter @dontskb/blog build`，核对 `backend/blog/frontend/dist-assets/.vite/manifest.json` 后重新打包 |
+| 提示 JAR 缺失或 Java 改动没有生效 | 在 `backend/` 运行 `./mvnw verify`，重新启动应用。修改博客前端时先重建资源 |
+| Java 已经在 8080 监听 | 只启动 Web，执行 `corepack pnpm --filter @dontskb/web dev` |
+| 默认端口被占用 | 核对已有进程，或运行 `corepack pnpm dev --backend-port 8082 --web-port 5174`。换 Web 端口时要同步检查对象存储的 CORS |
+| 要联调另一份后端检出 | 指定 `DONTS_BACKEND_ROOT=/abs/path/to/backend corepack pnpm dev`，先核实对应开发库和 JAR |
+| 模型服务商无法保存 | 查看[主密钥配置](../backend/docs/development.md#个人-agent-本地联调)，保留已经加密过数据的原密钥 |
+
+数据库和文件存储的本地端口、私有配置和迁移约束见[后端开发指南](../backend/docs/development.md#本地开发栈)。
 
 ## Flutter 原生端与内嵌编辑器
 
@@ -67,6 +78,8 @@ node apps/cli/scripts/generate-content-schema.mjs
 API 客户端导出 `createBackendClient`、`backendData` 和 `BackendComponents`；SDK 从 `@dontskb/sdk` 根入口导出 `createClient`。正文传输格式固定为 `{schemaVersion: 4, editor: ...}`，由适配层与客户端本地编辑器版本 10 显式转换。
 
 ## 本地验证入口
+
+修改用户可见行为时，按[文档维护指南](documentation.md)找对应专题。涉及 HTTP 或 SSE 时，在同步类型后[核对协议样例](documentation.md#让例子接受检查)。
 
 ```sh
 corepack pnpm test:changed    # 只跑相对 HEAD 受影响包的单测

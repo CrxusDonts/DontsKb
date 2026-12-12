@@ -2,7 +2,11 @@
 
 [首页](../README.md) / [文档中心](README.md) / 产品与使用
 
-本文说明知识库的收藏与最近访问、全局组合搜索及历史版本对比与恢复行为。全部数据归属当前登录账号，由 Java 后端校验权限并在事务中维护一致性。
+记不清标题，只记得在 Pi Agent 笔记里写过 `turn_end`？按 `⌘/Ctrl+K` 搜这段文字。先选「全部」，原始卡片和写好的文章都有机会命中。再选「页面」，按标签或页面树收窄范围。
+
+- **只有卡片命中。** 先看[转文章时复制了什么](capture-cards.md#一键转文章与调用-agent)，再确认文章所在设备已经[保存到服务器](document-save.md)。收集箱里的新追记不会自动补进旧文章。
+- **加上标签后卡片消失。** 全局搜索的标签筛选只查页面标签。要筛选卡片标签，请回收集箱。
+- **文章找到了，那句话却没了。** 打开[历史对比](#历史版本对比与恢复)找旧稿。页面整体消失时，检查[回收站](imports-and-trash.md#回收站边界)。
 
 ## 收藏与最近访问
 
@@ -11,7 +15,7 @@
 - 数据通过 Java 接口持久化并按账号隔离：`GET /api/v1/navigation` 读取收藏列表与最近访问，`PUT /api/v1/documents/{id}/favorite` 切换收藏，`POST /api/v1/documents/{id}/visit` 在成功打开页面后登记访问。
 - 命令面板在输入为空时展示最近访问的 20 个有效页面，支持方向键选择与 `Enter` 打开。
 - 回收站中的页面不会出现在收藏与最近访问中，恢复后原有收藏与访问记录自动重新可见。
-- 收藏与访问记录位于独立导航状态表，不修改正文内容、修订号或版本历史；它们随 PostgreSQL 联合备份保存，不包含在 Markdown 内容导出中。后端实现见[收藏与最近访问](../backend/docs/features/navigation-state.md)。
+- 收藏与访问记录和页面树位置共用导航表，不修改正文内容、修订号或版本历史；它们随 PostgreSQL 联合备份保存，不包含在 Markdown 内容导出中。后端实现见[收藏与最近访问](../backend/docs/features/navigation-state.md)。
 
 ## 组合搜索与筛选
 
@@ -40,5 +44,5 @@
 
 ## 相关验证入口
 
-- **前端单测与布局夹具**：`apps/web/tests/unit/features/documents/version-diff.test.ts`、`version-history.test.tsx`、`apps/web/tests/unit/features/search/use-document-search.test.ts`，以及 Playwright 夹具 `apps/web/tests/e2e/favorite-feedback.spec.ts`、`navigation-display.spec.ts`、`navigation-fidelity.spec.ts`、`search-scope-fixture.spec.ts`。
+- Web [版本差异](../apps/web/tests/unit/features/documents/version-diff.test.ts) · [历史交互](../apps/web/tests/unit/features/documents/version-history.test.tsx) · [历史接口](../apps/web/tests/unit/features/documents/use-document-versions.test.ts)
 - **后端单测与真实数据库集成**：`NavigationStateFlowTest`、`GlobalSearchFlowTest`、`HistoryFlowTest`，以及隔离 PostgreSQL 集成测试 `KnowledgeWorkflowIT`。运行前提见[测试与环境说明](testing-and-environments.md)。

@@ -2,9 +2,25 @@
 
 [首页](../README.md) / [文档中心](README.md) / 多端与设计系统
 
-逐项命令与工具设计取舍见[CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md)。
+`dontskb` 让终端脚本和外部编码助手直接读写知识库。它使用 [公开 API](../backend/backend-app/src/main/resources/static/openapi.yaml)，附带[五项 Skills](#在外部-agent-中启用-skills)。想用工作区内的对话助手，请看[个人 Agent](internal-agent.md)。
 
-`dontskb`（当前版本 `0.6.1`）是面向外部 Agent 与脚本的命令行客户端，直接调用 Java 后端公开 API。它覆盖设备授权、检索与原生内容读取、局部编辑、收集卡片整理、导入导出和附件传输，并随包附带 5 项内置 Agent Skills 与自更新命令；它本身不嵌入大模型，也不封装内置 Agent 会话。
+## 先读一篇笔记
+
+完成[安装](#下载已发布版本)和[设备授权](#本地构建与配置)后，假设你记得代码里有 `turn_end`，却想不起写在哪一篇文章里。先找页面，再找段落。
+
+```sh
+dontskb search 'turn_end' --scope documents
+```
+
+用搜索结果里的文档 ID 替换第一个示例值。读大纲，找到写着原假设的段落。把它的 `blockId` 代入最后一条命令，核对要改的原句。
+
+```sh
+document_id='00000000-0000-4000-8000-000000000007'
+dontskb docs read "$document_id" --view outline
+dontskb blocks get "$document_id" --block-id '00000000-0000-4000-8000-000000000008'
+```
+
+到这里都只读取数据。想改一句话，继续看[局部变更](#预览并提交局部变更)。[设计取舍](designs/agent-tool-contract-audit.md) · [源码版本](../apps/cli/package.json)
 
 用 `dontskb --help` 查看命令组，`dontskb captures --help` 浏览卡片操作，`dontskb captures patch --help` 查看这一个操作的参数。帮助中的 `…` 表示该选项可重复传入。
 
@@ -88,44 +104,44 @@ dontskb docs version <documentId> <revision>
 
 续读传入上一页的 `nextCursor`；可省略已绑定的 view、blockId 和 limit，显式提供时必须与首页相同。游标绑定同一修订；文档变化会返回 `revision_conflict`，不能将旧游标拼接到新快照。`blocks get` 返回目标块的完整原生节点、父块 ID 与快照修订，不截断 JSON，适合检查 marks、布局和媒体属性。
 
-## 局部变更：prepare → preview → commit
+## 预览并提交局部变更
 
-CLI 将同一公开 `ContentEditPlan` 传给服务器，不另建编辑语言。先读取修订和目标块，将计划写入 JSON 文件：
+假设读到的第 7 版还写着那句错误的假设。把下面的计划保存为 `plan.json`，按刚才读取的修订、原文与块 ID 调整。每次新的修改都生成独立的 `operationId`。重复尝试同一笔提交时保留原号。
 
+<!-- openapi POST /api/v1/documents/{id}/edits/preview -->
 ```json
 {
   "operationId": "a37288d1-7ebc-469b-97c1-c88c18d67a5f",
-  "baseRevision": 3,
+  "baseRevision": 7,
   "operations": [
     {
       "type": "replace_text",
-      "blockId": "paragraph-1",
-      "text": "原文字",
-      "replacement": "修改后的文字",
+      "blockId": "00000000-0000-4000-8000-000000000008",
+      "text": "收到 turn_end 就结束运行。",
+      "replacement": "turn_end 表示本轮结束。收到 agent_end 后，再判断任务成败。",
       "expectedOccurrences": 1
     }
   ]
 }
 ```
 
+先检查操作格式、目标页面、修订和候选变化。这一步只写入本地计划文件。
+
 ```bash
 dontskb schema edits
-dontskb changes prepare <documentId> --file plan.json --out prepared.json
+dontskb changes prepare "$document_id" --file plan.json --out prepared.json
 dontskb changes preview --file prepared.json
+```
+
+确认无误后提交。
+
+```bash
 dontskb changes commit --file prepared.json
 ```
 
 `--file` 也接受纯操作数组，此时必须提供 `--base-revision <n>`，可加 `--title`、`--operation-id <uuid>`；未指定 operation ID 时在 prepare 阶段生成一次。完整计划的选项若重复提供，必须与文件一致。文件参数支持 `-` 从 stdin 读取，不执行输入中的代码。计划最多 100 个操作，只有修改标题时允许空数组；未知字段或错误类型在发出计划前拒绝。
 
-| type | 主要字段 | 行为 |
-| --- | --- | --- |
-| `insert_blocks` | `parentBlockId`、`beforeBlockId`、`nodes` 或 `markdown` | null 父级表示根；null 锚点表示末尾；两种片段互斥 |
-| `replace_block` | `blockId`、`node` | 明确替换整块，保留目标身份 |
-| `set_content` | `blockId`、`content` | 只替换子内容，保留类型和属性 |
-| `set_attributes` | `blockId`、`attributes` | 合并属性补丁，禁止修改 blockId |
-| `replace_text` | `blockId`、`text`、`replacement`、可选 `expectedOccurrences` | 精确匹配次数默认 1；替换继承匹配起点的 marks |
-| `move_blocks` | `blockIds`、`parentBlockId`、`beforeBlockId` | 按给定顺序移动完整子树 |
-| `delete_blocks` | `blockIds` | 删除完整子树 |
+七种操作的参数与限制集中在[局部编辑 API](content-changes-api.md#语义编辑操作contenteditplan)。
 
 操作依次作用于候选副本，后续操作可引用前面插入的 ID。原生节点保留其身份、结构与 marks；Markdown 插入的块 ID 由服务器确定性分配。跨 hardBreak、内部链接或子块的文本替换不支持，匹配数量不符、重叠选择、循环移动、资源无权访问及最终结构不合法均被拒绝，整批不写入。
 
@@ -155,6 +171,11 @@ dontskb media prepare <documentId> --block-id <diagramBlockId> \
   --source-asset-id <sourceAssetId> --preview-asset-id <pngAssetId> --out prepared.json
 
 dontskb changes preview --file prepared.json
+```
+
+确认无误后提交。
+
+```bash
 dontskb changes commit --file prepared.json
 ```
 
@@ -210,7 +231,7 @@ dontskb exchange export --document-id <id> [--include-descendants] --out workspa
 `dontskb schema edits` 无需登录，返回公开 `ContentEditPlan`、commit schema 及全部被引用的组件。类型与 schema 均来自 Java OpenAPI 快照，不手改生成文件：
 
 ```bash
-corepack pnpm --filter @dontskb/api-client backend:generate --source /path/to/authoritative-java-openapi.yaml
+corepack pnpm --filter @dontskb/api-client backend:generate --source "$PWD/backend/backend-app/src/main/resources/static/openapi.yaml"
 node apps/cli/scripts/generate-content-schema.mjs
 ```
 

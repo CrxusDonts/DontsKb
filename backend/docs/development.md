@@ -7,22 +7,20 @@
 
 ## 环境与构建
 
-博客公开页面与预览由 Java 后端基于已保存的 HTML 投影与 Thymeleaf 模板渲染，前端静态资源在打包阶段编译并随 `donts-backend.jar` 一起发布，运行时不依赖 Node 或 Python。多阶段构建与缓存约定见 [服务器构建与缓存](production-deployment.md#服务器构建与缓存)。涉及独立博客域名时，通过 `BACKEND_BLOG_PUBLIC_ORIGIN` 与 `BACKEND_BLOG_APP_ORIGINS` 指定公开来源和可信预览父页面。
+本地开发使用 JDK 25、Python 3.10+、Node.js ≥ 22.22 和 Corepack。仓库内置 Maven Wrapper，依赖镜像配置见 [settings.xml](../.mvn/settings.xml)。开发中间件和 Testcontainers 集成验收需要 Docker。快速单测可独立执行。
 
-本地前置条件：
+从仓库根目录运行以下命令。博客浏览器资源要先于 Maven 的 `prepare-package` 阶段生成。
 
-- JDK `25`、仓库内置 `./mvnw`（Maven `3.9.16`）、Python `3.10+`。
-- Docker 仅用于开发中间件（`dev.py up`）与 Testcontainers 真实集成验收；默认快速测试不需要 Docker。不要擅自重启 Docker Desktop。
-- 所有 Maven 命令在 `backend/` 目录下执行；仓库配置 `backend/.mvn/settings.xml` 优先走腾讯云镜像并由 Maven Central 补充，不修改宿主全局 Maven 配置。
-
-```bash
-./mvnw test
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @dontskb/blog build
+cd backend
 ./mvnw verify
-./mvnw spotless:apply
-./mvnw dependency:tree
 ```
 
-父 POM 聚合八个模块：`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`。应用入口类为 `com.donts.backend.DontsBackendApplication`，唯一可执行产物为 `backend-app/target/donts-backend.jar`。IDE 导入 `backend/pom.xml` 并使用 JDK 25，本地单独调试时注入与命令行一致的环境变量。
+[博客构建](../blog/frontend/README.md)默认将 `.vite/manifest.json` 和带哈希的静态资源放到 `blog/frontend/dist-assets/`。如使用自定义输出目录，需保持 `BLOG_BUILD_OUTPUT` 与 Maven 参数 `-Dblog.assets.directory` 指向同一绝对路径。开发 Web 与 Java 时可直接跟随[全栈启动指南](../../docs/development.md#本地全栈启动)。
+
+后续示例均在 `backend/` 下执行。IDE 导入 [pom.xml](../pom.xml)，应用入口为 `com.donts.backend.DontsBackendApplication`。可执行包 `backend-app/target/donts-backend.jar` 内含公开阅读与预览资源，运行时无需 Node。服务器上的多阶段构建见[生产部署](production-deployment.md#服务器构建与缓存)。
 
 ## 执行线程与资源上限
 
@@ -33,7 +31,7 @@
 - **Tomcat**：`server.tomcat.max-connections=200`、`server.tomcat.accept-count=100`（连接上限包含 keep-alive 空闲连接，不等同于接口限流）。
 - **HikariCP**：`maximum-pool-size=24`、`minimum-idle=4`、`connection-timeout=5000`（毫秒），并启用 `reWriteBatchedInserts=true`、`preparedStatementCacheQueries=256`、`tcpKeepAlive=true`。
 - **请求体上限**：JSON 请求体由 `RequestBodyLimit` 限制为 `8 MiB`，multipart 总请求限制为 `8 MiB`，私有附件单文件直传限制为 `6 MiB`。
-- **后台虚拟线程**：收集模块的 `CaptureSnapshotRunner` 与 `CaptureEnrichmentRunner` 通过信号唤醒加 10 秒兜底轮询运行，网页抓取、S3 封面上传与 AI 理解均在数据库事务外执行（见 [收集模块并发与隔离边界](features/captures.md#后台任务并发与隔离边界)）；Agent 后台调度由五个受 `backend.agent.worker-enabled`（默认 `true`）控制的 `SmartLifecycle` 组件运行（见 [Agent 运行架构与实现](agent-runtime.md)）。
+- **后台虚拟线程**：收集模块的 `CaptureSnapshotRunner` 与 `CaptureEnrichmentRunner` 通过信号唤醒加 10 秒兜底轮询运行，网页抓取、S3 封面上传与 AI 理解均在数据库事务外执行（见 [收集模块并发与隔离边界](features/captures.md#后台任务并发与隔离边界)）；Agent 的后台执行、定时投递、记忆维护和沙箱回收由 `backend.agent.worker-enabled` 控制（见 [Agent 运行架构与实现](agent-runtime.md)）。
 
 ## 共用类型与 JSON 入口
 
@@ -51,7 +49,7 @@ python3 scripts/dev.py run
 
 - **`up`**：使用 [compose.dev.yaml](../compose.dev.yaml) 启动本仓库专用的 PostgreSQL `17.6`、Redis `7.4.2` 与 SeaweedFS `4.52`，仅绑定宿主回环端口 `15432` / `16379` / `19000`。数据库与 Redis 随机凭据写入 Git 忽略的 `.local/development.env`（权限 600），S3 凭据独立写入 `.local/assets.env`（权限 600）。已有文件不会被覆盖，严禁打印或提交。
 - **`init-user`**：调用已构建 JAR 的无 HTTP 初始化入口，交互读取并确认密码（密码至少 12 个 Java 字符且 UTF-8 不超过 72 字节；用户名归一化后须匹配 `[a-z][a-z0-9_.@-]{2,63}`），执行正式 Flyway 迁移并创建账号，不会覆盖已有账号。
-- **`run`**：清除宿主继承的 `SPRING_*`、`JAVA_TOOL_OPTIONS`、`JDK_JAVA_OPTIONS` 与 `_JAVA_OPTIONS`，固定读取 JAR 内 `classpath:/application.yaml` 并加载 `.local/` 下的隔离连接，默认监听 `127.0.0.1:8080`。`python3 scripts/dev.py down` 仅停止本项目的开发容器，保留数据卷与配置。
+- **`run`**：清除宿主继承的 `SPRING_*`、`JAVA_TOOL_OPTIONS`、`JDK_JAVA_OPTIONS` 与 `_JAVA_OPTIONS`，固定读取 JAR 内 `classpath:/application.yaml` 并加载 `.local/` 下的隔离连接，默认监听 `127.0.0.1:8080`。`python3 scripts/dev.py down` 调用 Compose 的 `down`，移除本项目开发容器和网络，保留命名卷与配置。平时只需用 Ctrl+C 停止前台应用。
 - **Agent 基础设施文件**：`run` 与 `workspace.py` 只读加载可选私有 `agent-model.env` 中仍有效的基础设施变量（如 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`、`BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY`、`BACKEND_AGENT_MCP_*` 以及可选 Langfuse Cloud 追踪变量 `LANGFUSE_BASE_URL`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_TRACING_ENVIRONMENT`），显式环境变量优先，且不覆盖数据库连接。模型、Tavily、E2B 与出站代理配置统一保存在账号加密设置中，不再读取旧 provider 环境变量；`TEST_*` 变量仅供隔离验收脚本读取。
 
 ## 手工环境变量配置
@@ -76,7 +74,7 @@ python3 scripts/dev.py run
 | `LANGFUSE_BASE_URL` / `PUBLIC_KEY` / `SECRET_KEY` | Langfuse Cloud OTLP 追踪配置 | 可选；三项齐全时自动开启异步直连追踪（可用 `BACKEND_AGENT_LANGFUSE_ENABLED=false` 强制关闭），可选 `LANGFUSE_TRACING_ENVIRONMENT` |
 | `SERVER_ADDRESS` / `SERVER_PORT` | HTTP 监听地址与端口 | 默认 `127.0.0.1:8080`；容器默认 `0.0.0.0:8080` |
 
-应用启动时自动执行 `backend-app/src/main/resources/db/migration/` 下的 Flyway 迁移。2026-12-06 完成 Agent Harness v3 单文件基线归并后，当前由唯一迁移 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库；后续结构变更一律从 `V2` 起顺序增量追加，不改写已应用基线，不对旧迁移链数据库执行 `repair`、`baselineOnMigrate` 或清库适配。首次初始化、生产切库脚本与运维边界见 [V1 数据库基线](operations.md#v1-数据库基线)。
+应用启动时按顺序执行 [Flyway 迁移](../backend-app/src/main/resources/db/migration/)。新库从 V1 建立基线，已使用该基线的库只应用缺少的增量迁移。旧链数据库需要单独识别和迁移，禁止修改已应用文件、重建日常库或通过 `repair` 跳过不匹配。参见 [V1 数据库基线](operations.md#v1-数据库基线)。
 
 `BACKEND_INITIAL_PASSWORD` 仅用于一次性账号初始化进程，完成后即移除。Redis 会话与共享限流统一走单一 `RedissonClient`（官方 Sa-Token Redisson DAO + Jackson 3 与 `RRateLimiter`），不使用 Lettuce 或 `RedisTemplate`。
 
@@ -90,9 +88,11 @@ python3 scripts/dev.py run
 
 ## 个人 Agent 本地联调
 
-Agent 运行在当前 Java 应用的 `agent` 模块内（基于 AgentScope Java `2.0.5`），无生产总开关。启动前后端后访问 Web 的 `/agent` 并在「设置 -> 模型服务」配置个人 `responses` 或 `gemini` 模型即可使用；工具服务（Tavily / E2B / Outbound Proxy）在「设置 -> 连接与授权」配置。
+启用模型前，通过进程环境或私有的 `backend/agent-model.env` 提供 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`。值为 32 字节随机密钥的 Base64 编码。它用于解密账号保存的凭据，与服务商的 API Key 分开保管。[配置加载器](../scripts/agent_config.py)优先使用显式环境变量。
 
-本地开启个人模型设置后，`.local/agent-model-secrets/master-v1.key`（权限 600）属于解密已有数据库凭据所需的持久私有密钥，不要当作临时测试产物删除，也不要提交到 Git。隔离验收入口为：
+已有数据库必须沿用原密钥。首次配置请使用受限权限保存并单独备份，勿在终端、日志、截图中展示或提交。重启工作区后，在「设置 → 模型服务」保存服务商、模型档案和默认对话模型。Tavily、E2B 和出站代理在「连接与授权」维护。详见[模型设置](features/model-settings.md)与[工具服务](features/tool-service-settings.md)。
+
+要使用合成模型验证执行链，可在隔离环境中运行以下命令。
 
 ```bash
 python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb

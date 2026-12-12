@@ -1,38 +1,27 @@
-# 个人 Agent 运行与跨端协议
+# Agent 消息、任务与事件参考
 
-[首页](../README.md) / [文档中心](README.md) / 个人 Agent
+[文档](README.md) / [个人 Agent](internal-agent.md) / 跨端协议
 
-> [!NOTE]
-> 本文面向前端、原生客户端与产品读者，说明个人 Agent 如何运行、跨端 HTTP 与 SSE 协议怎么约定，以及各端接入时的边界。Java 引擎内部结构、AgentScope `2.0.5` 接入、数据库表、事务租约、超时预算与服务端配置见[后端 Agent 运行实现](../backend/docs/agent-runtime.md)。
+第一次读协议，先看[一次 Agent 改稿，前后端怎样配合](agent-protocol.md)。它按发生顺序解释从发消息到审批、保存和恢复的全过程。本文用于查[接口和事件](#公开-http-api-与-sse-事件协议)、各项操作的参数与例外。
 
-DontsKb 的个人 Agent 运行在 `backend/agent`（Java 25 + Spring MVC + AgentScope Java `2.0.5`）。系统不设总开关；只要账号在「设置 → 模型服务」里配好有效模型，Web、macOS 和 Android 就能直接发起对话。没有有效模型时，界面会如实提示不可用，不会用假数据兜底。
+[从一次改稿读源码](internal-agent.md#一次改稿经过哪些代码) · [Web 与 Flutter](agent-frontend.md) · [Java 执行引擎](../backend/docs/agent-runtime.md) · [OpenAPI](../backend/backend-app/src/main/resources/static/openapi.yaml)
 
-相关文档：
-- 能力范围与设置入口：[内置写作助手](internal-agent.md)
-- Web 与 Flutter 界面交互和前端代码入口：[Agent 工作区](agent-frontend.md)
-- 专项设计：[工具契约审计](designs/agent-tool-contract-audit.md) · [派生子 Agent](designs/agent-subagents.md) · [上下文压缩](designs/agent-context-compaction.md) · [分层记忆](designs/agent-layered-memory.md) · [远程 MCP 连接](designs/agent-mcp-connections.md) · [执行过程交互](designs/agent-execution-panel.md)
-- 服务端专项：[原生语义与作品准备](../backend/docs/features/agent-rich-content.md) · [E2B 代码沙箱](../backend/docs/features/agent-sandbox.md)
+- [工具契约审计](designs/agent-tool-contract-audit.md) · [派生子 Agent](designs/agent-subagents.md) · [上下文压缩](designs/agent-context-compaction.md) · [分层记忆](designs/agent-layered-memory.md) · [远程 MCP 连接](designs/agent-mcp-connections.md) · [执行过程交互](designs/agent-execution-panel.md)
+- [原生语义与作品准备](../backend/docs/features/agent-rich-content.md) · [E2B 代码沙箱](../backend/docs/features/agent-sandbox.md)
 
 ## 统一任务入口与执行主链路
 
-不论是普通提问、查资料还是改文章，客户端都只调用同一个幂等入口 `POST /api/v1/agent/conversations/{id}/messages`。后端统一按单一任务模型（`kind = "agent"`）执行，前端不再提供任务类型下拉菜单，也不在界面上猜测任务类别。
-
-```mermaid
-flowchart LR
-  Client["Web / Flutter 客户端"] -->|"POST /messages (operationId)"| API["Java Agent 接口"]
-  API -->|"原子写入消息并入队"| Worker["AgentWorker + AgentScope 2.0.5"]
-  Worker -->|"SSE (schemaVersion=2)"| Client
-  Worker -->|"需人工确认 (default / ask_user / MCP 扩权)"| Proposal["不可变提案"]
-  Proposal -->|"确认 / 回复 / 授权"| API
-  Worker -->|"Bypass 模式且已获授权"| AutoWrite["业务事务 + OperationReceipt"]
-  AutoWrite -->|"文章编辑生成 Checkpoint"| Client
-```
-
-一条消息发出后，服务端先在单个数据库事务里落库并入队，随后由后台 worker 驱动模型循环，并通过 SSE 把思考摘要、工具进度、回答增量和提案状态持续推回客户端。
+向 `POST /api/v1/agent/conversations/{id}/messages` 提交消息。重试同一次提交时复用 `operationId` 和请求内容。新任务的用户消息和排队记录在同一事务写入。HTTP 200 表示受理成功，执行结果要看任务状态与交付回执。
 
 ### 消息受理、排队与补充引导
 
-- **一个入口承接五种动作**：请求里的 `action` 支持 `auto`、`new_task`、`steer`、`resume` 和 `status_query`。普通提问（`auto` / `new_task`）入队后立即返回 HTTP 200，后台马上开始流式输出；`status_query` 不入队、不消耗模型预算，直接返回一条 `status_reply` 状态消息（`linkedTaskId = null`）。
+| `action` | 服务端处理 | 客户端关注点 |
+| --- | --- | --- |
+| `auto` / `new_task` | 创建任务，普通新任务返回 `task_created` | 同会话已有活动任务时，新任务可能停留在 `queued` |
+| `steer` | 给当前任务补充文字，推进目标修订 | 旧提案可能失效，继续观察原任务 |
+| `resume` | 在允许恢复时创建新的预算轮次 | 按服务端 `canResume` 显示入口 |
+| `status_query` | 返回 `status_reply`，不排队、不消耗模型预算 | 状态消息的 `linkedTaskId` 可为空 |
+
 - **可附带的结构化输入**：发送时可以携带 `contextRefs`（用 `@` 选中的已保存文章、收集卡片或历史产物，页面和卡片合计最多 5 项）、版本化的 `targetRef` + `rework`（针对某版产物定向修改或返工）、`documentDraft`（把产物转为新建或插入文章的草稿请求）、`executionInputs.inputAssetIds`（本地上传附件，单文件最多 6 MiB、每任务最多 5 个）、`skillIds`（输入 `/` 选中的技能，最多 5 项），以及固定工作流参数（卡片整理 `organize_capture` 与改图 `replace_article_diagram`）。
 - **防止前后端状态错位**：请求可附带 `expectedApprovalMode` 与 `expectedSelectionRevision`。如果发送瞬间另一端刚切过审批模式或模型，服务端返回 `409 operation_conflict`，客户端保留输入草稿让用户确认后再发。
 - **草稿、排队、补充与停止**：
@@ -41,9 +30,22 @@ flowchart LR
   - 如果想调整当前回答的方向，输入纯文字后点「补充到当前任务」（或把排队中的纯文字转为补充），服务端会沿用已有资料和预算推进 `goalRevision`，并撤销尚未生效的旧提案。带附件、引用或指定技能的消息会保留为独立任务，避免丢掉这些输入。
   - 停止任务（`POST /tasks/{id}/cancel`）先进入 `stopping`，等后台确认中止后转为 `cancelled`；关掉标签页或断网只是停止监听，不会中断后台执行。
   - 若任务因服务重启中断（`blocked/execution_interrupted`）或达到执行预算上限（`agent_budget_exhausted`），已收集的材料、进度和回执都会保留。客户端根据服务端的 `canResume` 显示「继续任务」，用户点击后才开启新的预算轮次。
-  - **修改最近一次消息（原地替换重跑）**：针对当前会话严格最近一轮且处于 `completed` / `blocked` / `cancelled` / `waiting_confirmation` 的普通任务（非定时、非工作流、无 `executing`/`unknown` 外部写入与未知交付、其后无压缩锚点或独立消息、且无其他活跃/排队任务），`POST /api/v1/agent/conversations/{id}/messages` 支持成对传入可选 `replaceTaskId` 与 `replaceTaskRevision`（仅允许 `action` 为 `auto` 或 `new_task`）。服务端在单会话锁事务内将旧任务软标记 `superseded_by_task_id`（若原为 `waiting_confirmation` 则先取消、递增 `fence` 并作废挂起提案）、清理未完成的后台记忆回顾与旧情景向量、按序推送旧任务 `task` 更新（携带 `supersededByTaskId`）与新消息/新任务事件（附带回落基线后的 `contextUsage`），并返回 `resolution = "task_replaced"` 及 `supersededTaskId`（复用同一 `operationId` 幂等重放）。被替换的旧一轮彻底退出后续模型上下文、工作集、快照、分支、情景/向量记忆与暖沙箱复用，未替换任务数上限保持 100（替换净增 0，单会话总任务行硬上限 300）；若被替换的是未手动改名会话的首轮，立即刷新占位标题并重置 `auto_titled_task_id` 以允许新一轮再次 AI 自动命名；已落库的知识库、记忆或定时任务副作用不会自动撤销。
+
+### 修改最近一次消息
+
+在同一个发送接口成对提交 `replaceTaskId` 和 `replaceTaskRevision`，动作只能选 `auto` 或 `new_task`。服务端持有会话锁检查以下条件。
+
+- 目标是最近一轮普通任务，状态为 `completed`、`blocked`、`cancelled` 或 `waiting_confirmation`，排除定时任务与固定工作流。
+- 没有其他活动或排队任务，之后没有独立消息或压缩锚点，也没有执行中、结果未知的外部写入或未知交付。
+- 会话最多保留 100 个未被替换的任务。一次替换净增 0 个可见任务，底层任务行数上限为 300。
+
+成功后返回 `resolution = task_replaced` 和 `supersededTaskId`。旧任务事件中的 `supersededByTaskId` 指向新任务。客户端收起旧一轮的消息、任务和记忆更新，继续消费新消息与任务事件。若原任务仍在等确认，服务端先取消它，作废挂起提案。未手动命名的首轮被替换时可重新自动命名。
+
+被替换的历史退出后续上下文、分支、情景检索和沙箱复用。**已完成的写入仍然有效**，包括文章、计划和记忆。
 
 ### 引用依据、会话提示与定位
+
+回答里的 `dontskb-material:` 指向本次任务的证据材料。`dontskb-ref:doc:<documentId>`、`dontskb-ref:capture:<captureId>` 和 `dontskb-ref:output:<taskId>/<outputId>` 则是可打开的对象。客户端按规范化后的标识跳转，避免把模型写出的临时句柄当成有效链接。
 
 - **消息快照与来源核验**：用户发出的消息会记住当时附带的文章标题和用途；点开文章时客户端仍先校验当前访问权限。回答下方的参考来源只列出本轮真正读过的冻结材料。通用任务结束前会核对回答里的材料引用，如果发现模型漏读了来源，会尝试在任务内补读一次；若旧候选答复被撤回，客户端收到带 `discarded: true` 的 `message_closed` 事件后会将其隐藏。
 - **会话目录与 `attention` 提示**：`GET /api/v1/agent/conversations` 返回最近 50 个本人会话，按本地日期（今天、昨天、过去 7 天、更早）分组并支持按标题搜索。每个会话只通过 `attention` 列出具体需要留意的入口：正在排队、运行或停止中的任务，以及当前目标修订下未过期且等待用户决定的 `pending` 提案（`executing` 和 `unknown` 不算待确认）。
@@ -64,7 +66,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | 任务冻结 | 入队时冻结进任务 `CapabilitySnapshot.approvalMode` | 在途任务、审批恢复与补充引导期间始终沿用该值 |
 
 - **Bypass 如何自动落库并兜底**：当任务冻结为 `bypass` 模式时，已获授权范围内的文章新建/修改（`write_doc`/`edit_doc`，含卡片整理 `organize_capture` 与改图 `replace_article_diagram`）、系统领域可逆写操作（`capture`/`manage_doc`/`workspace` 及 `manage_blog` 中的 `unpublish`/`update_meta`/`share_revoke`，以及历史 `create_capture`）以及已授权资源的外部 MCP 写入（`mcp_call(mode="action")`），都会跳过人工确认等待，在单次工具调用内直接生成带 `autoApproved: true` 标记的不可变提案，再按常规归属与修订号校验提交正式事务并返回权威 `applied` 回执。
-- **改后一键恢复（Checkpoint）**：Bypass 模式下自动完成的已有文章编辑（`autoApproved && baseRevision >= 1`），在前端会显示为 Checkpoint 卡片。你可以随时点「查看变更」核对差异，或点「恢复改前」（调用 `POST /api/v1/documents/{id}/versions/{baseRevision}/restore` 做修订校验恢复；如果文章之后又被手工改过，服务端会返回 `409` 提示冲突，不会硬覆盖新内容）。
+- **改后一键恢复（Checkpoint）**：Bypass 模式下自动完成的已有文章编辑（`autoApproved && baseRevision >= 1`），在前端会显示为 Checkpoint 卡片。你可以随时点「查看变更」核对差异，或点「恢复改前」（调用 `POST /api/v1/documents/{id}/versions/{revision}/restore`，路径取改前修订，请求体带上核对过的当前修订，见[恢复示例](document-save.md#版本选错了怎么退回去)；如果文章之后又被手工改过，服务端会返回 `409` 提示冲突，不会硬覆盖新内容）。
 - **Bypass 也不会跳过的五类停顿**：`ask_user` 结构化澄清提问、`mcp_call(mode="request_access")` 首次接入或扩大外部服务范围、**高敏对外公开系统操作（`manage_blog` 的 `publish` 公开发布博客与 `share_create` 创建对外分享链接，均标记 `requiresExplicitApproval: true`）**、文档修订冲突（`conflicted`），以及已发出但结果不明的外部写入（`unknown`）。这些场景涉及对外公开、额外授权或数据分歧，必须交由人来决定。
 
 ### 五类提案与确认语义
@@ -84,20 +86,22 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 遇到可以并行拆分的工作（例如同时核对两批文档再汇总差异），主 Agent 会通过 `delegate_tasks` 派生单层只读子 Agent，各自跑完后再由主 Agent 合并答复。完整交互和后端容错设计见[派生子 Agent 设计](designs/agent-subagents.md)。
 
-- **权限交集与配额**：单次分派最多 3 项并行，同一 `goalRevision` 累计最多 9 项（失败或取消后可以重派同一目标），不支持子 Agent 再嵌套派生。单个子任务最多跑 12 轮，超时动态取 300 至 600 秒并受父任务剩余预算限制。子任务只能在父任务权限交集内调用只读工具（`search`、`read_doc`、`read_ref`），不开放写入、外网、MCP 或代码沙箱。产出超过 4,000 字时自动存入执行结果引用（`fullResultRef`），避免静默截断。
-- **推轻摘要、按需拉详情**：为了不让主对话被子任务的细碎过程刷屏，主会话 SSE 只同步子任务的角色、状态、当前动作、轮次、耗时和单调 `traceVersion`。主对话中子任务严格位于助手回答正文之前，采用两态静谧呈现：全部完成时默认收起为单行无框静谧时间线（点击可展开）；存在运行中、超时、失败或取消项时自动展开为单一 Native 分组面板（行间 `0.5px` 分隔、裸状态图标、以人类可读 `role` 为主标题，不暴露原始 `goal` 提示词、未渲染 Markdown 或 UUID）。点击子任务行或右侧 `›` 后，桌面右侧工作区「子任务」Tab 或窄屏抽屉才会按需调用 `GET /api/v1/agent/tasks/{id}/delegated/{childId}?afterStep=` 拉取委派指令、传入背景、增量步骤轨迹、关联冻结材料和完整正文。
-- **运行中单停**：通过 `POST /api/v1/agent/tasks/{id}/delegated/{childId}/cancel` 可以单独停掉跑偏或卡住的子任务，不影响兄弟子任务和父任务继续汇总；停止父任务则会一起中止仍在运行的子任务。
+- **执行限制**。单次分派最多并行 3 项，同一 `goalRevision` 累计最多 9 项，失败或取消后可重派。每项最多 12 轮，计算出的 300 至 600 秒超时还要受父任务剩余预算限制。
+- **只读范围**。子任务只可使用 `search`、`read_doc`、`read_ref` 与父任务权限的交集。禁止写入、联网、MCP、沙箱和再次派生。
+- **按需读取**。主会话只推送角色、状态、当前动作、轮次、耗时和 `traceVersion` 等摘要。展开时按 `GET /tasks/{id}/delegated/{childId}?afterStep={n}` 取步骤和结果。超过 4,000 字时查看 `truncated` 和可用的 `fullResultRef`。
+- **停止**。`POST /tasks/{id}/delegated/{childId}/cancel` 只停止指定子任务。停止父任务会一起中止仍在运行的子任务。
 
-## 不可变前缀、有界输出与上下文压缩
+## 上下文窗口与压缩
 
-长任务和多轮对话容易撑满模型上下文窗口。DontsKb Harness v3 遵守严格的 **Append-Only 不可变前缀**（已废弃事后滑窗改写，确保长对话稳态前缀缓存高命中），并将工具目录收敛为 24 个高组合原语按能力条件挂载（12 项常驻核心 `read_doc`/`write_doc`/`edit_doc`/`search`/`read_ref`/`capture`/`manage_doc`/`manage_blog`/`workspace`/`ask_user`/`delegate_tasks`/`manage_schedule`，叠加按配置挂载的 `render_diagram`、5 项沙箱工具 `read_file`/`write_file`/`edit_file`/`execute`/`publish_output`、2 项联网 `web_search`/`web_fetch`、`load_skill`、`memory`、`mcp_discover`/`mcp_call`；零 `reset_equipped_tools` 动态工具切换）：
+[上下文压缩机制](designs/agent-context-compaction.md)介绍窗口公式、工具输出限制、图片和摘要的保留规则。客户端主要处理三个信号。
 
-1. **真实模型窗口与输出上限解析**：在「设置 → 模型服务 → 高级设置」中可以选填 `contextWindowTokens`（范围 `8,192..4,000,000`，显式填写时须大于最大输出 token）与 `maxOutputTokens`。两者留空时服务端均优先查内嵌模型目录 `context-windows.json`（含上下文窗口与权威输出上限），未命中则按模型族推断或回落默认（上下文默认 `500,000`，单次自动输出上限封顶 `65,536`、未知模型回退 `16,384`）。单次回复若仍触及 `MAX_TOKENS`，引擎会执行一次受控自动恢复（断在未闭合结构化富块内时丢弃残缺流并引导转沙箱脚本生成 `outputs/*.html` 交付，断在纯正文时保留前文无缝续写），若仍受阻则落盘截断摘要供「继续执行」避开失忆重试。主动压缩阈值统一设为有效输入窗口的 80%。
-2. **产出时有界截断（`BoundedToolOutput`）与图片缩放（`ImageDownscaler`）**：消息写入历史后在触发 L2 压缩前字节级永不修改；通用只读工具在返回前按 UTF-8 码点边界执行 `16 KiB` 截断，材料与网页读取（`read_ref` / `web_fetch`）按 `32 KiB` 分页并附带 `nextOffset` 及不可变材料短期缓存，`execute` 命令输出保留头 `4 KiB` + 尾 `12 KiB`；`read_file` 图片与 `render_diagram` 预览图统一缩放到长边 ≤ `1280px`（目标 ≤ `150 KB`）后作为多模态图片返回。
-3. **L2 任务内自动摘要压缩**：主任务每次请求模型前先估算断点上下文大小。非压缩路径内联图片设 16 张迟滞安全上限（超出后批量裁剪回 4 张，避免逐轮滑窗改写破坏前缀缓存）；接近 80% 阈值时，按不可拆散工具调用配对的原子轮次切分，在租约和父任务预算内把较早轮次压成结构化交接摘要并原地写回断点（在压缩边界同步将尾部超出 4 张的旧图替换为文字说明），同时通过执行时间线与当前阶段实时推送 `context_compaction` 的 `running` → `completed` / `failed` / `interrupted` 生命周期状态。如果推理还没吐出可见正文就遇到超窗错误，会自动做一次应急压缩再重试。
-4. **手动会话压缩（`/compact`）**：会话空闲且有新的已结束对话时，可在输入框发送 `/compact [保留重点]`（在 `/` 快捷菜单中 `命令 /compact` 置顶于 `技能` 之前，保留重点上限 500 个 Unicode 码点），调用 `POST /api/v1/agent/conversations/{id}/compactions`。服务端经 `ModelReasoningEffortPolicy` 自动将中高思考强度降档后生成交接摘要，在时间线插入默认折叠的 `system/compaction_summary` 分割条，后续新任务和另开分支都从这个锚点起算历史，页面里原有聊天记录和工作集句柄依然保留。
+| 信号 | 含义与展示 |
+| --- | --- |
+| `contextUsage` | 以 `meterMaxTokens` 为表盘分母，显示当前占用、累计用量和 `promptCache` 等信息。用量来自已结算的 `agent_model_calls`，未结算的记录不能当作零消耗。 |
+| 执行项 `context_compaction` | 任务内自动摘要会经历 `running` 和 `completed`、`failed` 或 `interrupted`。进度属于当前任务。 |
+| 系统消息 `compaction_summary` | 手动压缩成功后，时间线保留可展开的摘要。通过 `POST /conversations/{id}/compactions` 提交，可选 `instruction` 最多 500 个 Unicode 码点。 |
 
-在界面上，Web 和 Flutter 都把环形 `ContextMeter` 表盘放在输入框底栏、模型选择器旁边。表盘以真实模型硬窗口为分母，随快照和 SSE 实时刷新 `contextUsage`，点开后呈现精简只读的左对齐单列遥测浮层（不内嵌表单或高饱和主按钮）：包含各部分占比（系统与工具、压缩摘要、对话历史、工作集、当前任务）、基于已结算 `agent_model_reservations` 跨 `responses` 与 `gemini` 协议聚合的真实 `promptCache` 缓存命中率区块、会话累计用量，以及底部静谧提示 `输入 /compact 压缩较早上下文 ›`（点击自动回填 `/compact ` 并聚焦输入框）。
+模型达到单次输出上限 `MAX_TOKENS` 时，引擎还可以尝试一次恢复。纯正文可保留前文续写，未闭合的结构化内容可能被撤回并转向文件交付。仍然受阻时，按任务状态决定能否继续执行。
 
 ## 分层记忆与标准 Agent Skills
 
@@ -154,15 +158,24 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 ## 模型与工具服务设置
 
-- **两层模型服务（对话模型 + 向量模型复用服务商）与归档保护**：在「设置 → 模型服务」中，顶部「默认模型」同时承载能力分配层的 **对话模型** 与 **向量模型（语义检索）**，底部保持唯一的 **服务商** 连接与凭据层（`/model-providers`）。OpenAI Responses 与 Google Gemini 服务商下可维护多个独立对话模型档案（`/model-profiles`），分别设置模型标识、显示名、图片能力、推理摘要开关（`reasoningSummary`，Responses 与支持思考的 Gemini 均支持配置，新建 Gemini 思考档案默认开启以流式输出 `thought` 保活并避免网关首包超时）、默认思考强度与可选自定义档位、最大输出 token（留空自动 16,384）和可选上下文窗口。账号级语义检索配置（`GET/PUT /api/v1/agent/embedding-settings` 与 `POST /api/v1/agent/embedding-settings/test`）直接引用下方非归档服务商，仅需配置开关、向量模型名与可选输出维度（64–4000，留空使用原生维度），**不重复维护第二套 API Key / Base URL / 代理表单**：`responses` 服务商自动调用 OpenAI 兼容 `/embeddings`（其中目标为官方 `api.openai.com` 且开启 `useProxy` 时同样经出站代理转发），`gemini` 服务商自动调用原生 `embedContent` / `batchEmbedContents` 并继承其 `useProxy` 设置，所有出站调用均受 `OutboundTargetPolicy` SSRF 校验与 DNS 钉扎保护；归档服务商时若正被启用中的语义检索引用，服务端会拦截归档（与「需先归档服务商下模型档案」一致）。账号默认对话模型只用于新会话；已有会话通过输入区统一的「模型 + 思考强度」选择器切换模型（`/conversations/{id}/model`）和会话级思考强度（`PUT /api/v1/agent/conversations/{id}/reasoning-effort`，广播 `reasoning_effort_changed` SSE，传 `null` 恢复跟随模型默认，不改写正在运行任务的冻结绑定）。
-- **思考强度策略与 Gemini 原生适配**：服务端由 `ModelReasoningEffortPolicy` 执行三级解析（档案显式配置 → 已知推理模型族自动推断 → 非推理/未知模型返回空档位，零手工配置即可用），并原生适配 Google Gemini `ThinkingConfig`（`includeThoughts(true)` 思考流保活；Gemini 3+/4+ 使用 `thinkingLevel`，Gemini 2.5 系列映射为 `thinkingBudget` 整数预算）；当模型流尚未吐出任何分片就遇 524/502/503/429 或连接超时时，自动以全新 `requestId` 最多退避重试 2 次。输入区不新增独立强度胶囊，而是在模型按钮以 `模型 · 档位` 紧凑呈现，并在模型弹层底部固定 `思考强度` 分段控件一站式切换（非推理模型自动隐藏）。
-- **工具服务与出站代理**：在「设置 → 连接与授权」配置 Tavily（联网搜索与网页提取）、E2B（API Key、模板和默认关闭的「允许沙箱访问公网」开关 `allowInternet`），以及账号级出站代理（`outbound_proxy`，通过自托管 [ops/cf-proxy](../ops/cf-proxy/src/index.ts) 中继受控外部请求；仅 Gemini 服务商与目标精确为官方 `api.openai.com` 的 Responses 服务商可单独启用代理，其他 OpenAI 兼容服务商与 R2/S3 走直连）。所有 API Key 在服务端加密保存且不回显，修改端点或协议时需重新输入密钥。
+在「设置 → 模型服务」保存服务商的协议、地址和密钥，再创建模型档案。同一服务商可供多个对话模型和语义检索复用。归档前先归档所属模型，并解除已启用的语义检索对它的引用。密钥不回显，更换服务地址或协议时需要重新填写。[查看服务端配置规则](../backend/docs/features/model-settings.md)
+
+| 要调整什么 | 接口与生效范围 |
+| --- | --- |
+| 新会话默认模型 | `PUT /model-profiles/default`。已有会话单独使用 `/conversations/{conversation}/model` 切换，正在运行的任务保留原有绑定。 |
+| 思考强度 | `PUT /conversations/{id}/reasoning-effort`。传 `null` 恢复跟随档案。服务端先取显式配置，再尝试按模型族推断。收到 `reasoning_effort_changed` 时更新会话显示。 |
+| 生成与上下文上限 | 模型档案中可设置 `maxOutputTokens` 和 `contextWindowTokens`。输出留空按目录推断，自动上限 65,536，未知模型回退 16,384。上下文详见[窗口策略](designs/agent-context-compaction.md)。 |
+| 语义检索 | `GET/PUT /embedding-settings` 与 `POST /embedding-settings/test`。引用未归档的服务商，指定向量模型。维度可填 64–4,000，留空使用原生维度。Responses 服务使用 `/embeddings`，Gemini 使用 `embedContent` 或 `batchEmbedContents`。 |
+| 工具与联网 | 「设置 → 连接与授权」中的 Tavily、E2B 与出站代理对应 `/service-settings/{provider}`。沙箱的 `allowInternet` 默认关闭。模型代理可用于 Gemini 和目标为 `api.openai.com` 的 Responses 服务。 |
+
+Gemini 适配器按模型系列使用 `thinkingLevel` 或 `thinkingBudget`。模型流尚未返回分片时，遇到可重试的网关错误、限流或连接超时，服务端可以用新请求 ID 退避重试，最多两次。
+
 - **执行额度**：通过 `/execution-settings` 在部署上限内调整后续预算轮次的主动执行时长、模型请求数、工具调用数和输出 token 预留上限，默认值与服务端护栏见[后端 Agent 运行实现](../backend/docs/agent-runtime.md)。
 - **服务端可观测性（可选）**：部署环境配置 Langfuse Cloud（`LANGFUSE_BASE_URL` / `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`）后，后端通过独立受管 OpenTelemetry SDK 异步直连 OTLP v4 上报主/子 Agent、工具调用、上下文压缩及后台模型调用的完整追踪与互斥 Token 分桶；未配置或导出异常时静默降级，不阻断对话与任务执行。
 
 ## 公开 HTTP API 与 SSE 事件协议
 
-所有公开接口均位于 `/api/v1/agent` 前缀下，使用 opaque Bearer 鉴权和统一的 `{code, desc, data}` JSON 包装。完整字段与错误定义以服务端 [openapi.yaml](../backend/backend-app/src/main/resources/static/openapi.yaml) 及镜像 [backend-openapi.yaml](../packages/api-client/backend-openapi.yaml) 为准。
+下表省略 `/api/v1/agent` 前缀。常规业务请求使用 opaque Bearer，JSON 响应包装为 `{code, desc, data}`。事件流返回 SSE，浏览器里的 MCP OAuth 回调凭一次性 `state` 完成授权并返回 HTML。字段与错误定义见服务端 [OpenAPI](../backend/backend-app/src/main/resources/static/openapi.yaml) 与[客户端镜像](../packages/api-client/backend-openapi.yaml)。
 
 ### 核心接口速查
 
@@ -175,7 +188,7 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 | 提案与回执核实 | `GET /proposals/{id}`、`POST /proposals/{id}/confirm`、`POST /proposals/{id}/respond`、`POST /proposals/{id}/authorize-mcp`、`POST /proposals/{id}/reject`、`GET /operations/{operationId}` | 查看完整候选与回执、确认写入、回复提问、授权 MCP、拒绝与按操作号核实结果 |
 | 定时任务 | `GET /schedules`、`GET /schedules/runs`、`GET /conversations/{id}/schedules`、`POST /conversations/{id}/schedules/{scheduleId}/changes` | 跨会话计划目录与运行历史、单会话计划查询与编辑/暂停/恢复/取消 |
 | 记忆与收集授权 | `GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings`、`GET/PUT /embedding-settings`、`POST /embedding-settings/test`、`GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}` | 个人长期记忆管理与开关、语义检索 Embedding 配置/进度/连通测试、会话级临时收集授权 |
-| 技能管理 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`PATCH /skills/{id}/enabled`、`POST /skills/import`、`POST /skills/inspect-url`、`POST /skills/import-url` | 内置与自定义 `SKILL.md` 管理、启停、本地包导入与远程 URL/GitHub 预览导入 |
+| 技能管理 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`GET /skills/{id}/files`、`PATCH /skills/{id}/enabled`、`POST /skills/import`、`POST /skills/inspect-url`、`POST /skills/import-url` | 内置与自定义 `SKILL.md` 管理、启停、本地包导入与远程 URL/GitHub 预览导入 |
 | MCP 连接与授权 | `GET /connection-options`、`GET/POST /connections`、`POST /connections/{id}/probe`、`POST /connections/{id}/oauth/start`、`GET /mcp/oauth/callback`、`DELETE /connections/{id}`、`GET /connections/{id}/grants`、`DELETE /connection-grants/{id}` | 远程 MCP 目录、连通探测、OAuth 授权与资源授权撤销 |
 | 模型、服务与额度 | `GET/POST /model-providers`、`PUT /model-providers/{providerId}`、`POST /model-providers/{providerId}/archive`、`GET/POST /model-profiles`、`PUT /model-profiles/{profileId}`、`PUT /model-profiles/default`、`POST /model-profiles/{profileId}/archive`、`GET/PUT /conversations/{conversation}/model`、`PUT /conversations/{id}/reasoning-effort`、`GET/PUT /service-settings/{provider}`、`GET/PUT /execution-settings`、`GET /sandbox/capabilities` | 服务商与模型档案、会话模型与思考强度覆盖、Tavily/E2B/出站代理设置、执行额度与沙箱就绪状态 |
 | 事件流 | `GET /conversations/{id}/events?after=…` | authenticated fetch SSE 增量订阅 |
@@ -184,9 +197,13 @@ Agent 不能跳过服务端直接改写你的知识库。凡是涉及正式文�
 
 客户端先调用 `GET /conversations/{id}/snapshot` 拿到一致快照和基准 `sequence`，再通过 authenticated fetch 订阅 `GET /conversations/{id}/events?after=<sequence>`。鉴权凭据只放在请求头，不放进 URL。
 
-- **事件白名单**：
-  - 核心会话事件（13 类）：`message`、`schedule_changed`、`approval_mode_changed`、`reasoning_effort_changed`、`delivery`、`task`、`activity`、`message_delta`、`thinking_delta`、`message_closed`、`approval`、`result`、`error`。其中 `message`、`schedule_changed`、`approval_mode_changed` 与 `reasoning_effort_changed` 允许 `taskId` 为空。
-  - 沙箱工作区事件（4 类）：`sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command`。
+| 关注对象 | `kind` |
+| --- | --- |
+| 消息与流式增量 | `message`、`message_delta`、`thinking_delta`、`message_closed` |
+| 任务、提案与交付 | `task`、`activity`、`approval`、`delivery`、`result`、`error` |
+| 会话设置与记忆 | `title_changed`、`approval_mode_changed`、`reasoning_effort_changed`、`memory_updated`、`schedule_changed` |
+| 沙箱与产物 | `sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command` |
+
 - **序列与重同步**：同一会话的所有事件共享单调递增 `sequence`。客户端按 `sequence` 去重；如果出现序列缺口、协议版本不是 `2`，或收到 `409`（游标超出 7 天增量保留窗口或指向未来序列），客户端会重新拉取完整快照再续连。Flutter 端遇到尚未认识的未来事件类型会直接跳过，避免触发反复重连。
 - **心跳与连接护栏**：服务端响应显式关闭代理缓冲（`Cache-Control: no-cache, no-transform`、`X-Accel-Buffering: no`），空闲建连时立即发出一帧心跳避免经过代理时首包卡住；随后每 15 秒发送保活并在 24 秒主动轮换连接。客户端配有 30 秒无数据看门狗和指数退避重连，遇到 `401/403/404` 立即停连。
 

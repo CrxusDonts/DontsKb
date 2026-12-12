@@ -1,92 +1,66 @@
-# 文档中心
+# DontsKb 文档
 
-[返回项目首页](../README.md) · [后端文档中心](../backend/docs/README.md) · [编码代理协作指南](../AGENTS.md)
+[项目首页](../README.md) · [Java 后端文档](../backend/docs/README.md) · [公开 API](../backend/backend-app/src/main/resources/static/openapi.yaml)
 
-> [!NOTE]
-> 这里汇总 DontsKb 全仓的专题文档。核实系统行为时，以当前代码和公开 OpenAPI 契约为最高依据，其次查阅下方专题与可执行测试；改动功能时同步更新对应文档。
+第一次使用可以从[写一篇文章](user-guide.md)开始。想在自己的机器上运行，请看[本地全栈启动](development.md#本地全栈启动)。准备长期使用时，先读[部署和备份](operations.md)。
 
-## 产品与使用
+## 跟着一篇 Pi Agent 笔记读代码
 
-| 文档 | 适合查阅的内容 |
+[这篇笔记](examples/pi-agent-loop.md)从一段日志追问「为什么会出现两次 `turn_end`？」。下面按它在 DontsKb 里的经历排列。每个问题都可以单独读。
+
+| 遇到的问题 | 读完能分清什么 |
 | --- | --- |
-| [产品与工程共识](product.md) | 产品定位、体验原则、核心数据对象与取舍顺序 |
-| [使用指南](user-guide.md) | 日常操作说明：导航、首页活动、编辑、收集箱、助手、博客与登录 |
-| [收集箱](capture-cards.md) | 多端录入、网页正文快照、后台 AI 摘要、时间线追记与一键转文章 |
-| [收藏、搜索筛选与版本对比](navigation-and-history.md) | 收藏与最近访问、组合筛选搜索，以及历史差异对比与恢复 |
-| [导入与回收站](imports-and-trash.md) | Markdown / HTML / ZIP 预览导入、工作区导出，以及软删除和恢复 |
-| [个人博客](personal-blog.md) | 独立博客站点、AI 拟定发布资料、封面与预览确认、HTML 作品内嵌 |
+| [卡片已经收下，为什么摘要还是空的？](captures-api.md) | 原始输入、网页快照和模型理解分别在什么时候完成 |
+| [改一句话，怎样保住时序图？](content-changes-api.md) | 预览、提交和重复请求的回执各自保证什么 |
+| [Agent 已经存了第 8 版，为什么还在排队？](agent-protocol.md) | HTTP 确认、任务状态和事件流的关系 |
+| [保存时又敲了一行，哪一版会留下来？](document-save.md) | 连续编辑、另一台设备抢先保存和手工检查点的区别 |
+| [图片传完了，手机为什么还看不到？](assets-api.md) | 文件上传、附件确认和文章引用之间还差哪一步 |
+| [又改了一稿，同事和博客读者看到的一样吗？](personal-blog.md#同一篇笔记三个人看到哪一版) | 哪些入口跟着保存更新，哪些要重新发布 |
 
-## 多端与设计系统
+## 使用工作区
 
-| 文档 | 适合查阅的内容 |
+| 我想做什么 | 从哪里开始 |
 | --- | --- |
-| [Native 设计系统](design/design-system.md) | Native 液态玻璃全端 Token、`@dontskb/ui/kit/*`、Flutter 原语与画廊（母本见 [DESIGN.md](../DESIGN.md)） |
-| [Web 工作区](../apps/web/README.md) | React 与 Tiptap 工作区的本地启动、目录入口和验证方式 |
-| [Flutter 原生客户端](../apps/flutter_client/README.md) | macOS 与 Android 统一原生端、内嵌编辑器、钥匙串和签名打包 |
-| [Android 客户端](android.md) | 悬浮底栏与折叠屏适配、系统分享队列、应用内更新和签名 APK |
-| [内嵌编辑器宿主](../apps/editor-host/README.md) | 供 Flutter macOS 和 Android 嵌入的 Tiptap WebView 宿主与构建产物 |
-| [浏览器扩展](../apps/browser-extension/README.md) | Chromium MV3 扩展安装、设备授权、DOM 快照直传和本地队列 |
-| [CLI 使用指南](cli.md) · [包说明](../apps/cli/README.md) | `dontskb` 命令行用法：设备授权、读写文章、局部修改、内置 Skills 与自更新 |
-| [公共 UI 组件库](../packages/ui/README.md) | `@dontskb/ui/kit/*` 基础组件与 Native `theme.css` 变量定义 |
-| [编辑器核心包](../packages/editor/README.md) | `@dontskb/editor` 节点模型、结构校验、Markdown/HTML 转换与富块渲染 |
-| [API 客户端生成包](../packages/api-client/README.md) | Java OpenAPI 镜像、类型生成命令与统一响应处理 |
-| [Node.js SDK](../packages/sdk/README.md) | 浏览器与 Node 可用的 API 客户端、认证会话和可恢复写入 |
-| [DontsTool 知识库插件](tool-plugin.md) | `/tool` 紧凑编辑窗口、收集箱视图与 WKWebView 原生桥接协议 |
+| 收下网页和图片，再把零散的想法写成文章 | [收集卡片](capture-cards.md) · [浏览器扩展](../apps/browser-extension/README.md) · [Android 分享](android.md#系统分享与本地文件) |
+| 找一篇旧文、对照两个版本、恢复误删内容 | [导航、搜索与历史](navigation-and-history.md) · [导入、导出与回收站](imports-and-trash.md) |
+| 把一篇文章交给别人阅读 | [发送实时分享链接](personal-blog.md#单篇分享) · [发布博客快照](personal-blog.md) |
+| 了解产品适合哪些场景 | [产品共识](product.md) · [工作区设计](design/design-system.md) · [视觉规范](../DESIGN.md) |
 
-## 架构与公开契约
+## 理解个人 Agent
 
-| 文档 | 适合查阅的内容 |
+1. [从第一次提问到一次真实写入](internal-agent.md)讲模型配置、工具调用、人工确认，以及一份改稿经过哪些代码。
+2. **[一次 Agent 改稿，前后端怎样配合](agent-protocol.md)** 用通信时序图、任务状态机和[一组报文](examples/agent-edit.json)，讲清为什么文章保存后任务还在排队、断线后怎样接着读。
+3. [客户端交互](agent-frontend.md)讲草稿、排队、执行记录和产物预览。需要查路径、字段和事件时，打开[接口与事件速查](agent-runtime.md#公开-http-api-与-sse-事件协议)。
+4. [服务端执行](../backend/docs/agent-runtime.md)讲后台任务、模型循环、租约、预算和持久化。[系统提示词](../backend/agent/src/main/resources/agent-prompts/personal-agent-v3.md)和[工具目录](../backend/agent/src/main/java/com/donts/backend/agent/infrastructure/engine/AgentTool.java)可以直接对照代码阅读。
+
+| 专题 | 重点 |
 | --- | --- |
-| [架构与数据模型](architecture.md) | Java 八模块单体、各端包职责、首页活动口径与本机草稿边界 |
-| [客户端与后端边界](client-backend-boundary.md) | 单仓前后端分工、OpenAPI 单一信源、部署入口和 CLI 协议边界 |
-| [内容定义与分层校验](content-contracts.md) | 编辑器模型版本 10、传输封装 `schemaVersion=4`、HTML 与受控可视化块 |
-| [文档变更 API](content-changes-api.md) | 有界读取、按块定位、语义编辑预览与幂等提交 |
-| [收集卡片 API](captures-api.md) | 收集箱公开端点、快照与 AI 理解状态、跨模块接口 |
-| [附件 API](assets-api.md) | 预签名直传票据、完成核验、私有字节下载与错误语义 |
-| [媒体操作与生命周期](media-operations.md) | 图片、图表与 HTML 替换流程、不可变字节和历史引用保护 |
+| [上下文压缩](designs/agent-context-compaction.md) · [个人记忆](designs/agent-layered-memory.md) | 当前任务怎样控制长度，跨会话又能想起什么 |
+| [只读子任务](designs/agent-subagents.md) · [执行过程](designs/agent-execution-panel.md) | 怎样并行读资料、查看步骤和停止任务 |
+| [远程 MCP](designs/agent-mcp-connections.md) · [代码沙箱](../backend/docs/features/agent-sandbox.md) | 哪些授权会交给工具，文件和脚本在哪里运行 |
+| [CLI 使用指南](cli.md) · [工具契约审计](designs/agent-tool-contract-audit.md) | 外部编码助手如何接入，CLI 与内置工具有哪些区别 |
 
-## 个人 Agent
+## 找到代码
 
-| 文档 | 适合查阅的内容 |
+[架构与数据模型](architecture.md)解释各端如何共享编辑器和后端。[接口边界](client-backend-boundary.md)说明契约由谁维护。
+
+- 应用有 [Web](../apps/web/README.md)、[Flutter](../apps/flutter_client/README.md)、[编辑器宿主](../apps/editor-host/README.md)、[CLI](../apps/cli/README.md) 和 [DontsTool 插件](tool-plugin.md)。
+- 共享包包括 [UI 组件](../packages/ui/README.md)、[块编辑器](../packages/editor/README.md)、[API 客户端](../packages/api-client/README.md) 和 [TypeScript SDK](../packages/sdk/README.md)。
+- 服务端从 [Java 应用](../backend/README.md)进入，按需查[模块职责](../backend/docs/architecture.md)、[HTTP 契约](../backend/docs/contracts.md)与[技术决策](../backend/docs/decisions/README.md)。
+- 处理数据时，先看[正文格式](content-contracts.md)和[文档变更](content-changes-api.md)，再查[收集接口](captures-api.md)、[附件接口](assets-api.md)与[媒体生命周期](media-operations.md)。
+
+## 开发与维护
+
+| 场景 | 文档 |
 | --- | --- |
-| [内置写作助手概览](internal-agent.md) | 个人 Agent 能力边界、设置入口与专题阅读指引 |
-| [Agent 运行协议](agent-runtime.md) | 统一消息入口、默认审批与 Bypass、定时任务、分支、SSE 流与沙箱 |
-| [Agent 工作区交互](agent-frontend.md) | Web 与 Flutter 跨端交互、Cuelark 组件、上下文表盘和超时护栏 |
-| [派生子 Agent 设计](designs/agent-subagents.md) | 单层并行只读子任务、轻摘要推送与按需拉取轨迹详情 |
-| [上下文压缩设计](designs/agent-context-compaction.md) | L1 微压缩、L2 任务内自动摘要、模型窗口目录与手动会话压缩 |
-| [分层记忆设计](designs/agent-layered-memory.md) | 工作/情景/语义/程序性四层记忆，以及对话停顿后的后台偏好归并 |
-| [远程 MCP 连接设计](designs/agent-mcp-connections.md) | GitHub 官方远程 MCP、自定义 HTTPS MCP、OAuth 与聊天内资源授权 |
-| [对话中的执行过程](designs/agent-execution-panel.md) | 执行记录折叠、思考摘要、游标分页和失败诊断交互 |
-| [CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md) | 外部 CLI 命令与内置工具的逐项参数、边界和恢复策略 |
-
-## 开发、测试与运维
-
-| 文档 | 适合查阅的内容 |
-| --- | --- |
-| [开发指南](development.md) | 全栈本地启动、Flutter 与编辑器宿主构建、样式边界、OpenAPI 生成与发版日志 |
-| [测试与环境说明](testing-and-environments.md) | 确定性单测、隔离 Java 联调、Agent 专项矩阵与真机验收边界 |
-| [生产运维手册](operations.md) | Cloudflare Workers 前端、Java 部署、出站代理、认证续期与联合备份恢复 |
-| [Git 提交规范](commit-convention.md) | 中文 Conventional Commits 规则、类型、scope 与本地 hook |
-| [编码代理协作指南](../AGENTS.md) | 仓库工程底线、数据安全规则与验证交付约定 |
-
-## Java 后端常用入口
-
-完整的服务端专题索引见 [后端文档中心](../backend/docs/README.md)，日常最常查阅的 5 个入口如下：
-
-- [后端开发指南](../backend/docs/development.md)：JDK 25、Maven 构建、本地中间件与环境变量。
-- [后端架构状态](../backend/docs/architecture.md)：Maven 八模块划分、DDD 分包与 ArchUnit 规则。
-- [HTTP 与正文公开契约](../backend/docs/contracts.md)：响应包络、错误码、认证方式与业务端点。
-- [Java 生产构建与部署](../backend/docs/production-deployment.md)：服务器镜像构建、缓存复用与空库 V1 初始化。
-- [后端 Agent 引擎说明](../backend/docs/agent-runtime.md)：AgentScope Java 2.0.5 接入、事务租约和超时预算。
-
-## 历史参考
+| 在本机开发 | [全栈开发](development.md) · [Java 环境与配置](../backend/docs/development.md) · [Android 构建](android.md) |
+| 验证和提交修改 | [测试与隔离环境](testing-and-environments.md) · [后端测试](../backend/docs/testing.md) · [提交规范](commit-convention.md) · [仓库协作约定](../AGENTS.md) |
+| 改了功能，怎样让说明和样例跟上 | [写作与维护](documentation.md) · [协议样例检查](documentation.md#让例子接受检查) |
+| 部署或迁移 | [运维手册](operations.md) · [生产构建与部署](../backend/docs/production-deployment.md) · [联合备份与恢复](../backend/docs/operations.md#停写式联合备份与空目标恢复) |
 
 <details>
-<summary>已退役阶段的设计记录与旧视觉规范（仅作历史背景，不作为当前实现依据）</summary>
+<summary>历史设计记录</summary>
 
-- [旧版公共组件说明](components.md)：早期 BeUI 与 Tauri 阶段文档，已被 [Native 设计系统](design/design-system.md) 取代。
-- [旧版工作区表面](ui-surfaces.md)：早期轻磨砂表面规范，已被 [Native 设计系统](design/design-system.md) 取代。
-- [内置助手架构审查](internal-agent-architecture-review.md)：2026-09-09 Node/Pi 阶段状态与存储审查记录。
-- [Agent 与 CLI 早期路线图](agent-cli-roadmap.md)：Node/Pi 阶段规划文档，现行实现见 [CLI 使用指南](cli.md) 与 [Agent 运行协议](agent-runtime.md)。
+[早期组件](components.md)、[工作区表面](ui-surfaces.md)、[Node 与 Pi 阶段的架构审查](internal-agent-architecture-review.md)和[早期路线图](agent-cli-roadmap.md)记录了旧方案。核实现行行为时请对照源码、OpenAPI 与对应测试。
 
 </details>

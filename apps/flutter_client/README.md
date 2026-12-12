@@ -6,7 +6,7 @@
 
 ## 常用命令
 
-开发依赖 `.flutter-version` 固定的 Flutter `3.50.1`（Dart `>=3.14.0`）、仓库固定的 Node/Corepack pnpm，以及对应平台工具链（macOS 需 Xcode；Android 需 JDK 17 与 Android SDK 36，`minSdk 29`）。
+Flutter 版本固定在 [.flutter-version](.flutter-version)。准备仓库指定的 Node.js 和 Corepack pnpm。macOS 构建需要 Xcode。Android 按[移动端构建流程](../../.github/workflows/build-mobile.yml)准备 JDK 21 与 Android SDK 36，[应用 Gradle 配置](android/app/build.gradle.kts)将 Java 和 Kotlin 的编译目标设为 17，最低系统版本为 API 29。
 
 ```bash
 # 1. 在仓库根目录预先构建内嵌编辑器与博客离线预览资源
@@ -56,7 +56,7 @@ python3 scripts/test_java_workspace.py \
 
 ## 原生架构与主要能力
 
-- 界面与设计系统：遵循 Native 液态玻璃设计系统，基于 `shadcn_ui`、`multi_split_view`、`skeletonizer` 与 `flutter_animate` 实现桌面多栏、移动悬浮底栏和侧边抽屉。`lib/ui/core/kb_tokens.dart` 与 Web 侧 `theme.css` 保持 1:1 明暗色板映射。
+- 桌面端以侧栏和多列视图为主。Android 默认打开 Agent，手机用顶部切换栏，宽屏改为左侧导航轨。断点和系统入口见 [Android 客户端](../../docs/android.md)。
 - 内嵌块编辑器与首页活动：正文复用随应用打包的 `apps/editor-host`（macOS 跑在 `WKWebView`，Android 跑在 Hybrid Composition `WebView`），支持 HTML 块进入视口自动预览、Draw.io、Mermaid 和明暗自适应代码块；首页同步提供 Workspace Activity 活动热图与按日明细。
 - 收集箱与系统分享：完整支持收集卡片的阅读、书签与快照视图，支持追记和一键转正；Android 端额外接入系统分享收件箱与签名覆盖升级。
 - Cuelark 个人 Agent：回答由 `gpt_markdown` 流式渲染，代码产物在 Dart 侧由 `val_highlight` 着色（超过 120,000 个 UTF-16 码元或 20,000 个 token 时退回纯文本以保流畅）。能力与 Web 对齐，涵盖派生子 Agent 分栏、默认审批与 Bypass 免审批及检查点回滚、分层记忆、上下文压缩表盘、远程 MCP、定时任务、对话分支和产物预览。
@@ -64,7 +64,7 @@ python3 scripts/test_java_workspace.py \
 
 ## 开发约定与边界
 
-- 凭据与草稿存储：30 天滑动续期的 opaque Bearer 分别存于 macOS Keychain 和 Android Keystore 的独立命名空间。未保存正文留在当前会话内存中，不跨重启静默覆盖服务器修订。
+- 登录令牌放在平台安全存储中。[文档草稿](lib/data/document_draft_store.dart)持久化到本机，按服务地址、账号与文档隔离。恢复时核对基准修订，保留冲突和未来版本的草稿。[Agent 待受理请求](lib/features/agent/agent_submission_store.dart)单独按会话存储。
 - API 适配层：接口契约以 [Java OpenAPI](../../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。由于 Dart OpenAPI 生成器仍存在 [探针记录的契约与生成问题](tool/openapi_probe/README.md)，客户端目前由 Dio 适配层统一校验响应并解析数据。
 - 真机验收边界：自动化集成测试用测试替身模拟 Keychain，重点覆盖协议与真实 WebView 桥接；物理中文输入法与 VoiceOver 仍需在真机人工核验。
 

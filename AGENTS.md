@@ -17,10 +17,11 @@
 | --- | --- |
 | 产品范围与体验取舍 | [产品共识](docs/product.md) |
 | 初始化、环境、实现约定 | [开发指南](docs/development.md) |
-| 模块职责、保存与编辑会话 | [架构](docs/architecture.md) |
+| 模块职责、保存与编辑会话 | [架构](docs/architecture.md)、[保存与恢复](docs/document-save.md) |
 | 正文格式、块操作与投影 | [内容契约](docs/content-contracts.md)、[变更 API](docs/content-changes-api.md) |
 | 认证、附件访问与生命周期 | [认证](docs/operations.md#authentication-lifecycle)、[附件 API](docs/assets-api.md)、[媒体操作](docs/media-operations.md) |
 | 内置助手与外部 CLI | [Agent 运行](docs/agent-runtime.md)、[CLI](docs/cli.md) |
+| 新增或更新文档 | [写作、维护与样例验证](docs/documentation.md) |
 | 测试选择与隔离环境 | [测试说明](docs/testing-and-environments.md) |
 | 部署、备份、恢复与清理 | [运维手册](docs/operations.md) |
 
@@ -39,5 +40,6 @@
 - 使用仓库固定的 `corepack pnpm` 与 Node >=22.22；命令及前提以 package.json 和对应专题为准。
 - 按影响范围选择验证；小改动先运行受影响测试和必要类型检查。纯文档核对链接、路径与命令即可。跨包或发布按测试矩阵扩大范围；检查通过后仅在新增改动或未解决失败需要时重跑。
 - 保存、焦点、选区或输入事件顺序变更需要对应真实浏览器证据；浏览器自动化不能冒充物理中文输入法验收。报告实际执行结果和限制，不把缓存或历史报告当成当前重跑。
-- 同步受影响文档，检查差异与 `git diff --check`。提交遵循[中文 Conventional Commits](docs/commit-convention.md)，只暂存本次文件或差异；提交、推送、合并与部署分别按当前授权执行。
+- 用户可见行为变化时，同步更新读者会打开的专题。用同一案例说明正常结果与易误判的分支，细节链接到契约和测试。按[文档维护指南](docs/documentation.md#让例子接受检查)核对入口、图和报文，执行 `corepack pnpm check:docs`。
+- 检查差异与 `git diff --check`。提交遵循[中文 Conventional Commits](docs/commit-convention.md)，只暂存本次文件或差异；提交、推送、合并与部署分别按当前授权执行。
 - 已授权工作树清理按[清理边界](docs/development.md#工作树清理)核实数据与服务归属；生产交付以指定 SHA、服务健康及公网 readiness 共同确认。

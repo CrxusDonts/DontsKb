@@ -173,7 +173,7 @@ flowchart LR
 
 ### 3.4 会话级覆盖（方案 A）：增量迁移、状态流转与并发同步
 
-严格参照 [V26__agent_approval_mode.sql](../../../backend/backend-app/src/main/resources/db/migration/V26__agent_approval_mode.sql) 的成熟范式，仅做最小化增量变更：
+原方案参照当时的 `V26__agent_approval_mode.sql` 设计增量变更。该迁移已并入 [V1 基线](../../../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。
 
 #### 数据库增量迁移：`backend/backend-app/src/main/resources/db/migration/V30__agent_conversation_reasoning_effort.sql`
 

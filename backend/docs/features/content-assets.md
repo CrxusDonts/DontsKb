@@ -42,7 +42,7 @@
 
 - [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含当前正文资源引用表 `knowledge_document_content_assets` 与版本资源引用表 `knowledge_document_version_assets`。
 - 每次成功写入正文时，当前引用表按整集合替换（CAS 失败不改引用），同时在追加不可变历史快照后写入该修订对应的版本引用。正文更新、搜索投影、当前引用、历史快照与历史引用全部处于同一数据库事务，任一步失败整体回滚。
-- 两张表均通过带 `owner_id` 的复合外键分别约束文档与附件归属，历史引用表额外关联同 `owner_id` 的确切文档修订。从正文移除资源仅移除当前引用，不删除旧历史快照或底层存储字节；移入回收站保留当前引用，恢复历史前再次校验资源归属。当前不提供自动 GC 或按孤立引用删除原始字节的命令。
+- [DocumentAssetValidator](../../knowledge/src/main/java/com/donts/backend/knowledge/application/content/DocumentAssetValidator.java) 批量校验资源归属与元数据。[MybatisDocuments](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/document/MybatisDocuments.java) 按账号和文档维护引用，历史引用还记录具体修订。从正文移除资源仅移除当前引用，不删除旧历史快照或底层存储字节；移入回收站保留当前引用，恢复历史前再次校验资源归属。当前不提供自动 GC 或按孤立引用删除原始字节的命令。
 - Markdown 交换使用独立段落 `![说明](asset:UUID)` 与 `[文件名](asset:UUID)` 表达资源块；预览阶段仅解析 URI，不查询或认领附件，确认保存时才执行归属核验，详见 [Markdown 交换](markdown.md)。
 
 ## 验证入口

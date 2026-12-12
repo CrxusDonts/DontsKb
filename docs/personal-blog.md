@@ -1,11 +1,31 @@
-# 个人博客
+# 单篇分享与个人博客
 
 [首页](../README.md) / [文档中心](README.md) / 产品与使用
 
-DontsKb 内置一套只读个人博客。写作和发布两条链路彼此隔离：平时在知识库里改文章始终保持私有；只有你打开预览核对并点击确认发布后，Java 后端才会冻结出一份独立的公开快照对外展示。
+朋友要帮你看下一稿时，可以把单篇分享链接发给他。读者只需要看到定稿时，用博客发布。两者都提供免登录的阅读页，区别在于你下次保存后，读者会看到哪一版。
 
-> [!NOTE]
-> 公开博客拥有独立阅读视觉与静态资源（`backend/blog/frontend`），不套用工作区的 Native 液态玻璃外壳，也不接收任何应用登录凭据。
+## 同一篇笔记，三个人看到哪一版
+
+假设第 8 版已经发布到博客，分享链接也开着。你在[第 9 版补日志，第 10 版写结论](document-save.md)。下表每一行都接着上一行，读者每次重新打开页面。
+
+| 你刚完成的操作 | 你的工作区 | 拿到分享链接的同事 | 博客读者 |
+| --- | --- | --- | --- |
+| 补了日志，还在本机草稿里 | 看得到草稿 | 第 8 版 | 第 8 版 |
+| 保存日志 | 第 9 版 | 第 9 版 | 第 8 版 |
+| 又写了结论并保存 | 第 10 版 | 第 10 版 | 第 8 版 |
+| 重新发布博客 | 第 10 版 | 第 10 版 | 第 10 版 |
+| 关闭分享链接 | 第 10 版 | 旧链接返回 404 | 第 10 版 |
+| 撤回博客文章 | 第 10 版 | 旧链接返回 404 | 文章不再公开 |
+
+**如果日志只供自己排查，先关闭分享再保存。** 把文章移去回收站会让单篇分享暂时无法读取，已发布的博客快照仍然可见。要停止对外阅读，分别检查两个入口。
+
+## 单篇分享
+
+想把还在改的文章发给朋友，点文章顶栏的「分享链接」。链接形如 `/s/{token}`。任何持有有效链接的人都可以免登录阅读，请把链接当作访问凭据保管。
+
+分享页每次打开都根据文章**最新保存的修订**渲染。本机未同步的草稿不会出现，之后保存的新内容也会对持有链接的人可见。有效期可设为永久或指定时间。要让旧地址失效，可以更换链接、关闭分享或删除分享记录。链接过期或文章进入回收站时，匿名访问返回 404。
+
+服务端每次先验证分享并读取活动文章，缓存键包含当前修订。刚刚移除的图片也会按当前正文重新检查。实现见[分享服务](../backend/blog/src/main/java/com/donts/backend/blog/application/share/DocumentShareService.java)。
 
 ## 从文章到发布是怎么走通的
 
@@ -27,6 +47,6 @@ DontsKb 内置一套只读个人博客。写作和发布两条链路彼此隔离
 
 ## 静态资源构建与部署边界
 
-博客前端的 CSS 与 JS 由 `backend/blog/frontend` 维护（详见[博客前端资源说明](../backend/blog/frontend/README.md)），仅在前端资源变动时执行 `corepack pnpm --filter @dontskb/blog build`，并在后端打包 Maven JAR 时一起打进 `static/blog-assets/`。日常发布文章直接从数据库读公开快照套模板，完全不需要启动 Node 或静态站构建器。
+博客前端的 CSS 与 JS 由 `backend/blog/frontend` 维护（详见[博客前端资源说明](../backend/blog/frontend/README.md)），首次打包或资源变动后执行 `corepack pnpm --filter @dontskb/blog build`，并在后端打包 Maven JAR 时一起打进 `static/blog-assets/`。日常发布文章直接从数据库读公开快照套模板，完全不需要启动 Node 或静态站构建器。
 
-生产环境中，Cloudflare Workers（`dontskb-web`，见 [wrangler.jsonc](../apps/web/wrangler.jsonc)）把 `/blog*` 和 `/robots.txt` 流式代理至 Java 后端，并在边缘自动剥离用户凭据；自托管回退的 [Caddyfile](../apps/web/Caddyfile) 保持同样策略。部署时配置 `BACKEND_BLOG_PUBLIC_ORIGIN` 用于生成 canonical、RSS 与 sitemap 链接，配置 `BACKEND_BLOG_APP_ORIGINS` 列出可信的后台预览来源（不使用通配符）。后端接口细节见[独立博客发布](../backend/docs/features/publishing.md)与[生产运维手册](operations.md)。
+生产环境中，Cloudflare Workers（`dontskb-web`，见 [wrangler.jsonc](../apps/web/wrangler.jsonc)）把 `/blog*`、`/s/*` 和 `/robots.txt` 流式代理至 Java 后端，并在边缘自动剥离用户凭据；自托管回退的 [Caddyfile](../apps/web/Caddyfile) 保持同样策略。部署时配置 `BACKEND_BLOG_PUBLIC_ORIGIN` 用于生成 canonical、RSS 与 sitemap 链接，配置 `BACKEND_BLOG_APP_ORIGINS` 列出可信的后台预览来源（不使用通配符）。后端接口细节见[独立博客发布](../backend/docs/features/publishing.md)与[生产运维手册](operations.md)。

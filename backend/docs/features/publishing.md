@@ -15,7 +15,7 @@
 
 1. **站点资料**：`GET/PUT /api/v1/publishing/site` 读取或以 CAS 方式保存完整站点资料（首次 `baseRevision` 为 0），包含 `siteKey`、名称、标语、身份说明、简介、版本化 About 正文、可选头像和外链。`siteKey` 作为稳定公开路由段，创建后不可修改。
 2. **站点预览与确认**：`POST /api/v1/publishing/site/previews`（`{baseRevision}`）生成 10 分钟有效的站点预览快照；经 `POST /api/v1/publishing/publications`（`{previewId, operationId}`）明确确认后才更新公开站点，保存草稿不影响线上内容。
-3. **文章草稿**：`GET /api/v1/publishing/sources/{documentId}` 查询源文档及现有发布草稿状态；`POST /api/v1/publishing/posts/drafts`（`{sourceDocumentId, baseRevision, metadata}`）保存公开标题、`slug`、摘要、公开标签、置顶、封面与显式下载资源清单（首次 `baseRevision` 为 0）。私人标签与公开标签独立保存，不自动对外继承私人标签。
+3. **文章草稿**：`GET /api/v1/publishing/sources/{id}` 查询源文档及现有发布草稿状态；`POST /api/v1/publishing/posts/drafts`（`{sourceDocumentId, baseRevision, metadata}`）保存公开标题、`slug`、摘要、公开标签、置顶、封面与显式下载资源清单（首次 `baseRevision` 为 0）。私人标签与公开标签独立保存，不自动对外继承私人标签。
 4. **文章预览**：`POST /api/v1/publishing/previews`（`{postId, baseRevision, sourceRevision}`）生成可检查预览快照，返回独立预览数据、媒体清单、告警列表与用于鉴权预览的 HTML；`GET /api/v1/publishing/previews/{id}` 可重新读取尚未消费且未过期的预览。
 5. **发布确认**：复用 `POST /api/v1/publishing/publications`。`operationId` 须为客户端生成的 UUID，同账号相同操作与输入重试返回原回执，复用至不同输入返回 409。确认时重新核验草稿修订、原文修订、站点修订与资源元数据，任一变化均要求重新预览。确认后，原文快照、标签、公开资料、HTML 投影与资源清单固化为不可变公开版本。
 

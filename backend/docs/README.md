@@ -3,7 +3,14 @@
 [全仓首页](../../README.md) · [全仓文档中心](../../docs/README.md) · [后端首页](../README.md) · [后端 Agent 约定](../AGENTS.md)
 
 > [!IMPORTANT]
-> 后端采用 Maven 八模块、单应用部署（`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`，基于 Java `25`、Spring Boot `4.1.2` 与 AgentScope Java `2.0.5`）。数据库于 2026-12-06 完成 Agent Harness v3 单文件基线归并，以 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库（后续变更从 `V2` 起增量追加）；首次初始化与迁移禁令见 [V1 数据库基线](operations.md#v1-数据库基线)。
+> Java 25 与 Spring Boot 组成一个可执行应用。先从[模块与入口](../README.md)找到业务，再查专题。数据库从 [V1 基线](operations.md#v1-数据库基线)按顺序应用[增量迁移](../backend-app/src/main/resources/db/migration)。
+
+## 从一个请求读到事务
+
+- [同一张卡片的两次创建响应为何可能不同](../../docs/captures-api.md) · [卡片创建与后台任务](features/captures.md)
+- [两次保存如何串行](../../docs/document-save.md) · [历史标记和恢复](features/document-history.md)
+- [文件上传成功后还要做什么](../../docs/assets-api.md) · [正文与历史资源引用](features/content-assets.md)
+- [文章已保存，任务为什么继续排队](../../docs/agent-protocol.md) · [后台执行与租约](agent-runtime.md)
 
 ## 入门与工程约定
 
@@ -21,7 +28,7 @@
 | 主题 | 文档 | 说明 |
 | --- | --- | --- |
 | 总体架构 | [架构现状](architecture.md) | 八模块依赖拓扑、ADR 0015 零豁免架构守卫、咨询锁、收集/博客/工作区活动与 Agent 边界 |
-| HTTP 与正文契约 | [HTTP 与正文契约](contracts.md) | `ApiResponse` 包装、全部 153 条 OpenAPI 路径索引、原生 Tiptap v4 与错误码总表 |
+| HTTP 与正文契约 | [HTTP 与正文契约](contracts.md) | `ApiResponse` 包装、分域接口索引与单篇分享、原生 Tiptap v4 与错误码总表 |
 | 机器可读契约 | [OpenAPI 3.1 规范](../backend-app/src/main/resources/static/openapi.yaml) | 唯一公开 HTTP 契约事实源（供 `@dontskb/api-client`、Flutter 与 CLI 生成与核对） |
 | Agent 后端运行 | [Agent 运行架构与实现](agent-runtime.md) | AgentScope `2.0.5` 接入、并发/租约/围栏、预算与超时分层、Bypass/Checkpoint、子 Agent、压缩、记忆、定时/分支与配置表 |
 | Agent 跨端协议 | [跨端 Agent 运行协议](../../docs/agent-runtime.md) | 产品交互行为、前端工作台接入与 SSE 消费规范（位于全仓 `docs/`） |
@@ -61,7 +68,7 @@
 | 主题 | 文档 | 说明 |
 | --- | --- | --- |
 | 收集箱 | [收集模块](features/captures.md) | 幂等卡片、扩展快照与安全抓取、私有封面、AI 理解、双源标签、追记与转正 |
-| 个人博客发布 | [独立博客发布](features/publishing.md) · [博客前端包](../blog/frontend/README.md) | 站点/草稿/冻结预览、不可变公开快照、独立媒体授权、公开路由与缓存 |
+| 博客与单篇分享 | [分享接口](contracts.md#单篇分享) · [独立博客发布](features/publishing.md) · [博客前端包](../blog/frontend/README.md) | 站点/草稿/冻结预览、不可变公开快照、独立媒体授权、公开路由与缓存 |
 
 ### 个人 Agent 与外部工具（`agent`）
 

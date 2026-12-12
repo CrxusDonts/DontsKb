@@ -35,10 +35,10 @@
 
 - 创建、改名、删除与文档标签替换在事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁（PostgreSQL `pg_advisory_xact_lock`）并核验账号存在性，与页面树移动、回收站软删除/恢复及工作区导入共享 `knowledge` 串行边界，不跨模块锁定 `identity_accounts` 物理表（见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)）。
 - 关联替换在同一事务内删除旧关联并写入新集合，SQL 继续限定 `owner_id` 与 `trashed_at IS NULL`；任一步未完整写入则整体回滚。唯一索引作为并发重名创建的最终约束，重复键在持久化适配边界映射为 `tag_exists`。
-- 标签表与文档标签关联表均已纳入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，通过文档/标签与 `owner_id` 的复合外键保障归属一致。删除标签级联清除其所有文档关联（含回收站文档关联），不删除文档正文；文档软删除保留其标签关联，恢复后重新参与按标签检索；标签变更不推进文档正文修订或追加历史。
+- [TagService](../../knowledge/src/main/java/com/donts/backend/knowledge/application/tag/TagService.java) 校验归属。[MybatisTags](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/tag/MybatisTags.java) 删除标签时，先在同一事务里清除该账号的文档关联（含回收站里的文档），再删除标签，文章正文保持不变。只把文档移入回收站会保留标签关联，还原后可继续按标签查找。
 
 ## 代码与验证边界
 
 实现入口为 [TagService](../../knowledge/src/main/java/com/donts/backend/knowledge/application/tag/TagService.java) 与 [TagMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/tag/TagMapper.java)。
 
-[TagFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/tag/TagFlowTest.java) 通过 Mockito 隔离 Mapper 与文档仓储，覆盖名称规范化、冲突映射、归属校验、先锁后读、20 项上限、整集合替换与异常传播；真实数据库唯一约束、复合外键、咨询锁并发与打包 JAR HTTP 行为在 `-Pintegration` 集成测试中验证。
+[TagFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/tag/TagFlowTest.java) 通过 Mockito 隔离 Mapper 与文档仓储，覆盖名称规范化、冲突映射、归属校验、先锁后读、20 项上限、整集合替换与异常传播；真实数据库唯一约束、咨询锁并发与打包 JAR HTTP 行为在 `-Pintegration` 集成测试中验证。

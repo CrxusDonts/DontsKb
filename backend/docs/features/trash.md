@@ -24,11 +24,11 @@
 
 ## 导航、锁与事务
 
-- 删除与恢复在事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁（PostgreSQL `pg_advisory_xact_lock`）并校验账号存在性，与该账号的页面树移动、导入等写操作串行，避免跨模块锁定 `identity_accounts` 物理表或与外键检查争锁（见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)）。
+- 删除与恢复在事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁（PostgreSQL `pg_advisory_xact_lock`）并校验账号存在性，与该账号的页面树移动、导入等写操作串行，避免跨模块锁定 `identity_accounts` 物理表（见 [ADR 0015](../decisions/0015-architecture-hardening-and-single-track-agent.md)）。
 - 状态更新采用条件 SQL，再次核对文档 ID、owner、原状态与 `baseRevision`，阻止并发普通保存被覆盖。
 - 每次成功删除或恢复使文档修订加 1、更新 `updatedAt`，并沿用文档保存流程追加同一修订的不可变历史快照；创建时间、标题、正文与搜索文本保持原值。状态变更、导航清理与历史追加位于同一数据库事务，任一步失败整体回滚。
-- 删除时清除目标文档及直接子文档的导航元数据。直接子文档提升为新的根节点，按隐式根的 `createdAt, id` 稳定顺序排列，更深后代仍跟随各自父节点；该过程不改动子文档的正文修订或历史。
-- 恢复时仅清除目标文档自身导航，使其以根节点回到页面树；此前已提升为根的原直接子文档保持现状，不自动重新挂回，也不回退修订或改写历史。
+- 删除时清除目标文档及直接子文档的父级和排序位置。[TrashMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/trash/TrashMapper.java) 保留已有的收藏与访问时间。直接子文档提升为新的根节点，按隐式根的 `createdAt, id` 稳定顺序排列，更深后代仍跟随各自父节点；该过程不改动子文档的正文修订或历史。
+- 恢复时仅重置目标文档自身的树位置，使其以根节点回到页面树；此前已提升为根的原直接子文档保持现状，不自动重新挂回，也不回退修订或改写历史。
 - 文档表可空 `trashed_at` 字段及回收站部分索引已包含在 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 中。
 
 ## 验证边界

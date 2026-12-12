@@ -2,17 +2,27 @@
 
 [首页](../README.md) / [文档中心](README.md) / 架构与公开契约
 
-本专题描述客户端本地编辑器模型（当前版本 10）与共享分层校验规则。本地编辑器版本不同于 Java HTTP 协议的 `schemaVersion`：服务端权威传输封装固定为 `{schemaVersion: 4, editor: ...}`，由 Web `document-contract` 显式适配。客户端只解析当前本地版本 10，不再自动升级旧版内容，对未知或未来版本草稿保留原样不覆盖。
+## 为什么浏览器里是 10，发给 Java 却是 4
+
+同一篇文章可以同时出现下面几个数字。假设你正在修改 [Pi Agent 笔记](examples/pi-agent-loop.md)的第 8 版。
+
+| 数字 | 谁使用它 | 改完一句话会怎样 |
+| --- | --- | --- |
+| `contentSchemaVersion = 10` | [本地编辑器](../packages/editor/src/content-schema-version.ts)用它判断能否读写草稿 | 仍为 10。碰到更高版本的草稿，保留原件 |
+| `content.schemaVersion = 4` | [Web 适配器](../apps/web/src/features/documents/document-contract.ts)与 [Java 正文契约](../backend/docs/features/rich-content.md)约定的传输格式 | 仍为 4，`content.editor` 中的文本发生变化 |
+| `baseRevision = 8` | 服务器用它判断这次写入是否基于最新内容 | 成功后文章进入第 9 版。若其他设备抢先提交，返回修订冲突 |
+
+[完整保存请求](document-save.md#同一台电脑连续写两次)展示了这些字段的位置。定位一个段落还需要 `blockId`。如果只调整段落里的文字，保留它的 ID 能让原来指向这一段的链接继续工作。
 
 ## 职责
 
 | 入口 | 负责什么 |
 | --- | --- |
 | `createContentExtensions` | 按版本构建节点结构、允许属性、默认值和 marks 的权威 schema |
-| `content-definitions.ts` | 节点专属属性规则、文本输出、搜索角色和资源引用字段；复用既有属性解析器 |
-| `content-validation.ts` | 将 schema 与节点规则组合为属性、子树和全文校验，输出结构化问题 |
-| `content-version.ts` | 当前版本解析与不支持版本拒绝，复用全文校验 |
-| `content-operations.ts` | 在副本上执行批次，最终校验，保持块身份和失败原子性 |
+| [content-definitions.ts](../packages/editor/src/content-definitions.ts) | 节点专属属性规则、文本输出、搜索角色和资源引用字段；复用既有属性解析器 |
+| [content-validation.ts](../packages/editor/src/content-validation.ts) | 将 schema 与节点规则组合为属性、子树和全文校验，输出结构化问题 |
+| [content-schema-version.ts](../packages/editor/src/content-schema-version.ts) | 当前版本解析与不支持版本拒绝，复用全文校验 |
+| [content-operations.ts](../packages/editor/src/content-operations.ts) | 在副本上执行批次，最终校验，保持块身份和失败原子性 |
 | API 持久化边界 | 验证当前工作区的资源可用性、修订与事务一致性；从最终正文生成所有投影 |
 
 节点定义表补充语义，不建立第二套结构 schema。Markdown 编解码和浏览器 NodeView 继续位于各自边界，不能把浏览器交互扩展混进内容校验。
@@ -27,9 +37,9 @@
 
 问题包含 `code`、`path`、`message` 和可用时的 `blockId`。path 是字段与数组下标组成的数组，例如 `['content', 0, 'attrs', 'widthPercent']`。跨字段规则可能指向整个 attrs；底层结构无法精确定位时指向相应节点或根，不能假定每个错误都有单独字段。
 
-变更 API 的内容错误可选携带同一份 `issues`，原有 `code`、`operationIndex` 和 `blockId` 保持兼容；初始或最终正文校验失败时提供这些细节。
+本地批量变更的内容错误可能带有 `issues`。服务端返回的错误码与字段请查[公开契约](../backend/docs/contracts.md)。
 
-原来的 `parseEditorDocument` / `parseVersionedDocument` 保留抛错接口。内容错误为 `ContentValidationError`，携带同一份 issues；未来版本仍使用既有不支持版本错误，保证草稿恢复能保留未知内容。
+`parseEditorDocument` / `parseVersionedDocument` 保留抛错接口。内容错误为 `ContentValidationError`，携带同一份 issues；未来版本仍使用既有不支持版本错误，保证草稿恢复能保留未知内容。
 
 局部校验不是授权证明，也不保证后续提交成功。资源 active/工作区检查和 revision 检查依然在服务器提交边界执行，不能被本地校验或预览替代。
 
@@ -47,7 +57,7 @@
 
 标题块 `heading` 的 `level` 只接受整数 1 至 6，省略时沿用默认等级。属性补丁、结构化内容与 Markdown 转换均通过共享内容校验，不对历史快照做批量改写。
 
-## HTML 内容（版本 8）
+## HTML 内容
 
 `htmlEmbed` 是原子块，包含 `blockId`、`assetId`、`filename`、`mimeType: "text/html"`、`size`、`title`、`caption`、`height` 和 `externalResources`。HTML 为有效非空 UTF-8，最大 5 MiB；标题 1–200 字、说明最多 2000 字（省略或 null 表示没有说明）、高度 280–960（默认 420），默认加载声明的外部资源。资产原字节不可变，编辑替换会产生新的引用；仅标题、说明、高度与资源开关修改不改变原文件。
 
@@ -55,16 +65,15 @@
 
 资源投影引用 `assetId`，服务器事务校验资产 active、工作区归属及 filename/MIME/size 一致性；历史和成功回执继续保护旧资产。全文/搜索只索引标题、说明、文件名，不执行或索引 HTML 脚本。
 
-Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资源映射路径）、`title`、`caption`、`height`、`externalResources`。普通 `html` fence 保持代码块。源资源无法映射时保留指令代码并返回转换告警，ZIP 导入在缺源或错误 MIME 时拒绝该导入。版本 1–7 不接受 HTML 块。
+Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资源映射路径）、`title`、`caption`、`height`、`externalResources`。普通 `html` fence 保持代码块。源资源无法映射时保留指令代码并返回转换告警，ZIP 导入在缺源或错误 MIME 时拒绝该导入。
 
+## 特殊块排版
 
-## 特殊块排版（版本 9）
+`codeBlock`（包括 Mermaid）和 `htmlEmbed` 支持 `widthPercent`（整数 20–100，默认 100）和 `alignment`（left/center/right，默认 left），复用图片与 Draw.io 的排版规则。HTML 高度仍为 280–960；拖动只改变展示属性，不修改源码或资产字节。HTML 的 `dontskb-html` Markdown 指令保留这两个可选属性；普通代码/Mermaid 的 Markdown 导出保留源码并提示省略展示排版。
 
-版本 9 为 `codeBlock`（包括 Mermaid）和 `htmlEmbed` 增加 `widthPercent`（整数 20–100，默认 100）和 `alignment`（left/center/right，默认 left），复用图片与 Draw.io 的排版规则。HTML 高度仍为 280–960；拖动只改变展示属性，不修改源码或资产字节。版本 8 及以前不接受这两个节点的新排版属性；历史按原版本读取，编辑写入显式升级，历史快照不批量重写。HTML 的 `dontskb-html` Markdown 指令保留这两个可选属性；普通代码/Mermaid 的 Markdown 导出保留源码并提示省略展示排版。
+## 特殊块外框高度
 
-## 特殊块外框高度（版本 10）
-
-`assetImage`、`diagram`、`codeBlock`（包括 Mermaid）和 `htmlEmbed` 新增可选 `blockHeight`：整数 160–1600 CSS px，`null` 或省略表示自动高度。固定高度包含整个外框的标题栏、预览、说明和边框；`widthPercent` 与 `alignment` 沿用原契约。版本 1–9 不接受 `blockHeight`（包括 `null`），其 schema 不新增该属性或默认值。读取与显式升级保留原正文、blockId 和投影，不批量补写历史。
+`assetImage`、`diagram`、`codeBlock`（包括 Mermaid）和 `htmlEmbed` 支持可选的 `blockHeight`，取值为整数 160–1600 CSS px，`null` 或省略表示自动高度。固定高度包含整个外框的标题栏、预览、说明和边框；`widthPercent` 与 `alignment` 沿用原契约。改变显示尺寸时保留块 ID 和资源引用，已有历史快照保持原样。
 
 Mermaid 在固定高度块中按可用内容区的宽高等比缩放，完整显示图表；调整外框尺寸会同步调整图表，编辑与浏览视图一致。自动高度仍采用有界预览，放大查看可单独切换缩放比例。
 

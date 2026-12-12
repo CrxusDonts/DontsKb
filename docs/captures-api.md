@@ -2,16 +2,40 @@
 
 [首页](../README.md) / [文档中心](README.md) / 架构与公开契约
 
-> [!NOTE]
-> 完整字段与错误 Schema 以服务端 [openapi.yaml](../backend/backend-app/src/main/resources/static/openapi.yaml) 和生成的 `@dontskb/api-client` 为准；产品体验见[收集箱](capture-cards.md)，服务端抓取与理解管道见[收集模块实现](../backend/docs/features/captures.md)。
+## 创建返回 201，为什么摘要还是空的
 
-所有收集接口均使用 opaque Bearer 鉴权，统一返回 `{code, desc, data}` JSON 包装并附带 `Cache-Control: no-store`。归属账号由服务端从当前会话推导，不接收客户端自报 `ownerId`。
+接着[收集 Pi Agent 源码](capture-cards.md)的例子，向 `POST /api/v1/captures` 发送一个链接和一条追记。
+
+<!-- openapi POST /api/v1/captures -->
+```json
+{
+  "clientOperationId": "00000000-0000-4000-8000-000000000031",
+  "sourceUrl": "https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts",
+  "entry": "一次提问为什么触发了两次 turn_end？",
+  "tags": ["Agent"]
+}
+```
+
+创建响应的 `data.id` 指向卡片，`data.capture` 是当时的详情。确认原始输入已保存后，用这个 ID 查 `GET /api/v1/captures/{id}`。下表给出几种可能的组合。
+
+| `data.snapshot` | `data.enrichment.status` | 说明 |
+| --- | --- | --- |
+| `status = pending` | `pending` | 后台正在等网页材料或封面。扩展提交的正文可能已经可读 |
+| `status = ready` | `pending` | 快照步骤结束，摘要还在排队或生成中 |
+| `status = ready` | `skipped` | 快照可用，本次没有生成摘要。检查模型配置和可用材料 |
+| `status = failed` | 取决于剩余材料 | 链接仍在。可以读取原始输入，或只重试抓取 |
+
+纯文字卡片没有来源链接时，`snapshot` 为 `null`。列表省略主文，排查时要看单卡详情。
+
+**创建超时和转文章超时，要分开处理。** 创建卡片时用同一操作号、同一组输入重试。[创建服务](../backend/capture/src/main/java/com/donts/backend/capture/application/CaptureCommandService.java)用回执找到原卡，再读当前详情，所以两次响应的进度可能不同。转文章会组装新块，结果未知时先按标题、父页面和来源核实是否已经创建，避免再生成一篇。[CLI 恢复说明](cli.md#页面卡片及交换)
+
+接口使用 opaque Bearer，返回 `{code, desc, data}` 和 `Cache-Control: no-store`，由会话确定归属。完整字段见 [OpenAPI](../backend/backend-app/src/main/resources/static/openapi.yaml) 与[收集模块实现](../backend/docs/features/captures.md)。
 
 ## 接口一览
 
 | 接口 | 用途 | 关键参数与返回 |
 | --- | --- | --- |
-| `POST /api/v1/captures` | 幂等创建收集卡片 | 201 + `Location`；必填 `clientOperationId`，可选 `rawText`、`sourceUrl`、`title`、`entry`、`tags`（≤ 20）、`assetIds`（≤ 20）、`clientSnapshot`；同操作号同输入返回首次 `CaptureCreateResult`，异输入返回 `409 operation_conflict` |
+| `POST /api/v1/captures` | 幂等创建收集卡片 | 201 + `Location`；必填 `clientOperationId`，可选 `rawText`、`sourceUrl`、`title`、`entry`、`tags`（≤ 20）、`assetIds`（≤ 20）、`clientSnapshot`；同操作号同输入返回原卡的当前详情，异输入返回 `409 operation_conflict` |
 | `GET /api/v1/captures` | 列表分页或随机漫步 | 200；Query：`view`（`all` 缺省 / `pinned` / `archived` / `trashed` / `random`）、`kind`（`note` / `link` / `quote` / `image`）、`tag`、`q`（≤ 200）、`cursor`、`limit`（`1..50`，缺省 `24`）；返回 `CaptureListPage{items, nextCursor}`，列表项省略 `readableMarkdown` 以减小载荷 |
 | `GET /api/v1/captures/tags` | 活跃标签及计数 | 200；返回当前账号未回收卡片上的标签与数量列表（最多 200 项） |
 | `GET /api/v1/captures/stats` | 各视图计数 | 200；返回 `{total, pinned, archived, trashed}` |

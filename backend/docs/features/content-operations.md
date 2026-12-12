@@ -53,7 +53,7 @@
 - 预览返回 `documentId`、`baseRevision`、`operationId`、`digest`、`resultHash`、`title`、`changedBlockIds`（最多 200 个）、`changedBlockCount`、`truncated` 与 `warnings`，不写文档、历史、回执或附件。预览仅按可信账号只读核验资源元数据，不拉取对象字节或远程 URL。
 - `changedBlockIds` 比较原生子树、直接父块与子顺序，属于受影响范围摘要而非完整 diff。
 - 确认提交至 `POST /api/v1/documents/{id}/edits/commit`，请求体为 `{plan, digest}`：`plan` 与预览输入完全一致，`digest` 为预览返回的 64 位小写 SHA-256 摘要（绑定账号、文档、修订、规范化计划与最终标题/正文，不含时间戳）。候选不一致返回 `409 preview_mismatch`。首次成功提交通过 `DocumentService.save` 推进一个修订，正文、搜索投影、历史快照与操作回执在同一事务内落库。
-- `knowledge_content_edits` 表已纳入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，按 `(owner_id, document_id, operation_id)` 唯一索引保存请求摘要、`digest` 与有界结果，不重复存储全文。
+- [ContentEditMapper](../../knowledge/src/main/java/com/donts/backend/knowledge/infrastructure/persistence/contentedit/ContentEditMapper.java) 把成功回执写入 `knowledge_operations`。用 `owner_id`、`scope = content_edit`、`scope_key = 文档 ID` 和 `operation_id` 查找本次操作。回执保存请求摘要、`digest` 和有界结果，不重复存储全文。
 - 提交在事务内先调用 `OwnerLockApi.lockOwner("knowledge", ownerId)` 获取账号级事务咨询锁，再核验活跃文档与回执。同键同计划同 `digest` 重放历史结果（`replayed=true`），不重复推进修订；同键异输入返回 `409 operation_conflict`；过期 `baseRevision` 返回 `409 revision_conflict`，不自动合并或重基。失败不消耗操作号，回执写入失败整体回滚。文档移入回收站后不能凭旧回执绕过活跃状态检查。
 
 ## SDK 与 CLI

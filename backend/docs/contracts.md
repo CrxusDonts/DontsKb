@@ -3,7 +3,7 @@
 [首页](../../README.md) / [后端文档](README.md) / 架构与决策
 
 > [!NOTE]
-> 服务端 HTTP 公开契约以 [OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml) 为唯一事实源（共 157 条路径、187 个操作，运行时通过 `GET /openapi.yaml` 公开，无 Swagger UI）。`backend/docs/contracts/` 下的四个分域 `.yaml` 仅保留为历史拆分片段，不再作为独立契约源。
+> [服务端 OpenAPI 3.1](../backend-app/src/main/resources/static/openapi.yaml) 定义客户端使用的 HTTP 接口。运行时可读取 `GET /openapi.yaml`。旧分域 YAML 仅供追溯，生成客户端时使用服务端文件。
 
 ## 响应包装与协议例外
 
@@ -18,14 +18,14 @@
 1. **二进制下载与导出**：私有附件下载（`/api/v1/assets/{id}/content`）、博客预览/公开媒体、工作区 ZIP 导出通过 `void HttpServletResponse` 直接输出字节；出错时仍返回标准错误 JSON。
 2. **XML 订阅与站点地图**：公开博客 `feed.xml`、`sitemap.xml` 及分页 sitemap 返回 XML。
 3. **认证 SSE 事件流**：`GET /api/v1/agent/conversations/{id}/events` 输出 `text/event-stream`。
-4. **博客服务端渲染页面**：`/blog/{siteKey}` 与 `/blog-preview/**` 输出 HTML。
+4. **服务端渲染页面**包括博客 `/blog/{siteKey}`、预览 `/blog-preview/**` 与单篇分享 `/s/{token}`。
 5. **健康检查与静态 OpenAPI**：`/health/ready`、`/health/liveness` 返回 Actuator JSON（成功为 `{"status":"UP"}`，不公开 `show-details`），`/openapi.yaml` 返回静态文件。
 
 请求体上限方面：JSON 请求体由 `RequestBodyLimit` 统一限制为 `8 MiB`（同时校验声明长度与实际读取字节，防止分块传输绕过）；multipart 总请求上限 `8 MiB`，单文件附件直传上限 `6 MiB`，工作区导出 ZIP 上限 `20 MiB`。
 
 ## 公开接口总览
 
-完整请求体、响应字段、枚举值与查询参数以 [openapi.yaml](../backend-app/src/main/resources/static/openapi.yaml) 为准。下表按业务域列出当前全部公开端点入口。
+完整请求体、响应字段、枚举值与查询参数以 [openapi.yaml](../backend-app/src/main/resources/static/openapi.yaml) 为准。下文按业务域索引常用端点。
 
 ### 健康、应用元数据与工作区活动
 
@@ -138,6 +138,20 @@
 | `GET /api/v1/public/blog/{siteKey}/{feed.xml,sitemap.xml,sitemap/{page}.xml}` | 200 | 匿名只读 RSS 与 Sitemap XML |
 | `GET /api/v1/public/blog/{siteKey}/media/{versionId}/{key}` | 200 | 仅放行当前公开版本清单中的独立媒体 key（二进制） |
 
+### 单篇分享
+
+管理接口使用账号 Bearer。每篇文章有独立的开关、有效期和修订号。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| `GET /api/v1/shares` | 列出本账号的分享记录与源文档状态 |
+| `GET /api/v1/shares/documents/{documentId}` | 查询单篇配置，尚未分享时 `data` 为 null |
+| `PUT /api/v1/shares/documents/{documentId}` | 开启、关闭或变更有效期。`keep` 仅适用于已有记录，`never` 清除到期时间，`until` 需传入未来的 `expiresAt` |
+| `POST /api/v1/shares/documents/{documentId}/rotate` | 更换分享令牌，旧地址失效 |
+| `DELETE /api/v1/shares/documents/{documentId}` | 删除分享记录，保留源文档 |
+
+匿名阅读页 `/s/{token}` 按有效令牌读取最新保存内容。无效、过期、关闭或源文档在回收站时均返回 404。分享令牌仅用于公开阅读，切勿将应用会话放入链接。详见[分享服务](../blog/src/main/java/com/donts/backend/blog/application/share/DocumentShareService.java)。
+
 ### 个人 Agent 接口
 
 Agent 所有接口位于 `/api/v1/agent`，模型协议仅支持无状态 `responses` 与原生 `gemini`，会话消息与任务统一通过 `/conversations/{id}/messages` 受理。
@@ -146,11 +160,11 @@ Agent 所有接口位于 `/api/v1/agent`，模型协议仅支持无状态 `respo
 | --- | --- | --- |
 | 账号设置与模型目录 | `GET/PUT /approval-settings`、`GET/PUT /execution-settings`、`GET/PUT /service-settings/{provider}` | 默认审批模式、执行预算额度、工具服务（Tavily / E2B / Outbound Proxy）设置 |
 | 模型服务商与配置 | `GET/POST /model-providers`、`PUT /model-providers/{providerId}`、`POST .../archive`、`GET/POST /model-profiles`、`PUT /model-profiles/{profileId}`、`PUT /model-profiles/default`、`POST .../archive`、`GET/PUT /conversations/{conversation}/model` | 管理 `responses` / `gemini` 服务商、个人模型配置、默认选择与会话级切换 |
-| 会话与消息受理 | `GET/POST /conversations`、`PUT /conversations/{id}/title`、`PUT .../approval-mode`、`POST .../compactions`、`POST .../forks`、`GET .../snapshot`、`POST .../messages`、`GET .../references`、`GET .../events` | 会话目录（最近 50 个）、标题/审批模式切换、手动上下文压缩、分支对话、一致快照、统一消息/任务入口、历史引用检索与认证 SSE |
+| 会话与消息受理 | `GET/POST /conversations`、`PUT /conversations/{id}/title`、`PUT .../approval-mode`、`PUT .../reasoning-effort`、`POST .../compactions`、`POST .../forks`、`GET .../snapshot`、`POST .../messages`、`GET .../references`、`GET .../events` | 会话目录（最近 50 个）、标题/审批模式切换、手动上下文压缩、分支对话、一致快照、统一消息/任务入口、历史引用检索与认证 SSE |
 | 任务执行、子任务与队列 | `GET /context-documents`、`GET /tasks/{id}/workspace`、`GET /tasks/{id}/execution-items`、`GET .../execution-items/{itemId}`、`GET /tasks/{id}/delegated/{childId}`、`POST .../delegated/{childId}/cancel`、`GET /tasks/{id}/messages`、`GET /tasks/{id}/materials/{materialId}`、`PATCH /tasks/{id}`、`POST /tasks/{id}/queue-action`、`POST /tasks/{id}/cancel` | 上下文文档候选、任务工作区、执行项时间线、派生子任务按需详情与单停、闭合消息/冻结材料读取、排队编辑/撤回/补入与取消 |
 | 审批、确认与回执 | `GET /proposals/{id}`、`POST /proposals/{id}/{confirm,authorize-mcp,reject,respond}`、`GET /operations/{operationId}` | 不可变提案详情、文章/收集确认、MCP 授权批准、拒绝、`ask_user` 用户回复与权威操作回执核实 |
 | 定时任务 | `GET /schedules`、`GET /schedules/runs`、`GET /conversations/{id}/schedules`、`POST /conversations/{id}/schedules/{scheduleId}/changes` | 跨会话计划与运行分页查询、会话内计划读取与 CAS 变更 |
-| 收集授权与个人记忆 | `GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}`、`GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings` | 会话收集授权、分层记忆管理与记忆回顾开关 |
+| 收集授权与个人记忆 | `GET/POST /conversations/{id}/capture-grants`、`DELETE /capture-grants/{id}`、`GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`、`GET/PUT /memory-settings`、`GET/PUT /embedding-settings`、`POST /embedding-settings/test` | 会话收集授权、个人记忆、记忆回顾与向量检索配置 |
 | MCP 连接与 OAuth | `GET /connection-options`、`GET/POST /connections`、`POST /connections/{id}/{probe,oauth/start}`、`DELETE /connections/{id}`、`GET /connections/{id}/grants`、`DELETE /connection-grants/{id}`、`GET /mcp/oauth/callback` | 远程 MCP 目录、探测、OAuth/PKCE 浏览器回调与资源授权管理 |
 | 个人技能与沙箱能力 | `GET/POST /skills`、`GET/PUT/DELETE /skills/{id}`、`GET /skills/{id}/files`、`PATCH /skills/{id}/enabled`、`POST /skills/{import,inspect-url,import-url}`、`GET /sandbox/capabilities` | 内置与自定义 `SKILL.md` / `.zip` / URL 导入、按需单文件读取、增量增删更新，以及 E2B 沙箱就绪状态 |
 
@@ -172,7 +186,7 @@ Agent 所有接口位于 `/api/v1/agent`，模型协议仅支持无状态 `respo
 
 ### 咨询锁与业务边界
 
-- **跨模块咨询锁**：文档创建、页面树移动、回收站状态转换、标签集合替换、文档附件绑定与导入回执在事务内通过 `OwnerLockApi` 获取 `"knowledge"` 作用域事务级咨询锁（`pg_advisory_xact_lock`），不再锁 `identity_accounts` 行，避免阻塞跨模块外键并发写入。
+- **跨模块咨询锁**：文档创建、页面树移动、回收站状态转换、标签集合替换、文档附件绑定与导入回执在事务内通过 `OwnerLockApi` 获取 `"knowledge"` 作用域事务级咨询锁（`pg_advisory_xact_lock`），关联记录由[应用事务](architecture.md#删除一个标签谁负责清理关联)维护。
 - **页面树**：`GET /api/v1/document-tree` 返回广度优先平铺数组（根节点 `parentId` 显式输出 `null`），单账号上限 10,000 篇活动文档，超过时查询与移动均返回 400。
 - **回收站**：列表返回 `PageResult`（`items/total/page/pageSize`，`page` 1~1,000,000，`pageSize` 1~100），总数与当页取自同一 `REPEATABLE_READ` 快照。软删除与恢复均要求 `baseRevision` CAS 并产生新历史修订。
 - **标签与附件**：标签按 `(owner_id, lower(name))` 大小写不敏感唯一（冲突返回 `409 tag_exists`），单篇文档上限 20 个标签；手工附件单篇上限 100 个，解绑不删除原始字节。

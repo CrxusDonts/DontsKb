@@ -32,12 +32,12 @@
 ## 回收站与附件生命周期
 
 - 文档软删除进入回收站时保留关联记录，但文档附件的查询、绑定与解绑入口统一返回 404；恢复文档后原有附件列表与顺序恢复可见。
-- 回收站状态不影响原始附件归属，账号仍可通过 `GET /api/v1/assets/{assetId}` 与 `/content` 访问已拥有的附件。
+- 回收站状态不影响原始附件归属，账号仍可通过 `GET /api/v1/assets/{id}` 与 `/content` 访问已拥有的附件。
 - `DELETE` 仅删除 `knowledge_document_attachments` 中确切的关联行，绝不删除 `assets` 元数据、对象存储字节或历史引用。
-- [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 已包含 `assets(id, owner_id)` 唯一约束与 `knowledge_document_attachments(owner_id, document_id, asset_id, created_at)` 表，主键为 `(document_id, asset_id)`，通过双复合外键分别关联文档与附件，不设级联删除。
+- [DocumentAttachmentService](../../knowledge/src/main/java/com/donts/backend/knowledge/application/attachment/DocumentAttachmentService.java) 核实活动文档和私有附件的归属，再写入 `knowledge_document_attachments`。正文、手工附件与历史版本的关系见[移除一张图之后](../../../docs/media-operations.md)。
 
 ## 开关与验证边界
 
 文档附件服务与控制器受 `backend.asset.enabled=true` 控制；关闭时不注册附件关联接口，不影响知识库其他功能启动。
 
-`DocumentAttachmentFlowTest` 使用真实文档与关联用例、Mockito 替换仓储与 `AssetApi`，覆盖归属核验、先锁后读、满额幂等、有界批量读取、回收站拒绝、超额/非法输入与失败传播；真实外键、咨询锁并发与 PostgreSQL / S3 HTTP 链路在 `-Pintegration` 集成测试中验证。
+`DocumentAttachmentFlowTest` 使用真实文档与关联用例、Mockito 替换仓储与 `AssetApi`，覆盖归属核验、先锁后读、满额幂等、有界批量读取、回收站拒绝、超额/非法输入与失败传播；咨询锁并发与 PostgreSQL / S3 HTTP 链路在 `-Pintegration` 集成测试中验证。

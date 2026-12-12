@@ -2,10 +2,9 @@
 
 [首页](../../../README.md) / [后端文档](../README.md) / 业务专题
 
-> [!NOTE]
-> 本文说明个人账号跨设备通用偏好（主题、正文字体、正文宽度）的读取与原子部分更新。完整接口定义见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml)。
+在电脑上把正文字体改成衬线体，手机几乎同时切到深色模式。两台设备都只发送自己改动的字段。两个请求成功后再读取，应该同时看到衬线体和深色模式。
 
-账号偏好位于 `identity` 模块的 `preferences` 功能包，暴露 `/api/v1/settings/preferences` 接口。主题、正文字体与正文宽度按账号持久化并在多端复用；本机侧栏宽度、面板展开状态及 Agent 配置不属于本接口范围。
+主题、正文字体与正文宽度由 `identity` 按账号保存。本机侧栏宽度和面板展开状态留在设备上。Agent 设置走各自的接口。完整定义见 [OpenAPI](../../backend-app/src/main/resources/static/openapi.yaml)。
 
 ## 接口与允许取值
 
@@ -27,12 +26,19 @@
 
 ## 原子合并与存储
 
-- 部分更新使用 PostgreSQL 单条 `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`：`INSERT` 分支为缺省字段填入默认值，冲突分支仅覆盖本次请求实际给出的字段，避免先读再写导致并发更新主题与字体相互覆盖。
-- 领域层通过含稳定 `code` 与中文 `desc` 的 `Theme`、`DocumentFont`、`DocumentWidth` 枚举约束取值，HTTP 与数据库边界均显式映射稳定小写编码，不按枚举名或序数落库。偏好表不含任何密码、会话或外部凭据。
-- `settings_preferences` 表已纳入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，以账号为主键并带外键与取值 `CHECK` 约束。
+桌面向 `PATCH /api/v1/settings/preferences` 发送下面的请求。手机只发 `{"theme":"dark"}`。
+
+<!-- openapi PATCH /api/v1/settings/preferences -->
+```json
+{ "documentFont": "serif" }
+```
+
+[PreferencesMapper](../../identity/src/main/java/com/donts/backend/identity/infrastructure/persistence/preferences/PreferencesMapper.java) 对 `identity_accounts.preferences` 执行单条 `UPDATE … RETURNING`。按默认值、当前 JSONB、本次补丁的顺序合并，后面的同名字段覆盖前面的值。数据库串行更新同一账号行。若客户端把旧主题也一起发回，就可能盖掉另一台设备的新选择，因此只传改动的字段。
+
+[MybatisPreferences](../../identity/src/main/java/com/donts/backend/identity/infrastructure/persistence/preferences/MybatisPreferences.java) 负责将小写编码与领域枚举互转。读取空偏好会使用默认值。
 
 ## 验证边界
 
 - `PreferencesFlowTest` 覆盖默认不落库、部分字段合并、非法编码拒绝、可信归属与存储异常传播。
 - `PreferencesHttpTest` 经 MockMvc 验证默认 `GET`、单字段 `PATCH` 及显式 `null`/未知字段/错误标量拒绝。
-- 真实 PostgreSQL `ON CONFLICT` 并发合并与重启持久化在 `-Pintegration` 集成测试中验证。
+- [MybatisPreferencesTest](../../identity/src/test/java/com/donts/backend/identity/preferences/MybatisPreferencesTest.java) 覆盖持久层映射。验证数据库并发行为时，分别提交两个单字段补丁，再用 GET 检查两项是否都保留。

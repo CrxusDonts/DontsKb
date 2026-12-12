@@ -2,7 +2,19 @@
 
 [首页](../README.md) / [文档中心](README.md) / 开发、测试与运维
 
-本手册说明 DontsKb 全栈生产拓扑、Cloudflare Workers 前端与出站代理、自托管回退、认证生命周期以及停写式联合备份与空目标恢复。服务器 Docker 多阶段构建缓存、环境变量明细与首次空库初始化步骤见[Java 生产构建与部署](../backend/docs/production-deployment.md)，后端维护工具参数见[后端运维说明](../backend/docs/operations.md)。
+## 从故障现象查起
+
+服务的 `/health/ready` 已经恢复，编辑器还是传不上截图。先确认失败发生在申请票据、上传文件，还是确认附件。
+
+| 现象 | 先核对 | 继续看 |
+| --- | --- | --- |
+| 进程存活，但 `/health/ready` 不通过 | 应用启动情况、数据库和 Redis 连通性 | [生产构建与启动](../backend/docs/production-deployment.md) |
+| 申请上传票据成功，浏览器直传失败 | 浏览器能否访问签名时使用的地址，桶的 CORS 是否允许当前 Web 来源和上传头 | [上传时序](assets-api.md) · [端点与 CORS](../backend/docs/operations.md#s3直传端点与cors) |
+| 页面可读，某台设备一直返回 401 | 这台设备的会话是否过期或已被撤销 | [会话生命周期](#authentication-lifecycle) |
+| 工作区已经改稿，博客仍是旧文 | 先核对上次发布的源修订，再排查公开缓存 | [三个入口各读哪一版](personal-blog.md#同一篇笔记三个人看到哪一版) |
+| 迁移后文章都在，图片却读不了 | 核对数据库和私有桶是否来自同一次停写备份，应用是否指向正确的桶 | [联合备份与空目标恢复](#联合备份与空目标恢复) |
+
+排查时只记录请求阶段、状态码和必要的脱敏标识。不要把签名地址、分享令牌或认证头贴进排查记录。
 
 ## 生产拓扑与部署流水线
 
@@ -68,7 +80,7 @@ Java 认证采用用户名密码与不透明 Bearer 会话，不提供公开注�
 <a id="external-postgresql"></a>
 ## 外部 PostgreSQL 与数据库基线
 
-外部 PostgreSQL 连接参数、SSL 配置、数据库角色与对象存储桶由目标环境预先准备。当前数据库于 2026-12-06 完成 119 → 81 表结构整合与单文件基线归并，以 [V1 初始 schema](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化空库（81 张表、8 个视图、8 个部分 `halfvec` HNSW 索引，后续变更从 `V2` 起增量追加）；不提供从早期 Node 数据库或旧迁移链直接启动的兼容模式（现网 `V1`–`V4` 存量库发版须先停写冷备并执行 100% 无损原子切库脚本 [prod_cutover_v4_schema_consolidation.sql](../backend/scripts/prod_cutover_v4_schema_consolidation.sql)，详见[后端 V1 基线说明](../backend/docs/operations.md#v1-数据库基线)）。
+部署方需先准备 PostgreSQL、SSL 配置、数据库角色和私有对象存储桶。全新数据库从 [V1](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 起依次执行[增量迁移](../backend/backend-app/src/main/resources/db/migration)。旧迁移链和新基线存在同号迁移，升级前先核对历史和校验和。不可直接对旧库执行历史切换脚本。详见[基线与增量说明](../backend/docs/operations.md#v1-数据库基线)。
 
 - **生产 `pgvector` 扩展前置条件**：[V1__initial_schema.sql](../backend/backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 依赖 `pgvector`（生产库为 `vector 0.8.2`，元数据为 `superuser = t, trusted = f`）。由于应用运行角色 `dontskb` 为非 superuser，全新建库部署前须由 `admin`（或云数据库控制台）在目标库预先执行一次：
   ```sql

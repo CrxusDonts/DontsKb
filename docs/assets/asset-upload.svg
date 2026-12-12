@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 624" width="960" height="624" role="img" aria-labelledby="asset-upload-title asset-upload-desc">
+  <title id="asset-upload-title">一张私有图片怎样进入文章</title>
+  <desc id="asset-upload-desc">客户端向应用取得上传票据后直传对象存储，应用核验并确认附件，最后客户端保存引用该附件的正文。</desc>
+  <style>
+    svg { --paper:#f6f6f4; --ink:#19191d; --soft:#535b65; --line:#657380; --rule:#aab4bd; --mist:#dce5eb; --hot:#875514; --warm:#f2c97a }
+    @media(prefers-color-scheme:dark) {
+      svg { --paper:#14171b; --ink:#f5f5f7; --soft:#bac3ca; --line:#adb8c1; --rule:#616c77; --mist:#2a343c; --hot:#f3cb84; --warm:#f3cb84 }
+    }
+    text { font:500 18px system-ui,"PingFang SC","Microsoft YaHei",sans-serif; fill:var(--ink); text-anchor:middle }
+    .actor { font-size:19px; font-weight:600 }
+    .send,.reply,.approved { fill:none; stroke:var(--line); stroke-width:1.8; marker-end:url(#flow-tip) }
+    .reply { stroke-dasharray:6 5 }
+    .approved { stroke:var(--hot); stroke-width:2.4; marker-end:url(#flow-warm) }
+    .decision { font-weight:650; fill:var(--hot) }
+
+  </style>
+  <defs>
+    <marker id="flow-tip" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3">
+      <path d="M0 0 6 3 0 6 1.6 3Z" fill="var(--line)"/>
+    </marker>
+    <marker id="flow-warm" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3">
+      <path d="M0 0 6 3 0 6 1.6 3Z" fill="var(--hot)"/>
+    </marker>
+  </defs>
+  <rect width="960" height="624" rx="12" fill="var(--paper)"/>
+  <rect x="24" y="24" width="192" height="52" rx="8" fill="var(--mist)"/>
+  <text class="actor" x="120" y="57">客户端</text>
+  <path d="M120 76V612" stroke="var(--rule)" stroke-width="1.6" stroke-dasharray="4 5"/>
+  <rect x="384" y="24" width="192" height="52" rx="8" fill="var(--mist)"/>
+  <text class="actor" x="480" y="57">Java 应用</text>
+  <path d="M480 76V612" stroke="var(--rule)" stroke-width="1.6" stroke-dasharray="4 5"/>
+  <rect x="744" y="24" width="192" height="52" rx="8" fill="var(--mist)"/>
+  <text class="actor" x="840" y="57">私有对象存储</text>
+  <path d="M840 76V612" stroke="var(--rule)" stroke-width="1.6" stroke-dasharray="4 5"/>
+  <rect x="476" y="120" width="8" height="52" rx="4" fill="var(--line)"/>
+  <rect x="836" y="224" width="8" height="52" rx="4" fill="var(--line)"/>
+  <rect x="476" y="328" width="8" height="156" rx="4" fill="var(--line)"/>
+  <rect x="836" y="380" width="8" height="52" rx="4" fill="var(--line)"/>
+  <rect x="476" y="536" width="8" height="52" rx="4" fill="var(--line)"/>
+  <path d="M120 120H476" class="send"/>
+  <rect x="134" y="84" width="328" height="30" fill="var(--paper)"/>
+  <text x="298" y="108">申请票据 · 文件名、大小和摘要</text>
+  <path d="M476 172H120" class="reply"/>
+  <rect x="134" y="136" width="328" height="30" fill="var(--paper)"/>
+  <text x="298" y="160">返回附件 ID 和短时上传地址</text>
+  <path d="M120 224H836" class="send"/>
+  <rect x="496" y="188" width="328" height="30" fill="var(--paper)"/>
+  <text x="660" y="212">PUT 文件 · 不带应用凭据</text>
+  <path d="M836 276H120" class="reply"/>
+  <rect x="496" y="240" width="328" height="30" fill="var(--paper)"/>
+  <text x="660" y="264">对象写入成功</text>
+  <path d="M120 328H476" class="send"/>
+  <rect x="134" y="292" width="328" height="30" fill="var(--paper)"/>
+  <text x="298" y="316">请求确认附件</text>
+  <path d="M484 380H836" class="send"/>
+  <rect x="496" y="344" width="328" height="30" fill="var(--paper)"/>
+  <text x="660" y="368">请求读取待核验的对象</text>
+  <path d="M836 432H484" class="reply"/>
+  <rect x="496" y="396" width="328" height="30" fill="var(--paper)"/>
+  <text x="660" y="420">返回对象数据</text>
+  <path d="M476 484H120" class="reply"/>
+  <rect x="134" y="448" width="328" height="30" fill="var(--paper)"/>
+  <text x="298" y="472">附件可用 · 文章还没变</text>
+  <path d="M120 536H476" class="approved"/>
+  <rect x="134" y="500" width="328" height="30" fill="var(--paper)"/>
+  <text x="298" y="524" class="decision">保存引用该附件 ID 的正文</text>
+  <path d="M476 588H120" class="reply"/>
+  <rect x="134" y="552" width="328" height="30" fill="var(--paper)"/>
+  <text x="298" y="576">文章保存成功 · 新修订可读</text>
+</svg>

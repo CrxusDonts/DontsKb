@@ -2,27 +2,26 @@
 
 [首页](../README.md) / [文档中心](README.md) / 架构与公开契约
 
-DontsKb 把所有客户端与唯一 Java 业务后端放在同一个仓库里维护。服务端各模块的内部边界、事务规则与 ArchUnit 约束见[后端架构状态](../backend/docs/architecture.md)，本文聚焦全仓拓扑、各端包职责、首页活动统计口径与本机草稿边界。
-
 ## 整体拓扑
 
-业务后端位于 `backend/`，是一个基于 Java 25、Spring Boot 4.1.2 与 Spring MVC 的八模块单体应用（`common`、`identity`、`asset`、`knowledge`、`capture`、`blog`、`agent`、`backend-app`），最终打包为单一可执行 JAR 部署。PostgreSQL（Flyway 单文件 81 表 / 8 视图 V1 基线：`agent` 46、`knowledge` 11、`capture` 8、`publishing` 7、`asset` 6、`identity` 3，含 `pg_trgm` 与 `pgvector` 混合向量索引及模块内受控 JSONB/KV 收口，严守模块表边界）与 MyBatis-Plus 保存全部权威业务数据，Redis（单一 RedissonClient）承载 Sa-Token 会话、共享限流和博客 HTML 缓存，私有 S3 兼容存储保存不可变的附件与媒体原始字节。
+![工作区、工具和公开阅读入口共用同一应用进程，分别使用数据库、缓存与对象存储](assets/system-map.svg)
 
-```mermaid
-flowchart LR
-  Web["Web 工作区"] --> Edge["Cloudflare Workers / Caddy"]
-  Flutter["Flutter macOS 与 Android\n(含 editor-host)"] --> API["Java 八模块单体 API"]
-  Ext["Chromium 扩展 / CLI / SDK"] --> API
-  Edge --> API
-  Edge --> Blog["Java 博客渲染"]
-  Blog --> API
-  API --> PG[("PostgreSQL / Flyway")]
-  API --> Redis[("Redis / Redisson")]
-  API --> S3[("私有 S3 / R2")]
-  API -. "模型 / E2B / MCP / Tavily" .-> Proxy["外部服务 / 可选 cf-proxy"]
-```
+Web、Flutter、浏览器扩展和 CLI 共享 [HTTP 契约](../backend/backend-app/src/main/resources/static/openapi.yaml)。[Java 应用](../backend/README.md)把身份、附件、知识库、收集、博客和 Agent 组合在一起，另由 `common` 提供公共类型、`backend-app` 负责装配。部署时只有一个可执行 JAR。
 
-生产环境下，Web 前端直接托管在 Cloudflare Workers + Static Assets（`dontskb-web`），由边缘节点提供 SPA 静态资源，并把 `/api*`、`/health*`、`/blog*` 与 `/robots.txt` 流式回源到 Java 后端；公开博客路径会在边缘剥离用户凭据，避免私有会话泄露给公开页面。仓库同时保留 Caddy 容器作为自托管回退，详见[生产运维手册](operations.md)。
+- **结构化数据**由 PostgreSQL 保存，涵盖正文、不可变版本、材料、提案与任务状态。Flyway 先初始化 V1，再应用[增量迁移](../backend/backend-app/src/main/resources/db/migration)。应用事务负责维护跨表规则和关联清理。
+- **会话和缓存**使用 Redis，覆盖登录会话、限流和公开博客 HTML 缓存。**文件字节**存放在私有 S3 兼容桶。客户端拿到短时上传票据后直接传给对象存储，由 Java 核验并确认。业务凭据只发给应用服务。
+- **公开阅读**和私有工作区共用应用，具有不同的读取规则。博客读取发布快照，单篇分享每次按令牌和有效期校验并读取活动文档的当前修订。Web 可由 Cloudflare Workers 或 Caddy 托管，两者都为公开阅读请求移除工作区凭据。见[生产拓扑](operations.md)。
+- **外部能力**由后端按配置连接模型、Tavily、E2B 和 MCP。默认审批下的文章编辑经过预览、暂停、用户决策与修订校验。见[一次改稿的代码路径](internal-agent.md#一次改稿经过哪些代码)。
+
+## 从一次操作追到负责的模块
+
+| 你想追的流程 | 客户端先做什么 | 服务端在哪里确认结果 |
+| --- | --- | --- |
+| [保存一条网页摘录](captures-api.md) | 提交原始输入与操作号 | `capture` 返回卡片 ID，随后再提取主文和摘要 |
+| [连续保存两次](document-save.md) | 先保护当前编辑会话的草稿 | `knowledge` 条件更新正文和关联数据，返回新修订 |
+| [插入一张图片](assets-api.md) | 领取票据，直传字节 | `asset` 确认附件，`knowledge` 保存正文引用 |
+| [让 Agent 改一段话](agent-protocol.md) | 发送消息、订阅事件、核对提案 | `agent` 读取知识库写入回执，继续执行原任务 |
+| [把文章发给读者](personal-blog.md) | 选择实时分享或发布定稿 | `blog` 分别读取当前文章或已发布快照 |
 
 ## 客户端与共享包职责
 
@@ -66,8 +65,8 @@ Web 和 Flutter 首页共用后端两个只读接口：区间概览 `GET /api/v1
 
 ## 草稿、保存与审批边界
 
-正式正文、稳定 `blockId`、修订号乐观锁、不可变历史以及搜索/链接/资源投影，全部在 Java 后端的同一个数据库事务里提交，避免出现「正文保存了但历史或搜索没更新」的半成品状态。
+[保存时序与事务边界](document-save.md)用两次连续输入说明保存顺序。同一个账号可以同时在多处编辑，客户端还要分清哪一份本机数据可以清理。
 
-- **Web 本机草稿**：每次编辑先落盘到 Dexie v2 的 `sessions` 表（主索引 `[documentId+sessionId], documentId`，保留 v1 `drafts` 表定义以兼容旧库且不做破坏性合并）再提交服务端。服务器确认后只删掉匹配的那份草稿，绝不覆盖更新的本机编辑或另一编辑会话的数据；读取与写入仅处理当前 `contentSchemaVersion` 的记录，忽略旧结构草稿，并对更高未支持版本抛出 `UnsupportedDraftContentVersionError` 以原样保留未来版本草稿。
-- **Flutter 本机草稿与队列**：打开文档时先冻结正文快照，离开或切页前统一走保存检查；Agent 已点发送、尚待服务端回执的请求保存在应用私有目录，按服务器 origin、账号与会话隔离，收到回执才清除；收集录入与 Android 系统分享共用创建回执核对，确认卡片 ID 和修订吻合后才清理本地暂存。
+- **Web 本机草稿**按文档和编辑会话分开保存。收到服务器回执时只清理匹配的草稿。遇到未来版本时保留原件。[存储与版本检查](../apps/web/src/features/documents/editing/draft-store.ts)
+- **Flutter 本机草稿与队列**由不同存储负责。[文档草稿](../apps/flutter_client/lib/data/document_draft_store.dart)按服务地址、账号和文档分开持久化，基准修订变化时保留冲突草稿，发现更高的封装或正文版本时原样保留文件。[Agent 待受理请求](../apps/flutter_client/lib/features/agent/agent_submission_store.dart)按服务地址、账号和会话隔离，根据回执核对后清除。Android 系统分享也会保留未收到创建回执的本地内容。
 - **Agent 写入边界**：模型把话说完不代表正式落库。文章修改、新建收集和外部 MCP 写入统一经不可变提案与权威回执完成（包括 Bypass 模式下的自动落库与 Checkpoint 改前恢复），详见[Agent 运行协议](agent-runtime.md)。

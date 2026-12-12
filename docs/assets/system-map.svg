@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-labelledby="system-map-title system-map-desc">
+  <title id="system-map-title">DontsKb 的应用与存储架构</title>
+  <desc id="system-map-desc">工作区、扩展、CLI 和公开阅读页由同一 Java 后端服务，正文与版本保存在 PostgreSQL，会话和缓存使用 Redis，文件保存在私有 S3。</desc>
+  <style>
+    svg { --paper:#f6f6f4; --ink:#19191d; --soft:#535b65; --line:#72808c; --rule:#d5dadd; --mist:#dce5eb; --accent:#f2c97a; --core:#21262b; --white:#fafafa; --sub:#c0cbd2 }
+    @media(prefers-color-scheme:dark) {
+      svg { --paper:#14171b; --ink:#f5f5f7; --soft:#bac3ca; --line:#949fa9; --rule:#363c42; --mist:#2a343c; --accent:#f3cb84; --core:#292f35; --sub:#d3d9de }
+    }
+    text { font:500 19px system-ui,"PingFang SC","Microsoft YaHei",sans-serif; fill:var(--ink) }
+    .note { font-size:15px; font-weight:400; fill:var(--soft) }
+    .role { font-size:16px; font-weight:600; fill:var(--soft) }
+    .icon { stroke:var(--ink); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; fill:var(--mist) }
+    .item { font-size:18px; fill:var(--white) }
+    .wire { stroke:var(--line); stroke-width:2; marker-end:url(#system-arrow); fill:none }
+  </style>
+  <defs>
+    <marker id="system-arrow" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3">
+      <path d="M0 0 6 3 0 6 1.6 3Z" fill="var(--line)"/>
+    </marker>
+    <pattern id="system-grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="var(--line)" opacity=".16"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="420" rx="12" fill="var(--paper)"/>
+  <rect width="960" height="420" rx="12" fill="url(#system-grid)"/>
+  <g class="wire">
+    <path d="M276 108H304Q312 108 312 116V148Q312 156 320 156H356"/>
+    <path d="M276 228H356"/>
+    <path d="M276 348H304Q312 348 312 340V308Q312 300 320 300H356"/>
+    <path d="M604 156H640Q648 156 648 148V116Q648 108 656 108H688"/>
+    <path d="M604 228H688"/>
+    <path d="M604 300H640Q648 300 648 308V340Q648 348 656 348H688"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="role" x="156" y="44">访问入口</text>
+    <text class="role" x="480" y="44">单个应用进程</text>
+    <text class="role" x="808" y="44">数据服务</text>
+  </g>
+  <g class="icon" transform="translate(40 84)">
+    <rect x="0" y="4" width="42" height="30" rx="4"/>
+    <path d="M21 34v7m-11 0h20M7 11h19M7 17h12" fill="none"/>
+    <rect x="30" y="14" width="19" height="32" rx="4" fill="var(--paper)"/>
+    <path d="M38 41h3"/>
+  </g>
+  <text x="108" y="104">写作工作区</text>
+  <text class="note" x="108" y="130">Web · macOS · Android</text>
+  <g class="icon" transform="translate(40 204)">
+    <rect x="1" y="6" width="46" height="36" rx="5"/>
+    <path d="M1 15h46M7 11h1m4 0h1m-3 11 6 6-6 6m13 0h10" fill="none"/>
+  </g>
+  <text x="108" y="224">扩展与自动化</text>
+  <text class="note" x="108" y="250">浏览器扩展 · CLI · SDK</text>
+  <g class="icon" transform="translate(40 324)">
+    <path d="M24 11Q13 5 2 9v31q11-4 22 2 11-6 22-2V9q-11-4-22 2Zm0 0v31"/>
+    <path d="M8 18q5-1 10 1M8 25q5-1 10 1m12-7q5-2 10-1m-10 8q5-2 10-1" fill="none"/>
+  </g>
+  <text x="108" y="344">公开阅读</text>
+  <text class="note" x="108" y="370">个人博客 · 单篇分享</text>
+  <g text-anchor="middle">
+    <rect x="356" y="68" width="248" height="320" rx="10" fill="var(--core)" stroke="var(--line)"/>
+    <g transform="translate(460 96)" stroke="var(--accent)" stroke-width="2.8" fill="none" stroke-linejoin="round">
+      <path d="M20 6Q12 1 1 4v28q11-3 19 2 8-5 19-2V4Q28 1 20 6Zm0 0v28"/>
+      <path d="M28 4v14l3.5-3 3.5 3V4Z" fill="var(--accent)" stroke="none"/>
+    </g>
+    <text x="480" y="172" style="font-size:30px;font-weight:650;fill:var(--white)">DontsKb</text>
+    <text class="note" x="480" y="200" style="fill:var(--sub)">Java 25 · Spring Boot</text>
+    <path d="M388 228H572" stroke="var(--line)" opacity=".7"/>
+    <text class="item" x="480" y="268">文档与版本</text>
+    <text class="item" x="480" y="308">收集与发布</text>
+    <text class="item" x="480" y="348">个人 Agent</text>
+  </g>
+  <g class="icon" transform="translate(704 84)">
+    <path d="M5 10v28a19 7 0 0 0 38 0V10Z"/>
+    <ellipse cx="24" cy="10" rx="19" ry="7" fill="var(--paper)"/>
+    <path d="M5 24a19 7 0 0 0 38 0" fill="none"/>
+  </g>
+  <text x="768" y="104">PostgreSQL</text>
+  <text class="note" x="768" y="130">正文、历史与任务</text>
+  <g class="icon" transform="translate(704 204)">
+    <path d="M2 34 24 24 46 34 24 45Z"/>
+    <path d="M2 24 24 14 46 24 24 35Z" fill="var(--paper)"/>
+    <path d="M2 14 24 4 46 14 24 25Z"/>
+  </g>
+  <text x="768" y="224">Redis</text>
+  <text class="note" x="768" y="250">会话、限流与缓存</text>
+  <g class="icon" transform="translate(704 324)">
+    <path d="M4 13 24 2 44 13V35L24 46 4 35Z"/>
+    <path d="M4 13 24 24 44 13 24 2Z" fill="var(--paper)"/>
+    <path d="M24 24v22m-10-38 20 11v7" fill="none"/>
+  </g>
+  <text x="768" y="344">私有 S3</text>
+  <text class="note" x="768" y="370">附件、图片与产物</text>
+</svg>
