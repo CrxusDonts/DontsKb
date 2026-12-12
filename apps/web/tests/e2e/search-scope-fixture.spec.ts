@@ -18,6 +18,8 @@ for (const viewport of [
     await expect(hit).toHaveText('turn_end');
     await expect(hit).toBeInViewport({ ratio: 1 });
     await expect(first).toHaveAttribute('aria-selected', 'true');
+    await dialog.getByRole('combobox', { name: '搜索页面、卡片或命令' }).press('End');
+    await expect(first).toHaveAttribute('aria-selected', 'true');
     await expect(dialog).toBeInViewport();
     if (viewport.width >= 640) {
       const preview = dialog.getByRole('complementary', { name: '结果预览' });
@@ -83,7 +85,8 @@ test('a pointer scope change keeps typing live and clearing a query preserves sc
   const input = dialog.getByRole('combobox', { name: '搜索页面、卡片或命令' });
   const captures = dialog.getByRole('radio', { name: '卡片', exact: true });
   await expect(input).toBeFocused();
-  await input.press('End');
+  // Collapse the initial selection at its right edge. WebKit leaves it selected on End.
+  await input.press('ArrowRight');
   await captures.click();
   await expect(input).toBeFocused();
   await page.keyboard.type('123');
