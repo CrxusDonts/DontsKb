@@ -34,11 +34,7 @@ export function DialogOverlay({ className, ...props }: React.ComponentProps<type
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn(
-        'kb-modal-scrim fixed inset-0 z-50 bg-(--kb-scrim) backdrop-blur-(--kb-blur-scrim)',
-        'data-[state=open]:animate-[kb-scrim-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
-        className,
-      )}
+      className={cn('kb-modal-scrim fixed inset-0 z-50 bg-(--kb-scrim) backdrop-blur-(--kb-blur-scrim)', className)}
       {...props}
     />
   );
@@ -61,7 +57,6 @@ export function DialogContent({
         data-slot="dialog-content"
         className={cn(
           'kb-reading-sheet [--kb-elevation:var(--kb-shadow-overlay)] fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-kb-hero-panel p-6 font-kb-ui text-[13px] text-kb-ink outline-none',
-          'data-[state=open]:animate-[kb-dialog-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           sizes[size],
           className,
         )}

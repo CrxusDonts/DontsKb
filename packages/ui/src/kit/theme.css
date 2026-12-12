@@ -180,26 +180,6 @@
   }
 }
 
-@keyframes kb-dialog-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.975);
-  }
-}
-
-@keyframes kb-scrim-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes kb-panel-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 @keyframes kb-now-breathe {
   0%,
   100% {
@@ -270,31 +250,16 @@
   }
 }
 
-@keyframes kb-sheet-in {
-  from {
-    transform: translate(var(--kb-sheet-x), var(--kb-sheet-y));
-  }
-}
-@keyframes kb-sheet-out {
+/* Radix waits for animationend before unmounting. Transitions can reverse from an intermediate frame. */
+@keyframes kb-surface-exit {
   to {
-    transform: translate(var(--kb-sheet-x), var(--kb-sheet-y));
-  }
-}
-@keyframes kb-dialog-out {
-  to {
-    opacity: 0;
-    transform: translateY(4px) scale(0.985);
+    visibility: hidden;
   }
 }
 @keyframes kb-overlay-out {
   to {
     opacity: 0;
     transform: translateY(2px) scale(0.985);
-  }
-}
-@keyframes kb-scrim-out {
-  to {
-    opacity: 0;
   }
 }
 @keyframes kb-disclosure-in {
@@ -340,7 +305,10 @@
     transition-timing-function: var(--kb-ease-out);
   }
   [data-slot="tabs-content"][data-state="active"] {
-    animation: kb-content-enter var(--kb-dur-overlay) var(--kb-ease-out);
+    transition: opacity var(--kb-dur-overlay) var(--kb-ease-out);
+    @starting-style {
+      opacity: 0.62;
+    }
   }
   [data-slot="sheet-content"] {
     --kb-sheet-x: 0%;
@@ -355,17 +323,51 @@
   [data-slot="sheet-content"][data-side="bottom"] {
     --kb-sheet-y: 100%;
   }
+  /* Only newly displayed surfaces enter. Re-enabling motion must not replay a mounted dialog. */
+  :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] {
+    transition: opacity var(--kb-dur-overlay) var(--kb-ease-out);
+  }
+  [data-slot="dialog-content"][data-state="open"] {
+    transition:
+      opacity var(--kb-dur-overlay) var(--kb-ease-out),
+      transform var(--kb-dur-overlay) var(--kb-ease-out);
+  }
   [data-slot="sheet-content"][data-state="open"] {
-    animation: kb-sheet-in var(--kb-dur-panel) var(--kb-ease-out);
+    transition: transform var(--kb-dur-panel) var(--kb-ease-out);
+  }
+  @starting-style {
+    :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"] {
+      opacity: 0;
+    }
+    [data-slot="dialog-content"][data-state="open"] {
+      opacity: 0;
+      transform: translateY(6px) scale(0.975);
+    }
+    [data-slot="sheet-content"][data-state="open"] {
+      transform: translate(var(--kb-sheet-x), var(--kb-sheet-y));
+    }
+  }
+  :is([data-slot="sheet-content"], [data-slot="sheet-overlay"])[data-state="closed"] {
+    --kb-exit-duration: var(--kb-dur-overlay);
+  }
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="sheet-content"],
+    [data-slot="sheet-overlay"]
+  )[data-state="closed"] {
+    animation: kb-surface-exit var(--kb-exit-duration, var(--kb-dur-fast)) both;
+    transition:
+      opacity var(--kb-exit-duration, var(--kb-dur-fast)) ease-in,
+      transform var(--kb-exit-duration, var(--kb-dur-fast)) ease-in;
+    opacity: 0;
   }
   [data-slot="sheet-content"][data-state="closed"] {
-    animation: kb-sheet-out var(--kb-dur-overlay) ease-in both;
+    opacity: 1;
+    transform: translate(var(--kb-sheet-x), var(--kb-sheet-y));
   }
-  [data-slot="dialog-content"]:not([data-motion="custom"])[data-state="closed"] {
-    animation: kb-dialog-out var(--kb-dur-fast) ease-in both;
-  }
-  :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"])[data-state="closed"] {
-    animation: kb-scrim-out var(--kb-dur-fast) ease-in both;
+  [data-slot="dialog-content"][data-state="closed"] {
+    transform: translateY(4px) scale(0.985);
   }
   :is(
     [data-slot="dropdown-menu-content"],
@@ -415,6 +417,16 @@
   [data-slot="tabs-content"] {
     animation: none;
     transition: none;
+  }
+  /* Keep the exit name so Radix receives animationend even when reduction interrupts an exit. */
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="sheet-content"],
+    [data-slot="sheet-overlay"]
+  )[data-state="closed"] {
+    visibility: hidden;
+    animation: kb-surface-exit 0s both;
   }
 }
 
@@ -802,7 +814,13 @@
 /* 玻璃面板轻柔浮入（上移 8px + 淡入 300ms），降动效关闭。 */
 @utility kb-panel-enter {
   @media (prefers-reduced-motion: no-preference) {
-    animation: kb-panel-enter var(--kb-dur-panel) var(--kb-ease-out) both;
+    transition:
+      opacity var(--kb-dur-panel) var(--kb-ease-out),
+      transform var(--kb-dur-panel) var(--kb-ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(8px);
+    }
   }
 }
 

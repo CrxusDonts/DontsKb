@@ -38,6 +38,7 @@ class DocumentSearchDialog extends StatefulWidget {
 
 class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
   final _input = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scroll = ScrollController();
   late final _search = WorkspaceSearchController(
     currentApi: () => widget.api,
@@ -230,13 +231,68 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
 
     final compact = isCompactViewport(context);
     final viewport = MediaQuery.sizeOf(context);
+    // Under a phone keyboard, pinned actions can consume the entire result area.
+    final availableHeight =
+        viewport.height - MediaQuery.viewInsetsOf(context).vertical;
+    final shortWindow = availableHeight < 420;
+    final dense = availableHeight < 300;
+    final actions = <Widget>[
+      if (!_search.loading &&
+          _search.query.isNotEmpty &&
+          entries.isNotEmpty &&
+          (_search.cursor != null || _search.error != null))
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ShadButton.ghost(
+              size: ShadButtonSize.sm,
+              onPressed: _search.loadMore,
+              child: Text(_search.error == null ? '加载更多' : '重新搜索'),
+            ),
+          ),
+        ),
+      if (showQuickCreate)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          decoration: BoxDecoration(
+            color: kb.well.withValues(alpha: 0.35),
+            border: Border(top: BorderSide(color: kb.hairline, width: 0.5)),
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: QuickCreateRow(
+              query: _search.query,
+              onTap: () {
+                if (!_isComposing) {
+                  Navigator.pop<WorkspaceSearchChoice>(context, (
+                    kind: 'createDocument',
+                    id: _search.query,
+                    blockId: null,
+                  ));
+                }
+              },
+            ),
+          ),
+        ),
+    ];
 
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      insetPadding: compact
-          ? const EdgeInsets.fromLTRB(12, 16, 12, 16)
-          : const EdgeInsets.symmetric(horizontal: 40, vertical: 28),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 40,
+        vertical: dense
+            ? 6
+            : compact
+            ? 16
+            : 28,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 780,
@@ -250,11 +306,13 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             children: <Widget>[
               DocumentSearchHeaderBar(
                 compact: compact,
+                dense: dense,
                 loading:
                     _search.loading || (_showFilters && _search.loadingFilters),
                 scope: _search.scope,
                 filtersSelected: _showFilters || hasActiveFilters,
                 controller: _input,
+                focusNode: _inputFocus,
                 onKeyEvent: _handleKey,
                 onSubmitted: (_) => _openSelected(),
                 onScopeChanged: (value) => _resetSearch(scope: value),
@@ -269,6 +327,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
               if (_showFilters)
                 DocumentSearchFilterBar(
                   compact: compact,
+                  dense: dense,
                   scope: _search.scope,
                   tag: _search.tag,
                   tags: _search.tags,
@@ -290,6 +349,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                     final wide = constraints.maxWidth >= 660;
                     final list = DocumentSearchResultsList(
                       scrollController: _scroll,
+                      trailing: shortWindow ? actions : const [],
                       loading: _search.loading,
                       error: _search.error,
                       query: _search.query,
@@ -330,68 +390,21 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                   },
                 ),
               ),
-              if (!_search.loading &&
-                  _search.query.isNotEmpty &&
-                  entries.isNotEmpty &&
-                  (_search.cursor != null || _search.error != null))
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: kb.hairline, width: 0.5),
-                    ),
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ShadButton.ghost(
-                      size: ShadButtonSize.sm,
-                      onPressed: _search.loadMore,
-                      child: Text(_search.error == null ? '加载更多' : '重新搜索'),
-                    ),
-                  ),
-                ),
-              if (showQuickCreate)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  decoration: BoxDecoration(
-                    color: kb.well.withValues(alpha: 0.35),
-                    border: Border(
-                      top: BorderSide(color: kb.hairline, width: 0.5),
-                    ),
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: QuickCreateRow(
-                      query: _search.query,
-                      onTap: () {
-                        if (!_isComposing) {
-                          Navigator.pop<WorkspaceSearchChoice>(context, (
-                            kind: 'createDocument',
-                            id: _search.query,
-                            blockId: null,
-                          ));
-                        }
-                      },
-                    ),
-                  ),
-                ),
+              if (!shortWindow) ...actions,
               // Subtle keyboard hint footer (desktop only)
-              if (!compact) const DocumentSearchKeyboardFooter(),
+              if (!compact && !shortWindow)
+                const DocumentSearchKeyboardFooter(),
             ],
           ),
         ),
-      ).animate(effects: KbMotion.dialogInEffects(context)),
+      ),
     );
   }
 
   @override
   void dispose() {
     _search.dispose();
+    _inputFocus.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();

@@ -444,3 +444,113 @@ for (const [width, label] of [
     await expect(page).toHaveURL(/\/$/);
   });
 }
+
+test('home capture and scrim fade out together without flashing back before focus returns', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openHome(page);
+  const trigger = page.getByRole('button', { name: '快速收集', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '收集', exact: true });
+  await expect(dialog.getByRole('textbox', { name: '收集内容' })).toBeFocused();
+  // Stretch the same transition for sampling on busy machines that may skip a 110ms exit.
+  await page.addStyleTag({
+    content: '[data-slot="dialog-content"], [data-slot="dialog-overlay"] { --kb-dur-fast: 420ms; }',
+  });
+  const frames = await dialog.evaluate(async element => {
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]')!;
+    await Promise.all(element.getAnimations().map(animation => animation.finished));
+    element.querySelector<HTMLButtonElement>('[aria-label="关闭收集"]')!.click();
+    const samples = [];
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      if (!element.isConnected) break;
+      samples.push({
+        content: Number(getComputedStyle(element).opacity),
+        scrim: Number(getComputedStyle(overlay).opacity),
+      });
+    } while (performance.now() - start < 1200);
+    return samples;
+  });
+  expect(
+    frames.some(({ content, scrim }) => content < 1 && scrim < 1 && content > 0 && scrim > 0),
+    JSON.stringify(frames),
+  ).toBe(true);
+  for (const [i, frame] of frames.entries()) {
+    if (i > 0) expect(frame.content).toBeLessThanOrEqual(frames[i - 1]!.content + 0.01);
+  }
+  await expect(trigger).toBeFocused();
+});
+
+test('restoring motion leaves the open capture and home card in place', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openHome(page);
+  await page.getByRole('button', { name: '快速收集', exact: true }).click();
+  const input = page.getByRole('textbox', { name: '收集内容' });
+  await expect(input).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const active = await page
+    .locator('[data-slot="dialog-content"], [data-slot="dialog-overlay"], .kb-panel-enter')
+    .evaluateAll(async elements => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return elements.filter(el => el.getAnimations().length).map(el => el.getAttribute('data-slot') ?? 'card');
+    });
+  expect(active).toEqual([]);
+  await expect(input).toBeFocused();
+
+  // Changing the preference during exit must still unmount the modal and release focus.
+  await page.addStyleTag({
+    content:
+      '@media (prefers-reduced-motion: no-preference) { [data-slot="dialog-content"][data-state="closed"] { animation-duration: 5s !important; } }',
+  });
+  await input.press('Escape');
+  await expect(page.locator('[data-slot="dialog-content"]')).toHaveAttribute('data-state', 'closed');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('[data-slot="dialog-content"], [data-slot="dialog-overlay"]')).toHaveCount(0);
+  const trigger = page.getByRole('button', { name: '快速收集', exact: true });
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
+test('capture keeps global shortcuts out and returns to the same caret after cancelling a close', async ({ page }) => {
+  await openHome(page);
+  await page.getByRole('button', { name: '快速收集', exact: true }).click();
+  const input = page.getByRole('textbox', { name: '收集内容' });
+  await input.fill('原来想法');
+  await input.evaluate(el => (el as HTMLTextAreaElement).setSelectionRange(2, 2));
+  await input.press('Control+k');
+  await expect(page.getByRole('dialog', { name: '命令面板' })).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  const leave = page.getByRole('dialog', { name: '有修改尚未保存' });
+  await expect(leave).toBeVisible();
+  await leave.getByRole('button', { name: '继续收集' }).click();
+  await expect(input).toBeFocused();
+  await page.keyboard.insertText('的');
+  await expect(input).toHaveValue('原来的想法');
+});
+
+test('capture ignores Escape during composition, but accepts a subsequent deliberate Escape', async ({ page }) => {
+  await openHome(page);
+  await page.getByRole('button', { name: '快速收集', exact: true }).click();
+  const input = page.getByRole('textbox', { name: '收集内容' });
+  await input.fill('记录');
+  await input.dispatchEvent('compositionstart');
+  await input.press('Escape');
+  await input.dispatchEvent('compositionend');
+  await input.dispatchEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 229, isComposing: true });
+  const leave = page.getByRole('dialog', { name: '有修改尚未保存' });
+  await expect(leave).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(leave).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('记录');
+});

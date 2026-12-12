@@ -72,7 +72,7 @@ export function ContextPanel({
   onSwitchToAgent,
 }: ContextPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
-  const present = useContextPanelMotion(open, panelRef);
+  const present = useContextPanelMotion(open, panelRef, embedded);
   const [localActiveTab, setLocalActiveTab] = useState<ContextTab>('Outline');
   const activeTab = controlledActiveTab ?? localActiveTab;
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<ContextTab>>(() => new Set([activeTab]));

@@ -67,6 +67,8 @@ function Fixture() {
         onQueryChange={setQuery}
         onOpenCapture={id => setOpened(`/captures/${id}`)}
         onOpenDocument={setOpened}
+        onPeekDocument={(id, block) => setOpened(`preview/${id}/${block}`)}
+        onCreatePageWithTitle={title => setOpened(`new/${title}`)}
       />
       <button onClick={() => dialog.current?.showModal()}>打开筛选弹窗</button>
       <dialog ref={dialog} aria-label="筛选检查" style={{ padding: 32, background: 'var(--kb-surface)' }}>

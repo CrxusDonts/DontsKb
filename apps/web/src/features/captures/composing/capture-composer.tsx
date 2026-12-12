@@ -1,4 +1,5 @@
 import { backendData } from '@dontskb/api-client';
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useRouter } from '@tanstack/react-router';
@@ -7,7 +8,7 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { useBackendClient } from '../../../app/providers';
 import { registerDesktopDeparture } from '../../../platform/desktop-lifecycle';
 import { platformStorageName } from '../../../platform/storage-scope';
-import { prefersReducedMotion, usePrefersReducedMotion } from '../../../ui/use-media-query';
+import { prefersReducedMotion } from '../../../ui/use-media-query';
 import { type AssetApi, createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
@@ -41,67 +42,62 @@ type ComposerSurface = {
   requestClose: RefObject<(() => Promise<void>) | null>;
 };
 
-function animateComposer(dialog: HTMLDivElement | null, close: boolean) {
-  if (prefersReducedMotion() || !dialog?.animate) return undefined;
-  return dialog.animate(
-    close
-      ? [
-          { opacity: 1, transform: 'translateY(0)' },
-          { opacity: 0, transform: 'translateY(12px)' },
-        ]
-      : [
-          { opacity: 0, transform: 'translateY(12px)' },
-          { opacity: 1, transform: 'translateY(0)' },
-        ],
-    { duration: close ? 140 : 200, easing: close ? 'ease-in' : 'ease-out' },
-  );
-}
-
 export function CaptureComposer(props: CaptureComposerProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const requestClose = useRef<(() => Promise<void>) | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
-  const reducedMotion = usePrefersReducedMotion();
+  const composing = useRef(false);
+  const [exiting, setExiting] = useState(false);
   if (props.open && !wasOpen.current)
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   wasOpen.current = props.open;
 
-  useLayoutEffect(() => {
-    if (!props.open || !dialog.current || reducedMotion) return;
-    const animation = animateComposer(dialog.current, false);
-    return () => {
-      animation?.cancel();
-    };
-  }, [props.open, reducedMotion]);
+  if (!props.open && exiting) setExiting(false);
+
+  function requestExit() {
+    // Home unmounts the composer on close. Let Radix finish the content and scrim together first.
+    if (!dialog.current?.getAnimations || prefersReducedMotion()) props.onClose();
+    else setExiting(true);
+  }
 
   function close() {
+    if (exiting) return;
     if (requestClose.current) void requestClose.current();
-    else props.onClose();
+    else requestExit();
   }
 
   return (
     <Dialog
-      open={props.open}
+      open={props.open && !exiting}
       onOpenChange={next => {
         if (!next) close();
       }}
     >
       <DialogContent
         ref={dialog}
-        data-motion="custom"
         aria-describedby={undefined}
         onCloseAutoFocus={event => {
           event.preventDefault();
           const target = opener.current;
+          if (exiting && props.open) props.onClose();
           requestAnimationFrame(() => {
             if (target?.isConnected) target.focus({ preventScroll: true });
           });
         }}
         className="kb-reading-sheet w-[calc(100%-2rem)] max-w-[680px] rounded-kb-hero-panel border-0 p-6 [&>button:last-child]:hidden"
+        onCompositionStartCapture={() => {
+          composing.current = true;
+        }}
+        onCompositionEndCapture={() => {
+          composing.current = false;
+        }}
+        onBlurCapture={() => {
+          composing.current = false;
+        }}
         onEscapeKeyDown={event => {
           event.preventDefault();
-          close();
+          if (!composing.current && !isImeComposing(event)) close();
         }}
         onPointerDownOutside={event => {
           event.preventDefault();
@@ -116,9 +112,15 @@ export function CaptureComposer(props: CaptureComposerProps) {
           <IconButton variant="glass" size="sm" label="关闭收集" icon={<XIcon aria-hidden="true" />} onClick={close} />
         </header>
         {props.store ? (
-          <OwnedCaptureComposer {...props} store={props.store} dialog={dialog} requestClose={requestClose} />
+          <OwnedCaptureComposer
+            {...props}
+            onClose={requestExit}
+            store={props.store}
+            dialog={dialog}
+            requestClose={requestClose}
+          />
         ) : props.open ? (
-          <AuthenticatedCaptureComposer {...props} dialog={dialog} requestClose={requestClose} />
+          <AuthenticatedCaptureComposer {...props} onClose={requestExit} dialog={dialog} requestClose={requestClose} />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -185,7 +187,6 @@ function OwnedCaptureComposer({
   store,
   session = authSession,
   disposeStore = false,
-  dialog,
   requestClose,
   api: override,
   assetApi: assetOverride,
@@ -217,7 +218,6 @@ function OwnedCaptureComposer({
   );
 
   const router = useRouter({ warn: false });
-  const reducedMotion = usePrefersReducedMotion();
   const client = useBackendClient();
   const api = useMemo(() => override ?? createCaptureWriterApi(client), [client, override]);
   const assets = useMemo(() => assetOverride ?? createAssetApi(client), [client, assetOverride]);
@@ -228,7 +228,6 @@ function OwnedCaptureComposer({
   const [error, setError] = useState('');
   const [finalMessage, setFinalMessage] = useState('');
   const closing = useRef(false);
-  const animation = useRef<Animation | null>(null);
 
   const sessionState = useCaptureDraftSession({
     store,
@@ -311,13 +310,6 @@ function OwnedCaptureComposer({
     onMessage: setFinalMessage,
   });
 
-  function motion(closeDialog: boolean) {
-    animation.current?.cancel();
-    const result = animateComposer(dialog.current, closeDialog);
-    animation.current = result ?? null;
-    return result;
-  }
-
   useLayoutEffect(() => {
     requestClose.current = open ? close : null;
     return () => {
@@ -328,11 +320,7 @@ function OwnedCaptureComposer({
   useEffect(() => {
     if (!open) return;
     closing.current = false;
-    if (reducedMotion) animation.current?.cancel();
-    return () => {
-      animation.current?.cancel();
-    };
-  }, [open, store, reducedMotion]);
+  }, [open, store]);
 
   useEffect(() => {
     if (draft && open) input.current?.focus({ preventScroll: true });
@@ -388,12 +376,6 @@ function OwnedCaptureComposer({
         return;
       }
       if (!ownsClose()) return;
-      try {
-        await motion(true)?.finished;
-      } catch {
-        if (!ownsClose() || !prefersReducedMotion()) return;
-      }
-      if (!ownsClose()) return;
       onClose();
     } finally {
       if (ownsClose()) closing.current = false;
@@ -431,7 +413,7 @@ function OwnedCaptureComposer({
 
   return (
     <>
-      <CaptureComposerLeaveDialog message={leaveConfirmation?.message} onResolve={resolveLeave} />
+      <CaptureComposerLeaveDialog message={leaveConfirmation?.message} onResolve={resolveLeave} inputRef={input} />
       <CaptureComposerBody
         draft={draft}
         status={status}

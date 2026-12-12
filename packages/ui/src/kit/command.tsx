@@ -2,6 +2,7 @@ import { Command as CommandPrimitive } from 'cmdk';
 import { Search } from 'lucide-react';
 import type * as React from 'react';
 import { useRef } from 'react';
+import { Button } from './button';
 import { cn } from './cn';
 import { Dialog, DialogContent, DialogTitle } from './dialog';
 import { Kbd } from './kbd';
@@ -60,7 +61,21 @@ export function CommandDialog({
       >
         <DialogTitle className="sr-only p-0">{title}</DialogTitle>
         <Command label={title} className="min-h-0 rounded-none bg-transparent" {...commandProps}>
-          {children}
+          <div
+            className="contents"
+            onKeyDown={event => {
+              // cmdk listens at the root. A focused filter or action owns its own Enter and arrow keys.
+              const target = event.target;
+              if (
+                target instanceof Element &&
+                !target.closest('[data-slot="command-input"], [data-slot="command-item"]')
+              ) {
+                event.stopPropagation();
+              }
+            }}
+          >
+            {children}
+          </div>
         </Command>
         {footer != null ? (
           <div
@@ -75,11 +90,15 @@ export function CommandDialog({
   );
 }
 
-export function CommandInput({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+export function CommandInput({
+  className,
+  onClear,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Input> & { onClear?: (() => void) | undefined }) {
   return (
     <div
       data-slot="command-input-wrapper"
-      className="flex h-12 shrink-0 items-center gap-2.5 border-b border-kb-hairline/80 px-4 pr-12"
+      className="flex h-12 shrink-0 items-center gap-2.5 border-b border-kb-hairline/80 px-4 pr-12 pointer-coarse:h-14 pointer-coarse:pr-16"
     >
       <Search aria-hidden="true" className="size-4 shrink-0 text-kb-ink-2" />
       <CommandPrimitive.Input
@@ -90,6 +109,17 @@ export function CommandInput({ className, ...props }: React.ComponentProps<typeo
         )}
         {...props}
       />
+      {onClear && (
+        <Button
+          aria-label="清空搜索词"
+          type="button"
+          variant="ghost"
+          className="min-w-11 px-2 text-kb-ink-2 pointer-coarse:min-h-11"
+          onClick={onClear}
+        >
+          清空
+        </Button>
+      )}
     </div>
   );
 }

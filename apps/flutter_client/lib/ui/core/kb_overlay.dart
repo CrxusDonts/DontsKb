@@ -124,30 +124,6 @@ Future<T?> showKbDialog<T>({
         final content = Builder(builder: builder);
         return themes.wrap(useSafeArea ? SafeArea(child: content) : content);
       },
-      transitionBuilder: (routeContext, animation, _, child) {
-        if (!animate) return child;
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: KbMotion.easeOut,
-          reverseCurve: KbMotion.easeIn,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: AnimatedBuilder(
-            animation: curved,
-            child: child,
-            builder: (context, inner) {
-              final t = curved.value;
-              final scale = 0.96 + 0.04 * t;
-              final dy = 6.0 * (1 - t);
-              return Transform.translate(
-                offset: Offset(0, dy),
-                child: Transform.scale(scale: scale, child: inner),
-              );
-            },
-          ),
-        );
-      },
     ),
   );
 }
@@ -156,7 +132,6 @@ class _KbDialogRoute<T> extends RawDialogRoute<T> {
   _KbDialogRoute(
     this._reverseTransitionDuration, {
     required super.pageBuilder,
-    required super.transitionBuilder,
     required super.transitionDuration,
     super.barrierDismissible,
     super.barrierColor,
@@ -165,6 +140,42 @@ class _KbDialogRoute<T> extends RawDialogRoute<T> {
   });
 
   final Duration _reverseTransitionDuration;
+  CurvedAnimation? _progress;
+  bool _skipMotion = false;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (transitionDuration == Duration.zero) return child;
+    // Keep the subtree mounted if the system preference changes mid-flight.
+    // The next dialog will read the current preference on open.
+    _skipMotion = _skipMotion || KbMotion.isReduced(context);
+    final progress = _skipMotion
+        ? kAlwaysCompleteAnimation
+        : _progress ??= CurvedAnimation(
+            parent: animation,
+            curve: KbMotion.easeOut,
+            reverseCurve: KbMotion.easeIn,
+          );
+    final t = progress.value;
+    return FadeTransition(
+      opacity: progress,
+      child: Transform.translate(
+        offset: Offset(0, 6 * (1 - t)),
+        child: Transform.scale(scale: 0.96 + 0.04 * t, child: child),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _progress?.dispose();
+    super.dispose();
+  }
 
   @override
   Duration get reverseTransitionDuration => _reverseTransitionDuration;

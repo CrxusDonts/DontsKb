@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { useEffect } from 'react';
 
 export interface ShellShortcutHandlers {
   onCommandPalette?: () => void;
@@ -14,7 +14,7 @@ export function useShellShortcuts(handlers: ShellShortcutHandlers): void {
   const { onCommandPalette, onCreatePage, onAgent, onDetails, onToggleSidebar, onShortcutHelp } = handlers;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isImeComposing(event) || !(event.metaKey || event.ctrlKey)) return;
+      if (event.defaultPrevented || isImeComposing(event) || !(event.metaKey || event.ctrlKey)) return;
       if (event.altKey) {
         if (!event.shiftKey && event.code === 'KeyN' && onCreatePage) {
           event.preventDefault();

@@ -138,7 +138,7 @@ export function ReferencesSummary({
     );
   }
   return (
-    <div className="mb-[22px] flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs leading-normal text-kb-fg-muted kb-content-enter">
+    <div className="mb-[22px] flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs leading-normal text-kb-fg-muted">
       <nav aria-label="页面引用关系" className="inline-flex flex-wrap items-center gap-3">
         <span className="tabular-nums">{characters.toLocaleString('zh-CN')} 字</span>
         {outgoingCount > 0 && (

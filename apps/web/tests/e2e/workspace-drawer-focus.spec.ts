@@ -41,6 +41,11 @@ test('drawer permits nested search and blocks background scrolling', async ({ pa
   await page.keyboard.press('Escape');
   await expect(search).toBeFocused();
   await expect(drawer).toBeVisible();
+  await search.press('Control+k');
+  const field = page.getByRole('combobox', { name: '搜索页面、卡片或命令' });
+  await expect(field).toBeFocused();
+  await field.press('Escape');
+  await expect(search).toBeFocused();
   const main = page.locator('main');
   const before = await main.evaluate(node => node.scrollTop);
   await page.mouse.move(370, 600);

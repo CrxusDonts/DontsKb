@@ -55,7 +55,18 @@ export function CommandPaletteFilterBar({
   onClearFilters: () => void;
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline px-3.5 py-2">
+    <div
+      className="flex shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-kb-hairline px-3.5 py-2"
+      onMouseDown={event => {
+        if (
+          event.button === 0 &&
+          event.target instanceof Element &&
+          event.target.closest('[data-slot="segmented-item"]') &&
+          document.activeElement?.matches('[data-slot="command-input"]')
+        )
+          event.preventDefault();
+      }}
+    >
       <Segmented
         size="sm"
         aria-label="搜索范围"

@@ -2,9 +2,22 @@ import 'package:flutter/widgets.dart';
 
 import 'kb_motion_tokens.dart';
 
-/// Moves the current pure-Flutter view into place with a crisp Native arrival
-/// (`200ms`, `Curves.easeOutCubic`, fade `0 -> 1` + `8px` upward glide) when
-/// [destination] changes.
+// Keep content readable from the first frame, including during rapid navigation.
+Widget _arrivingView(Animation<double> progress, double offsetY, Widget child) {
+  return FadeTransition(
+    opacity: progress.drive(Tween<double>(begin: 0.62, end: 1)),
+    child: AnimatedBuilder(
+      animation: progress,
+      child: child,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, offsetY * (1 - progress.value)),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// Gently reveals the current pure-Flutter view when [destination] changes.
 ///
 /// Set [enabled] to `false` whenever [child] hosts a native platform view
 /// (`EditorView` / `AppKitView` / `AndroidViewSurface` / `WebViewWidget`) so
@@ -19,7 +32,7 @@ class KbViewTransition extends StatefulWidget {
     this.enabled = true,
     this.duration = KbMotion.view,
     this.curve = KbMotion.easeOut,
-    this.slideOffsetY = 8.0,
+    this.slideOffsetY = 5.0,
   });
 
   final Object? destination;
@@ -75,6 +88,7 @@ class _KbViewTransitionState extends State<KbViewTransition>
       return;
     }
     if (oldWidget.destination != widget.destination &&
+        !_controller.isAnimating &&
         !KbMotion.isReduced(context)) {
       _controller.forward(from: 0);
     }
@@ -86,17 +100,7 @@ class _KbViewTransitionState extends State<KbViewTransition>
     if (!widget.enabled || _controller.isCompleted) {
       return keyedChild;
     }
-    return FadeTransition(
-      opacity: _curved,
-      child: AnimatedBuilder(
-        animation: _curved,
-        child: keyedChild,
-        builder: (context, child) => Transform.translate(
-          offset: Offset(0, widget.slideOffsetY * (1 - _curved.value)),
-          child: child,
-        ),
-      ),
-    );
+    return _arrivingView(_curved, widget.slideOffsetY, keyedChild);
   }
 
   @override
@@ -184,26 +188,25 @@ class _KbAnimatedIndexedStackState extends State<KbAnimatedIndexedStack>
       if (KbMotion.isReduced(context) ||
           widget.unanimatedIndices.contains(widget.index)) {
         _controller.value = 1;
-      } else {
+      } else if (!_controller.isAnimating) {
         _controller.forward(from: 0);
       }
     }
   }
 
   Widget _wrapSlot(int i, Widget child) {
-    if (widget.unanimatedIndices.contains(i)) {
-      return child;
-    }
     final active = i == widget.index;
-    return FadeTransition(
-      opacity: active ? _curved : kAlwaysCompleteAnimation,
-      child: AnimatedBuilder(
-        animation: _curved,
-        child: child,
-        builder: (context, inner) {
-          final dy = active ? widget.slideOffsetY * (1 - _curved.value) : 0.0;
-          return Transform.translate(offset: Offset(0, dy), child: inner);
-        },
+    return TickerMode(
+      enabled: active,
+      child: ExcludeFocus(
+        excluding: !active,
+        child: widget.unanimatedIndices.contains(i)
+            ? child
+            : _arrivingView(
+                active ? _curved : kAlwaysCompleteAnimation,
+                widget.slideOffsetY,
+                child,
+              ),
       ),
     );
   }

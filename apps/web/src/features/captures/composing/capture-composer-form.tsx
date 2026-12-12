@@ -9,17 +9,20 @@ import {
   Link as LinkIcon,
   Inbox as TrayIcon,
 } from 'lucide-react';
-import type { RefObject } from 'react';
+import { type RefObject, useRef } from 'react';
 import { CaptureComposerAttachments, CaptureComposerExtraFields } from './capture-composer-fields';
 import type { CaptureDraft } from './capture-store';
 
 export function CaptureComposerLeaveDialog({
   message,
   onResolve,
+  inputRef,
 }: {
   message: string | undefined;
   onResolve: (confirmed: boolean) => void;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
 }) {
+  const returnTo = useRef<HTMLElement | null>(null);
   return (
     <Dialog
       open={Boolean(message)}
@@ -27,14 +30,41 @@ export function CaptureComposerLeaveDialog({
         if (!next) onResolve(false);
       }}
     >
-      <DialogContent size="sm" className="kb-reading-sheet rounded-kb-hero-panel">
+      <DialogContent
+        size="sm"
+        className="kb-reading-sheet rounded-kb-hero-panel"
+        onKeyDown={event => {
+          // Focus can enter the confirmation before Radix updates its stack of dismissable layers.
+          if (event.key === 'Escape' && !isImeComposing(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+            onResolve(false);
+          }
+        }}
+        onOpenAutoFocus={() => {
+          const active = document.activeElement;
+          returnTo.current =
+            active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement ? active : inputRef.current;
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          const target = returnTo.current;
+          if (target?.isConnected && !target.closest('[inert]')) target.focus({ preventScroll: true });
+        }}
+      >
         <DialogTitle>有修改尚未保存</DialogTitle>
         <DialogDescription>{message}</DialogDescription>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onResolve(false)}>
             继续收集
           </Button>
-          <Button variant="primary" onClick={() => onResolve(true)}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              returnTo.current = null;
+              onResolve(true);
+            }}
+          >
             保留草稿并关闭
           </Button>
         </DialogFooter>

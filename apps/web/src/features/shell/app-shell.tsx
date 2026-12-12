@@ -357,6 +357,7 @@ export function AppShell({
           {(!reducedMotion || drawerOpen) && (
             <SheetContent
               side="left"
+              data-shell-sidebar-sheet=""
               showCloseButton={!sidebarHandlesDrawerClose}
               onKeyDownCapture={event => dismissSheet(event, () => dispatch({ type: 'setDrawer', open: false }))}
               aria-describedby={undefined}

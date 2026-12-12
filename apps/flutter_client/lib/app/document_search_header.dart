@@ -9,10 +9,12 @@ class DocumentSearchHeaderBar extends StatelessWidget {
   const DocumentSearchHeaderBar({
     super.key,
     required this.compact,
+    required this.dense,
     required this.loading,
     required this.scope,
     required this.filtersSelected,
     required this.controller,
+    required this.focusNode,
     required this.onKeyEvent,
     required this.onSubmitted,
     required this.onScopeChanged,
@@ -21,10 +23,12 @@ class DocumentSearchHeaderBar extends StatelessWidget {
   });
 
   final bool compact;
+  final bool dense;
   final bool loading;
   final String scope;
   final bool filtersSelected;
   final TextEditingController controller;
+  final FocusNode focusNode;
   final FocusOnKeyEventCallback onKeyEvent;
   final ValueChanged<String> onSubmitted;
   final ValueChanged<String> onScopeChanged;
@@ -65,6 +69,10 @@ class DocumentSearchHeaderBar extends StatelessWidget {
         child: TextField(
           key: const ValueKey('command-palette-input'),
           autofocus: true,
+          focusNode: focusNode,
+          textInputAction: TextInputAction.search,
+          // An empty or still-loading search has no destination to focus.
+          onEditingComplete: () {},
           controller: controller,
           maxLength: 200,
           cursorColor: kb.amber,
@@ -107,56 +115,67 @@ class DocumentSearchHeaderBar extends StatelessWidget {
               : Icon(LucideIcons.search, size: 16, color: kb.ink2),
           const SizedBox(width: 10),
           inputField,
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) {
+              if (value.text.isEmpty ||
+                  (value.isComposingRangeValid &&
+                      !value.composing.isCollapsed)) {
+                return const SizedBox.shrink();
+              }
+              return WorkspaceIconButton(
+                tooltip: '清空搜索词',
+                icon: LucideIcons.circleX,
+                size: 30,
+                iconSize: 16,
+                onPressed: () {
+                  controller.clear();
+                  focusNode.requestFocus();
+                },
+              );
+            },
+          ),
         ],
       ),
     );
 
+    final stacked =
+        compact && !(dense && MediaQuery.sizeOf(context).width >= 560);
     return Container(
       padding: EdgeInsets.fromLTRB(
         compact ? 14 : 16,
-        14,
+        dense ? 5 : 14,
         compact ? 12 : 14,
-        12,
+        dense ? 5 : 12,
       ),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),
       ),
-      child: compact
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(child: searchPill),
-                    const SizedBox(width: 6),
-                    filterButton,
-                    const SizedBox(width: 2),
-                    WorkspaceIconButton(
-                      tooltip: '关闭',
-                      icon: LucideIcons.x,
-                      size: 30,
-                      iconSize: 15,
-                      onPressed: onClose,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: _scopeSegmented(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(child: searchPill),
+              if (!stacked) ...[const SizedBox(width: 10), _scopeSegmented()],
+              const SizedBox(width: 6),
+              filterButton,
+              if (compact) ...[
+                const SizedBox(width: 2),
+                WorkspaceIconButton(
+                  tooltip: '关闭',
+                  icon: LucideIcons.x,
+                  size: 30,
+                  iconSize: 15,
+                  onPressed: onClose,
                 ),
               ],
-            )
-          : Row(
-              children: <Widget>[
-                Expanded(child: searchPill),
-                const SizedBox(width: 10),
-                _scopeSegmented(),
-                const SizedBox(width: 6),
-                filterButton,
-              ],
-            ),
+            ],
+          ),
+          if (stacked) ...[SizedBox(height: dense ? 4 : 10), _scopeSegmented()],
+        ],
+      ),
     );
   }
 }
@@ -165,6 +184,7 @@ class DocumentSearchFilterBar extends StatelessWidget {
   const DocumentSearchFilterBar({
     super.key,
     required this.compact,
+    required this.dense,
     required this.scope,
     required this.tag,
     required this.tags,
@@ -179,6 +199,7 @@ class DocumentSearchFilterBar extends StatelessWidget {
   });
 
   final bool compact;
+  final bool dense;
   final String scope;
   final String tag;
   final List<String> tags;
@@ -241,11 +262,9 @@ class DocumentSearchFilterBar extends StatelessWidget {
     );
 
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        compact ? 14 : 16,
-        10,
-        compact ? 14 : 16,
-        10,
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 14 : 16,
+        vertical: dense ? 4 : 10,
       ),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: kb.hairline, width: 0.5)),

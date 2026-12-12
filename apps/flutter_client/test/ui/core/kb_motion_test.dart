@@ -513,6 +513,40 @@ void main() {
     },
   );
 
+  testWidgets('dialog settles in place when motion is reduced mid-entrance', (
+    tester,
+  ) async {
+    final home = Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showKbDialog<void>(
+          context: context,
+          builder: (_) => const Dialog(child: Text('内容')),
+        ),
+        child: const Text('打开'),
+      ),
+    );
+    final content = find.text('内容');
+    final fade = find.ancestor(
+      of: content,
+      matching: find.byType(FadeTransition),
+    );
+    double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
+    await tester.pumpWidget(_motionTestApp(home));
+    await tester.tap(find.text('打开'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 35));
+    final element = tester.element(content);
+    expect(opacity(), inExclusiveRange(0, 1));
+    await tester.pumpWidget(_motionTestApp(home, disableAnimations: true));
+    expect(opacity(), 1);
+    await tester.pumpWidget(_motionTestApp(home));
+    expect(opacity(), 1);
+    expect(tester.element(content), same(element));
+    Navigator.of(element).pop();
+    await tester.pumpAndSettle();
+    expect(content, findsNothing);
+  });
+
   testWidgets(
     'showKbDialog animates pure-Flutter dialogs, bypasses platform views, and settles cleanly',
     (tester) async {

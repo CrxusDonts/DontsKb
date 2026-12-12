@@ -41,11 +41,21 @@ void main() {
       tester.testTextInput.updateEditingValue(draft);
       await tester.pumpWidget(frame('b'));
       final first = tester.getTopLeft(field);
+      final arrival = find
+          .descendant(
+            of: find.byType(KbViewTransition),
+            matching: find.byType(FadeTransition),
+          )
+          .first;
+      double opacity() => tester.widget<FadeTransition>(arrival).opacity.value;
+      expect(opacity(), inExclusiveRange(0.5, 1));
       await tester.pump(const Duration(milliseconds: 40));
       final middle = tester.getTopLeft(field);
       expect(middle.dy, inExclusiveRange(origin.dy, first.dy));
+      final visible = opacity();
       await tester.pumpWidget(frame('c'));
-      expect(tester.getTopLeft(field), first);
+      expect(tester.getTopLeft(field), middle);
+      expect(opacity(), visible);
       await tester.pump(const Duration(milliseconds: 30));
       await tester.pumpWidget(frame('c', reduced: true));
       expect(tester.getTopLeft(field), origin);
@@ -60,4 +70,41 @@ void main() {
       expect(tester.getTopLeft(field), origin);
     },
   );
+
+  for (final sizeToActive in [false, true]) {
+    testWidgets(
+      'inactive tabs pause tickers and rapid changes stay visible (sizeToActive=$sizeToActive)',
+      (tester) async {
+        Widget frame(int index) => MaterialApp(
+          home: KbAnimatedIndexedStack(
+            index: index,
+            sizeToActive: sizeToActive,
+            unanimatedIndices: const {2},
+            children: const [Text('a'), Text('b'), Text('native')],
+          ),
+        );
+        Finder tab(String label) => find.text(label, skipOffstage: false);
+        bool ticking(String label) =>
+            TickerMode.valuesOf(tester.element(tab(label))).enabled;
+        await tester.pumpWidget(frame(0));
+        final a = tester.element(tab('a'));
+        expect(ticking('a'), isTrue);
+        expect(ticking('b'), isFalse);
+        expect(ticking('native'), isFalse);
+        final origin = tester.getTopLeft(tab('a'));
+        await tester.pumpWidget(frame(1));
+        expect(ticking('a'), isFalse);
+        expect(ticking('b'), isTrue);
+        await tester.pump(const Duration(milliseconds: 40));
+        final middle = tester.getTopLeft(tab('b'));
+        expect(middle.dy, greaterThan(origin.dy));
+        await tester.pumpWidget(frame(0));
+        expect(tester.element(tab('a')), same(a));
+        expect(tester.getTopLeft(tab('a')), middle);
+        await tester.pumpWidget(frame(2));
+        expect(ticking('native'), isTrue);
+        expect(tester.getTopLeft(tab('native')), origin);
+      },
+    );
+  }
 }

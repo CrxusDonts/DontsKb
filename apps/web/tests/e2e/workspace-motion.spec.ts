@@ -1,5 +1,5 @@
-import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
+import { openDetails } from './support/shell';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires in-memory Vite fixtures.');
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
@@ -102,7 +102,22 @@ test('changing reduced motion cancels the current tree and details animations', 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => page.locator('.context-panel').evaluate(el => el.getAnimations().length)).toBe(0);
   await expect(page.getByRole('dialog', { name: '页面详情', exact: true })).toContainText('页面详情');
+  await expect(page.locator('nav[aria-label="页面引用关系"]')).toBeVisible();
+  await expect(page.locator('.context-panel [data-slot="tabs-content"][data-state="active"]')).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const replay = await page
+    .locator(
+      '.context-panel, [data-slot="sheet-content"], [data-slot="sheet-overlay"], [data-slot="tabs-content"], nav[aria-label="页面引用关系"]',
+    )
+    .evaluateAll(async elements => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return elements
+        .map(el => (el.matches('nav') ? el.parentElement! : el))
+        .filter(el => el.getAnimations().length)
+        .map(el => el.getAttribute('data-slot') ?? el.className);
+    });
+  expect(replay).toEqual([]);
   await close.evaluate(el => (el as HTMLButtonElement).click());
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.getByRole('complementary', { name: '页面详情', exact: true })).not.toBeVisible();

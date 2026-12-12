@@ -112,6 +112,22 @@ void main() {
 
     Future<void> search([String query = '命中']) async {
       await tester.tap(find.text('搜索或执行命令'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final panel = find
+          .descendant(
+            of: find.byType(DocumentSearchDialog),
+            matching: find.byType(KbGlassPanel),
+          )
+          .first;
+      // The route already supplies the dialog transition.
+      tester.element(panel).visitAncestorElements((element) {
+        expect(
+          element.widget,
+          isNot(anyOf(isA<FadeTransition>(), isA<ScaleTransition>())),
+        );
+        return element.widget is! DocumentSearchDialog;
+      });
       await tester.pumpAndSettle();
       await tester.enterText(
         find.descendant(

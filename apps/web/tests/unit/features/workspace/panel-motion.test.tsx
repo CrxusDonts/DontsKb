@@ -41,3 +41,18 @@ it('reduced motion removes a closed panel immediately without starting an animat
   rerender(<ContextPanel open={false} onCollapse={() => {}} />);
   expect(container.querySelector('aside')).toBeNull();
 });
+
+it('leaves motion to the shell when details are embedded in a drawer or inline panel', () => {
+  const animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
+  const original = HTMLElement.prototype.animate;
+  HTMLElement.prototype.animate = animate;
+  try {
+    const { rerender, container } = render(<ContextPanel embedded onCollapse={() => {}} />);
+    expect(container.querySelector('.context-panel')).not.toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+    rerender(<ContextPanel embedded open={false} onCollapse={() => {}} />);
+    expect(container.querySelector('.context-panel')).toBeNull();
+  } finally {
+    HTMLElement.prototype.animate = original;
+  }
+});

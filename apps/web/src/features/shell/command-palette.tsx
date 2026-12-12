@@ -287,6 +287,19 @@ export function CommandPalette({
         placeholder="搜索页面、卡片或命令"
         value={query}
         onValueChange={onQueryChange}
+        onKeyDown={event => {
+          // Home and End edit the query. ArrowUp and ArrowDown navigate the results.
+          if (event.key === 'Home' || event.key === 'End') event.stopPropagation();
+        }}
+        onClear={
+          query && !isComposing
+            ? () => {
+                onQueryChange('');
+                setActiveValue('');
+                focusInput();
+              }
+            : undefined
+        }
         aria-busy={search.isPending || search.isLoadingMore}
         onCompositionStart={() => {
           compositionRef.current = true;

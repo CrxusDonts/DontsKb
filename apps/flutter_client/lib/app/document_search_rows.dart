@@ -40,6 +40,7 @@ class DocumentSearchResultsList extends StatelessWidget {
   const DocumentSearchResultsList({
     super.key,
     required this.scrollController,
+    required this.trailing,
     required this.loading,
     required this.error,
     required this.query,
@@ -54,6 +55,7 @@ class DocumentSearchResultsList extends StatelessWidget {
   });
 
   final ScrollController scrollController;
+  final List<Widget> trailing;
   final bool loading;
   final String? error;
   final String query;
@@ -90,17 +92,23 @@ class DocumentSearchResultsList extends StatelessWidget {
       final action = retry ? onRetry : onSearchAll;
       return Center(
         child: SingleChildScrollView(
-          child: KbEmptyState(
-            icon: retry ? LucideIcons.circleAlert : LucideIcons.search,
-            title: error ?? '没有匹配结果',
-            description: action == null ? '换个关键词试试。' : null,
-            action: action == null
-                ? null
-                : ShadButton.outline(
-                    size: ShadButtonSize.sm,
-                    onPressed: action,
-                    child: Text(retry ? '重新搜索' : '在全部内容中搜索'),
-                  ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              KbEmptyState(
+                icon: retry ? LucideIcons.circleAlert : LucideIcons.search,
+                title: error ?? '没有匹配结果',
+                description: action == null ? '换个关键词试试。' : null,
+                action: action == null
+                    ? null
+                    : ShadButton.outline(
+                        size: ShadButtonSize.sm,
+                        onPressed: action,
+                        child: Text(retry ? '重新搜索' : '在全部内容中搜索'),
+                      ),
+              ),
+              ...trailing,
+            ],
           ),
         ),
       );
@@ -110,8 +118,9 @@ class DocumentSearchResultsList extends StatelessWidget {
     return ListView.builder(
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-      itemCount: rows.length,
+      itemCount: rows.length + trailing.length,
       itemBuilder: (context, index) {
+        if (index >= rows.length) return trailing[index - rows.length];
         final row = rows[index];
         if (row.header case final header?) {
           return Container(

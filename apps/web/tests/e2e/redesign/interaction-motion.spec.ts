@@ -62,6 +62,31 @@ test('right sheet enters and leaves through the same edge, returning focus to th
   await expect(trigger).toBeFocused();
 });
 
+test('Escape reverses a partly opened drawer without snapping it fully open', async ({ page }) => {
+  await page.goto('/dev/design-system');
+  const trigger = page.getByRole('button', { name: '打开侧边抽屉' });
+  await trigger.click();
+  const sheet = page.locator('[data-slot="sheet-content"]');
+  const halfway = await sheet.evaluate(el => {
+    const arrival = el
+      .getAnimations()
+      .find(animation =>
+        animation instanceof CSSTransition
+          ? animation.transitionProperty === 'transform'
+          : animation instanceof CSSAnimation,
+      )!;
+    arrival.pause();
+    arrival.currentTime = Number(arrival.effect!.getTiming().duration) * 0.12;
+    return new DOMMatrix(getComputedStyle(el).transform).m41;
+  });
+  expect(halfway).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  const leaving = await sheet.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41);
+  expect(leaving).toBeGreaterThanOrEqual(halfway - 1);
+  await expect(sheet).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
 test('reduced motion settles the current sheet and tab immediately', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/dev/design-system');
