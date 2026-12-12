@@ -227,7 +227,7 @@ export function useDocumentTags(documentId: string, prefix: string, providedApi?
     normalizedPrefix
       ? {
           queryKey: workspaceTagsQueryKey(normalizedPrefix),
-          queryFn: async () => api.listWorkspaceTags(normalizedPrefix, await queryClient.fetchQuery(page)),
+          queryFn: async () => api.listWorkspaceTags(normalizedPrefix, await queryClient.query(page)),
         }
       : page,
   );
