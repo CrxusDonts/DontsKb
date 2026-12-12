@@ -11,10 +11,11 @@ type PostPath = {
 }[keyof BackendPaths];
 type Recovery = NonNullable<SdkError['recovery']>;
 
+const editRecovery: Recovery = { retryable: true, nextAction: '请用同一计划和预览重试。' };
 const checkState: Recovery = { retryable: false, nextAction: '先查询目标的当前状态并核实原操作，避免重复写入。' };
 const postRecovery: ReadonlyMap<string, Recovery> = new Map<PostPath, Recovery>([
   ['/api/v1/assets/uploads/{id}/complete', { retryable: true, nextAction: '请使用已保存附件ID恢复上传。' }],
-  ['/api/v1/documents/{id}/edits/commit', { retryable: true, nextAction: '请用同一计划和摘要重试。' }],
+  ['/api/v1/documents/{id}/edits/commit', editRecovery],
   ['/api/v1/documents', checkState],
   ['/api/v1/captures', { retryable: true, nextAction: '请使用同一 operationId 和原始内容重试。' }],
   [
@@ -67,6 +68,10 @@ function unknownOutcome(recovery: Recovery, status?: number) {
     recovery,
     ...(status === undefined ? {} : { status }),
   });
+}
+
+export function unknownEditOutcome() {
+  return unknownOutcome(editRecovery);
 }
 
 export function installWriteOutcomes(api: ReturnType<typeof createBackendClient>) {

@@ -7,16 +7,17 @@ import { openBrowser } from './browser.js';
 import { runCaptureCommand } from './capture-commands.js';
 import { type CommandRecovery, resolveCliFailure } from './cli-failure.js';
 import { parseCliArguments } from './cli-arguments.js';
-import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './content.js';
+import { loadPrepared, makePrepared, prepareMedia, verifyBinding } from './content.js';
+import { editSchema, validatePlan } from './edit-schema.js';
 import { CliError, normalizeBaseUrl } from './errors.js';
-import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
+import { ensureOutputDir, parseLocalJson, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
 import { readTextInput } from './input.js';
 import { isValidProfileName } from './paths.js';
 import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 import { bundledSkills, installSkills } from './skills.js';
 import { updateCli } from './update.js';
 
-export const CLI_VERSION = '0.6.1';
+export const CLI_VERSION = '0.7.0';
 
 interface Config {
   protocol: 'java-opaque-v1';
@@ -101,6 +102,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         throw new CliError('not_found', '未知 Skill。', { nextAction: '用 dontskb skills list 查看随包目录。' });
       return result({ name: skill.name, content: skill.content });
     }
+    if (key === 'schema.edits') return result(editSchema(optionalTrimmed('operation')));
     const defaultPaths = profilePaths(text('config-dir'), 'default');
     const saved = await readJsonFile<Config>(defaultPaths.config);
     const config: Config =
@@ -109,7 +111,6 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         : { protocol: 'java-opaque-v1', currentProfile: 'default', profiles: {} };
     const profile = text('profile') ?? config.currentProfile;
     const paths = profilePaths(text('config-dir'), profile);
-    if (key === 'schema.edits') return result(editSchema());
     if (key === 'config.use') {
       if (!isValidProfileName(id)) throw new Error('无效profile名称。');
       const origin = normalizeBaseUrl(required('server'));
@@ -134,7 +135,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       timeoutMs: integer('timeout', 30) * 1000,
     });
     const revision = () => ({ baseRevision: integer('base-revision') });
-    const input = async <T>(file: string): Promise<T> => JSON.parse(await readTextInput(file, 'file')) as T;
+    const input = async <T>(file: string) => parseLocalJson<T>(await readTextInput(file, 'file'));
     if (key.startsWith('captures.')) {
       const data = await runCaptureCommand(client.captures, parsed, next => {
         recovery = next;
@@ -227,7 +228,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           }
         }
         const user = await client.auth.me();
-        const preview = await client.edits.preview(id, structuredClone(plan));
+        const preview = await client.edits.preview(id, plan);
         const prepared = makePrepared(origin, user.id, id, plan, preview);
         if (text('out')) {
           const file = required('out');
@@ -248,7 +249,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         const prepared = loadPrepared(await input<unknown>(required('file')));
         await verifyBinding(client, origin, prepared);
         if (key === 'changes.preview') {
-          const preview = await client.edits.preview(prepared.documentId, structuredClone(prepared.plan));
+          const preview = await client.edits.preview(prepared.documentId, prepared.plan);
           if (preview.digest !== prepared.digest || preview.resultHash !== prepared.preview.resultHash)
             throw new Error('预览已变化；请重新读取并 prepare，不能自动重基。');
           return result(preview);
@@ -263,13 +264,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         const cancel = () => cancellation.abort();
         process.once('SIGINT', cancel);
         try {
-          return result(
-            await client.edits.commit(
-              prepared.documentId,
-              { plan: structuredClone(prepared.plan), digest: prepared.digest },
-              { signal: cancellation.signal },
-            ),
-          );
+          return result(await client.edits.commit(prepared.documentId, prepared, { signal: cancellation.signal }));
         } finally {
           process.removeListener('SIGINT', cancel);
         }

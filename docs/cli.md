@@ -125,15 +125,14 @@ dontskb docs version <documentId> <revision>
 }
 ```
 
-先检查操作格式、目标页面、修订和候选变化。这一步只写入本地计划文件。
+只想确认局部替换的字段时，加上 `--operation replace_text`。准备计划会在服务端计算一次预览，返回 `data.preview`，此时文章仍是第 7 版。
 
 ```bash
-dontskb schema edits
+dontskb schema edits --operation replace_text
 dontskb changes prepare "$document_id" --file plan.json --out prepared.json
-dontskb changes preview --file prepared.json
 ```
 
-确认无误后提交。
+核对预览里的标题、变化块和告警，确认无误后提交。隔天再接手这份计划，想重新核对候选时，可以先运行 `dontskb changes preview --file prepared.json`。
 
 ```bash
 dontskb changes commit --file prepared.json
@@ -149,7 +148,9 @@ prepare 会调用服务器 preview，生成绑定规范化服务器 origin、当
 
 commit 前验证文件格式、一致性校验、digest 与 preview 的关系、服务器和当前账号；只提交冻结的 `{plan,digest}`，不自动重基、不自动替换操作号。digest 是一致性校验，不能代替服务器鉴权。提交采用 CAS；同一 operation ID、计划和 digest 重试会重放原成功回执，即使页面之后已有新修订。相同 operation ID 改输入会冲突。
 
-**退出码 7 表示请求已发出而结果未知。** 网络断开、发送后取消/超时或服务器 5xx 时，保留原 prepared 文件并重试相同命令：
+提交成功后，CLI 会把文章 ID、操作号、基础修订、结果哈希和变化清单与预览逐项比对，并核对生效修订恰好增加一次。重放返回的是原来生效的修订，当前最新修订需要另行读取。
+
+**退出码 7 表示请求已发出而结果未知。** 网络断开、发送后取消或超时、服务器 5xx、成功响应缺少可核验的回执，都可能出现这种情况。按错误里的原操作号核对文件，用同一份 prepared 重试。
 
 ```bash
 dontskb changes commit --file prepared.json
@@ -230,7 +231,20 @@ dontskb exchange export --document-id <id> [--include-descendants] --out workspa
 
 ## Schema 与退出码
 
-`dontskb schema edits` 无需登录，返回公开 `ContentEditPlan`、commit schema 及全部被引用的组件。类型与 schema 均来自 Java OpenAPI 快照，不手改生成文件：
+`dontskb schema edits` 离线返回公开 `ContentEditPlan`、commit schema 及引用组件。指定 `--operation` 只返回该操作及它依赖的组件。两种查询都无需读取本地账号配置。
+
+例如，第二个替换操作漏填 `replacement`，`changes prepare` 会在发出请求前返回退出码 2。调用方可以直接定位 `error.path`，按 `error.nextAction` 查看字段。错误不包含待修改的文章原文。
+
+```json
+{
+  "code": "usage",
+  "path": "operations[1].replacement",
+  "message": "operations[1].replacement 缺少必填字段。",
+  "nextAction": "dontskb schema edits --operation replace_text"
+}
+```
+
+类型与 schema 均来自 Java OpenAPI 快照。更新快照后，按顺序重新生成，勿手改生成文件。
 
 ```bash
 corepack pnpm --filter @dontskb/api-client backend:generate --source "$PWD/backend/backend-app/src/main/resources/static/openapi.yaml"

@@ -38,6 +38,15 @@ export async function writeJsonAtomic(file: string, value: unknown, mode = 0o600
   await writeAtomic(file, `${JSON.stringify(value, null, 2)}\n`, mode);
 }
 
+/** Node 的 SyntaxError 可能包含文章或会话文件原文，不能直接交给调用方。 */
+export function parseLocalJson<T>(raw: string): T {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    throw new Error('本地输入不是有效的 JSON，请检查格式。');
+  }
+}
+
 export async function readJsonFile<T>(file: string): Promise<T | null> {
   let raw: string;
   try {
@@ -47,5 +56,5 @@ export async function readJsonFile<T>(file: string): Promise<T | null> {
     throw error;
   }
   if (!raw.trim()) return null;
-  return JSON.parse(raw) as T;
+  return parseLocalJson<T>(raw);
 }

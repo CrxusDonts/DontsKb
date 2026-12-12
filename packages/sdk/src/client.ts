@@ -10,6 +10,7 @@ import {
 import { normalizeBaseUrl } from './base-url.js';
 import { SdkError } from './errors.js';
 
+import { createEditClient } from './edits.js';
 import { createCaptureClient } from './captures.js';
 import { DispatchedRequestError, installWriteOutcomes, withCreationRecovery } from './write-outcomes.js';
 
@@ -412,27 +413,7 @@ export function createClient(options: ClientOptions) {
         block: (id: string, blockId: string) =>
           call(client => client.GET('/api/v1/documents/{id}/blocks/{blockId}', { params: { path: { id, blockId } } })),
       },
-      edits: {
-        preview: (id: string, plan: BackendComponents['schemas']['ContentEditPlan']) =>
-          call(client =>
-            client.POST('/api/v1/documents/{id}/edits/preview', {
-              params: { path: { id } },
-              body: structuredClone(plan),
-            }),
-          ),
-        commit: (
-          id: string,
-          body: BackendComponents['schemas']['ContentEditCommitRequest'],
-          settings: { signal?: AbortSignal } = {},
-        ) =>
-          call(client =>
-            client.POST('/api/v1/documents/{id}/edits/commit', {
-              params: { path: { id } },
-              body: structuredClone(body),
-              ...settings,
-            }),
-          ),
-      },
+      edits: createEditClient(call),
       documents: {
         list: () => call(client => client.GET('/api/v1/documents')),
         get: (id: string) => call(client => client.GET('/api/v1/documents/{id}', { params: { path: { id } } })),

@@ -46,6 +46,18 @@ SDK 提供的封装按领域划分：
 - `assets` / `exchange`：私有附件上传、元数据查询、原字节下载，以及工作区导入预览/确认和单页或子树 ZIP 导出。
 - 通用逃生舱：尚未单独封装的公开接口（例如标签、导航、账号偏好、博客发布和工作区活动）可以通过 `kb.call(api => ...)` 调用，享受完整的 OpenAPI 类型推导和响应解包；需要访问底层带鉴权客户端时使用 `kb.api`。
 
+## 把提交回执与预览对应起来
+
+给定已读文章的 `documentId` 和编辑计划 `plan`，先查看变化范围，再用同一份计划和预览提交。
+
+```ts
+const preview = await client.edits.preview(documentId, plan);
+// 核对 preview.title、changedBlockIds、changedBlockCount 和 warnings 后提交。
+const receipt = await client.edits.commit(documentId, { plan, preview });
+```
+
+`commit` 的 SDK 入参从 `{ plan, digest }` 改为 `{ plan, preview }`。SDK 从预览中取出摘要，HTTP 请求体仍为 `{ plan, digest }`。预览与操作不符时在本地返回 `invalid_input`。提交后如果回执的文章、操作号、修订、结果哈希或变化清单不符，SDK 抛出 `unknown_outcome`。保留原计划与原预览，按同一操作号核对或重试。若 `replayed` 为真，拿到的是首次保存时的回执。
+
 ## 核心约定与边界
 
 - 30 天滑动会话：后端签发 30 天滑动续期的 opaque Bearer，没有 JWT 或独立刷新接口；请求返回 `401` 时 SDK 会立刻清除本地令牌，不再尝试刷新。设备授权轮询遵守 5 秒下限及 `pending`/`slow_down`/`Retry-After`，退出操作会丢弃迟到的授权结果。

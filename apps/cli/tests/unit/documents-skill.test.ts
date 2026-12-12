@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const skillUrl = new URL('../../skills/dontskb-documents/SKILL.md', import.meta.url);
 const richBlocksPromptUrl = new URL(
-  '../../../../backend/agent/src/main/resources/agent-prompts/reference/rich-blocks.md',
+  '../../../../backend/agent/src/main/resources/agent-skills/interactive-visual/SKILL.md',
   import.meta.url,
 );
 
@@ -19,7 +19,10 @@ describe('portable documents Skill contract', () => {
     for (const term of [
       'docs preview-markdown',
       'docs create',
+      'dontskb search',
+      '--scope documents',
       'docs read',
+      '--view outline',
       'blocks get',
       'schema edits',
       'changes prepare',
@@ -39,7 +42,10 @@ describe('portable documents Skill contract', () => {
       readFile(richBlocksPromptUrl, 'utf8'),
     ]);
 
-    const promptLanguages = [...new Set(promptSource.match(/dontskb-[a-z-]+/g) ?? [])].sort();
+    // Widgets run only in chat. Compare the persisted document languages with the source Skill.
+    const promptLanguages = [...new Set(promptSource.match(/\bdontskb-[a-z-]+\b(?!:)/g) ?? [])]
+      .filter(language => language !== 'dontskb-widget')
+      .sort();
     expect(promptLanguages.length).toBeGreaterThan(0);
 
     for (const language of promptLanguages) {

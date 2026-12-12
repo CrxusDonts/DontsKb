@@ -29,8 +29,7 @@ const plan: ApiSchemas['ContentEditPlan'] = {
 };
 void client.content.read('doc', { view: 'outline', limit: 256 });
 void client.content.block('doc', 'p');
-void client.edits.preview('doc', plan);
-void client.edits.commit('doc', { plan: plan, digest: 'a'.repeat(64) });
+void client.edits.preview('doc', plan).then(preview => client.edits.commit('doc', { plan, preview }));
 
 const snapshot: ClientSnapshotInput = {
   title: 'Example',

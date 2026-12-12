@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -23,6 +23,17 @@ const preview = {
   changedBlockCount: 1,
   truncated: false,
   warnings: [],
+};
+const receipt = {
+  documentId: 'doc',
+  operationId,
+  baseRevision: 3,
+  revision: 4,
+  resultHash: preview.resultHash,
+  changedBlockIds: ['p'],
+  changedBlockCount: 1,
+  truncated: false,
+  replayed: false,
 };
 const ok = (data: unknown) => Response.json({ code: 'success', desc: 'ok', data });
 beforeEach(async () => {
@@ -121,7 +132,7 @@ it('prepares a bound private file, validates it, and repeats exactly the same fr
     const request = new Request(input, init);
     if (request.url.endsWith('/auth/me')) return ok({ id: 'owner', username: 'alice' });
     commits.push(await request.json());
-    return ok({ documentId: 'doc', revision: 4, replayed: commits.length > 1 });
+    return ok({ ...receipt, replayed: commits.length > 1 });
   });
   expect(await r.run(['changes', 'commit', '--file', file])).toBe(0);
   expect(await r.run(['changes', 'commit', '--file', file])).toBe(0);
@@ -287,4 +298,80 @@ it('leaves cursor-bound view and limit unspecified when continuing with only a c
   expect(params.get('cursor')).toBe('bound-to-markdown-limit-256');
   expect(params.has('view')).toBe(false);
   expect(params.has('limit')).toBe(false);
+});
+
+it('keeps the original operation ID and private plan when a successful receipt belongs to another edit', async () => {
+  const file = await prepare();
+  const bytes = await readFile(file, 'utf8');
+  const r = runner(async input =>
+    String(input instanceof Request ? input.url : input).endsWith('/auth/me')
+      ? ok({ id: 'owner', username: 'alice' })
+      : ok({ ...receipt, resultHash: 'c'.repeat(64) }),
+  );
+  expect(await r.run(['changes', 'commit', '--file', file])).toBe(7);
+  expect(JSON.parse(r.errors.join('')).error).toMatchObject({
+    code: 'outcome_unknown',
+    outcome: 'unknown',
+    operationId,
+    retryable: true,
+  });
+  expect(r.output).toHaveLength(0);
+  expect(await readFile(file, 'utf8')).toBe(bytes);
+});
+
+it('looks up an operation without loading configuration and includes only the referenced schemas', async () => {
+  await writeFile(profilePaths(dir, 'default').config, 'malformed config');
+  const fetcher = vi.fn();
+  const r = runner(fetcher);
+  expect(await r.run(['schema', 'edits', '--operation', 'replace_text'])).toBe(0);
+  const focus = JSON.parse(r.output.join('')).data;
+  expect(focus.operation).toEqual({ $ref: '#/components/schemas/ReplaceTextEdit' });
+  expect(Object.keys(focus.components.schemas)).toEqual(['ReplaceTextEdit']);
+  expect(focus.components.schemas.ReplaceTextEdit.properties.expectedOccurrences).toMatchObject({ minimum: 1 });
+  const nodes = runner(fetcher);
+  expect(await nodes.run(['schema', 'edits', '--operation', 'insert_blocks'])).toBe(0);
+  const { components } = JSON.parse(nodes.output.join('')).data;
+  expect(components.schemas.EditorParagraph).toBeDefined();
+  expect(components.schemas.ContentEditCommitRequest).toBeUndefined();
+  for (const [, name] of JSON.stringify(components).matchAll(/#\/components\/schemas\/(\w+)/g)) {
+    expect(Object.hasOwn(components.schemas, name!)).toBe(true);
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('returns the public operation names for an unknown type', async () => {
+  const r = runner(vi.fn());
+  expect(await r.run(['schema', 'edits', '--operation', 'constructor'])).toBe(2);
+  expect(JSON.parse(r.errors.join('')).error.nextAction).toContain('replace_text');
+});
+
+it.each([
+  [{ type: 'replace_text', blockId: 'p', text: 'private text' }, 'replacement'],
+  [{ ...plan.operations[0], expectedOccurrences: 0 }, 'expectedOccurrences'],
+  [{ ...plan.operations[0], blockId: 'not valid' }, 'blockId'],
+])('points to the first invalid field and the relevant command without leaking input (%#)', async (bad, field) => {
+  const file = join(dir, 'operations.json');
+  await writeJsonAtomic(file, { ...plan, operations: [...plan.operations, bad] });
+  const fetcher = vi.fn();
+  const r = runner(fetcher);
+  expect(await r.run(['changes', 'prepare', 'doc', '--file', file])).toBe(2);
+  expect(JSON.parse(r.errors.join('')).error).toMatchObject({
+    path: 'operations[1].' + field,
+    nextAction: 'dontskb schema edits --operation replace_text',
+  });
+  expect(r.errors.join('')).not.toContain('private text');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('does not print parser excerpts from a malformed plan or profile', async () => {
+  const file = join(dir, 'bad-plan.json');
+  const fetcher = vi.fn();
+  await writeFile(file, 'private-input-is-not-json');
+  const r = runner(fetcher);
+  expect(await r.run(['changes', 'prepare', 'doc', '--file', file])).toBe(2);
+  await writeFile(profilePaths(dir, 'default').config, 'private-config-is-not-json');
+  expect(await r.run(['config', 'list'])).toBe(2);
+  expect(r.errors.join('')).not.toContain('private-');
+  expect(r.errors.join('')).toContain('JSON');
+  expect(fetcher).not.toHaveBeenCalled();
 });

@@ -63,7 +63,10 @@ const commands: Record<string, Command> = {
     required: ['block-id', 'out'],
     optional: ['asset-id', 'source-asset-id', 'preview-asset-id'],
   },
-  'schema.edits': { description: '返回支持的编辑操作、字段和原生结构契约。' },
+  'schema.edits': {
+    description: '离线查看编辑契约。用 --operation replace_text 只查看指定操作的字段及其引用。',
+    optional: ['operation'],
+  },
   'docs.save': {
     description: '以给定修订替换整篇原生内容。局部修改使用 changes prepare。',
     args: ['documentId'],
