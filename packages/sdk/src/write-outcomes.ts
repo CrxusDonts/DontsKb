@@ -1,4 +1,9 @@
-import { type BackendPaths, type createBackendClient, parseBackendEnvelope } from '@dontskb/api-client';
+import {
+  type BackendPaths,
+  type createBackendClient,
+  isCapturePromoteResult,
+  parseBackendEnvelope,
+} from '@dontskb/api-client';
 import { SdkError } from './errors.js';
 
 type PostPath = {
@@ -10,7 +15,7 @@ const checkState: Recovery = { retryable: false, nextAction: '先查询目标的
 const postRecovery: ReadonlyMap<string, Recovery> = new Map<PostPath, Recovery>([
   ['/api/v1/assets/uploads/{id}/complete', { retryable: true, nextAction: '请使用已保存附件ID恢复上传。' }],
   ['/api/v1/documents/{id}/edits/commit', { retryable: true, nextAction: '请用同一计划和摘要重试。' }],
-  ['/api/v1/documents', { retryable: true, nextAction: '请使用同一 operationId 和文档内容重试。' }],
+  ['/api/v1/documents', checkState],
   ['/api/v1/captures', { retryable: true, nextAction: '请使用同一 operationId 和原始内容重试。' }],
   [
     '/api/v1/captures/{id}/promote-document',
@@ -38,6 +43,21 @@ function recoveryFor(method: string, schemaPath: string): Recovery | undefined {
   return undefined;
 }
 
+/** 可选操作号只有随原请求发出时才允许原样重试。此处只补充恢复信息，不自动发请求。 */
+export function withCreationRecovery<T>(
+  operationId: string | null | undefined,
+  nextAction: string,
+  request: Promise<T>,
+): Promise<T> {
+  if (!operationId?.trim()) return request;
+  return request.catch(error => {
+    if (error instanceof SdkError && error.kind === 'unknown_outcome') {
+      throw unknownOutcome({ retryable: true, nextAction }, error.status);
+    }
+    throw error;
+  });
+}
+
 /** Transport only creates this error after handing the request to fetch. */
 export class DispatchedRequestError extends SdkError {}
 
@@ -61,7 +81,14 @@ export function installWriteOutcomes(api: ReturnType<typeof createBackendClient>
       if (response.status >= 500) throw unknownOutcome(recovery, response.status);
       if (response.ok) {
         try {
-          parseBackendEnvelope(await response.clone().json(), response.status);
+          const envelope = parseBackendEnvelope(await response.clone().json(), response.status);
+          if (
+            schemaPath === '/api/v1/captures/{id}/promote-document' &&
+            envelope.code === 'success' &&
+            !isCapturePromoteResult(envelope.data)
+          ) {
+            throw new Error('收集转正回执无效。');
+          }
         } catch {
           throw unknownOutcome(recovery, response.status);
         }

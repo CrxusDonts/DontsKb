@@ -27,7 +27,7 @@
 
 纯文字卡片没有来源链接时，`snapshot` 为 `null`。列表省略主文，排查时要看单卡详情。
 
-**创建超时和转文章超时，要分开处理。** 创建卡片时用同一操作号、同一组输入重试。[创建服务](../backend/capture/src/main/java/com/donts/backend/capture/application/CaptureCommandService.java)用回执找到原卡，再读当前详情，所以两次响应的进度可能不同。转文章会组装新块，结果未知时先按标题、父页面和来源核实是否已经创建，避免再生成一篇。[CLI 恢复说明](cli.md#页面卡片及交换)
+**重试时区分当前详情和首次回执。** 创建卡片时用同一操作号、同一组输入重试。[创建服务](../backend/capture/src/main/java/com/donts/backend/capture/application/CaptureCommandService.java)用回执找到原卡，再读当前详情，所以两次响应的进度可能不同。携带操作号转文章时，原样重试会读到[首次转正的回执](#转正后没有收到响应)，文章后续修改不会被覆盖。[CLI 恢复说明](cli.md#页面卡片及交换)
 
 接口使用 opaque Bearer，返回 `{code, desc, data}` 和 `Cache-Control: no-store`，由会话确定归属。完整字段见 [OpenAPI](../backend/backend-app/src/main/resources/static/openapi.yaml) 与[收集模块实现](../backend/docs/features/captures.md)。
 
@@ -52,6 +52,12 @@
 | `POST /api/v1/captures/{id}/refresh-snapshot` | 重新抓取网页快照 | 200；对含 `sourceUrl` 的活跃卡片把快照重置为 `pending` 并唤醒后台抓取；已有未过期租约时返回 `409 operation_conflict` |
 | `POST /api/v1/captures/{id}/re-enrich` | 重新执行 AI 理解 | 200；对活跃卡片把 `enrichment` 重置为 `pending` 并唤醒后台理解；已有未过期租约时返回 `409 operation_conflict`；绝不改写 `user` 标签 |
 | `POST /api/v1/captures/{id}/promote-document` | 一步转正为知识库页面 | 201 + `Location: /api/v1/documents/{documentId}`；可选请求体 `{clientOperationId, title, parentId, position}`，返回 `{documentId, title}` |
+
+## 转正后没有收到响应
+
+例如把一张卡片转到「读书笔记」下，第一次提交时传入 `clientOperationId` 和 `parentId`，没有指定标题。响应丢失后，原卡仍可用时，用同一操作号和父页面重发，标题仍然省略。即使卡片后来改名、补了追记，服务端也会返回首次创建的 `documentId` 和标题。要看文章的最新内容，请按该 ID 重新读取文档。
+
+改用另一张卡片、另填标题或改动位置，会得到 `409 operation_conflict`。遇到冲突或首次未传操作号时，先核对目标页面，避免重复创建。转正与普通文档创建共用同一账号的创建操作号。
 
 ## 快照、AI 理解与跨模块边界
 

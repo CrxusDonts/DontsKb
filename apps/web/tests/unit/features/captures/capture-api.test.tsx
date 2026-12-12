@@ -72,6 +72,20 @@ it('handles create rejection, asset expiry and unknown network outcomes cleanly'
   );
 });
 
+it('does not accept a success envelope with an unusable promotion receipt', async () => {
+  for (const receipt of [
+    null,
+    {},
+    { documentId: 'bad', title: '文章' },
+    { documentId: crypto.randomUUID(), title: '' },
+  ]) {
+    const api = createCaptureApi(createBackendClient('https://kb.test', async () => jsonSuccess(receipt, 201)));
+    await expect(api.promoteToDocument('cap-9', { clientOperationId: crypto.randomUUID() })).rejects.toBeInstanceOf(
+      UnknownOutcomeError,
+    );
+  }
+});
+
 it('covers patch, tags, entries, trash/restore/delete, snapshot/enrichment and promote endpoints', async () => {
   const detail = captureDetailFixture({ id: 'cap-9', revision: 4 });
   const fetchSpy = vi.fn<typeof fetch>(async input => {
@@ -81,7 +95,7 @@ it('covers patch, tags, entries, trash/restore/delete, snapshot/enrichment and p
       return jsonSuccess(null);
     }
     if (url.pathname.endsWith('/promote-document')) {
-      return jsonSuccess({ documentId: 'doc-99', title: '转正文章' }, 201);
+      return jsonSuccess({ documentId: 'a0000000-0000-4000-8000-000000000099', title: '转正文章' }, 201);
     }
     return jsonSuccess(detail);
   });
@@ -98,7 +112,7 @@ it('covers patch, tags, entries, trash/restore/delete, snapshot/enrichment and p
   expect((await api.refreshSnapshot('cap-9')).id).toBe('cap-9');
   expect((await api.reEnrich('cap-9')).id).toBe('cap-9');
   expect(await api.promoteToDocument('cap-9', { clientOperationId: 'promote-1' })).toEqual({
-    documentId: 'doc-99',
+    documentId: 'a0000000-0000-4000-8000-000000000099',
     title: '转正文章',
   });
   await expect(api.deletePermanently('cap-9')).resolves.toBeUndefined();

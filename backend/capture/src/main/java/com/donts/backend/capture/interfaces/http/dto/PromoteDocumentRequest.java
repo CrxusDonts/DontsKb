@@ -12,7 +12,7 @@ import lombok.Setter;
 @Setter
 public class PromoteDocumentRequest {
   /**
-   * 可选客户端幂等操作 UUID；省略时由服务端自动生成。
+   * 可选客户端幂等操作 UUID；省略时不记录可供客户端重放的回执。
    */
   @JsonSetter(nulls = Nulls.FAIL)
   private String clientOperationId;

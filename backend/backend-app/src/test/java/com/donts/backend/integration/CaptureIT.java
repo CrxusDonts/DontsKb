@@ -51,6 +51,78 @@ class CaptureIT extends BackendTestSupport {
   }
 
   @Test
+  void concurrentPromotionReplaysOriginalDocumentWithoutRebuildingRandomBlocks() throws Exception {
+    String token = login("alice");
+    String other = login("bob");
+    String card =
+        responseData(request("POST", "/api/v1/captures", token, createInput("待转正的原文")))
+            .get("id")
+            .asString();
+    String path = "/api/v1/captures/" + card;
+    String promote = path + "/promote-document";
+    String operation = UUID.randomUUID().toString();
+    Map<String, Object> input = Map.of("clientOperationId", operation, "position", 0);
+
+    var left =
+        HTTP.sendAsync(
+            buildRequest("POST", promote, token, input), HttpResponse.BodyHandlers.ofString());
+    var right =
+        HTTP.sendAsync(
+            buildRequest("POST", promote, token, input), HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> first = left.get(20, TimeUnit.SECONDS);
+    HttpResponse<String> second = right.get(20, TimeUnit.SECONDS);
+    assertThat(List.of(first.statusCode(), second.statusCode())).containsExactly(201, 201);
+    JsonNode result = responseData(first);
+    String documentId = result.get("documentId").asString();
+    assertThat(responseData(second)).isEqualTo(result);
+    assertThat(second.headers().firstValue("Location")).contains("/api/v1/documents/" + documentId);
+    JsonNode tree = responseData(request("GET", "/api/v1/document-tree", token, null));
+
+    // 原卡、追记与目标页面后续变化，不能让同一请求再次创建或覆盖页面。
+    responseData(request("PATCH", path, token, Map.of("title", "后来的标题")));
+    responseData(request("POST", path + "/entries", token, Map.of("body", "后来的追记")));
+    responseData(
+        request("PUT", "/api/v1/documents/" + documentId, token, input("编辑过的标题", "另存的正文", 1L)));
+    assertThat(responseData(request("POST", promote, token, input))).isEqualTo(result);
+    assertThat(countVersions(documentId)).isEqualTo(2);
+    assertThat(responseData(request("GET", "/api/v1/document-tree", token, null)))
+        .hasSize(tree.size());
+    assertThat(request("POST", promote, other, input).statusCode()).isEqualTo(404);
+
+    for (Map<String, Object> changed :
+        List.<Map<String, Object>>of(
+            Map.of("clientOperationId", operation, "position", 1),
+            Map.of("clientOperationId", operation, "position", 0, "title", "新标题"),
+            Map.of("clientOperationId", operation, "position", 0, "parentId", documentId))) {
+      HttpResponse<String> conflict = request("POST", promote, token, changed);
+      assertThat(conflict.statusCode()).isEqualTo(409);
+      assertThat(JSON.readTree(conflict.body()).get("code").asString())
+          .isEqualTo("operation_conflict");
+    }
+    String otherCard =
+        responseData(request("POST", "/api/v1/captures", token, createInput("待转正的原文")))
+            .get("id")
+            .asString();
+    assertThat(
+            request("POST", "/api/v1/captures/" + otherCard + "/promote-document", token, input)
+                .statusCode())
+        .isEqualTo(409);
+    Map<String, Object> direct = input("页面", "原生创建", null);
+    direct.put("operationId", operation);
+    assertThat(request("POST", "/api/v1/documents", token, direct).statusCode()).isEqualTo(409);
+    assertThat(
+            responseData(
+                    request(
+                        "POST",
+                        promote,
+                        token,
+                        Map.of("clientOperationId", UUID.randomUUID().toString())))
+                .get("documentId")
+                .asString())
+        .isNotEqualTo(documentId);
+  }
+
+  @Test
   void concurrentCreateReplaysOriginalReceiptAfterPatchAndKeepsOwnersIsolated() throws Exception {
     String token = login("alice");
     String other = login("bob");

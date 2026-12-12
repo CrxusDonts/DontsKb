@@ -21,6 +21,7 @@ import com.donts.backend.knowledge.domain.tag.model.Tag;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -131,6 +132,23 @@ public class KnowledgeFacade implements KnowledgeApi {
     CreateDocumentCommand command =
         new CreateDocumentCommand(title, content, operationId, parentId, position);
     Document created = creations.create(ownerId, command);
+    return creationSnapshot(created);
+  }
+
+  @Override
+  @Transactional
+  public DocumentSnapshot createFromSource(
+      String ownerId,
+      String operationId,
+      SourceCreation source,
+      String resolvedTitle,
+      Supplier<DocumentContent> convert) {
+    Document created =
+        creations.createFromSource(ownerId, operationId, source, resolvedTitle, convert);
+    return creationSnapshot(created);
+  }
+
+  private static DocumentSnapshot creationSnapshot(Document created) {
     return DocumentSnapshot.builder()
         .id(created.id())
         .title(created.title())

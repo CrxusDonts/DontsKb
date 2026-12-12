@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/features/captures/capture_repository.dart';
 
@@ -56,20 +58,50 @@ void main() {
     },
   );
 
-  test('promotion retry retains operation id for the same capture', () async {
-    final calls = <Map<String, dynamic>>[];
+  test('promotion retires the operation only after a valid receipt', () async {
+    final operations = <String>[];
+    var ids = 0;
     final repo = CaptureRepository(
       request: (method, path, {data, query}) async {
-        calls.add(Map<String, dynamic>.from(data as Map));
-        if (calls.length == 1) throw Exception('network');
-        return {'documentId': 'doc'};
+        operations.add((data as Map)['clientOperationId'] as String);
+        if (operations.length == 1) throw Exception('network');
+        if (operations.length == 2) return {'documentId': _id};
+        if (operations.length == 3) return {'documentId': 'bad', 'title': '文章'};
+        return {'documentId': _id, 'title': '文章'};
       },
-      operationId: () => 'operation',
+      operationId: () => 'op-${++ids}',
     );
     await expectLater(repo.promote('capture'), throwsException);
+    await expectLater(repo.promote('capture'), throwsFormatException);
+    await expectLater(repo.promote('capture'), throwsFormatException);
     await repo.promote('capture');
-    expect(calls[0], calls[1]);
+    await repo.promote('capture');
+    expect(operations, ['op-1', 'op-1', 'op-1', 'op-1', 'op-2']);
   });
+
+  test('a late acknowledgement cannot retire a newer operation', () async {
+    final operations = <String>[];
+    final delayed = Completer<Object?>();
+    const receipt = {'documentId': _id, 'title': '文章'};
+    var ids = 0;
+    final repo = CaptureRepository(
+      request: (method, path, {data, query}) async {
+        operations.add((data as Map)['clientOperationId'] as String);
+        if (operations.length == 1) return delayed.future;
+        if (operations.length == 3) throw Exception('network');
+        return receipt;
+      },
+      operationId: () => 'op-${++ids}',
+    );
+    final first = repo.promote('capture');
+    await repo.promote('capture');
+    await expectLater(repo.promote('capture'), throwsException);
+    delayed.complete(receipt);
+    await first;
+    await repo.promote('capture');
+    expect(operations, ['op-1', 'op-1', 'op-2', 'op-2']);
+  });
+
   test(
     'create includes uploaded assets and retains operation on retry',
     () async {

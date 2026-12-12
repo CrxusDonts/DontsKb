@@ -1,16 +1,18 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
-import { type ApiSchemas, createClient, SdkError, type SessionRecord, type SessionStore } from '@dontskb/sdk';
+import { type ApiSchemas, createClient, type SessionRecord, type SessionStore } from '@dontskb/sdk';
 import { uploadAsset } from './asset-upload.js';
 import { openBrowser } from './browser.js';
+import { runCaptureCommand } from './capture-commands.js';
+import { type CommandRecovery, resolveCliFailure } from './cli-failure.js';
 import { parseCliArguments } from './cli-arguments.js';
 import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './content.js';
-import { CliError, EXIT_CODES, normalizeBaseUrl } from './errors.js';
+import { CliError, normalizeBaseUrl } from './errors.js';
 import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
 import { readTextInput } from './input.js';
 import { isValidProfileName } from './paths.js';
-import { LockBusy, SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
+import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 import { bundledSkills, installSkills } from './skills.js';
 import { updateCli } from './update.js';
 
@@ -46,12 +48,6 @@ function fileStore(file: string): SessionStore {
     withExclusiveLock: action => withFileLock(file, SESSION_LOCK_OPTIONS, action),
   };
 }
-interface CommandRecovery {
-  operationId: string;
-  nextAction: string;
-  replayable: boolean;
-}
-
 export async function main(argv: string[], deps: Dependencies = {}): Promise<number> {
   let uploadRecovery: { assetId: string; nextAction: string } | undefined;
   let recovery: CommandRecovery | undefined;
@@ -139,6 +135,12 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     });
     const revision = () => ({ baseRevision: integer('base-revision') });
     const input = async <T>(file: string): Promise<T> => JSON.parse(await readTextInput(file, 'file')) as T;
+    if (key.startsWith('captures.')) {
+      const data = await runCaptureCommand(client.captures, parsed, next => {
+        recovery = next;
+      });
+      return result(data);
+    }
     switch (key) {
       case 'auth.status': {
         const user = await client.auth.storedIdentity();
@@ -411,62 +413,6 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           }),
         );
       }
-      case 'captures.create': {
-        if (text('entry') !== undefined && text('entry-file') !== undefined)
-          throw new Error('--entry与--entry-file不能同时提供。');
-        const rawText =
-          text('text-file') !== undefined ? await readTextInput(required('text-file'), 'text-file') : undefined;
-        const sourceUrl = optionalTrimmed('url')?.trim();
-        const titleValue = text('title')?.trim();
-        const entryRaw =
-          text('entry-file') !== undefined ? await readTextInput(required('entry-file'), 'entry-file') : text('entry');
-        const entryValue = entryRaw?.trim();
-        const tags = ids('tag');
-        if (tags.some(tag => !tag.trim())) throw new Error('标签名不能为空。');
-        const assetIds = ids('asset-id');
-        if (!(rawText && rawText.trim()) && !sourceUrl && assetIds.length === 0)
-          throw new Error('请至少提供 --text-file、--url 或 --asset-id。');
-        const operationId = optionalText('operation-id') ?? crypto.randomUUID();
-        recovery = {
-          operationId,
-          replayable: true,
-          nextAction: `保留原输入内容与附件 ID，使用同一 --operation-id ${operationId} 重试 captures create。`,
-        };
-        return result(
-          await client.captures.create({
-            clientOperationId: operationId,
-            ...(rawText !== undefined ? { rawText } : {}),
-            ...(sourceUrl !== undefined ? { sourceUrl } : {}),
-            ...(titleValue ? { title: titleValue } : {}),
-            ...(entryValue ? { entry: entryValue } : {}),
-            ...(tags.length > 0 ? { tags } : {}),
-            ...(assetIds.length > 0 ? { assetIds } : {}),
-          }),
-        );
-      }
-      case 'captures.list': {
-        const view = text('view');
-        if (view !== undefined && !['all', 'pinned', 'archived', 'trashed', 'random'].includes(view))
-          throw new Error('--view需要all、pinned、archived、trashed或random。');
-        const kind = text('kind');
-        if (kind !== undefined && !['note', 'link', 'quote', 'image'].includes(kind))
-          throw new Error('--kind需要note、link、quote或image。');
-        const limit = text('limit') !== undefined ? integer('limit', undefined, 1) : undefined;
-        if (limit !== undefined && limit > 50) throw new Error('--limit最多50。');
-        const listTag = optionalTrimmed('tag');
-        const q = optionalTrimmed('q');
-        const cursor = optionalText('cursor');
-        return result(
-          await client.captures.list({
-            ...(view !== undefined ? { view: view as 'all' | 'pinned' | 'archived' | 'trashed' | 'random' } : {}),
-            ...(kind !== undefined ? { kind: kind as ApiSchemas['CaptureCard']['kind'] } : {}),
-            ...(listTag !== undefined ? { tag: listTag } : {}),
-            ...(q !== undefined ? { q } : {}),
-            ...(cursor !== undefined ? { cursor } : {}),
-            ...(limit !== undefined ? { limit } : {}),
-          }),
-        );
-      }
       case 'exchange.preview':
       case 'exchange.confirm': {
         const file = required('file');
@@ -509,88 +455,6 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         await writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
         return result({ file, size: bytes.length });
       }
-      case 'captures.get':
-        return result(await client.captures.get(id));
-      case 'captures.patch': {
-        const clearTitle = values['clear-title'] === true;
-        if (clearTitle && text('title') !== undefined) throw new Error('--title与--clear-title不能同时提供。');
-        const pinnedArg = text('pinned');
-        if (pinnedArg !== undefined && !['true', 'false'].includes(pinnedArg))
-          throw new Error('--pinned需true或false。');
-        const archivedArg = text('archived');
-        if (archivedArg !== undefined && !['true', 'false'].includes(archivedArg))
-          throw new Error('--archived需true或false。');
-        if (text('title') === undefined && !clearTitle && pinnedArg === undefined && archivedArg === undefined)
-          throw new Error('请至少提供 --title、--clear-title、--pinned 或 --archived。');
-        return result(
-          await client.captures.patch(id, {
-            ...(text('title') !== undefined ? { title: required('title') } : {}),
-            ...(clearTitle ? { clearTitle: true } : {}),
-            ...(pinnedArg !== undefined ? { pinned: pinnedArg === 'true' } : {}),
-            ...(archivedArg !== undefined ? { archived: archivedArg === 'true' } : {}),
-            ...(text('base-revision') !== undefined ? revision() : {}),
-          }),
-        );
-      }
-      case 'captures.tag.add':
-      case 'captures.tag.remove': {
-        const tagName = args[1]!;
-        if (!tagName.trim()) throw new Error('标签名不能为空。');
-        return result(
-          key === 'captures.tag.add'
-            ? await client.captures.addTag(id, tagName)
-            : await client.captures.removeTag(id, tagName),
-        );
-      }
-      case 'captures.entry.add':
-      case 'captures.entry.update': {
-        if (text('body') !== undefined && text('body-file') !== undefined)
-          throw new Error('--body与--body-file不能同时提供。');
-        if (text('body') === undefined && text('body-file') === undefined)
-          throw new Error('缺少 --body 或 --body-file。');
-        const entryBody = text('body-file')
-          ? await readTextInput(required('body-file'), 'body-file')
-          : required('body');
-        if (!entryBody.trim()) throw new Error('追记正文不能为空。');
-        return result(
-          key === 'captures.entry.add'
-            ? await client.captures.addEntry(id, entryBody)
-            : await client.captures.updateEntry(id, args[1]!, entryBody),
-        );
-      }
-      case 'captures.entry.delete':
-        return result(await client.captures.deleteEntry(id, args[1]!));
-      case 'captures.trash':
-        return result(await client.captures.trash(id));
-      case 'captures.restore':
-        return result(await client.captures.restore(id));
-      case 'captures.delete':
-        return result(await client.captures.deletePermanently(id));
-      case 'captures.refresh-snapshot':
-        return result(await client.captures.refreshSnapshot(id));
-      case 'captures.re-enrich':
-        return result(await client.captures.reEnrich(id));
-      case 'captures.promote': {
-        const position = text('position') !== undefined ? integer('position', undefined, 0) : undefined;
-        if (position !== undefined && position > 10000) throw new Error('--position最多10000。');
-        const operationId = optionalText('operation-id') ?? crypto.randomUUID();
-        recovery = {
-          operationId,
-          replayable: false,
-          nextAction: `用 docs tree 或 search 定位目标文章，再用 docs read 对照卡片 ${id} 的来源和内容。不能唯一核实时请报告结果未知，保留此操作号。`,
-        };
-        const body: ApiSchemas['CapturePromoteRequest'] = {
-          clientOperationId: operationId,
-          ...(text('title') !== undefined ? { title: required('title') } : {}),
-          ...(text('parent-id') !== undefined ? { parentId: required('parent-id') } : {}),
-          ...(position !== undefined ? { position } : {}),
-        };
-        return result(await client.captures.promoteToDocument(id, body));
-      }
-      case 'captures.tags':
-        return result(await client.captures.listTags());
-      case 'captures.stats':
-        return result(await client.captures.stats());
       case 'assets.get':
         return result(await client.assets.metadata(id));
       case 'assets.upload': {
@@ -691,90 +555,4 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     stderr(`${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: failure.payload })}\n`);
     return failure.exitCode;
   }
-}
-
-export function resolveCliFailure(
-  error: unknown,
-  uploadRecovery?: { assetId: string; nextAction: string },
-  recovery?: CommandRecovery,
-): { exitCode: number; payload: Record<string, unknown> } {
-  if (error instanceof CliError) {
-    return {
-      exitCode: error.exitCode,
-      payload: {
-        code: error.code,
-        ...(error.retryable ? { retryable: true } : {}),
-        ...(error.nextAction ? { nextAction: error.nextAction } : {}),
-        ...(error.extra ?? {}),
-        message: error.message,
-      },
-    };
-  }
-  if (error instanceof LockBusy) {
-    return {
-      exitCode: EXIT_CODES.busy,
-      payload: { code: 'busy', message: error.message },
-    };
-  }
-  if (error instanceof SdkError) {
-    const unknown = error.kind === 'unknown_outcome';
-    const status = error.status;
-    const nextAction =
-      uploadRecovery?.nextAction ??
-      recovery?.nextAction ??
-      error.recovery?.nextAction ??
-      '请求已发送，结果未知。先查询目标的当前状态，核实原操作是否生效。';
-    const exitCode = unknown
-      ? 7
-      : status === 401 || error.kind === 'session_required'
-        ? 3
-        : status === 403
-          ? 4
-          : status === 404
-            ? 5
-            : status === 400 || status === 422 || error.kind === 'invalid_input'
-              ? 2
-              : status === 409 || error.kind === 'revision_conflict' || error.kind === 'idempotency_conflict'
-                ? 6
-                : error.kind === 'abort'
-                  ? 130
-                  : 8;
-    return {
-      exitCode,
-      payload: {
-        code: unknown ? 'outcome_unknown' : (error.code ?? error.kind),
-        ...(unknown
-          ? {
-              outcome: 'unknown',
-              retryable: (error.recovery?.retryable ?? false) && !!(uploadRecovery || recovery?.replayable),
-              nextAction,
-              ...(recovery ? { operationId: recovery.operationId } : {}),
-            }
-          : {}),
-        ...(error.kind === 'revision_conflict' ? { nextAction: '读取目标的当前修订，核对变更后重新准备操作。' } : {}),
-        ...(error.kind === 'idempotency_conflict'
-          ? { nextAction: '核对原操作号对应的输入。重试原操作时保持输入完全一致。' }
-          : {}),
-        ...(uploadRecovery ?? {}),
-        message: unknown ? '提交结果未知。' : error.message,
-      },
-    };
-  }
-  const localIo =
-    error instanceof Error && 'code' in error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code);
-  if (localIo) {
-    return { exitCode: 1, payload: { code: 'local_io', message: '本地操作失败。' } };
-  }
-  const parseArgsError =
-    error instanceof Error &&
-    'code' in error &&
-    typeof error.code === 'string' &&
-    error.code.startsWith('ERR_PARSE_ARGS');
-  return {
-    exitCode: 2,
-    payload: {
-      code: 'usage',
-      message: error instanceof Error && (!('code' in error) || parseArgsError) ? error.message : '本地操作失败。',
-    },
-  };
 }

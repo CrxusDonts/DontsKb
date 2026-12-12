@@ -208,6 +208,7 @@ it('supports full capture v2 endpoints and real multipart exchange without legac
         url: request.url,
         body: typeof body === 'string' ? (body ? JSON.parse(body) : undefined) : body,
       });
+      if (request.url.endsWith('/promote-document')) return ok({ documentId: crypto.randomUUID(), title: '文章' });
       if (request.url.endsWith('/exports')) return new Response(new Uint8Array([80, 75, 3, 4]));
       if (request.method === 'DELETE' && /\/api\/v1\/captures\/cap-1$/.test(new URL(request.url).pathname))
         return ok(null);
@@ -389,10 +390,23 @@ it('classifies transport, 5xx, post-send timeout/abort and malformed 2xx on comm
     },
     {
       name: 'captures.promoteToDocument',
+      replayable: true,
+      hint: 'clientOperationId',
+      call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
+        sdk.captures.promoteToDocument('cap-1', { clientOperationId: opId }, { signal }),
+    },
+    {
+      name: 'captures.promoteToDocument without an operation ID',
       replayable: false,
       hint: '是否已经转正',
       call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
-        sdk.captures.promoteToDocument('cap-1', { clientOperationId: opId }, { signal }),
+        sdk.captures.promoteToDocument('cap-1', { title: 'same' }, { signal }),
+    },
+    {
+      name: 'documents.create without an operation ID',
+      replayable: false,
+      hint: '先查询目标',
+      call: (sdk: ReturnType<typeof createClient>) => sdk.documents.create({ title: 'Title', content: docContent }),
     },
     {
       name: 'documents.create',
@@ -448,6 +462,16 @@ it('classifies transport, 5xx, post-send timeout/abort and malformed 2xx on comm
       code: 'outcome_unknown',
     });
   }
+
+  const incomplete = createClient({
+    baseUrl: 'https://java.example',
+    sessionStore: authedStore(),
+    fetch: async () => ok({ documentId: crypto.randomUUID() }),
+  });
+  await expect(incomplete.captures.promoteToDocument('cap-1', { clientOperationId: opId })).rejects.toMatchObject({
+    kind: 'unknown_outcome',
+    recovery: { retryable: true },
+  });
 
   // Pre-aborted signal rejects before network without turning into unknown_outcome, while post-send abort is unknown_outcome.
   const preAborted = new AbortController();

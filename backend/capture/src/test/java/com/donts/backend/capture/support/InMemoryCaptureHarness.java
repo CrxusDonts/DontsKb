@@ -318,6 +318,18 @@ public final class InMemoryCaptureHarness {
     }
 
     @Override
+    public DocumentSnapshot createFromSource(
+        String ownerId,
+        String operationId,
+        SourceCreation source,
+        String resolvedTitle,
+        java.util.function.Supplier<DocumentContent> convert) {
+      DocumentContent content = convert.get();
+      return createDocument(
+          ownerId, operationId, resolvedTitle, content, source.parentId(), source.position());
+    }
+
+    @Override
     public DocumentSnapshot createDocument(
         String ownerId,
         String operationId,

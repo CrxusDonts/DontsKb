@@ -4,6 +4,7 @@ import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Supplier;
 import lombok.Builder;
 
 /**
@@ -40,6 +41,26 @@ public interface KnowledgeApi {
       DocumentContent content,
       String parentId,
       Integer position);
+
+  /**
+   * 从已确认归属的业务对象创建页面。重试只核对原始请求，首次创建才执行本地正文转换。
+   * 调用方须先验证来源归属，转换在写事务内执行，不得进行远程 I/O。
+   */
+  DocumentSnapshot createFromSource(
+      String ownerId,
+      String operationId,
+      SourceCreation source,
+      String resolvedTitle,
+      Supplier<DocumentContent> convert);
+
+  /**
+   * @param sourceKey 带业务前缀的稳定来源标识
+   * @param requestedTitle 客户端指定的标题，未指定时保留 null，不使用来源后来派生出的标题
+   * @param parentId 目标父页面，根层级为空
+   * @param position 同级位置，空表示追加
+   */
+  record SourceCreation(
+      String sourceKey, String requestedTitle, String parentId, Integer position) {}
 
   /**
    * 其他业务确认追加时复用完整正文CAS保存，不绕过资源校验和历史。

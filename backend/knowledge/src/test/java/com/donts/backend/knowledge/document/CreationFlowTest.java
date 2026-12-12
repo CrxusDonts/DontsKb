@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.knowledge.api.KnowledgeApi.SourceCreation;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.document.CreateDocumentCommand;
@@ -114,6 +115,45 @@ class CreationFlowTest {
     verify(documents).insert(created);
     verify(documents).appendVersion(created);
     verify(navigation).saveOwned(eq(OWNER), any());
+  }
+
+  @Test
+  void sourceReplayChecksTheOriginalRequestBeforeCallingTheConverter() {
+    SourceCreation source = new SourceCreation("capture:abc", null, PARENT, null);
+    Document created =
+        service.createFromSource(
+            OWNER,
+            OPERATION,
+            source,
+            "原始标题",
+            () -> command("原始标题", OPERATION, PARENT, null).content());
+    ArgumentCaptor<CreationReceipt> saved = ArgumentCaptor.forClass(CreationReceipt.class);
+    verify(receipts).insert(eq(OWNER), eq(OPERATION), saved.capture());
+    when(receipts.findOwned(OWNER, OPERATION)).thenReturn(Optional.of(saved.getValue()));
+    assertThat(
+            service.createFromSource(
+                OWNER,
+                OPERATION,
+                source,
+                "后台派生的新标题",
+                () -> {
+                  throw new AssertionError("回执命中后不应重新转换");
+                }))
+        .isEqualTo(created);
+    SourceCreation changed = new SourceCreation("capture:abc", "指定标题", PARENT, null);
+    assertError(
+        ErrorCode.OPERATION_CONFLICT,
+        () ->
+            service.createFromSource(
+                OWNER,
+                OPERATION,
+                changed,
+                "指定标题",
+                () -> {
+                  throw new AssertionError("冲突也不能执行转换");
+                }));
+    verify(documents).insert(created);
+    verify(documents).appendVersion(created);
   }
 
   @Test

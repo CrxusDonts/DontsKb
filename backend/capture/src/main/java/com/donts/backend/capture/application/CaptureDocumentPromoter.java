@@ -14,6 +14,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
+import com.donts.backend.knowledge.api.KnowledgeApi.SourceCreation;
 import com.donts.backend.knowledge.api.content.TiptapAttributes;
 import com.donts.backend.knowledge.domain.content.editor.model.BlockNode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMark;
@@ -65,11 +66,6 @@ public class CaptureDocumentPromoter {
   private static final int MAX_LINK_HREF_LENGTH = 2048;
 
   /**
-   * 知识库单篇正文最大节点数限制，留出足够安全余量。
-   */
-  private static final int SAFE_MAX_BLOCKS = 40_000;
-
-  /**
    * 外部网页 Markdown 中可能伪造内部私有资源引用的链接正则。
    */
   private static final Pattern ASSET_SCHEME_PATTERN = Pattern.compile("(?i)asset:[0-9a-f-]{36}");
@@ -92,7 +88,7 @@ public class CaptureDocumentPromoter {
       String requestedTitle,
       String parentId,
       Integer position) {
-    // 1. 计算规范化的正式页面标题（≤200 码点且无控制字符）。
+    // 计算规范化的正式页面标题（≤200 码点且无控制字符）。
     Capture capture = detail.capture();
     String snapshotTitle = snapshot == null ? null : snapshot.title();
     String candidateTitle =
@@ -101,10 +97,25 @@ public class CaptureDocumentPromoter {
             : capture.displayTitle(snapshotTitle);
     String documentTitle = sanitizeDocumentTitle(candidateTitle);
 
-    // 2. 批量加载卡片自身附件与封面图附件的真实私有元数据。
+    SourceCreation source =
+        new SourceCreation("capture:" + capture.id(), requestedTitle, parentId, position);
+    DocumentSnapshot created =
+        knowledge.createFromSource(
+            ownerId,
+            clientOperationId,
+            source,
+            documentTitle,
+            () -> convert(ownerId, detail, snapshot));
+    return new CapturePromoteResult(created.id(), created.title());
+  }
+
+  private DocumentContent convert(
+      String ownerId, CaptureWithEntries detail, CaptureSnapshot snapshot) {
+    Capture capture = detail.capture();
+    // 同一请求首次落库才需要附件元数据和新块标识。
     Map<String, AssetView> assetMetadata = loadAssetMetadata(ownerId, capture, snapshot);
 
-    // 3. 按顺序组装原生 Tiptap 节点：来源 -> 封面图 -> 原文 -> 正文快照或书签简介 -> 附件图片 -> 追记。
+    // 按顺序组装原生 Tiptap 节点：来源 -> 封面图 -> 原文 -> 正文快照或书签简介 -> 附件图片 -> 追记。
     List<EditorNode> blocks = new ArrayList<>();
     appendSourceSection(blocks, capture, snapshot);
     appendCoverImageSection(blocks, capture, snapshot, assetMetadata);
@@ -116,16 +127,9 @@ public class CaptureDocumentPromoter {
     if (blocks.isEmpty()) {
       blocks.add(literalParagraph(""));
     }
-    if (blocks.size() > SAFE_MAX_BLOCKS) {
-      blocks = List.copyOf(blocks.subList(0, SAFE_MAX_BLOCKS));
-    }
-
+    // 整篇交给原生正文契约检查预算，不能静默截掉末尾的附件或追记。
     DocNode root = new DocNode(blocks);
-    DocumentContent content = new DocumentContent(4, root);
-    DocumentSnapshot created =
-        knowledge.createDocument(
-            ownerId, clientOperationId, documentTitle, content, parentId, position);
-    return new CapturePromoteResult(created.id(), created.title());
+    return new DocumentContent(4, root);
   }
 
   private Map<String, AssetView> loadAssetMetadata(

@@ -311,23 +311,29 @@ extension _CapturesScreenActions on CapturesScreenState {
 
   Future<void> _performPromote() async {
     final id = detail?['id'] as String?;
-    if (id == null || busy) return;
+    final scope = _currentScope();
+    final api = widget.api;
+    if (id == null || scope == null || busy) return;
+    bool stillSelected() =>
+        mounted &&
+        widget.api == api &&
+        _currentScope() == scope &&
+        _selectedId == id;
     _setState(() {
       _actionBusy = true;
       error = null;
     });
+    late final String documentId;
     try {
-      final result = await repo.promote(id);
-      if (!mounted) return;
-      await load();
-      await select(id);
-      final doc = result['documentId'];
-      if (doc is String) widget.onOpenDocument(doc);
+      documentId = await repo.promote(id);
     } catch (e) {
-      if (mounted) _setState(() => error = '转正结果未确认，请重试：$e');
+      if (stillSelected()) _setState(() => error = '转正结果未确认，请重试：$e');
+      return;
     } finally {
       if (mounted) _setState(() => _actionBusy = false);
     }
+    // 转正不修改原卡，避免重新加载列表并强制选回旧卡片。
+    if (stillSelected()) widget.onOpenDocument(documentId);
   }
 
   Future<void> _openCaptureLink(Uri uri) async {

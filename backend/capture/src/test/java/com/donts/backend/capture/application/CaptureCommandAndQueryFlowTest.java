@@ -57,6 +57,8 @@ class CaptureCommandAndQueryFlowTest {
             .entry("初版草图记录")
             .build();
     CaptureCreateResult first = harness.commands.create(OWNER, imageOnlyInput);
+    // 回执已提交。让测试存储无法再提供原图，重放必须仍返回已有卡片。
+    harness.assetApi.discardUnreferenced(OWNER, imageAssetId);
     CaptureCreateResult replay = harness.commands.create(OWNER, imageOnlyInput);
 
     assertThat(replay).isEqualTo(first);
@@ -72,7 +74,11 @@ class CaptureCommandAndQueryFlowTest {
 
     // Same operation id with different payload -> OPERATION_CONFLICT
     CaptureCreationInput conflicting =
-        CaptureCreationInput.builder().clientOperationId(opId1).rawText("改动后的内容").build();
+        CaptureCreationInput.builder()
+            .clientOperationId(opId1)
+            .rawText("改动后的内容")
+            .assetIds(List.of(imageAssetId))
+            .build();
     assertThatThrownBy(() -> harness.commands.create(OWNER, conflicting))
         .isInstanceOfSatisfying(
             BusinessException.class,

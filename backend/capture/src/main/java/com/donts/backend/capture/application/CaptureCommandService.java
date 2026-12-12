@@ -135,21 +135,24 @@ public class CaptureCommandService {
   public CaptureCreateResult create(String ownerId, CaptureCreationInput input) {
     // 1. 先在事务与账号咨询锁之外完成归属校验、S3 原始字节读取及图片宽高解析。
     String requestHash = inputHash(input);
+    // 已提交的图片卡片可以直接读回执。即使对象存储暂时不可用，也无需再次下载和解码。
+    if (!input.assetIds().isEmpty()) {
+      Optional<CaptureCreationReceipt> saved =
+          captures.findCreation(ownerId, input.clientOperationId());
+      if (saved.isPresent()) {
+        return replay(ownerId, requestHash, saved.get());
+      }
+    }
     List<CaptureAsset> resolvedAssets = resolveOwnedAssets(ownerId, input.assetIds());
 
-    // 2. 仅持短事务与账号行锁执行幂等判断与本地落库。
+    // 2. 首次读取未命中时必须在账号锁内复查，处理并发首次提交。
     return transactions.execute(
         status -> {
           lockOwner(ownerId);
           Optional<CaptureCreationReceipt> existing =
               captures.findCreation(ownerId, input.clientOperationId());
           if (existing.isPresent()) {
-            CaptureCreationReceipt receipt = existing.get();
-            if (!requestHash.equals(receipt.requestHash())) {
-              throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-            }
-            CaptureDetailView detail = queries.get(ownerId, receipt.captureId());
-            return new CaptureCreateResult(detail.id(), detail.revision(), detail);
+            return replay(ownerId, requestHash, existing.get());
           }
 
           if (!resolvedAssets.isEmpty()) {
@@ -307,6 +310,15 @@ public class CaptureCommandService {
     detail.capture().requireNotTrashed();
     CaptureSnapshot snapshot = snapshots.findOwned(ownerId, id).orElse(null);
     return promoter.promote(ownerId, detail, snapshot, validOpId, title, validParentId, position);
+  }
+
+  private CaptureCreateResult replay(
+      String ownerId, String requestHash, CaptureCreationReceipt receipt) {
+    if (!requestHash.equals(receipt.requestHash())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    CaptureDetailView detail = queries.get(ownerId, receipt.captureId());
+    return new CaptureCreateResult(detail.id(), detail.revision(), detail);
   }
 
   private List<CaptureAsset> resolveOwnedAssets(String ownerId, List<String> assetIds) {

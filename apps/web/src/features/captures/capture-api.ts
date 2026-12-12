@@ -1,4 +1,10 @@
-import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
+import {
+  BackendApiError,
+  type BackendComponents,
+  backendData,
+  createBackendClient,
+  isCapturePromoteResult,
+} from '@dontskb/api-client';
 import { useMemo } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { useCaptureCountEvents } from './capture-count-events';
@@ -47,8 +53,8 @@ export class CaptureAssetRejectedError extends CaptureRejectedError {
 }
 
 export class UnknownOutcomeError extends Error {
-  constructor() {
-    super('尚未确认保存结果。内容已留在本机，请重试保存以确认结果。');
+  constructor(message = '尚未确认保存结果。内容已留在本机，请重试保存以确认结果。') {
+    super(message);
   }
 }
 
@@ -288,12 +294,16 @@ export async function promoteCaptureToDocument(
   id: string,
   input?: CapturePromoteRequest,
 ): Promise<CapturePromoteResult> {
-  return backendData(
+  const receipt = backendData(
     await client.POST('/api/v1/captures/{id}/promote-document', {
       params: { path: { id } },
       ...(input ? { body: input } : {}),
     }),
   );
+  if (!isCapturePromoteResult(receipt)) {
+    throw new UnknownOutcomeError('尚未确认转正结果，请在当前卡片重试。');
+  }
+  return receipt;
 }
 
 export async function listCaptureTags(client: Client, signal?: AbortSignal): Promise<CaptureTagSummary[]> {

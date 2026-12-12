@@ -220,7 +220,9 @@ dontskb exchange operation <operationId>
 dontskb exchange export --document-id <id> [--include-descendants] --out workspace.zip
 ```
 
-卡片转正或直接从 Markdown 新建时，转换过程会生成块 ID。响应丢失后应先检查目标页面，重复转换可能返回操作冲突。需要可原样重放的文章创建时，先用 `docs preview-markdown` 将 `data.content` 保存成私有 JSON，再用同一文件、参数和操作号执行 `docs create --file`。
+`captures promote` 会生成操作号，也可以用 `--operation-id` 预先指定。比如转到「读书笔记」时响应丢失，若退出码为 7 且 `retryable` 为真，用错误中的 `operationId` 重试同一张卡片，保留标题、父页面和位置参数，原先省略的仍省略。成功会返回首次创建的文章 ID 和标题。旧版服务端的回执或变更过的参数可能触发 409，此时先核对目标文章，勿换号重建。详见[卡片转正重试](captures-api.md#转正后没有收到响应)。
+
+直接从 Markdown 新建时，转换过程会生成块 ID。响应丢失后应先检查目标页面，重复转换可能返回操作冲突。需要可原样重放的文章创建时，先用 `docs preview-markdown` 将 `data.content` 保存成私有 JSON，再用同一文件、参数和操作号执行 `docs create --file`。
 
 版本按正整数 revision 定位。整篇 save 是显式原生正文替换，适合已持有完整快照的调用方；局部变更优先使用 edits。创建、收藏及导入确认有各自的 operation ID 语义，不能把 edits 的 prepared 协议套用到这些命令。
 

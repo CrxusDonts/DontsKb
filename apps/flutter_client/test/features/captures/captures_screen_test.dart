@@ -20,10 +20,12 @@ import 'package:dontskb_client/features/captures/captures_screen.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+const _documentId = 'b0000000-0000-4000-8000-000000000003';
 const _captureId = 'a0000000-0000-4000-8000-000000000002';
 
 class FakeApi extends ApiClient {
   FakeApi() : super(origin: Uri.parse('https://example.com'));
+  Completer<Object?>? pendingPromotion;
   bool created = false;
   bool hasTag = false;
   bool hasReader = false;
@@ -193,7 +195,10 @@ class FakeApi extends ApiClient {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
-    if (path.endsWith('/promote-document')) return {'documentId': 'document'};
+    if (path.endsWith('/promote-document')) {
+      if (pendingPromotion case final pending?) return pending.future;
+      return {'documentId': _documentId, 'title': '文章'};
+    }
     if (path.endsWith('/tags')) {
       assignedTags.add((data as Map)['name'] as String);
       revision++;
@@ -921,8 +926,39 @@ void main() {
     expect(find.text('hello'), findsWidgets);
     await tester.tap(find.text('转为文章'));
     await tester.pumpAndSettle();
-    expect(opened, 'document');
+    expect(opened, _documentId);
   });
+  testWidgets('a promotion cannot navigate after the account changes', (
+    tester,
+  ) async {
+    final pending = Completer<Object?>();
+    final api = FakeApi()
+      ..created = true
+      ..pendingPromotion = pending;
+    var scope = 'first';
+    String? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CapturesScreen(
+            api: api,
+            initialCaptureId: _captureId,
+            authenticatedScope: () => scope,
+            onOpenDocument: (id) => opened = id,
+            onOpenAgent: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('转为文章'));
+    await tester.pump();
+    scope = 'second';
+    pending.complete({'documentId': _documentId, 'title': '文章'});
+    await tester.pumpAndSettle();
+    expect(opened, isNull);
+  });
+
   testWidgets('narrow window returns from detail to the list', (tester) async {
     tester.view.physicalSize = const Size(600, 800);
     tester.view.devicePixelRatio = 1;

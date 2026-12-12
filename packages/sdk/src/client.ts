@@ -10,7 +10,8 @@ import {
 import { normalizeBaseUrl } from './base-url.js';
 import { SdkError } from './errors.js';
 
-import { DispatchedRequestError, installWriteOutcomes } from './write-outcomes.js';
+import { createCaptureClient } from './captures.js';
+import { DispatchedRequestError, installWriteOutcomes, withCreationRecovery } from './write-outcomes.js';
 
 export { SdkError } from './errors.js';
 export type UploadFile = { filename: string; mimeType: string; bytes: Uint8Array | Blob };
@@ -69,9 +70,6 @@ export interface ClientTransport {
   api: Api;
   anonymous: Api;
   call<T>(operation: (client: Api) => Promise<Result<T>>): Promise<Data<T>>;
-}
-function signalOption(settings?: RequestSettings) {
-  return settings?.signal ? { signal: settings.signal } : {};
 }
 function memoryStore(): SessionStore {
   let record: SessionRecord | null = null;
@@ -439,7 +437,11 @@ export function createClient(options: ClientOptions) {
         list: () => call(client => client.GET('/api/v1/documents')),
         get: (id: string) => call(client => client.GET('/api/v1/documents/{id}', { params: { path: { id } } })),
         create: (body: BackendComponents['schemas']['CreateDocumentRequest']) =>
-          call(client => client.POST('/api/v1/documents', { body })),
+          withCreationRecovery(
+            body.operationId,
+            '请使用同一 operationId 和文档内容重试。',
+            call(client => client.POST('/api/v1/documents', { body })),
+          ),
         save: (id: string, body: BackendComponents['schemas']['SaveDocumentRequest']) =>
           call(client => client.PUT('/api/v1/documents/{id}', { params: { path: { id } }, body })),
         tree: () => call(client => client.GET('/api/v1/document-tree')),
@@ -489,95 +491,7 @@ export function createClient(options: ClientOptions) {
       },
       search: (query: NonNullable<BackendOperations['globalSearch']['parameters']['query']>) =>
         call(client => client.GET('/api/v1/search', { params: { query } })),
-      captures: {
-        create: (body: CaptureInput, settings?: RequestSettings) =>
-          call(client => client.POST('/api/v1/captures', { body: structuredClone(body), ...signalOption(settings) })),
-        list: (query: CaptureListQuery = {}, settings?: RequestSettings) =>
-          call(client => client.GET('/api/v1/captures', { params: { query }, ...signalOption(settings) })),
-        get: (id: string, settings?: RequestSettings) =>
-          call(client => client.GET('/api/v1/captures/{id}', { params: { path: { id } }, ...signalOption(settings) })),
-        patch: (id: string, body: CapturePatchInput, settings?: RequestSettings) =>
-          call(client =>
-            client.PATCH('/api/v1/captures/{id}', {
-              params: { path: { id } },
-              body: structuredClone(body),
-              ...signalOption(settings),
-            }),
-          ),
-        addTag: (id: string, name: string, settings?: RequestSettings) =>
-          call(client =>
-            client.POST('/api/v1/captures/{id}/tags', {
-              params: { path: { id } },
-              body: { name },
-              ...signalOption(settings),
-            }),
-          ),
-        removeTag: (id: string, name: string, settings?: RequestSettings) =>
-          call(client =>
-            client.DELETE('/api/v1/captures/{id}/tags/{name}', {
-              params: { path: { id, name } },
-              ...signalOption(settings),
-            }),
-          ),
-        addEntry: (id: string, body: string, settings?: RequestSettings) =>
-          call(client =>
-            client.POST('/api/v1/captures/{id}/entries', {
-              params: { path: { id } },
-              body: { body },
-              ...signalOption(settings),
-            }),
-          ),
-        updateEntry: (id: string, entryId: string, body: string, settings?: RequestSettings) =>
-          call(client =>
-            client.PATCH('/api/v1/captures/{id}/entries/{entryId}', {
-              params: { path: { id, entryId } },
-              body: { body },
-              ...signalOption(settings),
-            }),
-          ),
-        deleteEntry: (id: string, entryId: string, settings?: RequestSettings) =>
-          call(client =>
-            client.DELETE('/api/v1/captures/{id}/entries/{entryId}', {
-              params: { path: { id, entryId } },
-              ...signalOption(settings),
-            }),
-          ),
-        trash: (id: string, settings?: RequestSettings) =>
-          call(client =>
-            client.POST('/api/v1/captures/{id}/trash', { params: { path: { id } }, ...signalOption(settings) }),
-          ),
-        restore: (id: string, settings?: RequestSettings) =>
-          call(client =>
-            client.POST('/api/v1/captures/{id}/restore', { params: { path: { id } }, ...signalOption(settings) }),
-          ),
-        deletePermanently: (id: string, settings?: RequestSettings) =>
-          call(client =>
-            client.DELETE('/api/v1/captures/{id}', { params: { path: { id } }, ...signalOption(settings) }),
-          ),
-        refreshSnapshot: (id: string, settings?: RequestSettings) =>
-          call(client =>
-            client.POST('/api/v1/captures/{id}/refresh-snapshot', {
-              params: { path: { id } },
-              ...signalOption(settings),
-            }),
-          ),
-        reEnrich: (id: string, settings?: RequestSettings) =>
-          call(client =>
-            client.POST('/api/v1/captures/{id}/re-enrich', { params: { path: { id } }, ...signalOption(settings) }),
-          ),
-        promoteToDocument: (id: string, body?: CapturePromoteInput, settings?: RequestSettings) =>
-          call(client =>
-            client.POST('/api/v1/captures/{id}/promote-document', {
-              params: { path: { id } },
-              ...(body !== undefined ? { body: structuredClone(body) } : {}),
-              ...signalOption(settings),
-            }),
-          ),
-        listTags: (settings?: RequestSettings) =>
-          call(client => client.GET('/api/v1/captures/tags', signalOption(settings))),
-        stats: (settings?: RequestSettings) =>
-          call(client => client.GET('/api/v1/captures/stats', signalOption(settings))),
-      },
+      captures: createCaptureClient(call),
       exchange: {
         preview(files: UploadFile[]) {
           const form = new FormData();

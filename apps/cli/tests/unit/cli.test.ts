@@ -2,7 +2,8 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { main, profilePaths, resolveCliFailure } from '../../src/cli.js';
+import { main, profilePaths } from '../../src/cli.js';
+import { resolveCliFailure } from '../../src/cli-failure.js';
 import { CliError } from '../../src/errors.js';
 import { writeJsonAtomic } from '../../src/files.js';
 import { LockBusy } from '../../src/session-store.js';
@@ -165,6 +166,9 @@ it('supports the full v2 captures command family against the v2 HTTP contract', 
       url: req.url,
       body: textBody ? JSON.parse(textBody) : undefined,
     });
+    if (req.url.endsWith('/promote-document')) {
+      return Response.json({ code: 'success', desc: '成功', data: { documentId: crypto.randomUUID(), title: '文章' } });
+    }
     if (req.method === 'DELETE' && /\/api\/v1\/captures\/cap-1$/.test(new URL(req.url).pathname))
       return Response.json({ code: 'success', desc: '成功', data: null });
     return Response.json({ code: 'success', desc: '成功', data: { id: 'cap-1', revision: 1 } });
@@ -436,9 +440,11 @@ it('reports exit code 7 and endpoint-accurate nextAction for capture create and 
   expect(promotePayload).toMatchObject({
     code: 'outcome_unknown',
     outcome: 'unknown',
-    retryable: false,
+    retryable: true,
     operationId: opId,
   });
+  expect(promotePayload.nextAction).toContain('captures promote');
+  expect(promotePayload.nextAction).toContain(opId);
   expect(promotePayload.nextAction).toContain('docs read');
   expect(promotePayload.nextAction).not.toContain('changes commit');
 });

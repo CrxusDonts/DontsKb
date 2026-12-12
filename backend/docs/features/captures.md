@@ -93,7 +93,9 @@
 
 ## 一步转正、搜索与 Agent 契约
 
-- **一步转正（[CaptureDocumentPromoter](../../capture/src/main/java/com/donts/backend/capture/application/CaptureDocumentPromoter.java)）**：在单一命令事务内加载卡片、快照与追记，批量校验私有附件与封面元数据后，按顺序拼装来源链接、封面 `AssetImageNode`、原文（`quote` 转为 `BlockquoteNode`，其余为 `ParagraphNode`）、达标快照主文（清洗伪造 `asset:<uuid>` 链接）或书签简介、附件节点及 `## 追记` 章节，构成原生 `schemaVersion=4` `DocumentContent`，通过 `KnowledgeApi.createDocument` 幂等创建知识文档，原收集卡片保持不变。
+- **一步转正（[CaptureDocumentPromoter](../../capture/src/main/java/com/donts/backend/capture/application/CaptureDocumentPromoter.java)）**：在单一命令事务内加载卡片、快照与追记，批量校验私有附件与封面元数据后，按顺序拼装来源链接、封面 `AssetImageNode`、原文（`quote` 转为 `BlockquoteNode`，其余为 `ParagraphNode`）、达标快照主文（清洗伪造 `asset:<uuid>` 链接）或书签简介、附件节点及 `## 追记` 章节，构成原生 `schemaVersion=4` `DocumentContent`，通过 `KnowledgeApi.createFromSource` 创建知识文档，原收集卡片保持不变。超出原生正文预算时整笔失败，避免截断末尾的附件和追记。
+- **操作号与回执**。转正先检查原卡归属和回收状态。知识库在账号锁内按卡片 ID、请求中的标题、父页面和位置核对文档创建回执。只有首次创建才转换正文并生成块 ID。卡片改名、快照更新或新增追记都不会让同一请求生成第二篇文章。换卡、改参数或复用普通文档创建的操作号会返回 409。省略操作号时没有重放保证。
+- **带附件的收集创建**。已有回执时先比对输入，匹配则读取原卡当前详情，无需重新下载图片。未命中时在事务外准备附件，进入账号锁后再查一次回执并确认附件归属。
 - **搜索投影**：列表 `q` 与全局搜索 [CaptureSearchAdapter](../../capture/src/main/java/com/donts/backend/capture/infrastructure/search/CaptureSearchAdapter.java) 均利用 V1 基线 `pg_trgm` 索引与转义字面 `LIKE ... ESCAPE '\'` 匹配，详情见 [知识与收集搜索](search.md)。
 - **Agent 公共边界**：[CaptureAgentFacade](../../capture/src/main/java/com/donts/backend/capture/application/CaptureAgentFacade.java) 实现 `CaptureAgentApi`，仅允许 Agent 校验与幂等创建纯文字卡片（`createNote`），以及读取未回收卡片的只读富上下文快照，详情见 [Agent 运行边界](../agent-runtime.md)。
 

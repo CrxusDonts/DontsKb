@@ -193,6 +193,39 @@ it('supports J/K keyboard card navigation and promote-to-document redirect via m
   await waitFor(() => expect(onPromotedDocument).toHaveBeenCalledWith('doc-new'));
 });
 
+it.each(['success', 'failure'])('ignores a late promotion %s after changing cards', async outcome => {
+  const pending = deferred<{ documentId: string; title: string }>();
+  const api = captureApiMock({
+    get: vi.fn(async id => captureDetailFixture({ id, title: id })),
+    promoteToDocument: vi.fn(() => pending.promise),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  const onClose = vi.fn();
+  const onPromotedDocument = vi.fn();
+  const dialog = (id: string) => (
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog api={api} captureId={id} onClose={onClose} onPromotedDocument={onPromotedDocument} />
+    </QueryClientProvider>
+  );
+  const user = userEvent.setup();
+  const { rerender } = render(dialog('first'));
+  await user.click(await screen.findByRole('button', { name: '更多操作' }));
+  await user.click(await screen.findByRole('menuitem', { name: '一键转为知识库文章' }));
+  await waitFor(() => expect(api.promoteToDocument).toHaveBeenCalledWith('first', expect.any(Object)));
+  rerender(dialog('second'));
+  await screen.findByDisplayValue('second');
+  await act(async () => {
+    if (outcome === 'success') pending.resolve({ documentId: 'doc-first', title: 'first' });
+    else pending.reject(new Error('第一张转正失败'));
+  });
+  if (outcome === 'success') expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.documents.tree });
+  expect(onPromotedDocument).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.queryByText('第一张转正失败')).toBeNull();
+  expect(screen.getByDisplayValue('second')).toBeInTheDocument();
+});
+
 it('serializes detail mutations against latest revision, flushes dirty title before close/switch, and reuses promoteOperationId', async () => {
   const initial = captureDetailFixture({ id: 'cap-s', title: null, pinned: false, revision: 2 });
   let releaseTitle!: (value: typeof initial) => void;

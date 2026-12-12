@@ -11,7 +11,7 @@ typedef CaptureRequest = Future<Object?> Function(
 });
 typedef CaptureTagSummary = ({String name, int count});
 
-final _captureId = RegExp(
+final _uuidPattern = RegExp(
   r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$',
 );
 
@@ -25,7 +25,7 @@ Map<String, dynamic> captureCreationReceipt(Object? receipt) {
           'revision': final int cardRevision,
         },
       }
-      when _captureId.hasMatch(id) &&
+      when _uuidPattern.hasMatch(id) &&
           id == cardId &&
           revision > 0 &&
           revision == cardRevision) {
@@ -79,26 +79,48 @@ class CaptureRepository {
       if (assetIds.isNotEmpty) 'assetIds': assetIds,
       if (tags.isNotEmpty) 'tags': tags,
     };
-    final key = jsonEncode(body);
-    final operation = _createOperations.putIfAbsent(key, _operationId);
-    final result = await request(
-      'POST',
-      '/api/v1/captures',
-      data: {...body, 'clientOperationId': operation},
-    );
-    final receipt = captureCreationReceipt(result);
-    _createOperations.remove(key);
-    return receipt;
+    return _withOperation(_createOperations, jsonEncode(body), (
+      operation,
+    ) async {
+      final result = await request(
+        'POST',
+        '/api/v1/captures',
+        data: {...body, 'clientOperationId': operation},
+      );
+      return captureCreationReceipt(result);
+    });
   }
 
-  Future<Map<String, dynamic>> promote(String id) async {
-    final operation = _promotions.putIfAbsent(id, _operationId);
-    final result = await request(
-      'POST',
-      '/api/v1/captures/${Uri.encodeComponent(id)}/promote-document',
-      data: {'clientOperationId': operation},
-    );
-    return Map<String, dynamic>.from(result as Map);
+  Future<String> promote(String id) =>
+      _withOperation(_promotions, id, (operation) async {
+        final result = await request(
+          'POST',
+          '/api/v1/captures/${Uri.encodeComponent(id)}/promote-document',
+          data: {'clientOperationId': operation},
+        );
+        if (result
+            case {
+              'documentId': final String documentId,
+              'title': final String title,
+            }
+            when _uuidPattern.hasMatch(documentId) &&
+                title.trim().isNotEmpty &&
+                title.runes.length <= 200) {
+          return documentId;
+        }
+        throw const FormatException('收集转正回执无效。');
+      });
+
+  Future<T> _withOperation<T>(
+    Map<String, String> pending,
+    String key,
+    Future<T> Function(String) submit,
+  ) async {
+    final operation = pending.putIfAbsent(key, _operationId);
+    final receipt = await submit(operation);
+    // 只有有效回执才能结束本次操作。迟到的回执不能清掉下一次提交的操作号。
+    if (pending[key] == operation) pending.remove(key);
+    return receipt;
   }
 
   Future<Map<String, dynamic>> mutate(

@@ -350,6 +350,7 @@ export function useCaptureDetailMutations({
 
   async function handlePromoteToDocument() {
     if (!detail || actionBusy) return;
+    const version = departureVersion.current;
     setActionBusy(true);
     setActionError(null);
     try {
@@ -362,10 +363,13 @@ export function useCaptureDetailMutations({
         const result = await api.promoteToDocument(latest.id, { clientOperationId });
         promoteOpIdsRef.current.delete(latest.id);
         void client.invalidateQueries({ queryKey: queryKeys.documents.tree });
+        // 文档已经创建，但用户可能已切到别的卡片或关闭详情。
+        if (version !== departureVersion.current) return;
         onPromotedDocument?.(result.documentId);
         onClose();
       });
     } catch (error) {
+      if (version !== departureVersion.current) return;
       setActionError(error instanceof Error ? error.message : '转为知识库文章失败，请重试。');
     } finally {
       setActionBusy(false);

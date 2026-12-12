@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { deferred } from '../support/deferred';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the isolated Vite fixture.');
@@ -47,74 +47,130 @@ test('a cold tool bridge shows the tool loading surface', async ({ page }) => {
   }
 });
 
+async function prepareCaptures(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 860 });
+  await page.addInitScript(() => {
+    const origin = location.origin;
+    localStorage.setItem(
+      'dontskb:backend:session:v1:' + encodeURIComponent(origin),
+      JSON.stringify({
+        protocol: 'opaque-bearer-v1',
+        origin,
+        sessionId: 'fixture',
+        token: 'fixture-only',
+        expiresAt: '2099-01-01T00:00:00Z',
+        user: { id: 'fixture', username: 'fixture' },
+      }),
+    );
+  });
+  const cards = ['第一张收藏', '第二张收藏'].map((title, i) => ({
+    id: 'card-' + i,
+    title,
+    displayTitle: title,
+    rawText: title,
+    kind: 'note',
+    revision: 1,
+    assets: [],
+    tags: [],
+    entryCount: 0,
+    latestEntry: null,
+    pinned: false,
+    archived: false,
+    trashedAt: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }));
+  const first = deferred<void>();
+  const second = deferred<void>();
+  const saveTitle = deferred<void>();
+  const filteredList = deferred<void>();
+  await page.route('**/api/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    let data: unknown = [];
+    if (path.endsWith('/auth/me')) data = { id: 'fixture', username: 'fixture' };
+    if (path.endsWith('/settings/preferences'))
+      data = { theme: 'light', documentFont: 'sans', documentWidth: 'standard' };
+    if (path.endsWith('/captures')) {
+      const q = new URL(route.request().url()).searchParams.get('q');
+      if (q) await filteredList.promise;
+      data = { items: q ? cards.filter(item => item.title.includes(q)) : cards, nextCursor: null };
+    }
+    if (path.endsWith('/captures/tags')) data = { items: [] };
+    if (path.endsWith('/captures/stats')) data = { total: 2, pinned: 0, archived: 0, trashed: 0 };
+    const card = cards.find(item => path.endsWith('/captures/' + item.id));
+    if (card) {
+      await (card === cards[0] ? first : second).promise;
+      data = { ...card, rawText: card.title + '的正文', entries: [] };
+      if (route.request().method() === 'PATCH') {
+        await saveTitle.promise;
+        data = { ...card, ...route.request().postDataJSON(), revision: 2, entries: [] };
+      }
+    }
+    await route.fulfill({ json: { code: 'success', desc: '成功', data } });
+  });
+  return { first, second, saveTitle, filteredList };
+}
+
+async function cardNavigation(page: Page, pane: Locator, width: number, name: '上一张卡片' | '下一张卡片') {
+  if (width >= 1024) return pane.getByRole('button', { name });
+  await pane.getByRole('button', { name: '更多操作' }).click();
+  return page.getByRole('menuitem', { name });
+}
+
 for (const width of [1280, 390]) {
-  test(`capture selection identifies the pending card and ignores late replies at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 860 });
-    await page.addInitScript(() => {
-      const origin = location.origin;
-      localStorage.setItem(
-        'dontskb:backend:session:v1:' + encodeURIComponent(origin),
-        JSON.stringify({
-          protocol: 'opaque-bearer-v1',
-          origin,
-          sessionId: 'fixture',
-          token: 'fixture-only',
-          expiresAt: '2099-01-01T00:00:00Z',
-          user: { id: 'fixture', username: 'fixture' },
-        }),
-      );
-    });
-    const cards = ['第一张收藏', '第二张收藏'].map((title, i) => ({
-      id: 'card-' + i,
-      title,
-      displayTitle: title,
-      rawText: title,
-      kind: 'note',
-      revision: 1,
-      assets: [],
-      tags: [],
-      entryCount: 0,
-      latestEntry: null,
-      pinned: false,
-      archived: false,
-      trashedAt: null,
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
-    }));
-    const first = deferred<void>();
-    const second = deferred<void>();
-    const saveTitle = deferred<void>();
-    const filteredList = deferred<void>();
-    await page.route('**/api/v1/**', async route => {
-      const path = new URL(route.request().url()).pathname;
-      let data: unknown = [];
-      if (path.endsWith('/auth/me')) data = { id: 'fixture', username: 'fixture' };
-      if (path.endsWith('/settings/preferences'))
-        data = { theme: 'light', documentFont: 'sans', documentWidth: 'standard' };
-      if (path.endsWith('/captures')) {
-        const q = new URL(route.request().url()).searchParams.get('q');
-        if (q) await filteredList.promise;
-        data = { items: q ? cards.filter(item => item.title.includes(q)) : cards, nextCursor: null };
-      }
-      if (path.endsWith('/captures/tags')) data = { items: [] };
-      if (path.endsWith('/captures/stats')) data = { total: 2, pinned: 0, archived: 0, trashed: 0 };
-      const card = cards.find(item => path.endsWith('/captures/' + item.id));
-      if (card) {
-        await (card === cards[0] ? first : second).promise;
-        data = { ...card, rawText: card.title + '的正文', entries: [] };
-        if (route.request().method() === 'PATCH') {
-          await saveTitle.promise;
-          data = { ...card, ...route.request().postDataJSON(), revision: 2, entries: [] };
-        }
-      }
-      await route.fulfill({ json: { code: 'success', desc: '成功', data } });
+  test(`capture promotion reuses an unconfirmed operation and leaves the next card open at ${width}px`, async ({
+    page,
+  }) => {
+    const { first, second } = await prepareCaptures(page, width);
+    first.resolve();
+    second.resolve();
+    const promotion = deferred<void>();
+    const operations: string[] = [];
+    await page.route('**/api/v1/captures/card-0/promote-document', async route => {
+      operations.push(route.request().postDataJSON().clientOperationId);
+      if (operations.length > 1) await promotion.promise;
+      const data =
+        operations.length === 1 ? {} : { documentId: '10000000-0000-4000-8000-000000000001', title: '第一张收藏' };
+      await route.fulfill({ status: 201, json: { code: 'success', desc: '成功', data } });
     });
     try {
       await page.goto('/captures');
       await page.getByRole('button', { name: '打开收集：第一张收藏' }).click();
       const pane = width < 1024 ? page.getByRole('dialog') : page.locator('[data-capture-split-pane]');
+      const promote = async () => {
+        await pane.getByRole('button', { name: '更多操作' }).click();
+        await page.getByRole('menuitem', { name: '一键转为知识库文章' }).click();
+      };
+      await promote();
+      await expect(pane.getByText(/尚未确认转正结果/)).toBeVisible();
+      await promote();
+      const pin = pane.getByRole('button', { name: '星标', exact: true });
+      await expect(pin).toBeDisabled();
+      await expect.poll(() => operations.length).toBe(2);
+      expect(operations[0]).toBeTruthy();
+      expect(operations[1]).toBe(operations[0]);
+      await (await cardNavigation(page, pane, width, '下一张卡片')).click();
+      const title = pane.getByRole('textbox', { name: '卡片标题' });
+      await expect(title).toHaveValue('第二张收藏');
+      promotion.resolve();
+      await expect(pin).toBeEnabled();
+      await expect(title).toHaveValue('第二张收藏');
+      await expect(page).toHaveURL(/\/captures(?:[/?#]|$)/);
+    } finally {
+      promotion.resolve();
+    }
+  });
+
+  test(`capture selection identifies the pending card and ignores late replies at ${width}px`, async ({ page }) => {
+    const { first, second, saveTitle, filteredList } = await prepareCaptures(page, width);
+    try {
+      await page.goto('/captures');
+      await page.getByRole('button', { name: '打开收集：第一张收藏' }).click();
+      const pane = width < 1024 ? page.getByRole('dialog') : page.locator('[data-capture-split-pane]');
       await expect(pane.getByRole('status')).toContainText('第一张收藏', { timeout: 2500 });
-      await pane.getByRole('button', { name: '下一张卡片 (J)' }).click();
+      // 窄屏在详情加载前尚无操作菜单，使用阅读器的切卡快捷键。
+      if (width < 1024) await page.keyboard.press('j');
+      else await pane.getByRole('button', { name: '下一张卡片 (J)' }).click();
       await expect(pane.getByRole('status')).toContainText('第二张收藏');
       first.resolve();
       await expect(pane.getByRole('textbox', { name: '卡片标题' })).toHaveCount(0);
@@ -122,7 +178,7 @@ for (const width of [1280, 390]) {
       const title = pane.getByRole('textbox', { name: '卡片标题' });
       await expect(title).toHaveValue('第二张收藏');
       // Return to an already loaded card while its background read is still pending.
-      await pane.getByRole('button', { name: '上一张卡片 (K)' }).click();
+      await (await cardNavigation(page, pane, width, '上一张卡片')).click();
       await expect(title).toHaveValue('第一张收藏');
       const refresh = deferred<void>();
       await page.route('**/api/v1/captures/card-1', async route => {
@@ -130,7 +186,8 @@ for (const width of [1280, 390]) {
         await route.fallback();
       });
       try {
-        const frames = await pane.getByRole('button', { name: '下一张卡片 (J)' }).evaluate(async trigger => {
+        const next = await cardNavigation(page, pane, width, '下一张卡片');
+        const frames = await next.evaluate(async trigger => {
           (trigger as HTMLElement).click();
           const values: number[] = [];
           const start = performance.now();
@@ -149,9 +206,9 @@ for (const width of [1280, 390]) {
         refresh.resolve();
       }
       await title.fill('修改后的标题');
-      await pane.getByRole('button', { name: '上一张卡片 (K)' }).click();
+      await (await cardNavigation(page, pane, width, '上一张卡片')).click();
       await expect(pane.getByRole('status', { name: '标题保存状态' })).toContainText('保存中');
-      await pane.getByRole('button', { name: /^关闭/ }).first().click();
+      await pane.getByRole('button', { name: width < 1024 ? '返回' : '关闭', exact: true }).click();
       if (width < 1024) {
         await pane.evaluate(el => {
           el.addEventListener('animationstart', () => {
