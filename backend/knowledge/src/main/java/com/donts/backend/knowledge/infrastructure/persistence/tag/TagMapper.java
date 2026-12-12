@@ -4,6 +4,7 @@ import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
@@ -47,6 +48,40 @@ public interface TagMapper {
       VALUES (#{id}, #{ownerId}, #{name}, #{createdAt})
       """)
   int insert(Tag tag);
+
+  @Insert(
+      """
+      <script>
+      INSERT INTO knowledge_tags (id, owner_id, name, created_at) VALUES
+      <foreach collection="tags" item="tag" separator=",">
+        (#{tag.id}, #{tag.ownerId}, #{tag.name}, #{tag.createdAt})
+      </foreach>
+      ON CONFLICT (owner_id, lower(name)) DO NOTHING
+      </script>
+      """)
+  int insertMissing(@Param("tags") List<Tag> tags);
+
+  @Insert(
+      """
+      <script>
+      INSERT INTO knowledge_document_tags (document_id, tag_id, owner_id)
+      SELECT d.id, t.id, d.owner_id
+      FROM (VALUES
+        <foreach collection="namesByDocument" index="documentId" item="names" separator=",">
+          <foreach collection="names" item="name" separator=",">
+            (#{documentId}, #{name})
+          </foreach>
+        </foreach>
+      ) AS requested(document_id, name)
+      JOIN knowledge_documents d ON d.id = requested.document_id
+        AND d.owner_id = #{ownerId} AND d.trashed_at IS NULL
+      JOIN knowledge_tags t ON t.owner_id = d.owner_id AND lower(t.name) = lower(requested.name)
+      ON CONFLICT (document_id, tag_id) DO NOTHING
+      </script>
+      """)
+  int insertImportedLinks(
+      @Param("ownerId") String ownerId,
+      @Param("namesByDocument") Map<String, List<String>> namesByDocument);
 
   @Update(
       """

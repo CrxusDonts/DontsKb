@@ -6,8 +6,8 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetReference;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
-import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import com.google.common.collect.Lists;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -29,34 +29,45 @@ public class DocumentAssetValidator {
    */
   private final ObjectProvider<AssetApi> assets;
 
+  private static final int ASSET_BATCH_SIZE = 100;
+
   public List<AssetView> validateOwned(String ownerId, DocumentContent content) {
-    // 1. 领域对象已提供去重、保序及图片用途合并；无引用时不要求开启附件。
-    List<ContentAssetReference> references = content.assetReferences();
-    if (references.isEmpty()) {
+    return validateBatchOwned(ownerId, List.of(content));
+  }
+
+  public List<AssetView> validateBatchOwned(String ownerId, List<DocumentContent> contents) {
+    // 每页仍受单篇正文资源上限约束，跨页共享的资源只读取一次。
+    Set<String> ids = new LinkedHashSet<>();
+    List<EditorAssetReference> declarations = new ArrayList<>();
+    for (DocumentContent content : contents) {
+      List<EditorAssetReference> references = content.nativeAssetReferences();
+      Set<String> pageIds = new LinkedHashSet<>();
+      for (EditorAssetReference reference : references) {
+        pageIds.add(reference.assetId());
+      }
+      if (pageIds.size() > ASSET_BATCH_SIZE) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      ids.addAll(pageIds);
+      declarations.addAll(references);
+    }
+    if (ids.isEmpty()) {
       return List.of();
     }
     AssetApi api = assets.getIfAvailable();
     if (api == null) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-
-    // 2. 一次批量读取完整归属，缺失和非归属统一拒绝，不发起逐项查询。
-    List<String> ids = references.stream().map(ContentAssetReference::assetId).toList();
-    Map<String, AssetView> byId = api.requireOwned(ownerId, ids);
-
-    // 3. 全部归属通过后校验图片用途，按正文首现顺序返回不可变元数据。
-    List<AssetView> ordered = new ArrayList<>(references.size());
-    for (ContentAssetReference reference : references) {
-      AssetView asset = byId.get(reference.assetId());
-      if (reference.image()
-          && !EditorMediaTypes.SUPPORTED_IMAGE_MIME_TYPES.contains(asset.contentType())) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-      ordered.add(asset);
+    Map<String, AssetView> byId = new HashMap<>();
+    for (List<String> group : Lists.partition(List.copyOf(ids), ASSET_BATCH_SIZE)) {
+      byId.putAll(api.requireOwned(ownerId, group));
     }
-    // 4. 原生树的同一资源可能承担多个角色，逐次校验声明，不因 ID 去重丢掉用途。
-    for (EditorAssetReference reference : content.nativeAssetReferences()) {
+    // 每个声明都必须校验，避免跨页复用同一 ID 时漏验不同媒体用途。
+    for (EditorAssetReference reference : declarations) {
       AssetView asset = byId.get(reference.assetId());
+      if (asset == null) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
       if ((reference.filename() != null && !reference.filename().equals(asset.fileName()))
           || (reference.mimeType() != null && !reference.mimeType().equals(asset.contentType()))
           || (reference.size() != null && reference.size().longValue() != asset.size())) {
@@ -77,6 +88,6 @@ public class DocumentAssetValidator {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
     }
-    return List.copyOf(ordered);
+    return ids.stream().map(byId::get).toList();
   }
 }

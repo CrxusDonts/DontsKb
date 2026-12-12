@@ -159,6 +159,38 @@ class ContentAssetFlowTest {
   }
 
   @Test
+  void sharedAssetsAreReadOnceButLaterDeclarationsAreStillValidated() {
+    when(provider.getIfAvailable()).thenReturn(assets);
+    AssetView first = asset(FIRST, "application/pdf");
+    AssetView second = asset(SECOND, "image/png");
+    when(assets.requireOwned("alice", List.of(FIRST, SECOND)))
+        .thenReturn(Map.of(FIRST, first, SECOND, second));
+    assertThat(validator.validateBatchOwned("alice", java.util.Collections.nCopies(100, media())))
+        .containsExactly(first, second);
+    verify(assets).requireOwned("alice", List.of(FIRST, SECOND));
+    DocumentContent invalid = body(List.of(block("assetImage", "not-an-image", FIRST)));
+    assertError(
+        ErrorCode.INVALID_INPUT,
+        () -> validator.validateBatchOwned("alice", List.of(media(), invalid)));
+  }
+
+  @Test
+  void initialInsertWritesReferencesAndProjectionsWithoutDeletingNonexistentRows() {
+    DocumentMapper mapper = mock(DocumentMapper.class);
+    ContentAssetMapper references = mock(ContentAssetMapper.class);
+    ContentProjectionMapper projections = mock(ContentProjectionMapper.class);
+    MybatisDocuments repository = new MybatisDocuments(mapper, references, projections);
+    Document created = Document.create("alice", "媒体", media(), clock.instant());
+    when(mapper.insert(any())).thenReturn(1);
+    repository.insert(created);
+    verify(references).insertCurrent("alice", created.id(), List.of(FIRST, SECOND));
+    verify(projections).insertBlocks(eq("alice"), eq(created.id()), eq(0), anyList());
+    verify(references, never()).deleteCurrent(anyString(), anyString());
+    verify(projections, never()).deleteLinks(anyString(), anyString());
+    verify(projections, never()).deleteBlocks(anyString(), anyString());
+  }
+
+  @Test
   void failedCasLeavesReferencesUntouchedAndSuccessfulWritesPublishOrderedReferences() {
     DocumentMapper mapper = mock(DocumentMapper.class);
     ContentAssetMapper references = mock(ContentAssetMapper.class);

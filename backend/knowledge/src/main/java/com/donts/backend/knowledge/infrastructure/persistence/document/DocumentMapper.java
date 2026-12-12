@@ -1,5 +1,6 @@
 package com.donts.backend.knowledge.infrastructure.persistence.document;
 
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
@@ -20,6 +21,20 @@ public interface DocumentMapper {
       )
       """)
   boolean existsActiveOwned(@Param("ownerId") String ownerId, @Param("id") String id);
+
+  @Select(
+      """
+      <script>
+      SELECT EXISTS (
+        SELECT 1 FROM knowledge_documents
+        WHERE owner_id = #{ownerId} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+          #{id}
+        </foreach>
+      )
+      </script>
+      """)
+  boolean anyOwned(@Param("ownerId") String ownerId, @Param("ids") Collection<String> ids);
 
   @Select(
       "SELECT count(*) FROM knowledge_documents WHERE owner_id = #{ownerId} AND trashed_at IS NULL")

@@ -114,12 +114,14 @@ public class KnowledgeImportService {
     }
     navigation.saveOwned(owner, DocumentTree.changedPositions(entries, finalTree));
     restoreManualAttachments(owner, input);
-    associateTags(owner, input, batch.normalizedTags());
+    if (!batch.normalizedTags().isEmpty()) {
+      tags.attachToNewDocuments(owner, batch.normalizedTags(), clock.instant());
+    }
   }
 
   private PreparedBatch prepareBatch(String owner, List<ImportDocument> input) {
     Map<String, Document> prepared = new LinkedHashMap<>();
-    Map<String, List<String>> normalizedTags = new HashMap<>();
+    Map<String, List<String>> normalizedTags = new LinkedHashMap<>();
     Map<String, Set<Integer>> positions = new HashMap<>();
     for (ImportDocument item : input) {
       if (item == null
@@ -133,17 +135,17 @@ public class KnowledgeImportService {
       }
       Document document =
           Document.createWithId(item.id(), owner, item.title(), item.content(), clock.instant());
-      if (prepared.putIfAbsent(item.id(), document) != null
-          || documents.findOwned(owner, item.id()).isPresent()) {
+      if (prepared.putIfAbsent(item.id(), document) != null) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
-      normalizedTags.put(item.id(), normalizeTags(item.tags()));
+      if (!item.tags().isEmpty()) {
+        normalizedTags.put(item.id(), normalizeTags(item.tags()));
+      }
       if (!positions
           .computeIfAbsent(item.parentId(), ignored -> new HashSet<>())
           .add(item.position())) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
-      assets.validateOwned(owner, item.content());
     }
     for (Set<Integer> group : positions.values()) {
       for (int position = 0; position < group.size(); position++) {
@@ -152,6 +154,10 @@ public class KnowledgeImportService {
         }
       }
     }
+    if (documents.anyOwned(owner, prepared.keySet())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    assets.validateBatchOwned(owner, prepared.values().stream().map(Document::content).toList());
     return new PreparedBatch(prepared, normalizedTags);
   }
 
@@ -169,31 +175,6 @@ public class KnowledgeImportService {
         throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
       }
       service.bindBatch(owner, manual);
-    }
-  }
-
-  private void associateTags(
-      String owner, List<ImportDocument> input, Map<String, List<String>> normalizedTags) {
-    // 3. owner锁同时覆盖普通标签创建；同名复用，不覆盖既有标签身份。
-    Map<String, Tag> knownTags = new HashMap<>();
-    for (ImportDocument item : input) {
-      List<String> ids = new ArrayList<>();
-      for (String name : normalizedTags.get(item.id())) {
-        String key = name.toLowerCase(Locale.ROOT);
-        Tag tag = knownTags.get(key);
-        if (tag == null) {
-          tag = tags.findOwnedByName(owner, name).orElse(null);
-          if (tag == null) {
-            tag = Tag.create(owner, name, clock.instant());
-            tags.insert(tag);
-          }
-          knownTags.put(key, tag);
-        }
-        ids.add(tag.id());
-      }
-      if (!ids.isEmpty()) {
-        tags.replaceDocumentTags(owner, item.id(), ids);
-      }
     }
   }
 

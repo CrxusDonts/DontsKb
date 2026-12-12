@@ -53,8 +53,13 @@ public final class ContentProjection {
   }
 
   public static List<DocumentLink> links(DocumentContent content) {
+    return links(content, blocks(content));
+  }
+
+  /** 保存路径已有同一份正文的搜索块，复用其文本生成反向链接摘要。 */
+  public static List<DocumentLink> links(DocumentContent content, List<ContentBlock> blocks) {
     Map<String, String> excerpts = new LinkedHashMap<>();
-    for (ContentBlock block : blocks(content)) {
+    for (ContentBlock block : blocks) {
       excerpts.put(block.blockId(), excerpt(block.text()));
     }
     Set<DocumentLink> found = new LinkedHashSet<>();

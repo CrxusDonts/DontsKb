@@ -19,13 +19,14 @@ public interface ContentProjectionMapper {
         target_document_id, target_block_id, source_excerpt, position) VALUES
       <foreach collection="links" item="link" index="position" separator=",">
         (#{ownerId}, #{documentId}, #{link.sourceBlockId}, #{link.targetDocumentId},
-          #{link.targetBlockId}, #{link.sourceExcerpt}, #{position})
+          #{link.targetBlockId}, #{link.sourceExcerpt}, #{offset} + #{position})
       </foreach>
       </script>
       """)
   void insertLinks(
       @Param("ownerId") String ownerId,
       @Param("documentId") String documentId,
+      @Param("offset") int offset,
       @Param("links") List<DocumentLink> links);
 
   @Delete(
@@ -37,13 +38,14 @@ public interface ContentProjectionMapper {
       <script>
       INSERT INTO knowledge_document_blocks(owner_id, document_id, block_id, text, position) VALUES
       <foreach collection="blocks" item="block" index="position" separator=",">
-        (#{ownerId}, #{documentId}, #{block.blockId}, #{block.text}, #{position})
+        (#{ownerId}, #{documentId}, #{block.blockId}, #{block.text}, #{offset} + #{position})
       </foreach>
       </script>
       """)
   void insertBlocks(
       @Param("ownerId") String ownerId,
       @Param("documentId") String documentId,
+      @Param("offset") int offset,
       @Param("blocks") List<ContentBlock> blocks);
 
   @Select(

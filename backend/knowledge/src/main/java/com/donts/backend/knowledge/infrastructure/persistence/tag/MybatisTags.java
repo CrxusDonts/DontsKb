@@ -6,7 +6,9 @@ import com.donts.backend.identity.api.OwnerLockApi;
 import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.domain.tag.repository.TagRepository;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -92,6 +94,27 @@ public class MybatisTags implements TagRepository {
   @Override
   public List<Tag> findOwnedByIds(String ownerId, List<String> tagIds) {
     return tagIds.isEmpty() ? List.of() : mapper.findOwnedByIds(ownerId, tagIds);
+  }
+
+  @Override
+  @Transactional
+  public void attachToNewDocuments(
+      String ownerId, Map<String, List<String>> namesByDocument, Instant createdAt) {
+    if (namesByDocument.isEmpty()) {
+      return;
+    }
+    // 批次至多 100 页，每页 20 个标签。沿用 PostgreSQL 的 lower(name) 唯一索引判断同名。
+    List<Tag> candidates =
+        namesByDocument.values().stream()
+            .flatMap(List::stream)
+            .distinct()
+            .map(name -> Tag.create(ownerId, name, createdAt))
+            .toList();
+    int expected = namesByDocument.values().stream().mapToInt(List::size).sum();
+    mapper.insertMissing(candidates);
+    if (mapper.insertImportedLinks(ownerId, namesByDocument) != expected) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
   }
 
   @Override

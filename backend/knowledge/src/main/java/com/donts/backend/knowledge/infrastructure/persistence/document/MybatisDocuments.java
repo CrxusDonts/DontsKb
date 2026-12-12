@@ -10,6 +10,7 @@ import com.donts.backend.knowledge.domain.reference.model.DocumentLink;
 import com.donts.backend.knowledge.domain.reference.service.ContentProjection;
 import com.donts.backend.knowledge.infrastructure.persistence.content.ContentAssetMapper;
 import com.donts.backend.knowledge.infrastructure.persistence.reference.ContentProjectionMapper;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class MybatisDocuments implements DocumentRepository {
+  // PostgreSQL 单条语句的参数数目有上限。每批都从全篇位置继续编号。
+  private static final int PROJECTION_BATCH_SIZE = 1000;
+
   /**
    * 显式 SQL 负责 JSONB、归属和修订条件，参与应用层事务。
    */
@@ -45,6 +49,11 @@ public class MybatisDocuments implements DocumentRepository {
   }
 
   @Override
+  public boolean anyOwned(String ownerId, Collection<String> documentIds) {
+    return !documentIds.isEmpty() && mapper.anyOwned(ownerId, documentIds);
+  }
+
+  @Override
   public long countActiveOwned(String ownerId) {
     return mapper.countActiveOwned(ownerId);
   }
@@ -63,9 +72,11 @@ public class MybatisDocuments implements DocumentRepository {
   @Override
   public void insert(Document document) {
     DocumentRow row = toRow(document);
-    mapper.insert(row);
-    replaceCurrentAssets(document);
-    replaceProjections(document);
+    if (mapper.insert(row) != 1) {
+      throw new IllegalStateException("新文档未写入");
+    }
+    // 当前投影通过外键依赖新文档。首次写入前没有旧行需要清理。
+    insertProjections(document);
   }
 
   @Override
@@ -74,8 +85,10 @@ public class MybatisDocuments implements DocumentRepository {
     if (mapper.update(row, expectedRevision) != 1) {
       return false;
     }
-    replaceCurrentAssets(document);
-    replaceProjections(document);
+    contentAssets.deleteCurrent(document.ownerId(), document.id());
+    projections.deleteLinks(document.ownerId(), document.id());
+    projections.deleteBlocks(document.ownerId(), document.id());
+    insertProjections(document);
     return true;
   }
 
@@ -92,33 +105,27 @@ public class MybatisDocuments implements DocumentRepository {
     }
   }
 
-  private void replaceCurrentAssets(Document document) {
-    // 只有正文 INSERT 或修订 CAS 成功后才替换当前集合；移除引用不删除历史或字节。
-    contentAssets.deleteCurrent(document.ownerId(), document.id());
+  private void insertProjections(Document document) {
     List<String> assetIds =
         document.content().assetReferences().stream().map(ContentAssetReference::assetId).toList();
     if (!assetIds.isEmpty()) {
       contentAssets.insertCurrent(document.ownerId(), document.id(), assetIds);
     }
-  }
-
-  private void replaceProjections(Document document) {
-    projections.deleteLinks(document.ownerId(), document.id());
-    projections.deleteBlocks(document.ownerId(), document.id());
-    List<DocumentLink> links = ContentProjection.links(document.content());
-    for (int start = 0; start < links.size(); start += 1000) {
+    List<ContentBlock> blocks = ContentProjection.blocks(document.content());
+    List<DocumentLink> links = ContentProjection.links(document.content(), blocks);
+    for (int start = 0; start < links.size(); start += PROJECTION_BATCH_SIZE) {
       projections.insertLinks(
           document.ownerId(),
           document.id(),
-          links.subList(start, Math.min(start + 1000, links.size())));
+          start,
+          links.subList(start, Math.min(start + PROJECTION_BATCH_SIZE, links.size())));
     }
-    List<ContentBlock> blocks = ContentProjection.blocks(document.content());
-    // PostgreSQL协议最多65535参数，按1000块批量保存大表格，不放大为逐行调用。
-    for (int start = 0; start < blocks.size(); start += 1000) {
+    for (int start = 0; start < blocks.size(); start += PROJECTION_BATCH_SIZE) {
       projections.insertBlocks(
           document.ownerId(),
           document.id(),
-          blocks.subList(start, Math.min(start + 1000, blocks.size())));
+          start,
+          blocks.subList(start, Math.min(start + PROJECTION_BATCH_SIZE, blocks.size())));
     }
   }
 

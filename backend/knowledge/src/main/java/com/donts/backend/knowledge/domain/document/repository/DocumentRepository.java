@@ -2,6 +2,7 @@ package com.donts.backend.knowledge.domain.document.repository;
 
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.document.model.DocumentSummary;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,6 +13,9 @@ public interface DocumentRepository {
   Optional<Document> findOwned(String ownerId, String documentId);
 
   boolean existsActiveOwned(String ownerId, String documentId);
+
+  /** 批量新建的标识不得与本账号已有页面（含回收站）重叠。 */
+  boolean anyOwned(String ownerId, Collection<String> documentIds);
 
   long countActiveOwned(String ownerId);
 

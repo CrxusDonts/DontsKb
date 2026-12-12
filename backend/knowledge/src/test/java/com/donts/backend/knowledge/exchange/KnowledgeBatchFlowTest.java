@@ -123,13 +123,12 @@ class KnowledgeBatchFlowTest {
         .thenReturn(List.of(new NavigationEntry("stable", "已有页面", null, 0)));
     String parent = UUID.randomUUID().toString();
     String child = UUID.randomUUID().toString();
-    Tag reused = Tag.create("owner", "已有", clock.instant());
-    when(tags.findOwnedByName("owner", "已有")).thenReturn(Optional.of(reused));
     imports.create(
         "owner",
         List.of(input(parent, null, 0, List.of("已有")), input(child, parent, 0, List.of("已有"))));
-    verify(tags).replaceDocumentTags("owner", parent, List.of(reused.id()));
-    verify(tags).replaceDocumentTags("owner", child, List.of(reused.id()));
+    verify(tags)
+        .attachToNewDocuments(
+            "owner", Map.of(parent, List.of("已有"), child, List.of("已有")), clock.instant());
     ArgumentCaptor<Document> versions = ArgumentCaptor.forClass(Document.class);
     verify(documents, times(2)).appendVersion(versions.capture());
     assertThat(versions.getAllValues()).extracting(Document::id).containsExactly(parent, child);
@@ -140,6 +139,24 @@ class KnowledgeBatchFlowTest {
         .containsExactly(
             new NavigationNode(parent, "导入", null, 1), new NavigationNode(child, "导入", parent, 0));
     verify(tags, never()).insert(any());
+  }
+
+  @Test
+  void hundredPageImportDoesNotFetchExistingBodiesOrReplaceLinksOnePageAtATime() {
+    List<ImportDocument> pages = new ArrayList<>();
+    for (int index = 0; index < 100; index++) {
+      pages.add(input(UUID.randomUUID().toString(), null, index, List.of("共享", "单页" + index)));
+    }
+    imports.create("owner", pages);
+    verify(documents, times(100)).appendVersion(any());
+    verify(documents).anyOwned(eq("owner"), argThat(ids -> ids.size() == 100));
+    verify(assets).validateBatchOwned(eq("owner"), argThat(contents -> contents.size() == 100));
+    verify(tags)
+        .attachToNewDocuments(
+            eq("owner"), argThat(tagsByPage -> tagsByPage.size() == 100), eq(clock.instant()));
+    verify(documents, never()).findOwned(anyString(), anyString());
+    verify(tags, never()).findOwnedByName(anyString(), anyString());
+    verify(tags, never()).replaceDocumentTags(anyString(), anyString(), anyList());
   }
 
   @Test
@@ -184,7 +201,7 @@ class KnowledgeBatchFlowTest {
     String a = UUID.randomUUID().toString();
     String b = UUID.randomUUID().toString();
     DocumentContent second = content();
-    when(assets.validateOwned("owner", second))
+    when(assets.validateBatchOwned(eq("owner"), argThat(batch -> batch.contains(second))))
         .thenThrow(new BusinessException(com.donts.backend.common.error.ErrorCode.NOT_FOUND));
     assertThatThrownBy(
             () ->
@@ -202,9 +219,7 @@ class KnowledgeBatchFlowTest {
                             .build())))
         .isInstanceOf(BusinessException.class);
     verify(documents, never()).insert(any());
-    when(documents.findOwned("owner", a))
-        .thenReturn(
-            Optional.of(Document.createWithId(a, "owner", "existing", content(), clock.instant())));
+    when(documents.anyOwned("owner", Set.of(a))).thenReturn(true);
     assertThatThrownBy(() -> imports.create("owner", List.of(input(a, null, 0, List.of()))))
         .isInstanceOf(BusinessException.class);
     verify(documents, never()).update(any(), anyLong());

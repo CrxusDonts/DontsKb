@@ -188,14 +188,18 @@ class WorkspaceExchangeIT extends BackendTestSupport {
                         Map.of("blockId", "child-p"),
                         "content",
                         List.of(Map.of("type", "text", "text", "子页正文"))))));
+    String tagName = "Import-" + UUID.randomUUID();
+    JsonNode originalTag =
+        responseData(request("POST", "/api/v1/tags", token, Map.of("name", tagName)));
+    Map<String, Object> childPage =
+        page(child, title + " child", source, 0, "documents/child.md", childContent);
+    childPage.put("tags", List.of("离线标签", tagName.toUpperCase(Locale.ROOT)));
     Map<String, Object> manifest =
         Map.of(
             "formatVersion",
             2,
             "documents",
-            List.of(
-                page(source, title, null, 0, "documents/root.md", content),
-                page(child, title + " child", source, 0, "documents/child.md", childContent)),
+            List.of(page(source, title, null, 0, "documents/root.md", content), childPage),
             "assets",
             List.of(
                 Map.of(
@@ -272,6 +276,10 @@ class WorkspaceExchangeIT extends BackendTestSupport {
                 .get("name")
                 .asString())
         .isEqualTo("离线标签");
+    JsonNode childTags =
+        responseData(request("GET", "/api/v1/documents/" + childId + "/tags", token, null));
+    assertThat(childTags.size()).isEqualTo(2);
+    assertThat(childTags.toString()).contains(originalTag.get("id").asString(), tagName, "离线标签");
     HttpResponse<byte[]> exported =
         HTTP.send(
             buildRequest(
