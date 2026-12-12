@@ -633,6 +633,24 @@ void main() {
         findsOneWidget,
       );
 
+      final grabber = find.descendant(
+        of: sheet,
+        matching: find.byType(KbSheetGrabber),
+      );
+      final drag = await tester.startGesture(tester.getCenter(grabber));
+      await drag.moveBy(const Offset(0, 24));
+      await drag.moveBy(const Offset(0, 46));
+      await tester.pump();
+      final dragged = tester.getRect(sheet).top;
+      expect(dragged, greaterThan(rect.top + 40));
+      await drag.up();
+      await tester.pump();
+      expect(tester.getRect(sheet).top, closeTo(dragged, 0.1));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getRect(sheet).top, inExclusiveRange(rect.top, dragged));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(sheet).top, closeTo(rect.top, 0.1));
+
       // Part B: Desktop (1280x800, macOS) keeps existing desktop AgentHome and toolbar unchanged.
       tester.view.physicalSize = const Size(1280, 800);
       final desktopApi = _AgentMobileRedesignApi(

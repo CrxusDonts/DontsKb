@@ -195,8 +195,8 @@ describe('ContextMeter', () => {
 
     const ring = autoBtn.querySelector('[data-part="ring-progress"]');
     expect(ring?.getAttribute('class')).toContain('transition-[stroke-dashoffset,stroke]');
-    expect(ring?.getAttribute('class')).toContain('duration-500');
-    expect(ring?.getAttribute('class')).toContain('ease-out');
+    expect(ring?.getAttribute('class')).toContain('duration-(--kb-dur-overlay)');
+    expect(ring?.getAttribute('class')).toContain('ease-cue');
     expect(ring?.getAttribute('class')).toContain('motion-reduce:transition-none');
     expect(ring).toHaveAttribute('stroke', 'var(--signal, var(--kb-amber))');
 
@@ -419,7 +419,9 @@ describe('ConversationCompactionPopover', () => {
     expect(hitBlock).toHaveAttribute('data-state', 'hit');
     const pctEl = screen.getByText('78%');
     expect(pctEl.className).toContain('text-kb-success');
-    expect(document.querySelector('[data-part="cache-bar-fill"]')?.className).toContain('bg-kb-success');
+    const cacheBar = document.querySelector('[data-part="cache-bar-fill"]');
+    expect(cacheBar).toHaveClass('bg-kb-success', 'motion-safe:transition-transform');
+    expect(cacheBar).toHaveStyle({ transform: 'scaleX(0.78)' });
     expect(screen.getByText('本会话已命中 412k / 528k 输入 · 最近 84%')).toBeVisible();
 
     // State 2b: cachedTokens > 0 with 1%-49% -> neutral ink, not green

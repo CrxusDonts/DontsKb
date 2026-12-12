@@ -2,9 +2,8 @@
 
 import { Input as KitInput } from '@dontskb/ui/kit/input';
 import { cva } from 'class-variance-authority';
-import * as React from 'react';
+import type * as React from 'react';
 
-import { motionScale, useAttributeCue, useMergedRef, waapiAnimate } from './motion';
 import { cn } from './utils';
 
 const fieldVariants = cva(
@@ -31,35 +30,12 @@ type InputProps = Omit<React.ComponentProps<'input'>, 'size'> & {
 
 /**
  * A text input built on `@dontskb/ui/kit/input`. With `leading` or `trailing`, `className` styles the surrounding
- * field group and the `<input>` itself stays borderless inside it. When `aria-invalid` turns on, the field shakes.
+ * field group and the `<input>` itself stays borderless inside it.
  */
-function Input({ className, type = 'text', size = 'md', leading, trailing, ref, ...props }: InputProps) {
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const mergedRef = useMergedRef(inputRef, ref);
-
-  useAttributeCue(inputRef, 'aria-invalid', (value, input) => {
-    const scale = motionScale(input);
-    if (!scale || value !== 'true') return;
-    const field = input.closest<HTMLElement>('[data-slot="input-group"]') ?? input;
-    waapiAnimate(
-      field,
-      [
-        { transform: 'translateX(0)' },
-        { transform: `translateX(${-5 * scale}px)` },
-        { transform: `translateX(${4 * scale}px)` },
-        { transform: `translateX(${-2 * scale}px)` },
-        { transform: `translateX(${1 * scale}px)` },
-        { transform: 'translateX(0)' },
-      ],
-      { duration: 420, easing: 'linear' },
-      scale,
-    );
-  });
-
+function Input({ className, type = 'text', size = 'md', leading, trailing, ...props }: InputProps) {
   if (leading == null && trailing == null) {
     return (
       <KitInput
-        ref={mergedRef}
         type={type}
         className={cn(
           size === 'sm' && 'h-ctl-sm px-2.5 text-[0.8125rem] max-md:text-base',
@@ -86,7 +62,6 @@ function Input({ className, type = 'text', size = 'md', leading, trailing, ref, 
     >
       {leading != null && <InputAddon>{leading}</InputAddon>}
       <input
-        ref={mergedRef}
         data-slot="input"
         type={type}
         className="h-full w-full min-w-0 flex-1 bg-transparent max-md:text-base outline-none placeholder:text-kb-fg-faint disabled:cursor-not-allowed"

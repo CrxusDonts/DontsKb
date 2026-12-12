@@ -3,7 +3,6 @@
 import { FileCodeIcon } from 'lucide-react';
 import * as React from 'react';
 
-import { enterChildren, motionScale } from './motion';
 import { cn } from './utils';
 
 type DiffLine = { type: 'add' | 'remove' | 'context'; content: string; oldLine: number | null; newLine: number | null };
@@ -19,16 +18,6 @@ type FileDiffProps = Omit<React.ComponentProps<'div'>, 'onChange'> & {
 /** Read-only patch excerpt with full-patch counts and original line numbers. */
 function FileDiff({ filename, lines, maxLines, foldAfter = 6, className, ...props }: FileDiffProps) {
   const [unfolded, setUnfolded] = React.useState<Set<number>>(new Set());
-  const body = React.useRef<HTMLTableSectionElement>(null);
-  React.useLayoutEffect(() => {
-    const el = body.current;
-    if (el && motionScale(el))
-      enterChildren(
-        el.querySelectorAll('tr.bg-success\\/10, tr.bg-destructive\\/10'),
-        { opacity: 0, x: -6 },
-        { stagger: 0.03, duration: 0.3 },
-      );
-  }, []);
   const added = lines.filter(l => l.type === 'add').length;
   const removed = lines.filter(l => l.type === 'remove').length;
 
@@ -68,7 +57,7 @@ function FileDiff({ filename, lines, maxLines, foldAfter = 6, className, ...prop
       </div>
       <div className="overflow-x-auto font-mono text-xs leading-6">
         <table className="w-full border-collapse">
-          <tbody ref={body}>
+          <tbody>
             {blocks.map((b, i) =>
               'fold' in b ? (
                 <tr key={`fold-${i}`}>

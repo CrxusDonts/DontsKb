@@ -49,7 +49,7 @@ export function Tooltip({
           side={side}
           sideOffset={6}
           className={cn(
-            'z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-transparent bg-kb-float-bg px-3 py-1 font-kb-ui text-[12px] font-medium text-kb-float-fg shadow-kb-overlay dark:border-kb-rim-flat forced-colors:border-current data-[state=delayed-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] data-[state=instant-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
+            'z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-transparent bg-kb-float-bg px-3 py-1 font-kb-ui text-[12px] font-medium text-kb-float-fg shadow-kb-overlay dark:border-kb-rim-flat forced-colors:border-current data-[state=delayed-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
             className,
           )}
         >

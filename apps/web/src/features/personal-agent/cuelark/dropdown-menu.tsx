@@ -12,11 +12,10 @@ import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import type * as React from 'react';
 
-import { popIn, useMergedRef } from './motion';
 import { cn } from './utils';
 
 const surface =
-  'cuelark-agent kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] z-50 min-w-[9rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-panel p-1.5 font-kb-ui text-kb-ink data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95';
+  'cuelark-agent kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] z-50 min-w-[9rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-panel p-1.5 font-kb-ui text-kb-ink motion-safe:data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]';
 
 const item =
   "relative flex cursor-default items-center gap-2 rounded-kb-ribbon px-2.5 py-1.5 text-[13px] outline-none select-none transition-colors duration-(--kb-dur-fast) focus:bg-kb-well focus:text-kb-ink data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:ps-8 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-ink-2";
@@ -31,18 +30,9 @@ function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimi
 function DropdownMenuContent({
   className,
   sideOffset = 6,
-  ref,
   ...props
 }: React.ComponentProps<typeof KitDropdownMenuContent>) {
-  const mergedRef = useMergedRef(popIn, ref);
-  return (
-    <KitDropdownMenuContent
-      ref={mergedRef}
-      sideOffset={sideOffset}
-      className={cn('cuelark-agent', className)}
-      {...props}
-    />
-  );
+  return <KitDropdownMenuContent sideOffset={sideOffset} className={cn('cuelark-agent', className)} {...props} />;
 }
 
 function DropdownMenuGroup(props: React.ComponentProps<typeof DropdownMenuPrimitive.Group>) {
@@ -165,13 +155,10 @@ function DropdownMenuSubTrigger({
 
 function DropdownMenuSubContent({
   className,
-  ref,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
-  const mergedRef = useMergedRef(popIn, ref);
   return (
     <DropdownMenuPrimitive.SubContent
-      ref={mergedRef}
       data-slot="dropdown-menu-sub-content"
       className={cn(surface, className)}
       {...props}

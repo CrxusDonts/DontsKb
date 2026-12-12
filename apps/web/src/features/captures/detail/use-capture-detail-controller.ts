@@ -1,7 +1,7 @@
+import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
-import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { type CaptureApi, type CaptureCard, type CaptureDetail } from '../capture-api';
 import { updateCaptureCaches } from '../capture-cache';
 import { captureCardCopy, captureHostname } from '../listing/capture-copy';
@@ -49,7 +49,7 @@ export function useCaptureDetailController({
   const detailQuery = useQuery({
     queryKey: queryKeys.captures.detail(captureId ?? ''),
     queryFn: ({ signal }) => api.get(captureId!, signal),
-    enabled: Boolean(captureId),
+    enabled: Boolean(captureId) && !paused,
     refetchOnWindowFocus: false,
   });
 
@@ -116,7 +116,7 @@ export function useCaptureDetailController({
     detail && (detail.snapshot?.status === 'pending' || detail.enrichment?.status === 'pending'),
   );
   useEffect(() => {
-    if (!captureId || !detailPending) return;
+    if (paused || !captureId || !detailPending) return;
     const controller = new AbortController();
     const timer = window.setInterval(() => {
       if (pollCountRef.current >= MAX_DETAIL_POLL_TICKS) {
@@ -138,7 +138,7 @@ export function useCaptureDetailController({
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [api, captureId, client, detailPending, mutations.hasPendingMutation, pollEpoch]);
+  }, [api, captureId, client, detailPending, mutations.hasPendingMutation, paused, pollEpoch]);
 
   const currentIndex = captureId ? items.findIndex(item => item.id === captureId) : -1;
   const prevItem = currentIndex > 0 ? items[currentIndex - 1] : undefined;

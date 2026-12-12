@@ -184,8 +184,8 @@ class AgentUserInputCustomRow extends StatelessWidget {
     final kb = context.kb;
     final active = focusNode.hasFocus || controller.text.trim().isNotEmpty;
 
-    final field = AnimatedSize(
-      duration: KbMotion.fastOf(context),
+    final field = KbAnimatedSize(
+      duration: KbMotion.fast,
       curve: KbMotion.curve,
       alignment: Alignment.topCenter,
       child: Row(
@@ -320,8 +320,8 @@ class _AgentUserInputOptionTileState extends State<AgentUserInputOptionTile> {
           borderRadius: kb.borderRadiusMenuItem,
           onTap: widget.enabled ? widget.onTap : null,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOut,
+            duration: KbMotion.fastOf(context),
+            curve: KbMotion.easeOut,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             decoration: BoxDecoration(
               color: bgColor,

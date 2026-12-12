@@ -127,8 +127,8 @@ class AgentTaskCompactionStatus extends StatelessWidget {
     }
 
     final duration = KbMotion.fastOf(context);
-    return AnimatedSize(
-      duration: duration,
+    return KbAnimatedSize(
+      duration: KbMotion.fast,
       curve: KbMotion.easeOut,
       alignment: Alignment.centerLeft,
       child: AnimatedSwitcher(

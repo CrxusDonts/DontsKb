@@ -23,7 +23,6 @@
   --signal: var(--kb-amber);
   --signal-foreground: var(--kb-on-solid);
   --cl-density: 1;
-  --cl-motion: 1;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --destructive: var(--kb-danger);
@@ -77,16 +76,6 @@
   }
   100% {
     background-position: -100% 0;
-  }
-}
-@keyframes cue-fade-in {
-  0% {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 @utility cue-kbd {

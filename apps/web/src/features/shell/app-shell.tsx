@@ -19,6 +19,7 @@ import {
 import { InlineSidePanel } from '../../ui/inline-side-panel';
 import { useContentArrival } from '../../ui/use-content-arrival';
 import { useMediaQuery } from '../../ui/use-media-query';
+import { ReadingFrame } from './reading-frame';
 import {
   clampRightPanelWidth,
   DEFAULT_RIGHT_PANEL_WIDTH,
@@ -70,8 +71,6 @@ function useShellBreakpoints() {
   return { desktop, wide, readingWide };
 }
 
-const widthTransition =
-  'transition-[width,margin,opacity] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none';
 export function AppShell({
   atmosphere = 'quiet',
   sidebar,
@@ -104,6 +103,7 @@ export function AppShell({
   const drawerOpen = !desktop && !focusMode && layout.mobileDrawerOpen;
   const panelModal = !inlinePanel && panelOpen && !drawerOpen;
   const [rightPanelWidth, setRightPanelWidth] = useState(() => readInitialRightPanelWidth());
+  const panelWidth = readingPanel ? 'clamp(420px, 40vw, 640px)' : rightPanelWidth;
   const [resizingPanel, setResizingPanel] = useState(false);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
   const drawerTrigger = useRef<HTMLElement | null>(null);
@@ -234,32 +234,37 @@ export function AppShell({
         data-app-shell=""
         data-focus-mode={focusMode ? 'true' : undefined}
         className={cn(
-          'relative isolate flex h-dvh box-border overflow-hidden bg-transparent font-kb-ui text-[13px] text-kb-ink [html[data-platform=mobile]_&]:h-[calc(100dvh-var(--mobile-safe-top,0px))]',
+          // Focusing a tree action must never scroll the shell toward the offscreen panel.
+          'relative isolate flex h-dvh box-border overflow-clip bg-transparent font-kb-ui text-[13px] text-kb-ink [html[data-platform=mobile]_&]:h-[calc(100dvh-var(--mobile-safe-top,0px))]',
           resizingPanel && 'select-none cursor-col-resize',
         )}
         inert={drawerOpen || panelModal}
       >
         <AtmosphereBackdrop variant={atmosphere} fixed={false} />
         {desktop && (
-          <div
-            data-shell-layout-transition
-            className={cn(
-              'my-3 flex shrink-0 justify-end overflow-hidden rounded-kb-panel',
-              widthTransition,
-              sidebarCollapsed
-                ? 'ml-0 w-0 border-0 bg-transparent opacity-0 shadow-none'
-                : 'kb-glass-panel ml-3 w-[244px] opacity-100',
-            )}
-            inert={sidebarCollapsed || navigationDisabled}
-            aria-hidden={sidebarCollapsed || undefined}
-          >
-            <div className="flex h-full w-[244px] min-h-0 shrink-0 flex-col">{sidebar}</div>
+          <div className={cn('relative z-1 my-3 ml-3 shrink-0', sidebarCollapsed ? '-mr-3 w-0' : 'w-[244px]')}>
+            <div
+              data-shell-layout-transition
+              className={cn(
+                'kb-glass-panel absolute inset-y-0 left-0 flex justify-end overflow-clip rounded-kb-panel',
+                'motion-safe:transition-[width,opacity,visibility] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+                sidebarCollapsed ? 'invisible w-0 opacity-0' : 'visible w-[244px] opacity-100',
+              )}
+              inert={sidebarCollapsed || navigationDisabled}
+              aria-hidden={sidebarCollapsed || undefined}
+            >
+              <div className="flex h-full w-[244px] min-h-0 shrink-0 flex-col">{sidebar}</div>
+            </div>
           </div>
         )}
-        <div
-          className={cn(
-            'workspace-main relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none bg-transparent',
-          )}
+        <ReadingFrame
+          main={main}
+          identity={contentIdentity}
+          sidebar={desktop && !sidebarCollapsed}
+          panel={inlinePanel && panelOpen ? panelWidth : 0}
+          focusMode={focusMode}
+          reducedMotion={reducedMotion}
+          resizing={resizingPanel}
         >
           {((!inlineSidebarButton && sidebarButton) || topBar != null) && (
             <div
@@ -285,15 +290,15 @@ export function AppShell({
               {children}
             </main>
           </ShellSidebarButtonContext.Provider>
-        </div>
+        </ReadingFrame>
         {inlinePanel && (
           <InlineSidePanel
             open={panelOpen}
             keepMounted={keepRightPanelMounted}
-            width={readingPanel ? 'clamp(420px, 40vw, 640px)' : rightPanelWidth}
+            width={panelWidth}
             resizing={resizingPanel}
             label={rightPanelLabel}
-            className={cn(panelOpen ? 'my-3 mr-3 ml-1 rounded-kb-panel' : 'my-3 mr-0 ml-0')}
+            className={cn('my-3 mr-3 rounded-kb-panel', panelOpen ? 'ml-1' : '-ml-3')}
           >
             {panelOpen && !readingPanel && (
               <div

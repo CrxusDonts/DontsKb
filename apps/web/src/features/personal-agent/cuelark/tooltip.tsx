@@ -4,7 +4,6 @@ import { TooltipProvider as KitTooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import * as React from 'react';
 
-import { popIn, useMergedRef } from './motion';
 import { cn } from './utils';
 
 const HasTooltipProviderContext = React.createContext(false);
@@ -43,18 +42,16 @@ type TooltipContentProps = React.ComponentProps<typeof TooltipPrimitive.Content>
   kbd?: React.ReactNode;
 };
 
-function TooltipContent({ className, sideOffset = 6, kbd, children, ref, ...props }: TooltipContentProps) {
-  const mergedRef = useMergedRef(popIn, ref);
+function TooltipContent({ className, sideOffset = 6, kbd, children, ...props }: TooltipContentProps) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
-        ref={mergedRef}
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
           'cuelark-agent',
           'z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-2 rounded-full border border-transparent bg-kb-float-bg px-3 py-1 font-kb-ui text-[12px] font-medium text-balance text-kb-float-fg shadow-kb-overlay dark:border-kb-rim-flat forced-colors:border-current',
-          'duration-100 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+          'motion-safe:data-[state=delayed-open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           className,
         )}
         {...props}

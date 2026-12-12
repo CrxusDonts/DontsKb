@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AgentConversation } from '../../../../src/features/personal-agent/conversation/agent-conversation';
+import type { WorkRef } from '../../../../src/features/personal-agent/runtime/task-stream';
 import type { usePersonalAgent } from '../../../../src/features/personal-agent/runtime/use-personal-agent';
 
 vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
@@ -8,8 +9,17 @@ vi.mock('../../../../src/features/personal-agent/composer/agent-composer', () =>
   AgentComposer: () => <textarea aria-label="输入" />,
 }));
 vi.mock('../../../../src/features/personal-agent/messages/task-row', () => ({
-  TaskRow: ({ task }: { task: { id: string } }) => (
+  TaskRow: ({ task, onOpenWorkRef }: { task: { id: string }; onOpenWorkRef: (ref: WorkRef) => void }) => (
     <article data-row-key={task.id} tabIndex={-1} aria-label={task.id}>
+      <button type="button" onClick={() => onOpenWorkRef({ refType: 'task', taskId: task.id, goalRevision: 1 })}>
+        关联任务
+      </button>
+      <button
+        type="button"
+        onClick={() => onOpenWorkRef({ refType: 'proposal', proposalId: 'proposal', proposalKind: 'edit' })}
+      >
+        关联提案
+      </button>
       <section data-proposal-id="proposal" tabIndex={-1} aria-label="审批内容">
         <button type="button">确认写入</button>
       </section>
@@ -32,6 +42,23 @@ function agent(conversation = 'target', status = 'waiting_confirmation', proposa
   } as unknown as ReturnType<typeof usePersonalAgent>;
 }
 const location = { conversationId: 'target', taskId: 'task', proposalId: 'proposal', requestKey: 'first' };
+it('respects the current motion preference when following inline task and approval references', () => {
+  let reduce = false;
+  vi.stubGlobal('matchMedia', () => ({ matches: reduce }));
+  try {
+    render(<AgentConversation agent={agent()} />);
+    fireEvent.click(screen.getByRole('button', { name: '关联任务' }));
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', behavior: 'smooth' });
+    reduce = true;
+    fireEvent.click(screen.getByRole('button', { name: '关联任务' }));
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', behavior: 'instant' });
+    fireEvent.click(screen.getByRole('button', { name: '关联提案' }));
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center', behavior: 'instant' });
+    expect(screen.getByRole('button', { name: '确认写入' })).not.toHaveFocus();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it('waits for the correct snapshot, focuses the exact approval, and never focuses its action', async () => {
   const view = render(<AgentConversation agent={agent('previous')} focusTarget={location} />);
   expect(screen.getByRole('region', { name: '审批内容' })).not.toHaveFocus();

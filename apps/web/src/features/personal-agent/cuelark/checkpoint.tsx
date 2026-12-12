@@ -61,7 +61,7 @@ export function Checkpoint({
                 disabled={restoring || restored}
                 className="relative inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 font-medium text-kb-ink outline-none transition-colors after:absolute after:-inset-y-1.5 after:inset-x-0 hover:bg-kb-well focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <RotateCcwIcon aria-hidden="true" className={cn('size-3', restoring && 'animate-spin')} />
+                <RotateCcwIcon aria-hidden="true" className={cn('size-3', restoring && 'motion-safe:animate-spin')} />
                 {restored ? '已恢复改前' : restoring ? '恢复中…' : restoreLabel}
               </button>
             ) : null}

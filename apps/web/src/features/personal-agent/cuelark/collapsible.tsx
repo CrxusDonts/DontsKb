@@ -13,13 +13,13 @@ function CollapsibleTrigger(props: React.ComponentProps<typeof CollapsiblePrimit
   return <CollapsiblePrimitive.Trigger data-slot="collapsible-trigger" {...props} />;
 }
 
-/** Animates its height with Radix's measured size and fades the content in (strong ease-out, under 300ms). */
+/** The disclosure owns the height change. Children can stream without their own entrance. */
 function CollapsibleContent({ className, ...props }: React.ComponentProps<typeof CollapsiblePrimitive.Content>) {
   return (
     <CollapsiblePrimitive.Content
       data-slot="collapsible-content"
       className={cn(
-        'overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down [&>*]:transition-opacity [&>*]:duration-200 data-[state=closed]:[&>*]:opacity-0',
+        'overflow-hidden motion-safe:data-[state=closed]:animate-collapsible-up motion-safe:data-[state=open]:animate-collapsible-down',
         className,
       )}
       {...props}

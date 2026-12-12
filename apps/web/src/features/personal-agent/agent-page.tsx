@@ -281,7 +281,7 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
             <div
               data-agent-main-column=""
               className={cn(
-                'mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col motion-safe:transition-[max-width] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+                'mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col',
                 splitWithWorkspace ? 'max-w-3xl' : 'max-w-[960px]',
               )}
             >
@@ -354,16 +354,13 @@ function ConversationPage({ c, view, task, proposal, captureId, docId }: AgentSe
               inert={!overviewDocked}
               data-overview-docked={String(overviewDocked)}
               style={{ width: overviewDocked ? OVERVIEW_RAIL_WIDTH : 0 }}
-              className={cn(
-                'relative flex min-h-0 shrink-0 flex-col items-stretch justify-start self-stretch overflow-hidden bg-transparent motion-safe:transition-[width,opacity] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
-                overviewDocked ? 'opacity-100' : 'pointer-events-none opacity-0',
-              )}
+              className="relative min-h-0 shrink-0 self-stretch"
             >
               <div
                 style={{ width: OVERVIEW_RAIL_WIDTH }}
                 className={cn(
-                  'flex max-h-full min-h-0 flex-col pt-2.5 pr-3 pb-3 pl-0 motion-safe:transition-transform motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
-                  overviewDocked ? 'translate-x-0' : 'translate-x-3.5',
+                  'absolute right-0 top-0 flex max-h-full min-h-0 flex-col pt-2.5 pr-3 pb-3 pl-0 motion-safe:transition-[translate,visibility] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+                  overviewDocked ? 'visible translate-x-0' : 'invisible pointer-events-none translate-x-full',
                 )}
               >
                 <AgentOverviewRail

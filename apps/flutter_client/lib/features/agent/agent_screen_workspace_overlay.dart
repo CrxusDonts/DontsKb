@@ -193,7 +193,6 @@ class AgentScreenWorkspaceOverlay extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final duration = KbMotion.panelOf(context);
         final sheetHeight = constraints.maxHeight * 0.92;
         final dockedPaneWidth = paneWidth <= 180.0
             ? paneWidth
@@ -205,12 +204,8 @@ class AgentScreenWorkspaceOverlay extends StatelessWidget {
           child: conversation,
           builder: (context, reveal, conv) => Stack(
             children: <Widget>[
-              AnimatedPositioned(
-                duration: duration,
-                curve: KbMotion.curve,
-                left: 0,
-                top: 0,
-                bottom: 0,
+              // Keep streamed text and the composer at their final width during the slide.
+              Positioned.fill(
                 right: taskId != null && docked ? paneWidth + 1 : 0,
                 child: conv!,
               ),
@@ -243,13 +238,11 @@ class AgentScreenWorkspaceOverlay extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onVerticalDragEnd: (details) {
-                              if ((details.primaryVelocity ?? 0) > 240) {
-                                onCloseWorkspace(restoreComposer: false);
-                              }
-                            },
+                          KbPanelDragHandle(
+                            extent: sheetHeight,
+                            dismissVelocity: 240,
+                            onDismiss: () =>
+                                onCloseWorkspace(restoreComposer: false),
                             child: const KbSheetGrabber(),
                           ),
                           Expanded(child: buildWorkspaceBody()),
@@ -264,7 +257,8 @@ class AgentScreenWorkspaceOverlay extends StatelessWidget {
                   top: docked ? kWorkspaceFloatingMargin : 0,
                   bottom: docked ? kWorkspaceFloatingMargin : 0,
                   right:
-                      desktopTargetRight - desktopPanelWidth * (1 - reveal),
+                      desktopTargetRight * reveal -
+                      desktopPanelWidth * (1 - reveal),
                   width: desktopPanelWidth,
                   child: KbGlassPanel.reading(
                     borderRadius: fullScreen
@@ -282,7 +276,7 @@ class AgentScreenWorkspaceOverlay extends StatelessWidget {
                 ),
               if (taskId != null && docked)
                 Positioned(
-                  right: paneWidth - 3,
+                  right: paneWidth * reveal - 3,
                   top: 0,
                   bottom: 0,
                   width: 8,

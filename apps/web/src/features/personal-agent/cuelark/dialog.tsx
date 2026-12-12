@@ -14,16 +14,7 @@ import {
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
 
-import { enterOnce, useMergedRef } from './motion';
 import { cn } from './utils';
-
-/** Rise into place as the dialog opens. */
-function enter(node: HTMLElement | null) {
-  if (!node) return;
-  if (node.dataset.entered !== undefined) return;
-  node.dataset.entered = '';
-  enterOnce(node, s => ({ opacity: 0, y: 10 * s, scale: 1 - 0.03 * s }), { duration: 0.28 });
-}
 
 const Dialog = KitDialog;
 const DialogTrigger = KitDialogTrigger;
@@ -48,21 +39,12 @@ type DialogContentProps = Omit<React.ComponentProps<typeof KitDialogContent>, 's
   instant?: boolean;
 };
 
-function DialogContent({
-  className,
-  size = 'md',
-  showClose = true,
-  instant = false,
-  ref,
-  ...props
-}: DialogContentProps) {
-  const mergedRef = useMergedRef(instant ? undefined : enter, ref);
+function DialogContent({ className, size = 'md', showClose = true, instant = false, ...props }: DialogContentProps) {
   return (
     <KitDialogContent
-      ref={mergedRef}
       size={size}
       showCloseButton={showClose}
-      className={cn('cuelark-agent', className)}
+      className={cn('cuelark-agent', instant && 'data-[state=open]:transition-none!', className)}
       {...props}
     />
   );

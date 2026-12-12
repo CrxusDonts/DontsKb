@@ -6,6 +6,7 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'capture_card_grouped_row.dart';
 import 'capture_card_header.dart';
 import 'capture_card_sections.dart';
+import 'capture_detail_layout.dart';
 import 'capture_images.dart';
 import 'capture_models.dart';
 
@@ -51,6 +52,7 @@ class CaptureCardTile extends StatefulWidget {
 }
 
 class _CaptureCardTileState extends State<CaptureCardTile> {
+  final _surface = GlobalKey();
   bool _hovered = false;
   bool _pressed = false;
 
@@ -89,7 +91,10 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
+      onTap: () {
+        CaptureDetailLayout.rememberCard(_surface, data.id);
+        widget.onTap();
+      },
       onLongPress: widget.busy ? null : widget.onToggleSelect,
       child: AnimatedContainer(
         duration: KbMotion.overlayOf(context),
@@ -201,6 +206,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                   : const <BoxShadow>[],
             ),
             child: KbGlassPanel(
+              key: _surface,
               radius: kb.radiusPanel,
               material: _hovered || widget.opened
                   ? KbGlassMaterial.chrome

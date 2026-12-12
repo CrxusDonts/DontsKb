@@ -277,7 +277,6 @@ export function TaskProgress({
       data-slot="auto-compaction-live"
       className={cn(
         'mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full border-[0.5px] border-kb-amber/30 bg-kb-amber/8 px-2.5 py-0.5 text-[11.5px] font-normal text-kb-ink-2',
-        !reducedMotion && 'motion-safe:animate-[cue-fade-in_240ms_var(--kb-ease-out)_both]',
         'motion-reduce:animate-none',
       )}
     >
@@ -311,7 +310,6 @@ export function TaskProgress({
             title="查看交接摘要与执行过程"
             className={cn(
               'inline-flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-full border-[0.5px] border-kb-hairline bg-kb-well/55 px-2.5 text-[11.5px] font-normal text-kb-ink-2 transition-colors hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-none',
-              !reducedMotion && 'motion-safe:animate-[cue-fade-in_240ms_var(--kb-ease-out)_both]',
               'motion-reduce:animate-none',
             )}
           >
@@ -323,7 +321,6 @@ export function TaskProgress({
             data-slot="auto-compaction-pill"
             className={cn(
               'inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border-[0.5px] border-kb-hairline bg-kb-well/55 px-2.5 text-[11.5px] font-normal text-kb-ink-2',
-              !reducedMotion && 'motion-safe:animate-[cue-fade-in_240ms_var(--kb-ease-out)_both]',
               'motion-reduce:animate-none',
             )}
           >
@@ -364,11 +361,8 @@ export function TaskProgress({
             <span
               data-testid="agent-activity-indicator"
               aria-hidden="true"
-              className="relative inline-flex size-2 shrink-0 items-center justify-center"
-            >
-              <span className="absolute inset-0 animate-ping rounded-full bg-kb-amber/55 motion-reduce:hidden" />
-              <span className="relative size-1.5 rounded-full bg-kb-amber" />
-            </span>
+              className="inline-flex size-1.5 shrink-0 rounded-full bg-kb-amber"
+            />
           )}
           <span role={header.moving ? 'status' : undefined} className="min-w-0 truncate">
             {header.moving ? <TextShimmer>{header.title}</TextShimmer> : header.title}

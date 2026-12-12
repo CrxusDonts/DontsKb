@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 
-import { enterOnce } from './motion';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { cn } from './utils';
 
@@ -11,21 +10,12 @@ const MessageContext = React.createContext<From>('assistant');
 
 /**
  * One turn in a conversation. User turns sit in a bubble on the right; assistant turns read as a document on the
- * left, full width, with actions that appear on hover. New messages rise in once.
+ * left, full width, with actions that appear on hover.
  */
-function Message({ className, from = 'assistant', ref, ...props }: React.ComponentProps<'div'> & { from?: From }) {
-  const enter = React.useCallback(
-    (node: HTMLDivElement | null) => enterOnce(node, s => ({ opacity: 0, y: 8 * s }), { duration: 0.35 }),
-    [],
-  );
+function Message({ className, from = 'assistant', ...props }: React.ComponentProps<'div'> & { from?: From }) {
   return (
     <MessageContext.Provider value={from}>
       <div
-        ref={node => {
-          enter(node);
-          if (typeof ref === 'function') ref(node);
-          else if (ref) ref.current = node;
-        }}
         data-slot="message"
         data-from={from}
         className={cn(
@@ -93,7 +83,7 @@ function MessageAction({ label, className, children, ...props }: React.Component
           type="button"
           aria-label={label}
           className={cn(
-            'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,transform] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring active:scale-95 [&_svg]:size-3.5',
+            'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,scale] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring motion-safe:active:scale-95 [&_svg]:size-3.5',
             className,
           )}
           {...props}

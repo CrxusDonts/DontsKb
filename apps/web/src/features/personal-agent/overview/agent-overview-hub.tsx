@@ -107,7 +107,7 @@ export function AgentOverviewHub({
       title={isDockToggle ? dockTooltipLabel : undefined}
       onClick={isDockToggle ? onToggleDock : undefined}
       className={cn(
-        'relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-xs transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring',
+        'relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring',
         compact ? 'min-h-11 px-3.5' : companion ? 'h-7 px-2.5' : 'h-8 px-3',
         expanded
           ? isDockToggle

@@ -206,7 +206,7 @@ export function TaskFiles({
           openOutput && (
             <ChevronRight
               aria-hidden
-              className="size-4 shrink-0 text-kb-ink-3 opacity-55 transition-all group-hover/artifact:translate-x-0.5 group-hover/artifact:text-kb-ink-2 group-hover/artifact:opacity-100"
+              className="size-4 shrink-0 text-kb-ink-3 opacity-55 transition-[color,opacity] group-hover/artifact:text-kb-ink-2 group-hover/artifact:opacity-100"
             />
           )
         )}

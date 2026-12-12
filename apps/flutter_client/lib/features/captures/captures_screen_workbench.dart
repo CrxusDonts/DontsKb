@@ -90,8 +90,6 @@ extension _CapturesScreenWorkbench on CapturesScreenState {
         Expanded(
           child: KbViewTransition(
             destination: (viewportMode, useMasonry),
-            duration: KbMotion.expand,
-            slideOffsetY: 6.0,
             child: CaptureInboxList(
               controller: _inbox,
               masonry: useMasonry,
@@ -158,6 +156,8 @@ extension _CapturesScreenWorkbench on CapturesScreenState {
           key: ValueKey((widget.api, _currentScope())),
           narrow: narrow,
           detailWidth: detailWidth,
+          size: constraints.biggest,
+          detailId: _selectedId,
           inbox: mainColumn(visible: !narrow || _selectedId == null),
           detail: _selectedId == null
               ? null

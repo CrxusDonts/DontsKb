@@ -1,7 +1,7 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import type { ReactNode } from 'react';
 
-/** The rail and its edge move with the canvas; opt into keepMounted to preserve panel state across close/reopen. */
+/** Reserve the final width once. Only the panel slides, so nearby text and grids reflow once. */
 export function InlineSidePanel({
   open,
   keepMounted = false,
@@ -29,23 +29,23 @@ export function InlineSidePanel({
       aria-label={label}
       aria-hidden={!open || undefined}
       inert={!open}
-      className={cn(
-        'relative min-h-0 shrink-0 overflow-hidden bg-transparent',
-        !resizing &&
-          'motion-safe:transition-[width] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
-        className,
-      )}
+      className={cn('relative min-h-0 shrink-0 bg-transparent', !open && 'pointer-events-none', className)}
       style={{ width: open ? width : 0 }}
     >
-      <div
-        data-slot="inline-side-panel-surface"
-        className={cn(
-          'kb-glass-panel relative box-border flex h-full min-h-0 flex-col overflow-hidden rounded-kb-panel text-kb-ink',
-          panelClassName,
-        )}
-        style={{ width }}
-      >
-        {(open || keepMounted) && children}
+      <div className="relative h-full">
+        <div
+          data-slot="inline-side-panel-surface"
+          className={cn(
+            'kb-glass-panel absolute inset-y-0 right-0 box-border flex h-full min-h-0 flex-col overflow-hidden rounded-kb-panel text-kb-ink',
+            !resizing &&
+              'motion-safe:transition-[translate,visibility] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+            open ? 'visible translate-x-0' : 'invisible translate-x-[calc(100%+16px)]',
+            panelClassName,
+          )}
+          style={{ width }}
+        >
+          {(open || keepMounted) && children}
+        </div>
       </div>
     </Container>
   );

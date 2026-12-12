@@ -154,7 +154,7 @@ export function SortablePageRow({
             }}
           />
         </div>
-        <span className="page-row-actions sticky right-0 z-2 self-stretch ml-auto flex shrink-0 items-center bg-inherit! before:hidden">
+        <span className="page-row-actions sticky right-0 z-2 self-stretch ml-auto flex shrink-0 items-center pr-2 pointer-coarse:pr-0 bg-inherit! before:hidden">
           <span
             draggable
             aria-hidden="true"

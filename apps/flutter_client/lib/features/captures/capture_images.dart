@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -166,14 +167,125 @@ class CaptureImageThumbnail extends StatelessWidget {
   }
 }
 
+/// Each mounted preview has its own Hero, even when two attachments refer
+/// to the same private asset. The flight reuses the already loaded bytes.
+class CaptureImageLink extends StatefulWidget {
+  const CaptureImageLink({
+    super.key,
+    required this.bytes,
+    required this.label,
+    required this.asset,
+    required this.child,
+  });
+
+  final Uint8List bytes;
+  final String label;
+  final CaptureImageAsset asset;
+  final Widget child;
+
+  @override
+  State<CaptureImageLink> createState() => _CaptureImageLinkState();
+}
+
+class _CaptureImageLinkState extends State<CaptureImageLink> {
+  final _tag = Object();
+
+  void _open() {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final themes = InheritedTheme.capture(from: context, to: navigator.context);
+    final duration = KbMotion.resolve(context, KbMotion.sharedElement);
+    final viewer = CaptureImageViewer(
+      bytes: widget.bytes,
+      label: widget.label,
+      asset: widget.asset,
+      heroTag: _tag,
+    );
+    unawaited(
+      navigator.push<void>(
+        _ImageRoute(
+          transitionDuration: duration,
+          reverseTransitionDuration: duration,
+          barrierColor: context.kb.scrim,
+          barrierLabel: MaterialLocalizations.of(context)
+              .modalBarrierDismissLabel,
+          pageBuilder: (_, _, _) => themes.wrap(SafeArea(child: viewer)),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: '放大查看图片',
+    child: MouseRegion(
+      cursor: SystemMouseCursors.zoomIn,
+      child: GestureDetector(
+        onTap: _open,
+        child: _imageHero(
+          tag: _tag,
+          child: ClipRRect(
+            borderRadius: context.kb.borderRadiusRibbon,
+            child: widget.child,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+// Heroes need a PageRoute on both sides. Fade only the dialog chrome;
+// the image itself is moved by the navigator, including a mid-flight pop.
+class _ImageRoute extends PageRouteBuilder<void> {
+  _ImageRoute({
+    required super.pageBuilder,
+    required super.transitionDuration,
+    required super.reverseTransitionDuration,
+    required super.barrierColor,
+    required super.barrierLabel,
+  }) : super(
+         opaque: false,
+         fullscreenDialog: true,
+         allowSnapshotting: false,
+         barrierDismissible: true,
+       );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (KbMotion.isReduced(context) && controller?.isAnimating == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (navigator != null && controller?.isAnimating == true) {
+          controller!.value = controller!.status == AnimationStatus.reverse
+              ? 0
+              : 1;
+        }
+      });
+    }
+    return FadeTransition(opacity: animation, child: child);
+  }
+}
+
+Widget _imageHero({required Object tag, required Widget child}) => Hero(
+  tag: tag,
+  curve: KbMotion.curve,
+  createRectTween: (begin, end) => RectTween(begin: begin, end: end),
+  child: child,
+);
+
 class CaptureImageViewer extends StatefulWidget {
   const CaptureImageViewer({
     super.key,
     required this.bytes,
     required this.label,
     required this.asset,
+    this.heroTag,
   });
 
+  final Object? heroTag;
   final Uint8List bytes;
   final String label;
   final CaptureImageAsset asset;
@@ -186,11 +298,16 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
   final _transform = TransformationController();
   late final Future<Size> _dimensions = _imageDimensions();
 
-  Future<Size> _imageDimensions() async {
+  Size? get _knownSize {
     final width = widget.asset.width ?? 0, height = widget.asset.height ?? 0;
     if (width > 0 && height > 0) {
       return Size(width.toDouble(), height.toDouble());
     }
+    return null;
+  }
+
+  Future<Size> _imageDimensions() async {
+    if (_knownSize case final size?) return size;
     final buffer = await ui.ImmutableBuffer.fromUint8List(widget.bytes);
     try {
       final image = await ui.ImageDescriptor.encoded(buffer);
@@ -223,6 +340,8 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
       ),
       child: SizedBox.expand(
         child: FutureBuilder<Size>(
+          // HeroController matches destinations on the first layout.
+          initialData: _knownSize,
           future: _dimensions,
           builder: (context, snapshot) {
             if (snapshot.data case final Size size) {
@@ -279,6 +398,14 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
     void fitWindow() => _transform.value = Matrix4.identity();
     void originalSize() => setZoom(1);
 
+    final image = Image.memory(
+      widget.bytes,
+      width: natural.width * fit,
+      height: natural.height * fit,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      semanticLabel: widget.label,
+    );
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.equal): zoomIn,
@@ -385,14 +512,9 @@ class _CaptureImageViewerState extends State<CaptureImageViewer> {
                   trackpadScrollCausesScale: true,
                   child: SizedBox.expand(
                     child: Center(
-                      child: Image.memory(
-                        widget.bytes,
-                        width: natural.width * fit,
-                        height: natural.height * fit,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
-                        semanticLabel: widget.label,
-                      ),
+                      child: widget.heroTag == null
+                          ? image
+                          : _imageHero(tag: widget.heroTag!, child: image),
                     ),
                   ),
                 ),

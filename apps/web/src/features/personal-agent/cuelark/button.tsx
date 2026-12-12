@@ -2,9 +2,8 @@
 
 import { Button as KitButton } from '@dontskb/ui/kit/button';
 import { cva, type VariantProps } from 'class-variance-authority';
-import * as React from 'react';
+import type * as React from 'react';
 
-import { cuePing } from './motion';
 import { cn } from './utils';
 
 const buttonVariants = cva('relative overflow-hidden rounded-full pointer-coarse:overflow-visible', {
@@ -67,8 +66,6 @@ type ButtonProps = React.ComponentProps<'button'> &
     loading?: boolean;
     /** A keyboard shortcut hint rendered inside the button, e.g. `"⌘K"`. */
     kbd?: React.ReactNode;
-    /** The ring that ripples out from the press point (WAAPI, follows `--cl-motion`). */
-    ping?: boolean;
   };
 
 function Button({
@@ -79,11 +76,8 @@ function Button({
   asChild = false,
   loading = false,
   kbd,
-  ping = variant !== 'link',
   disabled,
   children,
-  onPointerDown,
-  onClick,
   ...props
 }: ButtonProps) {
   const resolvedVariant = variant ?? 'primary';
@@ -99,15 +93,6 @@ function Button({
       data-variant={resolvedVariant}
       data-size={resolvedSize}
       className={cn(buttonVariants({ variant: resolvedVariant, size: resolvedSize, pill }), className)}
-      onPointerDown={e => {
-        onPointerDown?.(e);
-        if (ping && !e.defaultPrevented && e.pointerType !== 'touch') cuePing(e.currentTarget, e);
-      }}
-      onClick={e => {
-        onClick?.(e);
-        // Keyboard activation (Enter/Space) reports detail 0: ping from the center.
-        if (ping && e.detail === 0 && !e.defaultPrevented) cuePing(e.currentTarget, { clientX: 0, clientY: 0 });
-      }}
       {...props}
     >
       {asChild ? (

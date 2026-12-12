@@ -84,7 +84,7 @@ export function AgentOverviewRail({
                 aria-label="收起概览"
                 title="收起概览"
                 onClick={onCollapse}
-                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,transform] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring active:scale-[0.97] [&_svg]:size-3.5"
+                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,scale] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring motion-safe:active:scale-[0.97] [&_svg]:size-3.5"
               >
                 <PanelRightClose aria-hidden />
               </button>

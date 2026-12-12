@@ -1,18 +1,13 @@
 'use client';
 
 import { ChevronDownIcon } from 'lucide-react';
-import * as React from 'react';
+import type * as React from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { EASE_CUE, enterChildren, motionScale, pop, waapiAnimate } from './motion';
 import { TextShimmer } from './text-shimmer';
 import { cn } from './utils';
 
 type Status = 'complete' | 'active' | 'pending' | 'recorded' | 'error';
 
-/**
- * The steps an agent takes, on a borderless rail that fills as it goes. Each finished step pops its marker and draws
- * its check, the active one breathes a signal ring, and the header keeps a live count and a razor-thin 1px progress line.
- */
 type ChainProps = Omit<React.ComponentProps<typeof Collapsible>, 'title'> & {
   title: React.ReactNode;
   active?: boolean;
@@ -51,11 +46,8 @@ function ChainOfThought({
               <span
                 data-testid="agent-activity-indicator"
                 aria-hidden="true"
-                className="relative inline-flex size-2 shrink-0 items-center justify-center"
-              >
-                <span className="absolute inset-0 animate-ping rounded-full bg-kb-amber/55 motion-reduce:hidden" />
-                <span className="relative size-1.5 rounded-full bg-kb-amber" />
-              </span>
+                className="inline-flex size-1.5 shrink-0 rounded-full bg-kb-amber"
+              />
             )}
             <span role={active ? 'status' : undefined} className="min-w-0 truncate">
               {title}
@@ -84,7 +76,7 @@ function ChainOfThought({
             <span
               data-part="progress-fill"
               className={cn(
-                'absolute inset-0 origin-left transition-transform duration-500 ease-cue motion-reduce:transition-none',
+                'absolute inset-0 origin-left transition-transform duration-(--kb-dur-overlay) ease-cue motion-reduce:transition-none',
                 progressTone === 'danger'
                   ? 'bg-kb-danger/70'
                   : progressTone === 'muted'
@@ -108,71 +100,8 @@ type StepProps = Omit<React.ComponentProps<'li'>, 'title'> & {
 };
 
 function ChainOfThoughtStep({ status = 'complete', label, icon, className, children, ...props }: StepProps) {
-  const ref = React.useRef<HTMLLIElement>(null);
-  const prev = React.useRef<Status | null>(null);
-  const breathe = React.useRef<Animation | null>(null);
-
-  React.useLayoutEffect(() => {
-    const li = ref.current;
-    if (!li) return;
-    const s = motionScale(li);
-    const marker = li.querySelector<HTMLElement>('[data-part="marker"]');
-    const check = li.querySelector<SVGPathElement>('[data-part="check"]');
-    const first = prev.current === null;
-    const was = prev.current;
-    prev.current = status;
-
-    // The active marker breathes a signal ring drawn as its own box-shadow, so it can never drift off-center.
-    breathe.current?.cancel();
-    breathe.current = null;
-    if (marker && status === 'active' && s) {
-      breathe.current = waapiAnimate(
-        marker,
-        [
-          { boxShadow: '0 0 0 0px color-mix(in oklch, var(--signal) 45%, transparent)' },
-          { boxShadow: '0 0 0 7px color-mix(in oklch, var(--signal) 0%, transparent)' },
-        ],
-        { duration: 1400, easing: 'ease-out', iterations: Number.POSITIVE_INFINITY },
-        s,
-      );
-    }
-
-    if (!s) return;
-    if (first) {
-      waapiAnimate(li, [{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: EASE_CUE }, s);
-    }
-    if (status === 'complete' && (was === 'active' || was === 'pending')) {
-      if (marker) pop(marker, 0.6);
-      if (check) {
-        waapiAnimate(
-          check,
-          [{ strokeDashoffset: 14 }, { strokeDashoffset: 0 }],
-          { duration: 350, delay: 80, easing: EASE_CUE, fill: 'backwards' },
-          s,
-        );
-      }
-    }
-  }, [status]);
-
-  // Detail (search results, files) can arrive after the step: stagger it in the first time it appears.
-  React.useLayoutEffect(() => {
-    const detail = ref.current?.querySelector<HTMLElement>('[data-part="detail"]');
-    const inner = detail?.firstElementChild;
-    if (!detail || !inner || detail.dataset.shown !== undefined || !motionScale(detail)) return;
-    detail.dataset.shown = '';
-    waapiAnimate(detail, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: EASE_CUE });
-    enterChildren(
-      inner.children.length ? inner.children : [inner],
-      { opacity: 0, y: 4, scale: 0.96 },
-      { stagger: 0.05, duration: 0.3, delay: 0.1 },
-    );
-  }, [children]);
-
-  React.useEffect(() => () => void breathe.current?.cancel(), []);
-
   return (
     <li
-      ref={ref}
       data-slot="chain-of-thought-step"
       data-status={status}
       className={cn(
@@ -189,7 +118,7 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
         <span
           data-part="fill"
           className={cn(
-            'absolute inset-0 origin-top bg-kb-amber/45 transition-transform duration-500 delay-150 ease-cue motion-reduce:transition-none',
+            'absolute inset-0 origin-top bg-kb-amber/45 transition-transform duration-(--kb-dur-overlay) ease-cue motion-reduce:transition-none',
             status === 'complete' ? 'scale-y-100' : 'scale-y-0',
           )}
         />
@@ -198,7 +127,7 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
         <span
           data-part="marker"
           className={cn(
-            'relative grid size-4 place-items-center rounded-full border text-[0.625rem] transition-colors duration-200 [&_svg]:size-2.5',
+            'relative grid size-4 place-items-center rounded-full border text-[0.625rem] transition-colors duration-(--kb-dur-fast) [&_svg]:size-2.5',
             status === 'complete' && 'border-kb-hairline bg-kb-well/65 text-kb-ink-2',
             status === 'active' && 'border-kb-amber bg-kb-canvas text-kb-amber',
             status === 'error' && 'border-kb-danger/60 bg-kb-danger-tint text-kb-danger',
@@ -216,7 +145,7 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <path data-part="check" d="M3.5 8.5l3 3 6-7" strokeDasharray={14} strokeDashoffset={0} />
+              <path data-part="check" d="M3.5 8.5l3 3 6-7" />
             </svg>
           ) : status === 'active' ? (
             <span className="size-1.5 rounded-full bg-signal" />
@@ -231,7 +160,7 @@ function ChainOfThoughtStep({ status = 'complete', label, icon, className, child
         {label != null && (
           <span
             className={cn(
-              'min-w-0 break-words [overflow-wrap:anywhere] text-sm transition-colors duration-300',
+              'min-w-0 break-words [overflow-wrap:anywhere] text-sm transition-colors duration-(--kb-dur-fast)',
               status === 'pending' && 'text-muted-foreground',
             )}
           >

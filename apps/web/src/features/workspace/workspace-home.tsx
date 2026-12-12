@@ -1,8 +1,8 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Segmented } from '@dontskb/ui/kit/segmented';
 import { GlassPanel } from '@dontskb/ui/kit/glass-panel';
 import { ListPanel } from '@dontskb/ui/kit/list-row';
+import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useQuery } from '@tanstack/react-query';
@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Star,
   FilePlus2,
   FileText,
   Image as ImageIcon,
@@ -22,6 +21,7 @@ import {
   Plus,
   Quote,
   Sparkles,
+  Star,
   Upload,
 } from 'lucide-react';
 import { type MouseEvent, type RefObject, useMemo, useState } from 'react';
@@ -201,7 +201,14 @@ export function WorkspaceHome({
             <FilePlus2 size={22} aria-hidden="true" className="text-kb-amber" />
             <span>新建页面</span>
           </button>
-          <button type="button" onClick={onQuickCapture} className={quickTileClass}>
+          <button
+            type="button"
+            onClick={event => {
+              event.currentTarget.focus({ preventScroll: true });
+              onQuickCapture();
+            }}
+            className={quickTileClass}
+          >
             <PenLine size={22} aria-hidden="true" className="text-kb-ink-2" />
             <span>随手记</span>
           </button>

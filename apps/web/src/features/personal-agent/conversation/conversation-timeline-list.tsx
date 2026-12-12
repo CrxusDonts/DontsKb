@@ -7,6 +7,7 @@ import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { resolveModelSettingsHref } from '../composer/agent-draft-storage';
 import { submissionReferences } from '../composer/submission-references';
 import { Button } from '../cuelark/button';
+import { conversationArrival } from '../cuelark/conversation';
 import { Message, MessageContent } from '../cuelark/message';
 import { CompactionSummaryDivider } from '../messages/compaction-summary-divider';
 import type { AgentDelegatedTask } from '../messages/delegated-task-meta';
@@ -171,7 +172,7 @@ export function ConversationTimelineList({
             data-row-key={entry.id}
             className="mb-4 flex min-w-0 flex-col items-end gap-1"
           >
-            <Message from="user" className="w-full">
+            <Message from="user" className={cn('w-full', entry.pending.status === 'sending' && conversationArrival)}>
               <MessageContent
                 className={cn(
                   'whitespace-pre-wrap break-words [overflow-wrap:anywhere]',

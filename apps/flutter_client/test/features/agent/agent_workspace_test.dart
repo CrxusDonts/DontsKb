@@ -680,11 +680,19 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-terminal')));
       await tester.pump();
       final command = find.text('echo ok');
-      final firstY = tester.getTopLeft(command).dy;
+      final start = tester.getTopLeft(command);
+      final fade = find.ancestor(
+        of: command,
+        matching: find.byType(FadeTransition),
+      ).first;
+      double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
+      expect(opacity(), 0.9);
       await tester.pump(const Duration(milliseconds: 45));
-      final middleY = tester.getTopLeft(command).dy;
+      expect(tester.getTopLeft(command), start);
+      expect(opacity(), inExclusiveRange(0.9, 1));
       await tester.pumpAndSettle();
-      expect(middleY, inExclusiveRange(tester.getTopLeft(command).dy, firstY));
+      expect(tester.getTopLeft(command), start);
+      expect(opacity(), 1);
       expect(find.text('ok'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-files')));

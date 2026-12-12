@@ -284,7 +284,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('t1:1'), findsOneWidget);
 
-      // Animated slot 2 animates via FadeTransition + Transform and settles cleanly.
+      // Ordinary slots fade in place.
       setHostState(() => index = 2);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -296,7 +296,7 @@ void main() {
         return true;
       });
       expect(tab2Ancestors, contains(FadeTransition));
-      expect(tab2Ancestors, contains(Transform));
+      expect(tab2Ancestors, isNot(contains(Transform)));
       await tester.pumpAndSettle();
 
       // Returning to tab 0 preserves its incremented counter state.

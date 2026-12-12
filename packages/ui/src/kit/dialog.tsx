@@ -3,6 +3,9 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
 import { IconButton } from './button';
 import { cn } from './cn';
+import { type DialogOrigin, dialogOriginStyle, matchSharedExit } from './dialog-origin';
+
+export { type DialogOrigin, measureDialogOrigin } from './dialog-origin';
 
 export function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -47,14 +50,26 @@ export function DialogContent({
   children,
   size = 'md',
   showCloseButton = true,
+  sharedOrigin,
+  style,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { size?: keyof typeof sizes; showCloseButton?: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  size?: keyof typeof sizes;
+  showCloseButton?: boolean;
+  sharedOrigin?: DialogOrigin | undefined;
+}) {
   return (
     <DialogPrimitive.Portal>
-      <DialogOverlay />
+      <DialogOverlay
+        data-shared-surface={sharedOrigin ? true : undefined}
+        onAnimationStartCapture={sharedOrigin ? matchSharedExit : undefined}
+      />
       {/* Dialog 容器本身不施加 backdrop-filter（由 DialogOverlay 承载模糊），避免破坏嵌套浮层视口坐标定位。 */}
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-shared-surface={sharedOrigin ? true : undefined}
+        onAnimationStartCapture={sharedOrigin ? matchSharedExit : undefined}
+        style={sharedOrigin ? { ...style, ...dialogOriginStyle(sharedOrigin) } : style}
         className={cn(
           'kb-reading-sheet [--kb-elevation:var(--kb-shadow-overlay)] fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-kb-hero-panel p-6 font-kb-ui text-[13px] text-kb-ink outline-none',
           sizes[size],

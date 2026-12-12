@@ -90,7 +90,7 @@ export function TaskMessageDeliveryLinks({
             type="button"
             data-slot="delivery-ref-card"
             onClick={() => onOpenWorkRef(ref)}
-            className="kb-glass-panel inline-flex min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs transition-all hover:bg-kb-well/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+            className="kb-glass-panel inline-flex min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs transition-colors hover:bg-kb-well/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
           >
             {pill}
           </button>
@@ -99,7 +99,7 @@ export function TaskMessageDeliveryLinks({
             key={item.deliveryId}
             data-slot="delivery-ref-card"
             href={href}
-            className="kb-glass-panel inline-flex min-w-0 max-w-full items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs no-underline transition-all hover:bg-kb-well/60"
+            className="kb-glass-panel inline-flex min-w-0 max-w-full items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs no-underline transition-colors hover:bg-kb-well/60"
           >
             {pill}
           </AgentInternalLink>

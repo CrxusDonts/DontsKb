@@ -153,10 +153,10 @@ export function WorkspacePaneContextStrip({
                 <span className="kb-tabular font-mono text-[10.5px] opacity-70">{idx + 1}</span>
                 <span className="max-w-28 truncate">{role}</span>
                 {isRunning && (
-                  <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
-                    <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-55 motion-reduce:hidden" />
-                    <span className="relative size-1.5 rounded-full bg-current" />
-                  </span>
+                  <span
+                    aria-hidden
+                    className="inline-flex size-1.5 shrink-0 rounded-full bg-kb-amber motion-safe:animate-pulse"
+                  />
                 )}
                 {isDone && <Check aria-hidden className="size-3 shrink-0 text-kb-success" />}
                 {isFailed && <X aria-hidden className="size-3 shrink-0 text-kb-danger" />}

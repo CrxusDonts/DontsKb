@@ -4,7 +4,6 @@ import { Spinner } from '@dontskb/ui/kit/spinner';
 
 import * as React from 'react';
 
-import { enterChildren, motionScale } from './motion';
 import { cn } from './utils';
 
 type TerminalProps = React.ComponentProps<'div'> & {
@@ -27,20 +26,14 @@ const tone = (line: string) =>
 
 /**
  * Command output from an agent: always a dark console (readable in both themes), prompts in signal, success and
- * failure lines colored, new lines sliding in while it streams, auto-following the bottom.
+ * failure lines colored, auto-following the bottom.
  */
 function Terminal({ lines, title = 'Terminal', streaming = false, className, ...props }: TerminalProps) {
   const body = React.useRef<HTMLDivElement>(null);
-  const count = React.useRef(lines.length);
 
   React.useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
-    const added = Array.from(el.querySelectorAll('[data-line]')).slice(count.current);
-    count.current = lines.length;
-    if (added.length && motionScale(el)) {
-      enterChildren(added, { opacity: 0, x: -4 }, { duration: 0.2, stagger: 0.03 });
-    }
     el.scrollTop = el.scrollHeight;
   }, [lines.length]);
 

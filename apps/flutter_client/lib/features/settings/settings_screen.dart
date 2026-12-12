@@ -105,14 +105,7 @@ class SettingsScreenState extends State<SettingsScreen> {
   void _revealAndroidUpdate() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _category != SettingsCategory.general) return;
-      if (_androidUpdate.currentContext case final context?) {
-        unawaited(
-          Scrollable.ensureVisible(
-            context,
-            duration: const Duration(milliseconds: 180),
-          ),
-        );
-      }
+      _reveal(_androidUpdate);
     });
   }
 
@@ -129,10 +122,12 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   void _reveal(GlobalKey key) {
     if (key.currentContext case final panel?) {
-      Scrollable.ensureVisible(
-        panel,
-        duration: KbMotion.expandOf(context),
-        curve: KbMotion.curve,
+      unawaited(
+        Scrollable.ensureVisible(
+          panel,
+          duration: KbMotion.expandOf(context),
+          curve: KbMotion.curve,
+        ),
       );
     }
   }

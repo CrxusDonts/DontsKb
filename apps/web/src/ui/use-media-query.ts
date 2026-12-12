@@ -10,6 +10,10 @@ export function prefersReducedMotion(): boolean {
   return matchesMediaQuery(REDUCED_MOTION_QUERY, false);
 }
 
+export function preferredScrollBehavior(): ScrollBehavior {
+  return prefersReducedMotion() ? 'instant' : 'smooth';
+}
+
 export function subscribeMediaQuery(query: string, listen: () => void): () => void {
   const media = globalThis.matchMedia?.(query);
   media?.addEventListener?.('change', listen);

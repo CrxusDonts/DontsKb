@@ -1,9 +1,8 @@
 'use client';
 
 import { ShieldAlertIcon, ShieldQuestionIcon } from 'lucide-react';
-import * as React from 'react';
+import type * as React from 'react';
 
-import { enterOnce } from './motion';
 import { cn } from './utils';
 
 type ConfirmationProps = Omit<React.ComponentProps<'div'>, 'title'> & {
@@ -23,14 +22,9 @@ function Confirmation({
   children,
   ...props
 }: ConfirmationProps) {
-  const enter = React.useCallback(
-    (node: HTMLDivElement | null) => enterOnce(node, s => ({ opacity: 0, y: 8 * s, scale: 0.98 }), { duration: 0.35 }),
-    [],
-  );
   const Icon = risk === 'high' ? ShieldAlertIcon : ShieldQuestionIcon;
   return (
     <div
-      ref={enter}
       role="group"
       aria-label="待处理事项"
       data-slot="confirmation"

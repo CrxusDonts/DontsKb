@@ -19,6 +19,9 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const sidebarMode = new URLSearchParams(location.search).has('sidebar');
 const referencesMode = new URLSearchParams(location.search).has('references');
 const outlineMode = new URLSearchParams(location.search).has('outline');
+const paragraphText = '用于验证大纲定位、面板独立滚动和重复跳转的正文。'.repeat(
+  new URLSearchParams(location.search).has('reading-motion') ? 8 : 1,
+);
 const longOutlineLabels = new URLSearchParams(location.search).has('outline-labels');
 const outlineLabels = [
   'PiAgent：从最小编码循环到持久 Agent Harness 的实现与运行机制',
@@ -36,7 +39,7 @@ const outlineContent: EditorDocument = {
     ...Array.from({ length: new URLSearchParams(location.search).has('long-document') ? 11 : 6 }, (_, paragraph) => ({
       type: 'paragraph' as const,
       attrs: { blockId: `paragraph-${index}-${paragraph}` },
-      content: [{ type: 'text' as const, text: '用于验证大纲定位、面板独立滚动和重复跳转的正文。' }],
+      content: [{ type: 'text' as const, text: paragraphText }],
     })),
   ]).flat(),
 };

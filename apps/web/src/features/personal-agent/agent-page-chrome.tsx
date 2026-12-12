@@ -122,8 +122,8 @@ export function AgentPageTopBar({
               aria-hidden={overviewDocked || undefined}
               inert={overviewDocked}
               className={cn(
-                'flex shrink-0 items-center motion-safe:transition-[opacity,transform] motion-safe:duration-(--kb-dur-fast) motion-safe:ease-(--kb-ease-out)',
-                overviewDocked ? 'pointer-events-none scale-95 opacity-0' : 'scale-100 opacity-100',
+                'flex shrink-0 items-center motion-safe:transition-opacity motion-safe:duration-(--kb-dur-fast) motion-safe:ease-(--kb-ease-out)',
+                overviewDocked && 'pointer-events-none opacity-0',
               )}
             >
               <AgentOverviewHub

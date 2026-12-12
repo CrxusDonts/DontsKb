@@ -139,7 +139,7 @@ export function ProposalCheckpointGroupRow({
             disabled={restoring || restored}
             className="relative inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 text-xs font-medium text-kb-ink outline-none transition-colors hover:bg-kb-well focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
           >
-            <RotateCcwIcon aria-hidden="true" className={cn('size-3', restoring && 'animate-spin')} />
+            <RotateCcwIcon aria-hidden="true" className={cn('size-3', restoring && 'motion-safe:animate-spin')} />
             {restored ? '已恢复改前' : restoring ? '恢复中…' : '恢复改前'}
           </button>
         </div>
@@ -244,7 +244,7 @@ export function ProposalInlineDocumentCard({
         delete event.currentTarget.dataset.locationFocus;
       }}
       className={cn(
-        'kb-glass-panel w-full min-w-0 max-w-[580px] overflow-hidden text-sm text-kb-ink outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
+        'kb-glass-panel w-full min-w-0 max-w-[580px] overflow-hidden text-sm text-kb-ink outline-none transition-shadow duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
         articleReceipt(current) && current.receipt ? 'rounded-[14px]' : 'rounded-[16px]',
         open && 'ring-1 ring-kb-amber/40',
       )}

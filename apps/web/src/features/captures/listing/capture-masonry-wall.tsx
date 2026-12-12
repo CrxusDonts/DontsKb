@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { matchesMediaQuery } from '../../../ui/use-media-query';
 import type { CaptureCard } from '../capture-api';
-import { type CaptureCardActions, CaptureCardView, clampedAspectRatio } from './capture-card';
+import { type CaptureCardActions, CaptureCardView, clampedAspectRatio, focusCaptureCard } from './capture-card';
 import { captureTimeGroupLabel } from './capture-copy';
 
 function columnCountForWidth(width: number): number {
@@ -57,20 +57,34 @@ export function CaptureMasonryWall({
   const containerRef = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState<number>(defaultColumnCount);
 
-  useEffect(() => {
+  const focusedCard = useRef<string | undefined>(undefined);
+  const reading = !!activeId;
+
+  useLayoutEffect(() => {
     const element = containerRef.current;
-    if (!element) return;
-    if (element.clientWidth > 0) {
-      setColumns(columnCountForWidth(element.clientWidth));
+    if (!element || layout !== 'masonry') return;
+    function measure(width: number) {
+      const next = columnCountForWidth(width);
+      if (width <= 0 || next === columns) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && element?.contains(active) && active.hasAttribute('data-capture-open')) {
+        focusedCard.current = active.closest<HTMLElement>('[data-capture-card]')?.dataset.captureCard;
+      }
+      setColumns(next);
     }
+    measure(element.clientWidth);
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(entries => {
-      const width = entries[0]?.contentRect.width ?? 0;
-      if (width > 0) setColumns(columnCountForWidth(width));
-    });
+    const observer = new ResizeObserver(entries => measure(entries[0]?.contentRect.width ?? 0));
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [layout, columns, reading]);
+
+  useLayoutEffect(() => {
+    const id = focusedCard.current;
+    focusedCard.current = undefined;
+    if (!id || document.activeElement !== document.body) return;
+    if (containerRef.current) focusCaptureCard(containerRef.current, id);
+  }, [columns]);
 
   const distributedColumns = useMemo(() => {
     if (layout !== 'masonry') return [];

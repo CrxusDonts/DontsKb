@@ -1,9 +1,8 @@
 'use client';
 
 import { ArrowUpRightIcon, ChevronDownIcon, FileTextIcon, GlobeIcon, InboxIcon, PlugIcon } from 'lucide-react';
-import * as React from 'react';
+import type * as React from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { enterChildren, motionScale } from './motion';
 import { cn } from './utils';
 
 type SourceKind = 'document' | 'capture' | 'web_page' | 'web_search' | 'mcp' | 'text';
@@ -30,7 +29,7 @@ function SourceTile({ kind }: { kind: SourceKind }) {
   );
 }
 
-/** "Used 5 sources", with their tiles stacked; expands into the list of links, staggered in. */
+/** "Used 5 sources", with their tiles stacked; expands into the list of links. */
 function Sources({
   sources,
   onSelect,
@@ -40,34 +39,15 @@ function Sources({
   sources: Source[];
   onSelect: (id: string) => void;
 }) {
-  const list = React.useRef<HTMLUListElement>(null);
   return (
-    <Collapsible
-      data-slot="sources"
-      className={cn('grid min-w-0 grid-cols-1 gap-2', className)}
-      onOpenChange={o =>
-        o &&
-        requestAnimationFrame(
-          () =>
-            list.current &&
-            motionScale(list.current) &&
-            enterChildren(list.current.children, { opacity: 0, y: 4 }, { stagger: 0.03, duration: 0.25 }),
-        )
-      }
-      {...props}
-    >
+    <Collapsible data-slot="sources" className={cn('grid min-w-0 grid-cols-1 gap-2', className)} {...props}>
       <CollapsibleTrigger
         data-slot="sources-trigger"
         className="group/sources kb-glass-chrome flex w-fit max-w-full cursor-pointer items-center gap-2 rounded-full py-1 ps-1.5 pe-3 text-xs font-medium text-kb-ink outline-none hover:bg-kb-surface/90 focus-visible:ring-[3px] focus-visible:ring-kb-ring"
       >
         <span className="flex -space-x-1.5">
-          {sources.slice(0, 4).map((s, idx) => (
-            <span
-              key={s.id}
-              data-part="tile"
-              style={{ '--tile-offset': `${idx * 4}px` } as React.CSSProperties}
-              className="grid transition-transform duration-300 ease-cue group-hover/sources:translate-x-[var(--tile-offset)] motion-reduce:translate-x-0"
-            >
+          {sources.slice(0, 4).map(s => (
+            <span key={s.id} data-part="tile" className="grid">
               <SourceTile kind={s.kind} />
             </span>
           ))}
@@ -76,7 +56,7 @@ function Sources({
         <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform duration-200 ease-cue group-data-[state=open]/sources:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent role="region" aria-label="来源" className="min-w-0">
-        <ul ref={list} className="m-0 grid min-w-0 grid-cols-1 list-none gap-1 p-0 sm:grid-cols-2">
+        <ul className="m-0 grid min-w-0 grid-cols-1 list-none gap-1 p-0 sm:grid-cols-2">
           {sources.map((s, i) => (
             <li key={s.id} className="min-w-0">
               <button
@@ -98,7 +78,7 @@ function Sources({
                     </span>
                   )}
                 </span>
-                <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/src:translate-x-0.5 group-hover/src:-translate-y-0.5" />
+                <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
               </button>
             </li>
           ))}

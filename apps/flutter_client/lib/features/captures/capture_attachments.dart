@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
@@ -174,27 +173,11 @@ class CaptureAttachmentView extends StatelessWidget {
       semanticLabel: label,
       frameBuilder: (context, image, frame, sync) {
         if (frame == null && !sync) return image;
-        return Tooltip(
-          message: '放大查看图片',
-          child: MouseRegion(
-            cursor: SystemMouseCursors.zoomIn,
-            child: GestureDetector(
-              onTap: () => unawaited(
-                showKbDialog<void>(
-                  context: context,
-                  builder: (_) => CaptureImageViewer(
-                    bytes: bytes,
-                    label: label,
-                    asset: asset,
-                  ),
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: kb.borderRadiusRibbon,
-                child: image,
-              ),
-            ),
-          ),
+        return CaptureImageLink(
+          bytes: bytes,
+          label: label,
+          asset: asset,
+          child: image,
         );
       },
       errorBuilder: (_, _, _) => Container(

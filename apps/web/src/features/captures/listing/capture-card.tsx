@@ -17,6 +17,21 @@ import { captureCardCopy, captureHostname, captureKindLabels, formatCaptureShort
 
 export { type CaptureCardActions, CaptureImage, clampedAspectRatio } from './capture-card-parts';
 
+export function findCaptureCard(root: HTMLElement | null, id: string) {
+  return (
+    Array.from(root?.querySelectorAll<HTMLElement>('[data-capture-card]') ?? []).find(
+      card => card.dataset.captureCard === id,
+    ) ?? null
+  );
+}
+
+export function focusCaptureCard(root: HTMLElement, id: string) {
+  const card = findCaptureCard(root, id);
+  const target = card?.querySelector<HTMLElement>('[data-capture-open]') ?? root;
+  target.focus({ preventScroll: true });
+  card?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+}
+
 export const CaptureCardView = memo(function CaptureCardView({
   capture,
   active = false,
@@ -60,7 +75,7 @@ export const CaptureCardView = memo(function CaptureCardView({
       data-active={active ? 'true' : undefined}
       className={
         isGroupedRow
-          ? `group relative flex flex-col transition-colors duration-(--kb-dur-fast) after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden ${
+          ? `group relative flex flex-col first:rounded-t-kb-panel last:rounded-b-kb-panel transition-colors duration-(--kb-dur-fast) after:pointer-events-none after:absolute after:right-0 after:bottom-0 after:left-[60px] after:h-[0.5px] after:bg-kb-hairline after:content-[''] last:after:hidden ${
               active ? 'bg-kb-well/80' : 'hover:bg-kb-well/45'
             }`
           : `kb-glass-panel group relative flex flex-col overflow-hidden rounded-kb-panel text-kb-ink transition-[box-shadow,transform,background-color] duration-(--kb-dur-fast) motion-safe:hover:-translate-y-[1px] ${
@@ -70,6 +85,7 @@ export const CaptureCardView = memo(function CaptureCardView({
     >
       <button
         type="button"
+        data-capture-open
         aria-label={`打开收集：${title}`}
         onClick={() => onOpen(capture)}
         className={`absolute inset-0 z-0 cursor-pointer appearance-none border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kb-amber ${

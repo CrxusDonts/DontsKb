@@ -2,9 +2,8 @@
 
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
-import * as React from 'react';
+import type * as React from 'react';
 
-import { useMergedRef } from './motion';
 import { cn } from './utils';
 
 const cardVariants = cva('relative flex min-w-0 flex-col gap-card rounded-kb-panel py-card text-kb-ink', {
@@ -16,10 +15,7 @@ const cardVariants = cva('relative flex min-w-0 flex-col gap-card rounded-kb-pan
       ghost: 'border-transparent bg-transparent',
     },
     interactive: {
-      true: 'transition-[border-color,box-shadow,transform] duration-200 ease-cue hover:-translate-y-0.5 has-[a:focus-visible,button:focus-visible]:outline-2 has-[a:focus-visible,button:focus-visible]:outline-offset-2 has-[a:focus-visible,button:focus-visible]:outline-kb-amber motion-reduce:hover:translate-y-0',
-    },
-    spotlight: {
-      true: 'after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:bg-[radial-gradient(260px_circle_at_var(--spot-x,50%)_var(--spot-y,0%),color-mix(in_oklch,var(--signal)_12%,transparent),transparent_70%)] after:opacity-0 after:transition-opacity after:duration-300 hover:after:opacity-100',
+      true: 'transition-[border-color,box-shadow] duration-(--kb-dur-fast) ease-cue has-[a:focus-visible,button:focus-visible]:outline-2 has-[a:focus-visible,button:focus-visible]:outline-offset-2 has-[a:focus-visible,button:focus-visible]:outline-kb-amber',
     },
   },
   defaultVariants: { variant: 'outline' },
@@ -27,23 +23,12 @@ const cardVariants = cva('relative flex min-w-0 flex-col gap-card rounded-kb-pan
 
 type CardProps = React.ComponentProps<'div'> & VariantProps<typeof cardVariants>;
 
-/** `spotlight` adds a soft accent glow that trails the pointer via CSS custom properties. */
-function Card({ className, variant = 'outline', interactive, spotlight, ref, onPointerMove, ...props }: CardProps) {
-  const cardRef = React.useRef<HTMLDivElement>(null);
-  const mergedRef = useMergedRef(cardRef, ref);
+function Card({ className, variant = 'outline', interactive, ...props }: CardProps) {
   return (
     <div
-      ref={mergedRef}
       data-slot="card"
       data-variant={variant}
-      className={cn(cardVariants({ variant, interactive, spotlight }), className)}
-      onPointerMove={e => {
-        onPointerMove?.(e);
-        if (!spotlight) return;
-        const rect = e.currentTarget.getBoundingClientRect();
-        e.currentTarget.style.setProperty('--spot-x', `${e.clientX - rect.left}px`);
-        e.currentTarget.style.setProperty('--spot-y', `${e.clientY - rect.top}px`);
-      }}
+      className={cn(cardVariants({ variant, interactive }), className)}
       {...props}
     />
   );

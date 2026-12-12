@@ -7,7 +7,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     async function openEditor(page: Page, content: 'table' | 'empty') {
       await page.emulateMedia({ reducedMotion });
       await page.goto(`/tests/e2e/fixtures/editor-controls.html?${content}`);
-      // Inspect the actual hit targets halfway through entrance, including the fixed table sub-menu.
+      // Inspect the actual hit targets halfway through entrance, including the table sub-menu.
       await page.addStyleTag({
         content: `:is(.selection-toolbar, .table-toolbar, .table-more-actions, .block-menu, #slash-menu,
           #internal-link-menu, .link-hover-card, .link-hover-card form) {

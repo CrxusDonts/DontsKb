@@ -12,6 +12,7 @@ import { Check, Copy, FileText, Paperclip } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useReadingFontPreference } from '../../app/reading-preference';
 import { getPlatform } from '../../platform/runtime';
+import { preferredScrollBehavior } from '../../ui/use-media-query';
 import { MermaidPreview } from '../editor/node-views/mermaid-preview';
 import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../rich-blocks';
 
@@ -501,7 +502,7 @@ export function ReadOnlyDocumentContent({
   useEffect(() => {
     if (!targetBlockId) return;
     const target = containerRef.current?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(targetBlockId)}"]`);
-    target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    target?.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'center' });
   }, [targetBlockId, content]);
 
   const blocks = content.content ?? [];

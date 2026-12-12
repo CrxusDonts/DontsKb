@@ -169,10 +169,14 @@ describe('Adaptive Docked Right Overview Rail & Wide Column', () => {
     const mainColumn = container.querySelector('[data-agent-main-column]')!;
     expect(mainColumn).toHaveClass('max-w-[960px]');
 
-    // Click card header button 收起概览 -> smoothly collapses card to width 0 (aria-hidden), reveals top-right toggle, persists in localStorage
+    // Reserve the final width immediately. Only the rail moves while the conversation stays readable.
     fireEvent.click(screen.getByRole('button', { name: '收起概览' }));
     expect(screen.queryByRole('complementary', { name: '概览' })).not.toBeInTheDocument();
-    expect(container.querySelector('aside[data-overview-docked="false"]')).toHaveStyle({ width: '0px' });
+    const closed = container.querySelector('aside[data-overview-docked="false"]');
+    expect(closed).toHaveStyle({ width: '0px' });
+    expect(closed).toHaveAttribute('inert');
+    expect(closed?.firstElementChild).toHaveClass('invisible', 'motion-safe:transition-[translate,visibility]');
+    expect(mainColumn.className).not.toContain('transition-[max-width]');
     expect(window.localStorage.getItem(OVERVIEW_RAIL_COLLAPSED_KEY)).toBe('true');
 
     const trigger = screen.getByRole('button', { name: '概览' });

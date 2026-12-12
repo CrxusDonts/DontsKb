@@ -3,6 +3,7 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
+import { preferredScrollBehavior } from '../../../ui/use-media-query';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
 import { createDocumentApi } from '../../documents/use-document';
@@ -324,14 +325,12 @@ function AgentConversationContent({
             const el = Array.from(contentRef.current?.querySelectorAll<HTMLElement>('[data-proposal-id]') ?? []).find(
               node => node.dataset.proposalId === ref.proposalId,
             );
-            el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            el?.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() });
           }
           return;
-        case 'task': {
-          const row = findTaskRow(ref.taskId);
-          row?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        case 'task':
+          findTaskRow(ref.taskId)?.scrollIntoView({ block: 'start', behavior: preferredScrollBehavior() });
           return;
-        }
       }
     },
     [contentRef, findTaskRow, navigateInternal],
@@ -427,7 +426,7 @@ function AgentConversationContent({
           <ConversationContent
             ref={contentRef}
             className={cn(
-              'mx-auto w-full min-w-0 gap-3 px-4 pb-4 sm:px-6 motion-safe:transition-[max-width] motion-safe:duration-(--kb-dur-panel) motion-safe:ease-(--kb-ease-out)',
+              'mx-auto w-full min-w-0 gap-3 px-4 pb-4 sm:px-6',
               layout === 'page' && wideColumn ? 'max-w-[960px]' : 'max-w-3xl',
               !hasTimelineContent && 'flex min-h-full flex-col',
             )}

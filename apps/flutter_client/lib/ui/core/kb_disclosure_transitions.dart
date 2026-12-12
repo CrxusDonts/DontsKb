@@ -2,6 +2,44 @@ import 'package:flutter/widgets.dart';
 
 import 'kb_motion_tokens.dart';
 
+/// A zero-duration AnimatedSize may notify itself during layout. Bypass it
+/// entirely and keep the content (including active text inputs) mounted.
+class KbAnimatedSize extends StatefulWidget {
+  const KbAnimatedSize({
+    super.key,
+    required this.duration,
+    required this.curve,
+    required this.alignment,
+    required this.child,
+  });
+
+  final Duration duration;
+  final Curve curve;
+  final AlignmentGeometry alignment;
+  final Widget child;
+
+  @override
+  State<KbAnimatedSize> createState() => _KbAnimatedSizeState();
+}
+
+class _KbAnimatedSizeState extends State<KbAnimatedSize> {
+  final _slot = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final content = KeyedSubtree(key: _slot, child: widget.child);
+    if (KbMotion.resolve(context, widget.duration) == Duration.zero) {
+      return content;
+    }
+    return AnimatedSize(
+      duration: widget.duration,
+      curve: widget.curve,
+      alignment: widget.alignment,
+      child: content,
+    );
+  }
+}
+
 /// Smooth Native disclosure reveal (`200ms`, `Curves.easeOutCubic`) combining
 /// clipped height reveal (`Clip.hardEdge`), optional fade for pure-Flutter
 /// bodies, and dynamic inner [AnimatedSize] growth while open.
@@ -115,7 +153,6 @@ class _KbAnimatedDisclosureState extends State<KbAnimatedDisclosure>
     final activeChild = widget.expanded
         ? (widget.child ?? _cachedChild)
         : _cachedChild;
-    final reduced = KbMotion.isReduced(context);
 
     if (activeChild == null) {
       return const SizedBox.shrink();
@@ -126,11 +163,10 @@ class _KbAnimatedDisclosureState extends State<KbAnimatedDisclosure>
           : const SizedBox.shrink();
     }
 
-    Widget content = AnimatedSize(
-      duration: reduced ? Duration.zero : widget.duration,
+    Widget content = KbAnimatedSize(
+      duration: widget.duration,
       curve: widget.curve,
       alignment: widget.alignment,
-      clipBehavior: Clip.hardEdge,
       child: activeChild,
     );
 
@@ -191,36 +227,79 @@ class KbPanelTransition extends StatefulWidget {
 
 class _KbPanelTransitionState extends State<KbPanelTransition>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  late final _controller =
+      AnimationController(
+        vsync: this,
+        value: widget.open ? 1 : 0,
+        duration: KbMotion.panel,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.dismissed) _notifyHidden();
+      });
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, value: widget.open ? 1 : 0);
+  bool _dragging = false;
+  double get progress => _controller.value;
+
+  /// The finger takes over the current reveal, even during a return trip.
+  void beginDrag(DragStartDetails _) {
+    if (!widget.open) return;
+    _dragging = true;
+    _controller.stop();
+  }
+
+  void dragBy(double fraction) {
+    if (_dragging && widget.open) _controller.value = progress + fraction;
+  }
+
+  void endDrag({VoidCallback? dismiss}) {
+    if (!_dragging || !widget.open) return;
+    _dragging = false;
+    if (dismiss == null) {
+      _settle();
+      return;
+    }
+    dismiss();
+    // The host can decline dismissal. Wait for its next build so a real
+    // close never animates towards open, even for a single frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.open && !_dragging) _settle();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _notifyHidden() {
+    if (widget.open || widget.onHidden == null) return;
+    // Reduced motion can finish the transition while the parent is building.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.open && _controller.isDismissed) {
+        widget.onHidden?.call();
+      }
+    });
+  }
+
+  /// With no explicit duration, the controller scales time to distance left.
+  void _settle() {
+    if (KbMotion.isReduced(context)) {
+      _controller.value = widget.open ? 1 : 0;
+    } else if (widget.open) {
+      _controller.animateTo(1, curve: KbMotion.curve);
+    } else {
+      _controller.animateBack(0, curve: KbMotion.curve);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (KbMotion.isReduced(context)) _controller.value = widget.open ? 1 : 0;
+    if (KbMotion.isReduced(context)) _settle();
   }
 
   @override
   void didUpdateWidget(KbPanelTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.open == oldWidget.open) return;
-    final target = widget.open ? 1.0 : 0.0;
-    _controller
-        .animateTo(
-          target,
-          duration: KbMotion.panelOf(context),
-          curve: KbMotion.curve,
-        )
-        .whenCompleteOrCancel(() {
-          if (mounted && !widget.open && _controller.value == 0) {
-            widget.onHidden?.call();
-          }
-        });
+    _dragging = false;
+    if (!widget.open && _controller.isDismissed) _notifyHidden();
+    _settle();
   }
 
   @override
@@ -235,6 +314,69 @@ class _KbPanelTransitionState extends State<KbPanelTransition>
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+}
+
+/// A drag surface inside [KbPanelTransition]. The surface and scrim follow
+/// the same position during direct manipulation, cancellation and settling.
+class KbPanelDragHandle extends StatelessWidget {
+  const KbPanelDragHandle({
+    super.key,
+    required this.extent,
+    required this.onDismiss,
+    required this.child,
+    this.direction = AxisDirection.down,
+    this.dismissVelocity = 360,
+    this.dismissDistance,
+    this.onTap,
+    this.behavior = HitTestBehavior.opaque,
+  });
+
+  final double extent;
+  final VoidCallback onDismiss;
+  final Widget child;
+  final AxisDirection direction;
+  final double dismissVelocity;
+  final double? dismissDistance;
+  final VoidCallback? onTap;
+  final HitTestBehavior behavior;
+
+  @override
+  Widget build(BuildContext context) {
+    final panel = context.findAncestorStateOfType<_KbPanelTransitionState>()!;
+    final sign = axisDirectionIsReversed(direction) ? -1.0 : 1.0;
+    final horizontal = axisDirectionToAxis(direction) == Axis.horizontal;
+    void update(DragUpdateDetails details) {
+      if (extent > 0) panel.dragBy(-sign * details.primaryDelta! / extent);
+    }
+
+    void end(DragEndDetails details) {
+      final distance = extent * (1 - panel.progress);
+      final threshold = dismissDistance ?? (extent * 0.18).clamp(72.0, 140.0);
+      final dismiss =
+          sign * (details.primaryVelocity ?? 0) > dismissVelocity ||
+          distance >= threshold;
+      panel.endDrag(dismiss: dismiss ? onDismiss : null);
+    }
+
+    // A recognizer can emit DragEnd for a cancelled, already accepted
+    // pointer. Settle first so an interrupted swipe cannot dismiss the sheet.
+    return Listener(
+      onPointerCancel: (_) => panel.endDrag(),
+      child: GestureDetector(
+        behavior: behavior,
+        onTap: onTap,
+        onHorizontalDragStart: horizontal ? panel.beginDrag : null,
+        onHorizontalDragUpdate: horizontal ? update : null,
+        onHorizontalDragEnd: horizontal ? end : null,
+        onHorizontalDragCancel: horizontal ? panel.endDrag : null,
+        onVerticalDragStart: horizontal ? null : panel.beginDrag,
+        onVerticalDragUpdate: horizontal ? null : update,
+        onVerticalDragEnd: horizontal ? null : end,
+        onVerticalDragCancel: horizontal ? null : panel.endDrag,
+        child: child,
+      ),
+    );
   }
 }
 

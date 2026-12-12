@@ -12,7 +12,6 @@ import {
 import * as React from 'react';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { pop, useMergedRef } from './motion';
 import { TextShimmer } from './text-shimmer';
 import { cn } from './utils';
 
@@ -212,18 +211,6 @@ function SubagentRow({
   ref,
   ...props
 }: SubagentRowProps) {
-  const localRef = React.useRef<HTMLDivElement>(null);
-  const mergedRef = useMergedRef(localRef, ref);
-  const prevStatus = React.useRef<SubagentStatus>(status);
-
-  React.useLayoutEffect(() => {
-    const previous = prevStatus.current;
-    prevStatus.current = status;
-    if (previous === 'running' && status === 'done') {
-      pop(localRef.current?.querySelector('[data-part="done"]') ?? null);
-    }
-  }, [status]);
-
   const running = status === 'running';
   const done = status === 'done';
   const error = status === 'error';
@@ -254,7 +241,7 @@ function SubagentRow({
 
   return (
     <div
-      ref={mergedRef}
+      ref={ref}
       data-slot="subagent-row"
       data-status={status}
       data-selected={selected ? 'true' : undefined}
@@ -277,27 +264,19 @@ function SubagentRow({
         <span
           aria-hidden="true"
           className={cn(
-            'pointer-events-none inline-flex w-5 shrink-0 items-center justify-center',
+            'pointer-events-none inline-flex w-5 shrink-0 items-center justify-center motion-safe:transition-colors motion-safe:duration-(--kb-dur-overlay)',
+            done && 'text-kb-success',
+            running && 'text-kb-amber',
             hasSecondLine && 'mt-[2px]',
           )}
         >
           {done && (
-            <span
-              data-part="done"
-              data-status-icon="done"
-              className="inline-flex items-center justify-center text-kb-success"
-            >
+            <span data-part="done" data-status-icon="done" className="inline-flex items-center justify-center">
               <CheckIcon className="size-[15px]" strokeWidth={2.2} />
             </span>
           )}
           {running && (
-            <span
-              data-status-icon="running"
-              className="relative inline-flex size-[7px] shrink-0 items-center justify-center text-kb-amber"
-            >
-              <span className="absolute -inset-[3px] animate-ping rounded-full bg-current opacity-45 motion-reduce:hidden" />
-              <span className="relative size-[7px] rounded-full bg-current" />
-            </span>
+            <span data-status-icon="running" className="inline-flex size-[7px] shrink-0 rounded-full bg-current" />
           )}
           {error &&
             (isTimeout ? (
@@ -380,12 +359,12 @@ function SubagentRow({
             aria-hidden="true"
             data-slot="subagent-drill-in"
             className={cn(
-              'pointer-events-none size-3.5 shrink-0 self-center transition-all duration-(--kb-dur-fast) motion-reduce:transition-none',
+              'pointer-events-none size-3.5 shrink-0 self-center transition-colors duration-(--kb-dur-fast)',
               selected
                 ? error
                   ? 'text-kb-danger'
                   : 'text-kb-amber'
-                : 'text-kb-ink-3 group-hover/subrow:translate-x-0.5 group-hover/subrow:text-kb-ink-2 motion-reduce:group-hover/subrow:translate-x-0',
+                : 'text-kb-ink-3 group-hover/subrow:text-kb-ink-2',
             )}
           />
         )}

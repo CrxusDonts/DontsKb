@@ -86,7 +86,8 @@ Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/ki
 | `shadow-segment` | `0 1px 3px rgb(0 0 0 / 0.08)` | `0 1px 3px rgb(0 0 0 / 0.3)` | 仅用于分段控件与胶囊标签的选中滑块 |
 | `shadow-overlay` | `0 14px 36px rgb(17 17 19 / 0.1)` | `0 12px 32px rgb(0 0 0 / 0.38)` | 跨面板叠加的模态 Dialog / Popover / Toast |
 | `dur-fast` / `dur-overlay` | `110ms` / `140ms` | 同浅色 | 悬停按压（`scale 0.97 + opacity 0.7`）与菜单/浮层进出场 |
-| `dur-tab` / `dur-panel` | `250ms` / `300ms` | 同浅色 | 分段与底栏胶囊滑移、玻璃面板浮入（上移 8px + 淡入）与侧栏折叠 |
+| `dur-tab` / `dur-panel` | `250ms` / `300ms` | 同浅色 | 分段与底栏胶囊滑移、面板进出与侧栏折叠 |
+| `dur-shared` / `KbMotion.sharedElement` | `400ms` | 同浅色 | 卡片展开为整页或灯箱、缩略图打开大图。仅用于有明确起点和终点的转场。 |
 | `ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | 同浅色 | 近似原生弹簧的柔和减速曲线（Flutter `KbMotion.curve`） |
 
 ### 字体与数字排版
@@ -118,7 +119,7 @@ Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/ki
   - 所有可能覆盖编辑区的菜单、弹窗、命令面板、搜索框与窄屏侧滑抽屉，统一使用无模糊的 `KbGlassPanel.reading`（`tokens.readingSurface` / `readingSurfaceSolid`）；编辑区容器使用静态无模糊 `KbReadingSheet(solid: true)`。
   - macOS（`MainFlutterWindow.swift` / `EditorHost.swift`）与 Android（`styles.xml` / `EditorHost.kt`）原生启动底色与 WebView 底色分别对齐 `canvas`（`#F6F6F4` / `#0B0B0D`）与 `readingSurfaceSolid`（`#FBFBFA` / `#151518`）。
 - **无障碍、触控与主题**：
-  - 尊重 `prefers-reduced-motion`（停用 `kb-panel-enter`、`kb-now-glow`、`kb-skeleton`、选区滑移与浮层进退动画，Flutter 通过 `KbMotion.shouldAnimateAmbient` 与 `resolve` 同步控制）。
+  - 系统开启减少动效时，页面、浮层、折叠区和共享元素直接到达目标状态。保留选中、焦点、加载与错误提示。Flutter 原生编辑视图始终绕过透明度、缩放和动态裁切。
   - 尊重 `prefers-reduced-transparency`（所有玻璃与实感面退回 `--kb-glass-solid` / `--kb-glass-clear-solid` / `--kb-reading-surface-solid` + `--kb-hairline` 并关闭模糊）。
   - 尊重 `forced-colors`（大气与光盘隐藏，面板回退 `Canvas` + `1px solid CanvasText` 轮廓）与 Flutter `MediaQuery.highContrastOf`（退回平铺 `canvas` 与实色高对比边线）。
   - 粗指针下使用 `pointer-coarse:min-h-11`（图标按钮加 `pointer-coarse:min-w-11`）保证至少 44px 触控目标；图标按钮通过 `label` 提供可访问名称并由调用方包裹 `Tooltip`。
@@ -128,13 +129,16 @@ Web 与浏览器扩展的单一事实源为 [theme.css](../../packages/ui/src/ki
 
 | 操作 | 用户看到的变化 |
 | --- | --- |
-| 在首页、知识库、收集箱、Agent、博客、设置间导航 | 外壳保持原位。Web 主内容从 62% 不透明度上移 5px，180ms 后停稳。Flutter 普通页面沿用这个起点，连续切页时接着当前进度显示，原生编辑视图跳过这层动画。 |
-| 展开或收起侧栏 | 桌面悬浮玻璃侧栏（`300ms`）平滑展开或收起，主内容让出或收回空间；窄屏抽屉沿对应边缘滑入滑出。页面详情随外层移动一次，展开中按 Esc 会从当前位置收回。首次切到 Agent 面板时，加载期间仍可关闭面板或切回页面详情。 |
-| 切换标签或分段控件 | 胶囊轨道内的白色/深灰滑块或琥珀下划线经 `dur-tab`（`250ms`）滑向新项，键盘焦点立即跟随。 |
-| 展开一组内容 | `DisclosureBody`（`300ms` 展开 / `140ms` 收起）平滑显隐，收起时自动 `inert` 退出键盘导航。 |
-| 打开浮层与按压反馈 | 菜单与 Popover 经 `dur-overlay`（`140ms`）出现并支持退场；按钮与交互卡片按压提供 `scale 0.97 + opacity 0.7`（`110ms`）触感，减少动效时直达终态。 |
+| 在首页、知识库、收集箱、Agent、博客、设置间导航 | 外壳保持原位。普通页面用 `140ms` 从 90% 不透明度淡入，连续切换沿用当前进度。Web 同一次导航只在一层内容上播放。 |
+| 开合桌面侧栏 | 面板从对应边缘滑动。Web 正文一次排到目标宽度，优先保持可见光标或选区末端的位置，否则保持首个可见正文块的位置。拖动分隔线时直接跟随指针。 |
+| 打开卡片和大图 | 位置、可见范围与圆角同步过渡。文字按目标宽度排版。Web 图片在适应窗口时沿原路径返回，手动缩放后原位关闭。详见[收集箱阅读](../capture-cards.md#详情阅读ai-理解与追记)。 |
+| 切换标签或分段控件 | 滑块或下划线经 `250ms` 滑向新项，键盘焦点立即跟随。 |
+| 展开一组内容 | Web 的 `DisclosureBody` 完整展开用 `300ms`，收起用 `140ms`。中途再点，从可见高度反向，收起时立即退出键盘导航。 |
+| 打开菜单、对话框或抽屉 | 菜单和普通对话框短暂淡入，抽屉从对应边缘出现。Agent 复用相同的浮层，内容无需再次入场。展开中按 Esc 从当前位置收回。Flutter 抽屉松手后从拖动位置继续。 |
 
-后台刷新和正文输入保留当前视图。Flutter 搜索弹窗由路由统一控制淡入和缩放。切换标签时，隐藏页保留输入状态并暂停动画。
+正文输入、后台刷新和流式回答不重播入场。Web 恢复历史对话时整段消息直接可读，主动发送时只有新气泡淡入。快捷操作不等动画结束，正在退出的内容停止接收输入。系统中途开启减少动效时，退出中的浮层立即释放焦点。
+
+可以用[工作台转场测试](../../apps/web/tests/e2e/workbench-motion.spec.ts)核对卡片、图片和 Agent 浮层，用[长文测试](../../apps/web/tests/e2e/workspace-reading-motion.spec.ts)核对侧栏开合时的文字宽度和选区，用[客户端收集箱测试](../../apps/flutter_client/test/features/captures/capture_motion_test.dart)核对快速返回和减少动效。
 
 在 Web 首页打开「快速收集」，关闭时弹窗和遮罩一起淡出，焦点回到入口。如果在弹窗打开期间开启再关闭系统的「减少动态效果」，当前内容保持原位。若在退出途中开启该设置，弹窗应立即关闭并归还焦点。可用[首页收集测试](../../apps/web/tests/e2e/workspace-activity.spec.ts)、[抽屉测试](../../apps/web/tests/e2e/redesign/interaction-motion.spec.ts)和[客户端切页测试](../../apps/flutter_client/test/ui/core/kb_view_transition_test.dart)核对。
 
@@ -191,12 +195,12 @@ Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当
 | `@dontskb/ui/kit/context-menu` | `ContextMenu` 与子组件：右键 `26px` `kb-glass-chrome` 菜单、`shortcut`、`tone=danger` |
 | `@dontskb/ui/kit/popover` | `Popover`、`PopoverTrigger/Content`：`26px` `kb-glass-chrome` 浮层，`align`、`sideOffset` |
 | `@dontskb/ui/kit/tooltip` | `TooltipProvider`、`Tooltip`：`content`、`shortcut`、`side`；`rounded-full` `bg-kb-float-bg` 高对比浮条 |
-| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：`DialogContent size=sm/md/lg/xl`、`showCloseButton`；`28px` `kb-reading-sheet`（零 `backdrop-filter` 保嵌套定位）、玻璃圆关闭钮、轻模糊遮罩 |
+| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：`DialogContent size=sm/md/lg/xl`、`showCloseButton`、可选的 `sharedOrigin`。用 `measureDialogOrigin` 读取可见来源。`28px` `kb-reading-sheet`（零 `backdrop-filter` 保嵌套定位）、玻璃圆关闭钮、轻模糊遮罩 |
 | `@dontskb/ui/kit/sheet` | `Sheet` 与子组件：`SheetContent side=left/right/bottom`；`kb-glass-chrome` 暴露侧 `28px` 圆角，底部模式含 `36×5px` `ink-3` 拖拽条 |
 | `@dontskb/ui/kit/toast-stack` | `ToastStack`：受控胶囊磨砂通知（`kb-glass-chrome rounded-full`），配合 `apps/web/src/ui/notifications.tsx` 与 `ToastNotice` 共享通知视口 |
 | `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`variant=pill/underline`；`pill` 为 `well` 胶囊滑轨，`underline` 为琥珀指示条 |
 | `@dontskb/ui/kit/command` | `CommandDialog` 与 `Command*` 原语：`28px` `kb-reading-sheet` 弹窗、无框搜索栏、选中项 `bg-kb-well` + 琥珀图标 |
-| `@dontskb/ui/kit/disclosure-body` | `DisclosureBody`：`open`、`id`、`children`；Radix Collapsible 展开动画，关闭态自动 `inert` |
+| `@dontskb/ui/kit/disclosure-body` | `DisclosureBody`：`open`、`id`、`children`；从当前高度展开或收起，关闭态自动 `inert` |
 | `@dontskb/ui/kit/spinner` | `Spinner`：`16px` / `24px` 匀速四分之一圆弧转环，独立等待状态传 `label` |
 | `@dontskb/ui/kit/skeleton` | `Skeleton`：`bg-kb-well` 静默呼吸占位骨架 |
 | `@dontskb/ui/kit/cn` | `cn()`：合并条件类并通配解决全部 `kb-*` 颜色、圆角与阴影类冲突 |
@@ -249,7 +253,7 @@ Web 使用 `@dontskb/ui/kit/spinner`，Flutter 使用 `KbSpinner`：轨道为当
 
 - 工作台采用 `quiet` 大气底、无衬线粗体大标题（移动 `34px` / 桌面 `28px`）、悬浮胶囊搜索框与全宽 `32px` 胶囊分段筛选（`全部 / 星标 / 已归档`）；侧栏保留整理状态、种类、来源与 `#标签` 筛选。
 - 快速收集区为 `26px` 悬浮玻璃面板（支持粘贴截图、拖拽图片与非破坏性 `#标签` 提取），唯一提交按钮使用 Glow 胶囊（含 `#111113` 快捷键提示）。桌面瀑布流卡片、时间分组列表与移动端列表统一使用 `26px` 磨砂玻璃面板与 `0.5px` `60px` 内缩发丝线，以裸 `ink-2` 种类图标取代彩色字母块；桌面悬停浮出 `kb-glass-chrome` 分拣胶囊。
-- 阅读详情在桌面并排为 `26px` 悬浮玻璃右栏（中窄屏 `28px` Sheet，手机整页），与 Agent 共用右栏与 160ms 交叉淡入；正文保持高可读实感表面，底部阅读态突出 Glow 胶囊“用 Agent 整理”，编辑态提供取消与保存；批量多选后弹出底部居中胶囊玻璃批量条；危险删除按钮使用 `danger-solid` / `on-danger`。
+- 阅读详情在桌面并排为 `26px` 悬浮玻璃右栏（中窄屏 `28px` Sheet，手机整页），与 Agent 共用右栏，翻卡时仅阅读内容短暂过渡；正文保持高可读实感表面，底部阅读态突出 Glow 胶囊“用 Agent 整理”，编辑态提供取消与保存；批量多选后弹出底部居中胶囊玻璃批量条；危险删除按钮使用 `danger-solid` / `on-danger`。
 
 ### Agent 与 Cuelark
 

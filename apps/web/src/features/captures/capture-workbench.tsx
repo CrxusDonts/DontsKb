@@ -30,6 +30,7 @@ import { CaptureComposerHost } from './composing/capture-compose-surface';
 import type { CaptureComposerProps } from './composing/capture-composer';
 import { CaptureDetailDialog } from './detail/capture-detail-dialog';
 import { CaptureSplitPane } from './detail/capture-split-pane';
+import { useCaptureMotion } from './detail/use-capture-motion';
 import {
   CaptureFilterNavigationContext,
   type CaptureFilterState,
@@ -100,6 +101,10 @@ export function CaptureWorkbench({
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const [dialogExpanded, setDialogExpanded] = useState(false);
+  const inline = wideSplit && !compactFilters && !dialogExpanded;
+  const useInlineSplitPane = Boolean(activeId && inline);
+  const useDialogDetail = Boolean(activeId && !inline);
+  const { root, prepare, leave, restore, origin, splitId } = useCaptureMotion(activeId, useInlineSplitPane);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<CaptureCard | null>(null);
@@ -184,7 +189,8 @@ export function CaptureWorkbench({
   }
 
   const closeDetail = useCallback(() => {
-    const hadActive = Boolean(activeIdRef.current);
+    const hadActive = activeIdRef.current;
+    if (hadActive) leave(hadActive, inline);
     setActiveId(null);
     setDialogExpanded(false);
     setAgentCapture(null);
@@ -200,7 +206,7 @@ export function CaptureWorkbench({
         resetScroll: false,
       });
     }
-  }, [initialId, inlineNavigation, router]);
+  }, [initialId, inlineNavigation, router, leave, inline]);
 
   const selectDetail = useCallback(
     (id: string) => {
@@ -219,7 +225,13 @@ export function CaptureWorkbench({
     [initialId, inlineNavigation, router],
   );
 
-  const handleOpenCard = useCallback((card: CaptureCard) => selectDetail(card.id), [selectDetail]);
+  const handleOpenCard = useCallback(
+    (card: CaptureCard) => {
+      prepare(card.id, inline);
+      selectDetail(card.id);
+    },
+    [selectDetail, prepare, inline],
+  );
   const handleCollect = useCallback(() => {
     window.dispatchEvent(new Event('dontskb:capture-compose'));
   }, []);
@@ -378,8 +390,6 @@ export function CaptureWorkbench({
   );
 
   const effectiveLayout: CaptureLayoutMode = !desktop && !compactFilters ? 'list' : layout;
-  const useInlineSplitPane = Boolean(activeId && wideSplit && !compactFilters && !dialogExpanded);
-  const useDialogDetail = Boolean(activeId && !useInlineSplitPane);
 
   const agentPanel = agentCapture ? (
     <ContextAgentSidebar
@@ -420,6 +430,8 @@ export function CaptureWorkbench({
 
   return (
     <div
+      ref={root}
+      tabIndex={-1}
       data-capture-workbench
       data-split-open={useInlineSplitPane ? 'true' : 'false'}
       className="inbox-workspace flex min-h-0 w-full flex-1 overflow-hidden bg-transparent text-kb-ink"
@@ -480,13 +492,15 @@ export function CaptureWorkbench({
       {wideSplit && !compactFilters && (
         <InlineSidePanel
           open={useInlineSplitPane}
+          keepMounted={!!splitId}
           width={440}
-          className={useInlineSplitPane ? 'my-3 mr-3 ml-1 rounded-kb-panel' : 'my-3 mr-0 ml-0'}
+          className={useInlineSplitPane ? 'my-3 mr-3 ml-1 rounded-kb-panel' : 'my-3 mr-3 -ml-3'}
         >
-          {activeId && (
+          {splitId && (
             <CaptureSplitPane
               api={api}
-              captureId={activeId}
+              captureId={splitId}
+              paused={!useInlineSplitPane}
               items={items}
               existingTags={existingTags}
               agentOpen={Boolean(agentCapture)}
@@ -508,7 +522,10 @@ export function CaptureWorkbench({
           type="button"
           variant="primary"
           aria-label="随手记"
-          onClick={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
+          onClick={event => {
+            event.currentTarget.focus({ preventScroll: true });
+            handleCollect();
+          }}
           className="fixed right-5 bottom-[calc(94px+max(env(safe-area-inset-bottom,0px),var(--mobile-safe-bottom,0px)))] z-20 size-[62px] rounded-full border-[0.5px] border-kb-rim-flat bg-kb-glow p-0 text-kb-on-glow shadow-kb-glass hover:bg-kb-glow-hover active:scale-95 md:hidden [html[data-keyboard=open]_&]:hidden"
         >
           <Plus size={24} strokeWidth={2.2} aria-hidden="true" />
@@ -522,6 +539,8 @@ export function CaptureWorkbench({
       <CaptureDetailDialog
         api={api}
         captureId={useDialogDetail ? activeId : null}
+        origin={origin}
+        restoreFocus={restore}
         items={items}
         existingTags={existingTags}
         agentOpen={Boolean(agentCapture)}

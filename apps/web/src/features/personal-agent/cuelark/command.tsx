@@ -10,11 +10,20 @@ import {
   CommandSeparator as KitCommandSeparator,
 } from '@dontskb/ui/kit/command';
 import { useCommandState } from 'cmdk';
-import type * as React from 'react';
+import * as React from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog';
-import { useMergedRef } from './motion';
 import { cn } from './utils';
+
+/** Combines a local ref with the one passed in props (React 19 passes `ref` as a regular prop). */
+function useMergedRef<T>(...refs: (React.Ref<T> | undefined)[]): React.RefCallback<T> {
+  return React.useCallback((node: T | null) => {
+    for (const ref of refs) {
+      if (typeof ref === 'function') ref(node);
+      else if (ref) (ref as React.RefObject<T | null>).current = node;
+    }
+  }, refs);
+}
 
 const Command = KitCommand;
 const CommandInput = KitCommandInput;
@@ -30,11 +39,7 @@ function CommandDialog({
 }: React.ComponentProps<typeof Dialog> & { title?: string; description?: string; className?: string }) {
   return (
     <Dialog {...props}>
-      <DialogContent
-        className={cn('top-[12vh] mt-0 gap-0 p-0 data-[state=closed]:animate-none', className)}
-        showClose={false}
-        instant
-      >
+      <DialogContent className={cn('top-[12vh] mt-0 gap-0 p-0', className)} showClose={false} instant>
         <DialogHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

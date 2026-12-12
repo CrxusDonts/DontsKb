@@ -1,21 +1,14 @@
 import 'package:flutter/widgets.dart';
 
+import 'kb_disclosure_transitions.dart' show KbAnimatedSize;
 import 'kb_motion_tokens.dart';
 
 // Keep content readable from the first frame, including during rapid navigation.
-Widget _arrivingView(Animation<double> progress, double offsetY, Widget child) {
-  return FadeTransition(
-    opacity: progress.drive(Tween<double>(begin: 0.62, end: 1)),
-    child: AnimatedBuilder(
-      animation: progress,
+Widget _arrivingView(Animation<double> progress, Widget child) =>
+    FadeTransition(
+      opacity: progress.drive(Tween<double>(begin: 0.9, end: 1)),
       child: child,
-      builder: (context, child) => Transform.translate(
-        offset: Offset(0, offsetY * (1 - progress.value)),
-        child: child,
-      ),
-    ),
-  );
-}
+    );
 
 /// Gently reveals the current pure-Flutter view when [destination] changes.
 ///
@@ -30,9 +23,8 @@ class KbViewTransition extends StatefulWidget {
     required this.destination,
     required this.child,
     this.enabled = true,
-    this.duration = KbMotion.view,
+    this.duration = KbMotion.navigation,
     this.curve = KbMotion.easeOut,
-    this.slideOffsetY = 5.0,
   });
 
   final Object? destination;
@@ -40,7 +32,6 @@ class KbViewTransition extends StatefulWidget {
   final bool enabled;
   final Duration duration;
   final Curve curve;
-  final double slideOffsetY;
 
   @override
   State<KbViewTransition> createState() => _KbViewTransitionState();
@@ -100,7 +91,7 @@ class _KbViewTransitionState extends State<KbViewTransition>
     if (!widget.enabled || _controller.isCompleted) {
       return keyedChild;
     }
-    return _arrivingView(_curved, widget.slideOffsetY, keyedChild);
+    return _arrivingView(_curved, keyedChild);
   }
 
   @override
@@ -113,8 +104,7 @@ class _KbViewTransitionState extends State<KbViewTransition>
 }
 
 /// Preserves every child's `State` inside an [IndexedStack] while running a
-/// finite Native arrival (`180ms` fade + `6px` upward glide) on the newly
-/// activated child whenever [index] changes.
+/// short in-place fade on the newly activated child when [index] changes.
 ///
 /// Pass any slot index that may host a platform view (`EditorView` /
 /// `HtmlRuntimePreview` / `WebViewWidget`) in [unanimatedIndices]: those slots
@@ -132,9 +122,8 @@ class KbAnimatedIndexedStack extends StatefulWidget {
     this.alignment = AlignmentDirectional.topStart,
     this.textDirection,
     this.sizing = StackFit.loose,
-    this.duration = KbMotion.expand,
+    this.duration = KbMotion.navigation,
     this.curve = KbMotion.easeOut,
-    this.slideOffsetY = 6.0,
     this.unanimatedIndices = const <int>{},
     this.sizeToActive = false,
   });
@@ -146,7 +135,6 @@ class KbAnimatedIndexedStack extends StatefulWidget {
   final StackFit sizing;
   final Duration duration;
   final Curve curve;
-  final double slideOffsetY;
   final Set<int> unanimatedIndices;
   final bool sizeToActive;
 
@@ -202,11 +190,7 @@ class _KbAnimatedIndexedStackState extends State<KbAnimatedIndexedStack>
         excluding: !active,
         child: widget.unanimatedIndices.contains(i)
             ? child
-            : _arrivingView(
-                active ? _curved : kAlwaysCompleteAnimation,
-                widget.slideOffsetY,
-                child,
-              ),
+            : _arrivingView(active ? _curved : kAlwaysCompleteAnimation, child),
       ),
     );
   }
@@ -214,11 +198,10 @@ class _KbAnimatedIndexedStackState extends State<KbAnimatedIndexedStack>
   @override
   Widget build(BuildContext context) {
     if (widget.sizeToActive) {
-      return AnimatedSize(
-        duration: KbMotion.resolve(context, widget.duration),
+      return KbAnimatedSize(
+        duration: widget.duration,
         curve: widget.curve,
         alignment: Alignment.topCenter,
-        clipBehavior: Clip.hardEdge,
         child: Stack(
           alignment: widget.alignment,
           textDirection: widget.textDirection,

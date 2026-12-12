@@ -273,8 +273,17 @@ void main() {
       const PageStorageKey(SettingsCategory.models),
     );
     final enteringY = tester.getTopLeft(modelPanel).dy;
+    final fade = find.ancestor(
+      of: modelPanel,
+      matching: find.byType(FadeTransition),
+    ).first;
+    expect(
+      tester.widget<FadeTransition>(fade).opacity.value,
+      inExclusiveRange(0.9, 1),
+    );
     await tester.pumpAndSettle();
-    expect(enteringY, greaterThan(tester.getTopLeft(modelPanel).dy));
+    expect(enteringY, tester.getTopLeft(modelPanel).dy);
+    expect(tester.widget<FadeTransition>(fade).opacity.value, 1);
     expect(find.text('添加服务商'), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
     await tester.tap(find.byKey(const ValueKey('settings-nav-agent')));

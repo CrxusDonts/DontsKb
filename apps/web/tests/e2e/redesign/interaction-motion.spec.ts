@@ -5,7 +5,9 @@ async function sampleMotion(locator: Locator, property: 'transform' | 'height') 
     const animation = element
       .getAnimations()
       .find(item =>
-        item instanceof CSSTransition ? item.transitionProperty === property : item instanceof CSSAnimation,
+        item instanceof CSSTransition
+          ? item.transitionProperty === property
+          : (item.effect as KeyframeEffect).getKeyframes().some(frame => property in frame),
       );
     if (!animation?.effect) throw new Error('Expected a running ' + property + ' animation');
     animation.pause();
@@ -115,5 +117,23 @@ test('execution settings unfold and fold in place, with closed fields immediatel
   const [open, closing, closed] = await sampleMotion(body, 'height');
   expect(closing!).toBeLessThan(open!);
   expect(closing!).toBeGreaterThan(closed!);
+  await expect(body).toBeHidden();
+});
+
+test('closing an expanding disclosure starts from the visible height', async ({ page }) => {
+  test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the in-memory settings fixture.');
+  await page.goto('/tests/e2e/fixtures/execution-settings.html');
+  await page.getByRole('button', { name: '展开执行限制' }).click();
+  const body = page.locator('[data-slot="disclosure-body"]');
+  const interrupted = await body.evaluate(el => {
+    const animation = el.getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = 30;
+    return el.getBoundingClientRect().height;
+  });
+  expect(interrupted).toBeGreaterThan(0);
+  await page.getByRole('button', { name: '收起执行限制' }).click();
+  const [from] = await sampleMotion(body, 'height');
+  expect(from).toBeCloseTo(interrupted, 0);
   await expect(body).toBeHidden();
 });

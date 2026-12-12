@@ -41,30 +41,36 @@ void main() {
       tester.testTextInput.updateEditingValue(draft);
       await tester.pumpWidget(frame('b'));
       final first = tester.getTopLeft(field);
-      final arrival = find
-          .descendant(
-            of: find.byType(KbViewTransition),
-            matching: find.byType(FadeTransition),
-          )
-          .first;
+      final arrival = find.descendant(
+        of: find.byType(KbViewTransition),
+        matching: find.byType(FadeTransition),
+      );
       double opacity() => tester.widget<FadeTransition>(arrival).opacity.value;
-      expect(opacity(), inExclusiveRange(0.5, 1));
+      expect(first, origin);
+      expect(opacity(), 0.9);
       await tester.pump(const Duration(milliseconds: 40));
       final middle = tester.getTopLeft(field);
-      expect(middle.dy, inExclusiveRange(origin.dy, first.dy));
+      expect(middle, origin);
+      expect(opacity(), inExclusiveRange(0.9, 1));
       final visible = opacity();
       await tester.pumpWidget(frame('c'));
       expect(tester.getTopLeft(field), middle);
       expect(opacity(), visible);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacity(), 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(arrival, findsNothing);
+      await tester.pumpWidget(frame('d'));
       await tester.pump(const Duration(milliseconds: 30));
-      await tester.pumpWidget(frame('c', reduced: true));
-      expect(tester.getTopLeft(field), origin);
       await tester.pumpWidget(frame('d', reduced: true));
+      expect(arrival, findsNothing);
+      expect(tester.getTopLeft(field), origin);
+      await tester.pumpWidget(frame('e', reduced: true));
       expect(tester.getTopLeft(field), origin);
       expect(tester.element(field), same(element));
       expect(focus.hasFocus, isTrue);
       expect(controller.value, draft);
-      await tester.pumpWidget(frame('d'));
+      await tester.pumpWidget(frame('e'));
       await tester.enterText(field, '继续编辑');
       await tester.pump();
       expect(tester.getTopLeft(field), origin);
@@ -97,10 +103,24 @@ void main() {
         expect(ticking('b'), isTrue);
         await tester.pump(const Duration(milliseconds: 40));
         final middle = tester.getTopLeft(tab('b'));
-        expect(middle.dy, greaterThan(origin.dy));
+        expect(middle, origin);
+        double opacity(String label) => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: tab(label),
+                    matching: find.byType(FadeTransition),
+                  )
+                  .first,
+            )
+            .opacity
+            .value;
+        final partial = opacity('b');
+        expect(partial, inExclusiveRange(0.9, 1));
         await tester.pumpWidget(frame(0));
         expect(tester.element(tab('a')), same(a));
         expect(tester.getTopLeft(tab('a')), middle);
+        expect(opacity('a'), partial);
         await tester.pumpWidget(frame(2));
         expect(ticking('native'), isTrue);
         expect(tester.getTopLeft(tab('native')), origin);

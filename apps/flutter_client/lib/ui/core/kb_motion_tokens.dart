@@ -20,13 +20,16 @@ abstract final class KbMotion {
   /// Popovers, menus, tooltips, command palette, toasts, batch bar, hover tint.
   static const Duration overlay = Duration(milliseconds: 140);
 
+  /// Subtle in-place destination change; tabs and ordinary pages share it.
+  static const Duration navigation = Duration(milliseconds: 140);
+
   /// Context panel cross-fade (e.g. Capture Detail <-> Agent) and popovers in.
   static const Duration crossFade = Duration(milliseconds: 160);
 
-  /// Inline form expansion and `KbAnimatedIndexedStack` tab arrival.
+  /// Inline form expansion.
   static const Duration expand = Duration(milliseconds: 180);
 
-  /// Pure-Flutter destination arrival, dialog enter, toast enter, disclosures.
+  /// Dialog enter, toast enter, disclosures.
   static const Duration view = Duration(milliseconds: 200);
 
   /// Sliding capsule thumb inside `KbSegmentedControl` and underline tabs.
@@ -40,6 +43,9 @@ abstract final class KbMotion {
 
   /// Glass panel entrance (8pt rise + fade), sidebar collapse/expand, sheets.
   static const Duration panel = Duration(milliseconds: 300);
+
+  /// Travel between a tapped card or image and its expanded surface.
+  static const Duration sharedElement = Duration(milliseconds: 400);
 
   /// Hero figure count-up / numeric reveal transitions.
   static const Duration figure = Duration(milliseconds: 400);

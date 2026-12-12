@@ -34,10 +34,10 @@ const DEFAULT_VISIBLE_SUBAGENTS = 6;
 
 export function BreathingAmberDot({ className }: { className?: string }) {
   return (
-    <span aria-hidden className={cn('relative inline-flex size-1.5 shrink-0 text-kb-amber', className)}>
-      <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
-      <span className="relative size-1.5 rounded-full bg-current" />
-    </span>
+    <span
+      aria-hidden
+      className={cn('inline-flex size-1.5 shrink-0 rounded-full bg-kb-amber motion-safe:animate-pulse', className)}
+    />
   );
 }
 

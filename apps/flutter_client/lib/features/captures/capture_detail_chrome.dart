@@ -188,8 +188,8 @@ class CaptureDetailTitleSection extends StatelessWidget {
       key: ValueKey('capture-detail-${card['id']}'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AnimatedSize(
-          duration: KbMotion.expandOf(context),
+        KbAnimatedSize(
+          duration: KbMotion.expand,
           curve: KbMotion.curve,
           alignment: Alignment.topLeft,
           child: showTitleEditor

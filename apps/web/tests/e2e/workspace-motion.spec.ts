@@ -205,6 +205,8 @@ test('settings replaces the section immediately and animates its content below t
   await expect(page.getByRole('heading', { name: '全部文档', exact: true }).first()).toBeVisible();
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await expect(page.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+  // A section switch during the route fade deliberately shares that outer animation.
+  await expect(page.locator('[data-content-arrival]')).toHaveCount(0);
   const frames = await page.getByRole('button', { name: '快捷键', exact: true }).evaluate(async trigger => {
     const samples: number[] = [];
     (trigger as HTMLElement).click();

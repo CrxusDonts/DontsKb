@@ -171,7 +171,7 @@ class CollapsedSidebarExpandControl extends StatelessWidget {
   }
 }
 
-class WorkspaceMobileSidebarDrawerOverlay extends StatefulWidget {
+class WorkspaceMobileSidebarDrawerOverlay extends StatelessWidget {
   const WorkspaceMobileSidebarDrawerOverlay({
     super.key,
     required this.open,
@@ -188,106 +188,57 @@ class WorkspaceMobileSidebarDrawerOverlay extends StatefulWidget {
   final VoidCallback onClose;
 
   @override
-  State<WorkspaceMobileSidebarDrawerOverlay> createState() =>
-      _WorkspaceMobileSidebarDrawerOverlayState();
-}
-
-class _WorkspaceMobileSidebarDrawerOverlayState
-    extends State<WorkspaceMobileSidebarDrawerOverlay> {
-  double _dragOffset = 0.0;
-
-  @override
-  void didUpdateWidget(
-    covariant WorkspaceMobileSidebarDrawerOverlay oldWidget,
-  ) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.open != widget.open && _dragOffset != 0.0) {
-      _dragOffset = 0.0;
-    }
-  }
-
-  void _handleDragUpdate(DragUpdateDetails details) {
-    if (!widget.open) return;
-    final next = (_dragOffset + details.delta.dx).clamp(
-      -widget.drawerWidth,
-      0.0,
-    );
-    if ((next - _dragOffset).abs() >= 0.5) {
-      setState(() => _dragOffset = next);
-    }
-  }
-
-  void _handleDragEnd(DragEndDetails details) {
-    if (!widget.open) return;
-    final velocity = details.primaryVelocity ?? 0.0;
-    final shouldClose =
-        velocity < -250 || _dragOffset <= -widget.drawerWidth * 0.3;
-    setState(() => _dragOffset = 0.0);
-    if (shouldClose) {
-      widget.onClose();
-    }
-  }
-
-  void _handleDragCancel() {
-    if (_dragOffset != 0.0) {
-      setState(() => _dragOffset = 0.0);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
         ExcludeSemantics(
-          excluding: widget.open,
-          child: ExcludeFocus(excluding: widget.open, child: widget.content),
+          excluding: open,
+          child: ExcludeFocus(excluding: open, child: content),
         ),
         Positioned.fill(
           child: KbPanelTransition(
-            open: widget.open,
+            open: open,
             builder: (context, progress, child) {
-              if (progress == 0 && !widget.open) {
+              if (progress == 0 && !open) {
                 return const SizedBox.shrink();
               }
-              final effectiveProgress =
-                  (progress + (_dragOffset / widget.drawerWidth)).clamp(
-                    0.0,
-                    1.0,
-                  );
               return IgnorePointer(
-                ignoring: !widget.open,
+                ignoring: !open,
                 child: ExcludeSemantics(
-                  excluding: !widget.open,
+                  excluding: !open,
                   child: ExcludeFocus(
-                    excluding: !widget.open,
+                    excluding: !open,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        GestureDetector(
+                        KbPanelDragHandle(
                           key: const ValueKey('mobile-sidebar-scrim'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: widget.onClose,
-                          onHorizontalDragUpdate: _handleDragUpdate,
-                          onHorizontalDragEnd: _handleDragEnd,
-                          onHorizontalDragCancel: _handleDragCancel,
+                          direction: AxisDirection.left,
+                          extent: drawerWidth,
+                          dismissVelocity: 250,
+                          dismissDistance: drawerWidth * 0.3,
+                          onDismiss: onClose,
+                          onTap: onClose,
                           child: ColoredBox(
                             color: kb.scrim.withValues(
-                              alpha: kb.scrim.a * effectiveProgress,
+                              alpha: kb.scrim.a * progress,
                             ),
                           ),
                         ),
                         Positioned(
                           top: 0,
                           bottom: 0,
-                          left: widget.drawerWidth * (progress - 1) + _dragOffset,
-                          width: widget.drawerWidth,
-                          child: GestureDetector(
+                          left: drawerWidth * (progress - 1),
+                          width: drawerWidth,
+                          child: KbPanelDragHandle(
                             behavior: HitTestBehavior.translucent,
-                            onHorizontalDragUpdate: _handleDragUpdate,
-                            onHorizontalDragEnd: _handleDragEnd,
-                            onHorizontalDragCancel: _handleDragCancel,
+                            direction: AxisDirection.left,
+                            extent: drawerWidth,
+                            dismissVelocity: 250,
+                            dismissDistance: drawerWidth * 0.3,
+                            onDismiss: onClose,
                             child: child!,
                           ),
                         ),
@@ -299,8 +250,7 @@ class _WorkspaceMobileSidebarDrawerOverlayState
             },
             child: CallbackShortcuts(
               bindings: <ShortcutActivator, VoidCallback>{
-                const SingleActivator(LogicalKeyboardKey.escape):
-                    widget.onClose,
+                const SingleActivator(LogicalKeyboardKey.escape): onClose,
               },
               child: FocusScope(
                 autofocus: true,
@@ -311,7 +261,7 @@ class _WorkspaceMobileSidebarDrawerOverlayState
                     right: Radius.circular(kb.radiusHeroPanel),
                   ),
                   shadows: kb.shadowOverlay,
-                  child: SafeArea(top: false, child: widget.sidebar),
+                  child: SafeArea(top: false, child: sidebar),
                 ),
               ),
             ),

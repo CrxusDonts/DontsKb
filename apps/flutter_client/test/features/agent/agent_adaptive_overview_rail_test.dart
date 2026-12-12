@@ -12,6 +12,8 @@ import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_location.dart';
 import 'package:dontskb_client/features/agent/agent_overview_rail.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
+import 'package:dontskb_client/features/agent/agent_screen_main_column.dart';
+import 'package:dontskb_client/features/agent/agent_workspace_pane.dart';
 import 'package:dontskb_client/features/agent/agent_thread_view.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
@@ -286,7 +288,19 @@ void main() {
       // 4. Clicking 执行轨迹 inside floating card opens WorkspacePane, hides the
       //    floating card (never two right panels), and tightens main column to 768px.
       await tester.tap(find.byKey(const ValueKey('agent-overview-row-trace')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 45));
+      final pane = find.byKey(const ValueKey('agent-workspace-pane'));
+      final canvas = find.byType(AgentScreenSidebarFrame);
+      final divider = find.byType(AgentWorkspaceDivider);
+      final front = tester.getTopLeft(pane).dx;
+      final canvasEdge = tester.getTopRight(canvas).dx;
+      expect(front, inExclusiveRange(960, 1440));
+      expect(canvasEdge, lessThan(front));
+      expect(tester.getCenter(divider).dx, closeTo(front, 1.5));
       await tester.pumpAndSettle();
+      expect(tester.getTopRight(canvas).dx, canvasEdge);
+      expect(tester.getTopLeft(pane).dx, closeTo(canvasEdge, 1.5));
 
       expect(
         find.byKey(const ValueKey('agent-workspace-pane')),

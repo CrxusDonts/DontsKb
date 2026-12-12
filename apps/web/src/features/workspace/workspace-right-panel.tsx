@@ -1,4 +1,5 @@
 import { IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { PanelRight } from 'lucide-react';
@@ -69,6 +70,12 @@ export function WorkspaceRightPanel({
   onCreatePageFromAnswer?: ComponentProps<typeof ShellAgentPanel>['onCreatePageFromAnswer'];
   hasActiveSelection: boolean;
 }) {
+  // Retain the outgoing view only while its inert rail slides away. Switching
+  // between Details and Agent within an open rail remains immediate.
+  const hiddenClass =
+    contextOpen || agentOpen
+      ? 'hidden'
+      : 'hidden motion-safe:transition-[display] motion-safe:transition-discrete motion-safe:duration-(--kb-dur-panel)';
   return (
     <>
       {detailsMounted && (
@@ -76,7 +83,7 @@ export function WorkspaceRightPanel({
           hidden={!contextOpen}
           aria-hidden={!contextOpen || undefined}
           inert={!contextOpen}
-          className={contextOpen ? 'flex h-full min-h-0 flex-1 flex-col' : 'hidden'}
+          className={cn('h-full min-h-0 flex-1 flex-col', contextOpen ? 'flex' : hiddenClass)}
         >
           <Suspense
             fallback={
@@ -130,7 +137,7 @@ export function WorkspaceRightPanel({
           hidden={!agentOpen}
           aria-hidden={!agentOpen || undefined}
           inert={!agentOpen}
-          className={agentOpen ? 'flex h-full min-h-0 flex-1 flex-col' : 'hidden'}
+          className={cn('h-full min-h-0 flex-1 flex-col', agentOpen ? 'flex' : hiddenClass)}
         >
           <ShellAgentPanel
             visible

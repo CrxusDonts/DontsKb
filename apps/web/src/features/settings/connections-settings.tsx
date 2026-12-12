@@ -9,6 +9,7 @@ import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
+import { preferredScrollBehavior } from '../../ui/use-media-query';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';
 import { createPersonalAgentApi } from '../personal-agent/personal-agent-api';
@@ -61,7 +62,12 @@ export function ConnectionsSettings({
           size="sm"
           variant="glass"
           className="h-8 rounded-full px-3.5 text-[12px] text-kb-ink-2 hover:text-kb-ink"
-          onClick={() => servicesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          onClick={() =>
+            servicesRef.current?.scrollIntoView({
+              behavior: preferredScrollBehavior(),
+              block: 'start',
+            })
+          }
         >
           <Globe size={13} aria-hidden="true" />
           工具服务
@@ -71,7 +77,7 @@ export function ConnectionsSettings({
           size="sm"
           variant="glass"
           className="h-8 rounded-full px-3.5 text-[12px] text-kb-ink-2 hover:text-kb-ink"
-          onClick={() => mcpRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          onClick={() => mcpRef.current?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' })}
         >
           <Plug size={13} aria-hidden="true" />
           MCP 服务
@@ -81,7 +87,12 @@ export function ConnectionsSettings({
           size="sm"
           variant="glass"
           className="h-8 rounded-full px-3.5 text-[12px] text-kb-ink-2 hover:text-kb-ink"
-          onClick={() => permissions.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          onClick={() =>
+            permissions.current?.scrollIntoView({
+              behavior: preferredScrollBehavior(),
+              block: 'start',
+            })
+          }
         >
           <ShieldCheck size={13} aria-hidden="true" />
           收集授权

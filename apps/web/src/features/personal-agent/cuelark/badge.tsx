@@ -45,7 +45,7 @@ const kitToneMap = {
 type BadgeProps = React.ComponentProps<'span'> &
   VariantProps<typeof badgeVariants> & {
     asChild?: boolean;
-    /** A leading status dot in the badge color; `"pulse"` adds a live-signal ping. */
+    /** A leading status dot in the badge color; `"pulse"` highlights active work. */
     dot?: boolean | 'pulse';
   };
 
@@ -61,12 +61,14 @@ function Badge({
 }: BadgeProps) {
   const resolvedVariant = variant ?? 'neutral';
   const dotNode = dot ? (
-    <span data-slot="badge-dot" aria-hidden="true" className="relative inline-flex size-1.5 shrink-0">
-      {dot === 'pulse' && (
-        <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
+    <span
+      data-slot="badge-dot"
+      aria-hidden="true"
+      className={cn(
+        'inline-flex size-1.5 shrink-0 rounded-full bg-current',
+        dot === 'pulse' && 'motion-safe:animate-pulse',
       )}
-      <span className="relative size-1.5 rounded-full bg-current" />
-    </span>
+    />
   ) : null;
 
   if (asChild) {

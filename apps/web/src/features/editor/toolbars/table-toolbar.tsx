@@ -40,7 +40,8 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     let active = true;
     const cleanup = autoUpdate(anchor, panel, () => {
       void computePosition(anchor, panel, {
-        strategy: 'fixed',
+        // Keep both coordinates relative to <details>, including inside a blurred toolbar in WebKit.
+        strategy: 'absolute',
         placement: 'bottom-end',
         middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
       }).then(({ x, y }) => {
@@ -148,7 +149,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
         </summary>
         <div
           ref={morePanel}
-          className="table-more-actions invisible fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-1.5 font-kb-ui text-kb-ink transition-none data-[positioned]:visible data-[positioned]:kb-content-enter [&>button]:rounded-kb-ribbon"
+          className="table-more-actions invisible absolute grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-panel kb-glass-chrome [--kb-elevation:var(--kb-shadow-overlay)] p-1.5 font-kb-ui text-kb-ink transition-none data-[positioned]:visible data-[positioned]:kb-content-enter [&>button]:rounded-kb-ribbon"
         >
           {actions.slice(2, 8).map(button)}
           <div role="separator" className="my-1 h-[0.5px] bg-kb-hairline" />

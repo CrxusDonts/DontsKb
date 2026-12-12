@@ -1,21 +1,23 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Dialog, DialogContent, type DialogOrigin, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { type ReactNode, useState } from 'react';
 import { InlineNotice } from '../../../ui/inline-notice';
-import { useContentArrival } from '../../../ui/use-content-arrival';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { CaptureDetailHeader } from './capture-detail-header';
 import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
 import { CaptureActionStatus, CaptureDeleteConfirmDialog, CaptureInlineTitleField } from './capture-detail-sections';
 import { CaptureDetailTimeline } from './capture-detail-timeline';
 import { useCaptureDetailController } from './use-capture-detail-controller';
+import { useCaptureTurn } from './use-capture-motion';
 
 export function CaptureDetailDialog({
   api: override,
   captureId,
+  origin,
+  restoreFocus,
   items = [],
   existingTags = [],
   agentOpen = false,
@@ -29,6 +31,8 @@ export function CaptureDetailDialog({
 }: {
   api?: CaptureApi | undefined;
   captureId: string | null;
+  origin?: DialogOrigin | undefined;
+  restoreFocus?: () => void;
   items?: readonly CaptureCard[];
   existingTags?: readonly string[];
   agentOpen?: boolean;
@@ -123,7 +127,7 @@ export function CaptureDetailDialog({
 
   const showAgentPane = Boolean(agentOpen && agentPanel);
   const hideDetailOnNarrowAgent = showAgentPane && narrowAgentTab === 'agent';
-  const readingSurface = useContentArrival(detail ? JSON.stringify([detail.id, hideDetailOnNarrowAgent]) : null);
+  const readingSurface = useCaptureTurn(captureId, currentIndex, !!detail, hideDetailOnNarrowAgent);
 
   if (!lastCaptureId) return null;
   return (
@@ -138,7 +142,12 @@ export function CaptureDetailDialog({
           size="xl"
           inert={!open}
           aria-hidden={!open || undefined}
-          onCloseAutoFocus={() => setLastCaptureId(null)}
+          sharedOrigin={origin}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            setLastCaptureId(null);
+            restoreFocus?.();
+          }}
           showCloseButton={false}
           aria-describedby={undefined}
           onEscapeKeyDown={event => {
@@ -146,7 +155,7 @@ export function CaptureDetailDialog({
               event.preventDefault();
             }
           }}
-          className={`kb-reading-sheet flex h-[min(88vh,840px)] flex-col overflow-hidden rounded-kb-hero-panel border-0 p-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] ${
+          className={`kb-reading-sheet flex h-[min(88vh,840px)] flex-col overflow-hidden rounded-kb-hero-panel border-0 p-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:[--kb-destination-radius:0px] max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] ${
             showAgentPane ? 'w-[min(96vw,1380px)] max-w-[1380px]' : 'w-[min(94vw,1120px)] max-w-[1120px]'
           }`}
         >

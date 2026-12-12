@@ -215,10 +215,10 @@ export function AgentPanel({
                 </span>
               )}
               {selectedSubagent.status === 'running' && (
-                <span aria-label="运行中" className="relative inline-flex size-2 shrink-0 text-kb-amber">
-                  <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
-                  <span className="relative size-2 rounded-full bg-current" />
-                </span>
+                <span
+                  aria-label="运行中"
+                  className="inline-flex size-2 shrink-0 rounded-full bg-kb-amber motion-safe:animate-pulse"
+                />
               )}
               {selectedSubagent.status === 'failed' && (
                 <AlertCircle aria-label="执行失败" className="size-3.5 shrink-0 text-kb-danger" />

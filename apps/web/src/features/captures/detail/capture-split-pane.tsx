@@ -4,13 +4,12 @@ import { TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { InlineNotice } from '../../../ui/inline-notice';
-import { useContentArrival } from '../../../ui/use-content-arrival';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { captureKindLabels, formatCaptureShortTime } from '../listing/capture-copy';
 import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
 import {
-  CaptureAiSummaryCard,
   CaptureActionStatus,
+  CaptureAiSummaryCard,
   CaptureDeleteConfirmDialog,
   CaptureEntryComposer,
   CaptureEntryTimeline,
@@ -19,10 +18,12 @@ import {
 } from './capture-detail-sections';
 import { CaptureSplitPaneFooter, CaptureSplitPaneHeader } from './capture-split-pane-bars';
 import { useCaptureDetailController } from './use-capture-detail-controller';
+import { useCaptureTurn } from './use-capture-motion';
 
 export function CaptureSplitPane({
   api: override,
   captureId,
+  paused = false,
   items = [],
   existingTags = [],
   agentOpen = false,
@@ -36,6 +37,7 @@ export function CaptureSplitPane({
 }: {
   api?: CaptureApi | undefined;
   captureId: string;
+  paused?: boolean;
   items?: readonly CaptureCard[];
   existingTags?: readonly string[];
   agentOpen?: boolean;
@@ -53,6 +55,7 @@ export function CaptureSplitPane({
     captureId,
     items,
     agentOpen,
+    paused,
     closeOnEscape: true,
     onClose,
     onSelectId,
@@ -123,7 +126,7 @@ export function CaptureSplitPane({
   } = mutations;
 
   const showAgentView = Boolean(agentOpen && agentPanel);
-  const readingSurface = useContentArrival(detail ? JSON.stringify([detail.id, showAgentView]) : null);
+  const readingSurface = useCaptureTurn(paused ? null : captureId, currentIndex, !!detail, showAgentView);
   const statusToneClass = !detail
     ? detailQuery.isError
       ? 'bg-kb-danger'

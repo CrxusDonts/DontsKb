@@ -2,10 +2,9 @@
 
 import { Spinner } from '@dontskb/ui/kit/spinner';
 import { AlertTriangleIcon, CheckIcon, ChevronDownIcon, CircleDashedIcon, WrenchIcon } from 'lucide-react';
-import * as React from 'react';
+import type * as React from 'react';
 import { formatRawJson } from '../../../ui/format-utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
-import { flash, pop } from './motion';
 import { cn } from './utils';
 
 type ToolStatus = 'pending' | 'running' | 'success' | 'error';
@@ -41,20 +40,8 @@ function Tool({
   defaultOpen,
   ...props
 }: ToolProps) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  const prev = React.useRef(status);
-  React.useLayoutEffect(() => {
-    if (prev.current === status) return;
-    const was = prev.current;
-    prev.current = status;
-    if (was === 'running' || was === 'pending') {
-      flash(ref.current);
-      pop(ref.current?.querySelector('[data-part="status"]') ?? null);
-    }
-  }, [status]);
   return (
     <Collapsible
-      ref={ref}
       data-slot="tool"
       data-status={status}
       defaultOpen={defaultOpen ?? status === 'error'}
@@ -81,7 +68,13 @@ function Tool({
               {duration < 0.1 ? Math.round(duration * 1000) + 'ms' : duration.toFixed(1) + 's'}
             </span>
           )}
-          <span data-part="status" className="grid">
+          <span
+            data-part="status"
+            className={cn(
+              'grid motion-safe:transition-opacity motion-safe:duration-(--kb-dur-overlay)',
+              (status === 'pending' || status === 'running') && 'opacity-80',
+            )}
+          >
             <StatusMark status={status} />
           </span>
           <ChevronDownIcon className="size-4 transition-transform duration-200 ease-cue group-data-[state=open]/tool:rotate-180" />

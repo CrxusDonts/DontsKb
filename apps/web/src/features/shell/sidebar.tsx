@@ -189,7 +189,9 @@ export function Sidebar({
                 onMouseEnter={() => preloadDock('captures')}
                 onPointerDown={() => preloadDock('captures')}
                 onFocus={() => preloadDock('captures')}
-                onClick={() => {
+                onClick={event => {
+                  // WebKit can leave focus on the page after a pointer click.
+                  event.currentTarget.focus({ preventScroll: true });
                   if (onQuickCapture) onQuickCapture();
                   else onNavigate('/captures');
                 }}

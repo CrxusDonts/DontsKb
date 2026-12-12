@@ -270,7 +270,7 @@ export function UserInputCard({
                         setActiveStep(index);
                       }}
                       className={cn(
-                        'h-1.5 cursor-pointer rounded-full border-0 p-0 transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-6',
+                        'h-1.5 cursor-pointer rounded-full border-0 p-0 transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-6',
                         current
                           ? 'w-6 bg-kb-amber'
                           : answered

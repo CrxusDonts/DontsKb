@@ -62,7 +62,7 @@ export function ContextMeterRing({
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={c * (1 - effectivePct)}
-        className="transition-[stroke-dashoffset,stroke] duration-500 ease-out motion-reduce:transition-none"
+        className="transition-[stroke-dashoffset,stroke] duration-(--kb-dur-overlay) ease-cue motion-reduce:transition-none"
       />
     </svg>
   );
@@ -153,7 +153,6 @@ export function ContextMeter({
       <span
         className={cn(
           'font-mono text-xs tabular-nums',
-          isCompacting && 'motion-safe:animate-pulse motion-reduce:animate-none',
           hidePercentOnNarrow ? '@max-[380px]:hidden' : '@max-[320px]:hidden',
         )}
       >
@@ -179,8 +178,8 @@ export function ContextMeter({
         >
           <div
             data-part="bar-fill"
-            className="h-full rounded-full transition-[width,background-color] duration-500 ease-out motion-reduce:transition-none"
-            style={{ width: `${pct * 100}%`, backgroundColor: ringColor }}
+            className="h-full origin-left rounded-full motion-safe:transition-[transform,background-color] motion-safe:duration-(--kb-dur-overlay) ease-cue"
+            style={{ transform: `scaleX(${pct})`, backgroundColor: ringColor }}
           />
         </div>
         {subtitle && <p className="m-0 text-left text-[11px] leading-4 text-muted-foreground">{subtitle}</p>}

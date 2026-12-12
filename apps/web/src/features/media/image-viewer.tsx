@@ -1,9 +1,9 @@
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
+import { Dialog, DialogContent, measureDialogOrigin } from '@dontskb/ui/kit/dialog';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { clamp } from '../../ui/format-utils';
 
 type ImageProps = {
@@ -36,7 +36,7 @@ export function ZoomableImage({
   previewSizing?: 'full-width' | 'intrinsic';
   lightboxFrame?: 'transparent' | 'paper';
 }) {
-  const [open, setOpen] = useState(false);
+  const thumbnail = useRef<HTMLImageElement>(null);
   const [returnTarget, setReturnTarget] = useState<HTMLButtonElement | null>(null);
   return (
     <>
@@ -49,7 +49,6 @@ export function ZoomableImage({
           if (onSelect) onSelect();
           else {
             setReturnTarget(event.currentTarget);
-            setOpen(true);
           }
         }}
         onDoubleClick={
@@ -57,12 +56,12 @@ export function ZoomableImage({
             ? event => {
                 event.preventDefault();
                 setReturnTarget(event.currentTarget);
-                setOpen(true);
               }
             : undefined
         }
       >
         <img
+          ref={thumbnail}
           className={`block h-auto rounded-kb-tile ${previewSizing === 'intrinsic' ? 'w-auto max-w-full' : 'w-full'}`}
           {...props}
           draggable={false}
@@ -86,18 +85,18 @@ export function ZoomableImage({
           aria-label="查看原图"
           onClick={event => {
             setReturnTarget(event.currentTarget);
-            setOpen(true);
           }}
         >
           <Maximize2 size={16} aria-hidden="true" />
         </Button>
       )}
-      {open && (
+      {returnTarget && (
         <ImageViewer
           {...props}
           lightboxFrame={lightboxFrame}
+          source={thumbnail.current}
           returnFocus={returnTarget}
-          onClose={() => setOpen(false)}
+          onClose={() => setReturnTarget(null)}
         />
       )}
     </>
@@ -107,20 +106,24 @@ export function ZoomableImage({
 function ImageViewer({
   onClose,
   returnFocus,
+  source,
   lightboxFrame = 'transparent',
   ...image
 }: ImageProps & {
   onClose: () => void;
-  returnFocus: HTMLButtonElement | null;
+  returnFocus: HTMLButtonElement;
+  source: HTMLImageElement | null;
   lightboxFrame?: 'transparent' | 'paper';
 }) {
+  const [open, setOpen] = useState(true);
+  const [origin, setOrigin] = useState(() => measureDialogOrigin(source));
   const dialog = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const media = useRef<HTMLImageElement>(null);
   const titleId = useId();
-  const [natural, setNatural] = useState({ width: 0, height: 0 });
-  const [available, setAvailable] = useState({ width: 0, height: 0 });
+  const [natural, setNatural] = useState({ width: source?.naturalWidth ?? 0, height: source?.naturalHeight ?? 0 });
+  const [available, setAvailable] = useState({ width: 0, height: 0, offset: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
   const [panning, setPanning] = useState(false);
   const panState = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -169,26 +172,20 @@ function ImageViewer({
   const zoomAtRef = useRef(zoomAt);
   zoomAtRef.current = zoomAt;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const area = viewport;
     if (!area) return;
-    const previous = returnFocus;
-    const overflow = document.body.style.overflow;
-    closeButton.current?.focus({ preventScroll: true });
-    document.body.style.overflow = 'hidden';
-    const measure = () => setAvailable({ width: area.clientWidth, height: area.clientHeight });
+    const measure = () =>
+      setAvailable({
+        width: area.clientWidth,
+        height: area.clientHeight,
+        offset: ((dialog.current?.clientHeight ?? area.clientHeight) - area.clientHeight) / 2,
+      });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(area);
-    return () => {
-      observer.disconnect();
-      document.body.style.overflow = overflow;
-      if (previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus({ preventScroll: true });
-        requestAnimationFrame(() => previous.isConnected && previous.focus({ preventScroll: true }));
-      }
-    };
-  }, [returnFocus, viewport]);
+    return () => observer.disconnect();
+  }, [viewport]);
 
   useEffect(() => {
     const area = viewport;
@@ -281,34 +278,44 @@ function ImageViewer({
     }
   };
 
-  const finishClose = () => {
-    const target = returnFocus;
-    onClose();
-    // Chromium may finalize top-layer focus after the close event task. Restore
-    // on a following frame so an editor node view does not fall back to <body>.
-    window.setTimeout(() => window.requestAnimationFrame(() => target?.focus({ preventScroll: true })), 0);
-  };
   const requestClose = () => {
-    finishClose();
+    // Zoomed/panned images no longer share the original framing.
+    setOrigin(zoom === null ? measureDialogOrigin(source) : undefined);
+    setOpen(false);
   };
+  const sharedMedia =
+    origin && zoom === null && natural.width && available.width
+      ? ({
+          '--kb-media-start': `translateY(-${available.offset}px) scale(${origin.width / (natural.width * scale)})`,
+        } as CSSProperties)
+      : undefined;
 
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={open => {
         if (!open) requestClose();
       }}
     >
       <DialogContent
         ref={dialog}
-        className="image-viewer flex h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none flex-col gap-0 overflow-hidden rounded-kb-hero-panel border-[0.5px] border-white/15 bg-kb-float-bg p-0 text-kb-float-fg shadow-kb-overlay max-md:h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+        inert={!open}
+        sharedOrigin={origin}
+        aria-hidden={!open || undefined}
+        className="image-viewer flex h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none flex-col gap-0 overflow-hidden rounded-kb-hero-panel border-[0.5px] border-white/15 bg-kb-float-bg p-0 text-kb-float-fg shadow-kb-overlay max-md:h-dvh max-md:w-screen max-md:rounded-none max-md:[--kb-destination-radius:0px] [&>[data-slot=dialog-close]]:hidden"
         aria-labelledby={titleId}
         aria-describedby={undefined}
         onOpenAutoFocus={event => {
           event.preventDefault();
           closeButton.current?.focus({ preventScroll: true });
         }}
-        onCloseAutoFocus={event => event.preventDefault()}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          onClose();
+          if (returnFocus.isConnected && document.activeElement === document.body) {
+            returnFocus.focus({ preventScroll: true });
+          }
+        }}
         onEscapeKeyDown={event => {
           if (isImeComposing(event)) event.preventDefault();
         }}
@@ -460,16 +467,23 @@ function ImageViewer({
             }}
           >
             <div className="image-viewer-surface box-border flex min-h-full min-w-full w-max p-4">
-              <img
-                ref={media}
-                className={`m-auto block shrink-0 max-w-none object-contain ${lightboxFrame === 'paper' ? 'rounded-kb-tile bg-kb-reading-surface-solid p-3 shadow-kb-glass' : 'rounded-kb-ribbon'}`}
-                {...image}
-                draggable={false}
-                style={natural.width ? { width: natural.width * scale, height: natural.height * scale } : undefined}
-                onLoad={event =>
-                  setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
-                }
-              />
+              {(!origin || available.width > 0 || !natural.width) && (
+                <img
+                  ref={media}
+                  data-shared-media={sharedMedia ? true : undefined}
+                  className={`m-auto block shrink-0 max-w-none object-contain ${lightboxFrame === 'paper' ? 'rounded-kb-tile bg-kb-reading-surface-solid p-3 shadow-kb-glass' : 'rounded-kb-ribbon'}`}
+                  {...image}
+                  draggable={false}
+                  style={
+                    natural.width
+                      ? { ...sharedMedia, width: natural.width * scale, height: natural.height * scale }
+                      : undefined
+                  }
+                  onLoad={event =>
+                    setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+                  }
+                />
+              )}
             </div>
           </div>
           <div

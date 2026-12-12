@@ -61,38 +61,14 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
   // Keeps an open context panel mounted when resizing across sheet/drawer/docked.
   final _panelSlotKey = GlobalKey();
   Widget? _exitingPanel;
-  double _sheetDragOffset = 0.0;
 
   @override
   void didUpdateWidget(WorkspaceContextPanelHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.panelScope != oldWidget.panelScope || widget.open) {
       _exitingPanel = null;
-      if (widget.open != oldWidget.open) {
-        _sheetDragOffset = 0.0;
-      }
     } else if (oldWidget.open) {
       _exitingPanel = oldWidget.panel;
-      _sheetDragOffset = 0.0;
-    }
-  }
-
-  void _handleSheetDragUpdate(DragUpdateDetails details) {
-    if (!widget.open) return;
-    final next = (_sheetDragOffset + details.delta.dy).clamp(0.0, 480.0);
-    if ((next - _sheetDragOffset).abs() >= 0.5) {
-      setState(() => _sheetDragOffset = next);
-    }
-  }
-
-  void _handleSheetDragEnd(DragEndDetails details, double sheetHeight) {
-    if (!widget.open) return;
-    final velocity = details.primaryVelocity ?? 0.0;
-    final shouldDismiss =
-        velocity > 360 || _sheetDragOffset > (sheetHeight * 0.18).clamp(72.0, 140.0);
-    setState(() => _sheetDragOffset = 0.0);
-    if (shouldDismiss) {
-      widget.onDismiss();
     }
   }
 
@@ -189,17 +165,10 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      GestureDetector(
+                      KbPanelDragHandle(
                         key: const ValueKey('context-panel-sheet-grabber'),
-                        behavior: HitTestBehavior.opaque,
-                        onVerticalDragUpdate: _handleSheetDragUpdate,
-                        onVerticalDragEnd: (details) =>
-                            _handleSheetDragEnd(details, sheetHeight),
-                        onVerticalDragCancel: () {
-                          if (_sheetDragOffset != 0) {
-                            setState(() => _sheetDragOffset = 0.0);
-                          }
-                        },
+                        extent: sheetHeight,
+                        onDismiss: widget.onDismiss,
                         child: const KbSheetGrabber(
                           margin: EdgeInsets.only(top: 10, bottom: 10),
                         ),
@@ -261,10 +230,6 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
         final showPanel = panel != null && (widget.open || progress > 0);
         final visibleWidth =
             progress * (docked ? dockedTotalWidth + _dockedGap : width);
-        final dragFraction = isMobileSheet && sheetHeight > 0
-            ? (_sheetDragOffset / sheetHeight).clamp(0.0, 1.0)
-            : 0.0;
-        final scrimProgress = (progress * (1.0 - dragFraction)).clamp(0.0, 1.0);
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -280,7 +245,7 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
                     child: ModalBarrier(
                       key: const ValueKey('context-panel-scrim'),
                       color: kb.scrim.withValues(
-                        alpha: kb.scrim.a * scrimProgress,
+                        alpha: kb.scrim.a * progress,
                       ),
                       onDismiss: widget.onDismiss,
                       semanticsLabel:
@@ -294,7 +259,7 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: -sheetHeight * (1 - progress) - _sheetDragOffset,
+                  bottom: -sheetHeight * (1 - progress),
                   height: sheetHeight,
                   child: panel,
                 )

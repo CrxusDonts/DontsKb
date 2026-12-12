@@ -3,7 +3,6 @@
 import { ArrowLeftIcon, DownloadIcon, Maximize2Icon, Minimize2Icon, XIcon } from 'lucide-react';
 import * as React from 'react';
 
-import { enterOnce } from './motion';
 import { cn } from './utils';
 
 type ArtifactProps = Omit<React.ComponentProps<'section'>, 'title'> & {
@@ -40,10 +39,6 @@ function Artifact({
     document.addEventListener('fullscreenchange', changed);
     return () => document.removeEventListener('fullscreenchange', changed);
   }, []);
-  const enter = React.useCallback((node: HTMLElement | null) => {
-    panelRef.current = node;
-    return enterOnce(node, s => ({ opacity: 0, x: 16 * s }), { duration: 0.35 });
-  }, []);
   async function toggleFullscreen() {
     try {
       if (full) await document.exitFullscreen();
@@ -54,10 +49,10 @@ function Artifact({
     }
   }
   const btn =
-    'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,transform] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring active:scale-[0.97] [&_svg]:size-3.5';
+    'grid size-7 cursor-pointer place-items-center rounded-full text-kb-ink-2 outline-none transition-[background-color,color,scale] duration-(--kb-dur-fast) hover:bg-kb-well hover:text-kb-ink focus-visible:ring-[3px] focus-visible:ring-kb-ring motion-safe:active:scale-[0.97] [&_svg]:size-3.5';
   return (
     <section
-      ref={enter}
+      ref={panelRef}
       data-slot="artifact"
       data-fullscreen={full || undefined}
       className={cn(

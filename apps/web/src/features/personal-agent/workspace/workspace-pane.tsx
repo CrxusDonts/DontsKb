@@ -163,10 +163,10 @@ export function WorkspacePane({
                         )}
                       </span>
                       {tab.running && (
-                        <span aria-hidden className="relative inline-flex size-1.5 shrink-0 text-kb-amber">
-                          <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
-                          <span className="relative size-1.5 rounded-full bg-current" />
-                        </span>
+                        <span
+                          aria-hidden
+                          className="inline-flex size-1.5 shrink-0 rounded-full bg-kb-amber motion-safe:animate-pulse"
+                        />
                       )}
                     </TabsTrigger>
                   ))}
